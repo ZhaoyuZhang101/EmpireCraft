@@ -79,6 +79,13 @@ public sealed class IdeologyPressureSource
 }
 
 // 一家财阀(见 ConglomerateSystem)：哪个宗族、字号、起家的时间与城、占本国工业的份额(0~1)、出钱扶持的政党
+// 政制沿革的一笔(见 GovernmentForm)：哪年起、是哪一种(GovernmentForm 的主名键)
+public sealed class GovernmentFormRecord
+{
+    public double since = -1d;
+    public string form = "";
+}
+
 public sealed class ConglomerateData
 {
     public long clan_id = -1L;
@@ -263,6 +270,10 @@ public sealed class ConstitutionalEconomyState
     public int nationalization;
     // 社会主义、共产主义立国的国家建政即国有化，只办一回(之后改不改看国策，见 ModernPolicySystem.EnsureFounding)
     public bool founding_nationalized;
+    // 战时统制(见 MarketRegimeSystem)：生死之战打起来的时刻、打完的时刻；上回凭票配给的时刻
+    public double war_control_since = -1d;
+    public double war_control_ended = -1d;
+    public double last_ration = -1d;
     public int education_level;
     public bool education_funded;
     // 军备、航天、空军三项国策(见 NationalProgramSystem)。旧档空，用到时补
@@ -318,6 +329,16 @@ public sealed class ConstitutionalEconomyState
     public List<long> collapse_risen = new();
     // 兵变(见 MilitaryCoupSystem)：上次兵变时间
     public double last_coup_at = -1d;
+    // —— 军管(见 JuntaSystem)：宪法中止期间主政的将领，第一位是主席；一位 = 军政府，几位 = 军人集团；空 = 不是军管 ——
+    public List<long> junta_member_ids = new();
+    public double junta_since = -1d;
+    public double junta_chair_since = -1d;
+    // 拥戴政变的党(还政大选时占先)
+    public string junta_backer_id = "";
+    // 建立共和的来路：0 = 旧档不知道，1 = 革命(革命政府)，2 = 和平转型(临时政府)
+    public int republic_origin;
+    // 政制沿革(见 GovernmentForm)：每次变了记一笔，至多十二笔
+    public List<GovernmentFormRecord> government_forms = new();
     public double last_deadlock_notice = -1d;
 
     // —— 议会（制宪进入议会阶段后出现，取代原有内阁）——

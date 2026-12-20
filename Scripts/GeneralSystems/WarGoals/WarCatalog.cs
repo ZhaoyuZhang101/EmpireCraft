@@ -43,7 +43,7 @@ public static class WarCatalog
 
     // 这几种按类型显示(目标只是战后怎么分)；其余有目标的按目标
     private static bool TypeNamed(EmpireWarType type) => type is EmpireWarType.伐不臣 or EmpireWarType.迫使朝贡 or
-        EmpireWarType.游牧扩张 or EmpireWarType.逼冕 or EmpireWarType.去帝号 or EmpireWarType.征伐不服;
+        EmpireWarType.游牧扩张 or EmpireWarType.逼冕 or EmpireWarType.去帝号 or EmpireWarType.征伐不服 or EmpireWarType.革命战争;
 
     public static string Kind(War war) => LM.Get("war_kind_" + KindKey(war));
 

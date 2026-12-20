@@ -51,7 +51,7 @@ public sealed partial class BodiesPage
     }
 
     // 政党色取理念色；同一理念的几个党依次调亮
-    private static Dictionary<string, Color32> PartyColors(IEnumerable<ParliamentFactionView> parties)
+    internal static Dictionary<string, Color32> PartyColors(IEnumerable<ParliamentFactionView> parties)
     {
         var result = new Dictionary<string, Color32>();
         var used = new Dictionary<PartyIdeology, int>();

@@ -41,17 +41,46 @@ public static partial class WorldOrderSystem
         return SameBloc(from.CoreKingdom, target.CoreKingdom) ? "statecraft_reason_same_bloc" : null;
     }
 
-    // 单方面制裁：两国断绝通商，对方记恨；到年限自行解除
-    public static string ImposeSanction(Empire from, Empire target)
+    // 单方面制裁：对方记恨；到年限自行解除。种类(见 SanctionEffects)：全面禁运两国断绝通商，其余按对方对外贸易依存折算损失
+    public static string ImposeSanction(Empire from, Empire target, int kind = SanctionEffects.Full, string why = "decree")
     {
         string reason = CanSanction(from, target);
         if (reason != null) return reason;
+        kind = Mathf.Clamp(kind, SanctionEffects.Full, SanctionEffects.Assets);
         _data.sanctions.Add(new SanctionData
         {
-            target_id = target.id, by_empire = from.id, since = World.world.getCurWorldTime(), years = Craft.sanction_years, reason = "decree"
+            target_id = target.id, by_empire = from.id, since = World.world.getCurWorldTime(), years = Craft.sanction_years, reason = why, kind = kind
         });
-        Record(string.Format(LM.Get("statecraft_sanction_history"), from.GetEmpireFullName(), target.GetEmpireFullName()), from, new[] { target });
+        string text = kind == SanctionEffects.Full
+            ? string.Format(LM.Get("statecraft_sanction_history"), from.GetEmpireFullName(), target.GetEmpireFullName())
+            : string.Format(LM.Get("statecraft_sanction_kind_history"), from.GetEmpireFullName(), target.GetEmpireFullName(),
+                SanctionEffects.KindName(kind));
+        Record(text, from, new[] { target });
+        SanctionEffects.Invalidate(target);
         return null;
+    }
+
+    // 对某国的各项制裁(见 SanctionEffects)
+    public static List<SanctionData> SanctionsOn(Empire target) =>
+        target == null ? new List<SanctionData>() : _data.sanctions.Where(sanction => sanction.target_id == target.id).ToList();
+
+    public static bool AnySanctions => _data?.sanctions?.Count > 0;
+
+    // 一项制裁由哪些国家执行：单方面的是那一国，阵营的是阵营各国，公会的是各会员
+    public static List<Empire> Sanctioners(SanctionData sanction)
+    {
+        var list = new List<Empire>();
+        if (sanction == null) return list;
+        if (sanction.by_empire >= 0)
+        {
+            if (Living(sanction.by_empire) is { } one) list.Add(one);
+            return list;
+        }
+        IEnumerable<long> ids = sanction.by_bloc >= 0 ? Bloc(sanction.by_bloc)?.members ?? new List<long>()
+            : _data.league?.members ?? new List<long>();
+        foreach (long id in ids)
+            if (id != sanction.target_id && Living(id) is { } member) list.Add(member);
+        return list;
     }
 
     public static string LiftSanction(Empire from, Empire target)
@@ -59,6 +88,7 @@ public static partial class WorldOrderSystem
         SanctionData sanction = SanctionBy(from, target);
         if (sanction == null) return "statecraft_reason_no_sanction";
         _data.sanctions.Remove(sanction);
+        SanctionEffects.Invalidate(target);
         Record(string.Format(LM.Get("statecraft_sanction_lifted_history"), from.GetEmpireFullName(), target.GetEmpireFullName()), from, new[] { target });
         return null;
     }
@@ -154,7 +184,10 @@ public static partial class WorldOrderSystem
                                                (ColdWarBetween(empire.CoreKingdom, other.CoreKingdom) != null || IsGreatPower(empire)))
                 .Select(other => (other, opinion: DiplomacyLedger.Opinion(empire.CoreKingdom, other.CoreKingdom)))
                 .Where(item => item.opinion <= Craft.ai_sanction_opinion).OrderBy(item => item.opinion).Select(item => item.other).FirstOrDefault();
-            if (foe != null) ImposeSanction(empire, foe);
+            // 冷战对头全面禁运；军管的政府先禁武器
+            if (foe != null)
+                ImposeSanction(empire, foe, ColdWarBetween(empire.CoreKingdom, foe.CoreKingdom) == null && JuntaSystem.Active(foe)
+                    ? SanctionEffects.Arms : SanctionEffects.Full);
         }
         foreach (ColdWarData war in _data.cold_wars.ToList())
         {

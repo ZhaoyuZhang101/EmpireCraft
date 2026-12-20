@@ -126,4 +126,6 @@ public class SanctionData
     public int by_bloc = -1;
     public long by_empire = -1L;
     public string reason = "";
+    // 种类(见 SanctionEffects)：0 全面禁运(断通商；旧档都是这种)、1 武器禁运、2 战略资源禁运、3 冻结资产
+    public int kind;
 }

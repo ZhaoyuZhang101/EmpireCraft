@@ -83,33 +83,7 @@ public abstract class RealmListPage
     // 按国上色的图：color 给空的是不相干的国家，压暗；ring 描金边，flags 里的插旗
     protected void Map(Pane card, string key, ICollection<Kingdom> focus, string legend, Func<Kingdom, Color32?> color, Kingdom ring, ICollection<Kingdom> flags,
         Func<Kingdom, string> tell, Action<Kingdom> pick) =>
-        ShellMap.Place(card, 0f, 0f, card.W, card.H, key, focus, legend, (map, say) =>
-        {
-            Color32[] tones = map.Kingdoms.Select(kingdom => color(kingdom) ?? RealmMiniMap.QuietColor).ToArray();
-            var pixels = new Color32[map.Owner.Length];
-            for (int at = 0; at < pixels.Length; at++)
-            {
-                int owner = map.Owner[at];
-                pixels[at] = owner >= 0 ? tones[owner] : owner == -2 ? RealmMiniMap.Water : RealmMiniMap.Wild;
-            }
-            RealmMiniMap.Outline(map, pixels, map.Owner, owner => owner >= 0 && map.Kingdoms[owner] == ring, ShellColors.Gold);
-            var frame = new ClaimTargetMap.Frame
-            {
-                Width = map.Width, Height = map.Height, Pixels = pixels,
-                OnClick = (px, py) =>
-                {
-                    int owner = map.Owner[py * map.Width + px];
-                    if (owner >= 0) pick(map.Kingdoms[owner]);
-                },
-                OnHover = (px, py) =>
-                {
-                    int owner = px < 0 ? -1 : map.Owner[py * map.Width + px];
-                    say(owner < 0 ? null : tell(map.Kingdoms[owner]));
-                }
-            };
-            ShellMap.PlantFlags(frame, map, flags, 0);
-            return frame;
-        });
+        ShellMap.Tinted(card, 0f, 0f, card.W, card.H, key, focus, legend, color, ring, flags, tell, pick);
 
     // 深浅：按占最大者的份额由暗到亮
     protected static Color32 Tint(Color32 color, float share) => RealmMiniMap.Mix(RealmMiniMap.QuietColor, color, 0.3f + 0.7f * Mathf.Sqrt(Mathf.Clamp01(share)));

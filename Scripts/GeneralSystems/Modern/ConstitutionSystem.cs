@@ -162,6 +162,8 @@ public static class ConstitutionSystem
             current.clauses.term_rescaled = true;
         }
         if (current.last_sync >= 0d && Date.getYearsSince(current.last_sync) < 1) return;
+        // 军管中止宪法期间不同步(不然没了议会，元首产生方式、权力中心都被推成别的，还政后回不去)
+        if (current.suspended) return;
         SyncDerived(empire, state, current);
     }
 
@@ -200,10 +202,13 @@ public static class ConstitutionSystem
         }
         // 临时约法由执政一方拟定；正式宪法由制宪会议表决
         string drafter = provisional ? "" : DraftByConvention(empire, state, constitution.clauses);
+        constitution.power_center_drafted = !provisional && !IsConstitutionalMonarchy(empire, state) && !RepublicSystem.IsOneParty(empire);
         if (provisional)
             ApplyTemplate(Template(IdeologyFamilies.StateIdeology(empire), IsConstitutionalMonarchy(empire, state),
                 RepublicSystem.IsOneParty(empire), InstitutionSystem.GetPrimaryCulture(empire)), constitution.clauses);
         SyncDerived(empire, state, constitution, record: false);
+        // 经济制度与产业归属合一(见 MarketRegimeSystem)：新宪法定的经济制度照办
+        if (!provisional && !migrating) MarketRegimeSystem.ApplyClause(empire, constitution.clauses.economy);
         string country = empire.GetEmpireFullName();
         constitution.name = ConstitutionName(empire, provisional);
         // 起草/条款推导若失败，不提前扣入一次颁宪；完整生成文书后才提交编号。
@@ -292,6 +297,10 @@ public static class ConstitutionSystem
     public static bool IdeologyPrefersUnitary(PartyIdeology ideology) =>
         Template(ideology, false, false, null).territory == ConstitutionTerritory.Unitary;
 
+    // 该理念主张的央地关系(国号后缀在宪法颁布前照它取，见 GovernmentForm.SuffixStructure)
+    public static ConstitutionTerritory IdeologyTerritory(PartyIdeology ideology) =>
+        Template(ideology, false, false, null).territory;
+
     private static ConstitutionSetting CultureSetting(string culture) =>
         !string.IsNullOrEmpty(culture) && OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(culture, out Setting setting)
             ? setting?.Constitution
@@ -308,6 +317,8 @@ public static class ConstitutionSystem
             {
                 case ClauseTerritory when Enum.TryParse(value, out ConstitutionTerritory territory):
                     clauses.territory = territory; break;
+                case ClausePowerCenter when Enum.TryParse(value, out ConstitutionPowerCenter powerCenter):
+                    clauses.power_center = powerCenter; break;
                 case ClauseEconomy when Enum.TryParse(value, out ConstitutionEconomy economy):
                     clauses.economy = economy; break;
                 case ClauseReligion when Enum.TryParse(value, out ConstitutionReligion religion):
@@ -405,11 +416,22 @@ public static class ConstitutionSystem
         clauses.farmland = Vote(plan => plan.farmland);
         clauses.grain = Vote(plan => plan.grain);
         clauses.max_terms = Vote(plan => plan.max_terms);
+        // 权力中心(用户 2026-12-20 政制)：共和国由制宪会议表决总统制、议会制、半总统制或公民议政；
+        // 公民议政只许小国、普选(不合的票算议会制)
+        if (!monarchy && !oneParty)
+            clauses.power_center = Vote(plan => DraftablePowerCenter(empire, plan.power_center));
         float total = delegates.Sum(delegate_ => delegate_.weight);
         clauses.term_years = UnityEngine.Mathf.Clamp(UnityEngine.Mathf.RoundToInt(
             delegates.Sum(delegate_ => delegate_.plan.term_years * delegate_.weight) / total), MinTermYears, MaxTermYears);
         return delegates.OrderByDescending(delegate_ => delegate_.weight).First().party.Name;
     }
+
+    private static ConstitutionPowerCenter DraftablePowerCenter(Empire empire, ConstitutionPowerCenter wanted) => wanted switch
+    {
+        ConstitutionPowerCenter.Parliamentary or ConstitutionPowerCenter.SemiPresidential => wanted,
+        ConstitutionPowerCenter.Assembly => GovernmentForm.CanAssembly(empire) ? wanted : ConstitutionPowerCenter.Parliamentary,
+        _ => ConstitutionPowerCenter.Presidential
+    };
 
     #endregion
 
@@ -436,7 +458,8 @@ public static class ConstitutionSystem
             value => clauses.form_of_state = value, record);
         Set(constitution, ClauseHeadSelection, clauses.head_selection, head,
             value => clauses.head_selection = value, record);
-        Set(constitution, ClausePowerCenter, clauses.power_center, DerivePowerCenter(empire, monarchy, head),
+        Set(constitution, ClausePowerCenter, clauses.power_center,
+            DerivePowerCenter(empire, monarchy, head, clauses.power_center, constitution.power_center_drafted),
             value => clauses.power_center = value, record);
         Set(constitution, ClauseSuffrage, clauses.suffrage, DeriveSuffrage(empire),
             value => clauses.suffrage = value, record);
@@ -503,11 +526,20 @@ public static class ConstitutionSystem
             : ConstitutionHeadSelection.ParliamentVote;
     }
 
-    private static ConstitutionPowerCenter DerivePowerCenter(Empire empire, bool monarchy, ConstitutionHeadSelection head)
+    private static ConstitutionPowerCenter DerivePowerCenter(Empire empire, bool monarchy, ConstitutionHeadSelection head,
+        ConstitutionPowerCenter current, bool drafted)
     {
         if (monarchy)
             return ParliamentSystem.HasResponsibleGovernment(empire) ? ConstitutionPowerCenter.Parliamentary
                 : ConstitutionPowerCenter.DualMonarchy;
+        // 制宪会议表决定下的照旧(只要还在选举：普选或议会选举)；公民议政的国家大了改议会制
+        if (drafted && head is ConstitutionHeadSelection.PopularVote or ConstitutionHeadSelection.ParliamentVote)
+        {
+            if (current == ConstitutionPowerCenter.Assembly)
+                return GovernmentForm.CanAssembly(empire) ? current : ConstitutionPowerCenter.Parliamentary;
+            if (current is ConstitutionPowerCenter.Presidential or ConstitutionPowerCenter.Parliamentary or
+                ConstitutionPowerCenter.SemiPresidential) return current;
+        }
         return head switch
         {
             ConstitutionHeadSelection.CongressVote => ConstitutionPowerCenter.Congress,
@@ -592,6 +624,8 @@ public static class ConstitutionSystem
                 options.AddRange(new[] { ConstitutionPowerCenter.Presidential, ConstitutionPowerCenter.Parliamentary,
                     ConstitutionPowerCenter.SemiPresidential }.Select(value => value.ToString()));
                 if (PartyBanSystem.CanChooseElectoralSystem(empire)) options.Add(ConstitutionPowerCenter.Congress.ToString());
+                if (GovernmentForm.CanAssembly(empire) || constitution.clauses.power_center == ConstitutionPowerCenter.Assembly)
+                    options.Add(ConstitutionPowerCenter.Assembly.ToString());
                 break;
             case ClauseHeadSelection:
                 if (monarchy) break;
@@ -708,7 +742,10 @@ public static class ConstitutionSystem
                 clauses.party_system = mode;
                 break;
             case ClauseTerritory: clauses.territory = Parse<ConstitutionTerritory>(value); break;
-            case ClauseEconomy: clauses.economy = Parse<ConstitutionEconomy>(value); break;
+            case ClauseEconomy:
+                clauses.economy = Parse<ConstitutionEconomy>(value);
+                MarketRegimeSystem.ApplyClause(empire, clauses.economy);
+                break;
             case ClauseReligion: clauses.religion = Parse<ConstitutionReligion>(value); break;
             case ClauseEmergency: clauses.emergency = Parse<ConstitutionEmergency>(value); break;
             case ClauseAmendment: clauses.amendment = Parse<ConstitutionAmendment>(value); break;
@@ -722,6 +759,7 @@ public static class ConstitutionSystem
             case ClauseMaxTerms: clauses.max_terms = int.Parse(value); break;
             default: return false;
         }
+        GovernmentForm.Invalidate(empire);
         constitution.player_locked ??= new List<string>();
         string lockKey = LockKey(row);
         // 国体直接改写立国理念本身，不需要手定
@@ -783,7 +821,10 @@ public static class ConstitutionSystem
         switch (clause)
         {
             case ClauseTerritory: clauses.territory = Parse<ConstitutionTerritory>(value); break;
-            case ClauseEconomy: clauses.economy = Parse<ConstitutionEconomy>(value); break;
+            case ClauseEconomy:
+                clauses.economy = Parse<ConstitutionEconomy>(value);
+                MarketRegimeSystem.ApplyClause(empire, clauses.economy);
+                break;
             case ClauseReligion: clauses.religion = Parse<ConstitutionReligion>(value); break;
             case ClauseEmergency: clauses.emergency = Parse<ConstitutionEmergency>(value); break;
             case ClauseIdeologyIntensity: clauses.ideology_intensity = Parse<ConstitutionIdeologyIntensity>(value); break;
@@ -795,7 +836,18 @@ public static class ConstitutionSystem
             default: return false;
         }
         AddAmendment(constitution, clause, before, value, $"party:{partyId}");
+        GovernmentForm.Invalidate(empire);
         return true;
+    }
+
+    // 产业归属由诉求改了(见 MarketRegimeSystem.OnOwnershipChanged)：经济制度条款跟着改，记一次修宪
+    public static void SetEconomyByPolicy(Empire empire, ConstitutionEconomy value)
+    {
+        ConstitutionData constitution = Get(empire);
+        if (constitution?.clauses == null || constitution.clauses.economy == value) return;
+        ConstitutionEconomy before = constitution.clauses.economy;
+        constitution.clauses.economy = value;
+        AddAmendment(constitution, ClauseEconomy, before.ToString(), value.ToString(), "policy");
     }
 
     #endregion

@@ -115,19 +115,7 @@ public static class MilitaryCoupSystem
     private static (PersonView general, float share, City seat) Strongest(Empire empire)
     {
         Kingdom core = empire.CoreKingdom;
-        List<CorpsData> corps = CorpsSystem.Of(core);
-        float total = corps.Sum(item => Mathf.Max(0f, item.strength));
-        var commanded = new Dictionary<long, (float strength, CorpsData biggest, PersonView person)>();
-        foreach (CorpsData item in corps)
-        {
-            PersonView general = CorpsSystem.GeneralView(item);
-            long key = CorpsSystem.GeneralKey(item);
-            if (!general.Alive || key < 0) continue;
-            commanded.TryGetValue(key, out var entry);
-            float strength = Mathf.Max(0f, item.strength);
-            commanded[key] = (entry.strength + strength,
-                entry.biggest == null || strength > entry.biggest.strength ? item : entry.biggest, general);
-        }
+        Dictionary<long, (float strength, CorpsData biggest, PersonView person)> commanded = Commanded(core, out float total);
         PersonView best = default;
         float bestShare = 0f;
         City seat = null;
@@ -158,6 +146,48 @@ public static class MilitaryCoupSystem
             }
         }
         return (best, bestShare, seat);
+    }
+
+    // 各员大将统领的兵力(按人归并：兵力合计、所统最大的军团、人)与全国总兵力
+    private static Dictionary<long, (float strength, CorpsData biggest, PersonView person)> Commanded(Kingdom core, out float total)
+    {
+        List<CorpsData> corps = CorpsSystem.Of(core);
+        total = corps.Sum(item => Mathf.Max(0f, item.strength));
+        var commanded = new Dictionary<long, (float strength, CorpsData biggest, PersonView person)>();
+        foreach (CorpsData item in corps)
+        {
+            PersonView general = CorpsSystem.GeneralView(item);
+            long key = CorpsSystem.GeneralKey(item);
+            if (!general.Alive || key < 0) continue;
+            commanded.TryGetValue(key, out var entry);
+            float strength = Mathf.Max(0f, item.strength);
+            commanded[key] = (entry.strength + strength,
+                entry.biggest == null || strength > entry.biggest.strength ? item : entry.biggest, general);
+        }
+        return commanded;
+    }
+
+    // 有资格的大将按兵权从高到低(战时统帅至少按 CommanderShare 算)：共和国的军管也照这个排(见 JuntaSystem)
+    internal static List<(PersonView general, float share, City seat)> Generals(Empire empire)
+    {
+        var list = new List<(PersonView general, float share, City seat)>();
+        Kingdom core = empire?.CoreKingdom;
+        if (core == null) return list;
+        Dictionary<long, (float strength, CorpsData biggest, PersonView person)> commanded = Commanded(core, out float total);
+        if (total > 0f)
+            foreach (var pair in commanded)
+                if (Eligible(empire, pair.Value.person))
+                    list.Add((pair.Value.person, pair.Value.strength / total, CorpsSystem.Home(pair.Value.biggest)));
+        PersonView commander = WarCommandSystem.CommanderPerson(core);
+        if (commander.Alive && Eligible(empire, commander))
+        {
+            int at = list.FindIndex(entry => entry.general.Id == commander.Id);
+            float share = Mathf.Max(at >= 0 ? list[at].share : 0f, CommanderShare);
+            City seat = at >= 0 ? list[at].seat : commander.City;
+            if (at >= 0) list[at] = (commander, share, seat);
+            else list.Add((commander, share, seat));
+        }
+        return list.OrderByDescending(entry => entry.share).ToList();
     }
 
     private static void Execute(Empire empire, ConstitutionalEconomyState state, Actor general, City seat)

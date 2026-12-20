@@ -36,8 +36,12 @@ public class TempFac_输出革命 : TemporaryFaction
         End();
     }
 
+    // 施行后隔几年才能再提，革命热忱期内短、过后长(见 RevolutionExportSystem.ClaimCooldown)
+    [Newtonsoft.Json.JsonIgnore]
+    public override int CooldownYears => RevolutionExportSystem.ClaimCooldown(GetEmpire());
+
     // 目标：接壤、没在交战的外国，人口多的优先。规则在 ClaimRules.json 的 target(见 ClaimTargetRules)
-    public override bool CheckCondition() => TargetReady() && PickRuleTarget();
+    public override bool CheckCondition() => TargetReady() && OffCooldown() && PickRuleTarget();
 
     protected override bool TargetReady() => GetEmpire() != null && CityPopulationSystem.AbstractPopulationEnabled;
 }

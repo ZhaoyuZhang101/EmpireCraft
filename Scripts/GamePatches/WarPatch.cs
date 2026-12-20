@@ -520,6 +520,9 @@ public class WarPatch: GamePatch
                 case EmpireWarType.逼冕:
                     RealmNamingSystem.ResolveCoerceWar(pWar, pWinner);
                     break;
+                case EmpireWarType.革命战争:
+                    RevolutionExportSystem.ResolveWar(pWar, pWinner);
+                    break;
             }
             // 叛乱兵败、不奉诏平定：落到朝廷手里的首领按律论处(各项结局结算完之后，见 LawEvents)
             LawEvents.OnWarEnded(pWar, pWinner);

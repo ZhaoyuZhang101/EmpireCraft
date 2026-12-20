@@ -261,11 +261,15 @@ public static class ConstitutionalEconomySystem
         ("帝国·年结·EmpireManager·EnsureDistinctColor", (empire, state) => EmpireManager.EnsureDistinctColor(empire)),
         // WarBox 罢工：怨气、正统(所有国家)，并为民意计算统计罢工占比
         ("帝国·年结·PublicOpinion·ApplyStrikeEffects", (empire, state) => PublicOpinionSystem.ApplyStrikeEffects(empire, state)),
+        // 市场机制：经济制度与产业归属对齐、战时统制起止、计划经济配给；先于景气(统制的不随行情，见 MarketRegimeSystem)
+        ("帝国·年结·MarketRegime", (empire, state) => MarketRegimeSystem.Yearly(empire, state)),
         // 市面兴衰(景气、崩盘、萧条与对策)与工会工潮：先于苛政、革命形势、民意(见 EconomicCycleSystem、LabourSystem)
         ("帝国·年结·EconomicCycle", (empire, state) => EconomicCycleSystem.Update(empire, state)),
         ("帝国·年结·Labour", (empire, state) => LabourSystem.Update(empire, state)),
         // 度支按国库调税：连年亏空加赋一档、府库充盈而苛政重减赋一档(见 FiscalAdjustment)
         ("帝国·年结·FiscalAdjustment", (empire, state) => FiscalAdjustment.Yearly(empire)),
+        // 受制裁的国库损失与民怨(见 SanctionEffects)
+        ("帝国·年结·Sanctions", (empire, state) => SanctionEffects.Yearly(empire)),
         // 苛政：前现代官逼民反，现代街头抗争逐级升级(先于民意结算，抗争推高异见)
         ("帝国·年结·HarshRule", (empire, state) => HarshRuleSystem.Update(empire)),
         // 革命形势：矛盾积累、组织成长、当局应对、引爆与起事、革命之后(先于民意结算，见 RevolutionSystem)
@@ -282,6 +286,9 @@ public static class ConstitutionalEconomySystem
         // 内忧深重时一省首义；武官势大、正统低落时兵变
         ("帝国·年结·ProvincialCollapse", (empire, state) => ProvincialCollapseSystem.Yearly(empire)),
         ("帝国·年结·MilitaryCoup", (empire, state) => MilitaryCoupSystem.Yearly(empire)),
+        // 共和国的兵变与军管(见 JuntaSystem)；革命国家输出革命(见 RevolutionExportSystem)
+        ("帝国·年结·Junta", (empire, state) => JuntaSystem.Yearly(empire)),
+        ("帝国·年结·RevolutionExport", (empire, state) => RevolutionExportSystem.Yearly(empire)),
         // 西方：教权、加冕、叙任权、什一税
         ("帝国·年结·Papacy", (empire, state) => PapacySystem.Yearly(empire)),
         // 天下之名：同号方位、普世之名、唯一合法政府国号、多京与直隶(见 RealmNamingSystem)
@@ -319,7 +326,9 @@ public static class ConstitutionalEconomySystem
         // 公司的账、行业里的并购与哄抬、外资、股市(见 CompanySystem、StockMarketSystem)，先于财阀
         ("帝国·年结·Company", (empire, state) => CompanySystem.Update(empire, state)),
         ("帝国·年结·Conglomerate", (empire, state) => ConglomerateSystem.Update(empire, state)),
-        ("帝国·年结·立宪", (empire, state) => AdvanceConstitution(empire, state))
+        ("帝国·年结·立宪", (empire, state) => AdvanceConstitution(empire, state)),
+        // 政制沿革、国号跟结构(见 GovernmentForm)
+        ("帝国·年结·GovernmentForm", (empire, state) => GovernmentForm.Yearly(empire))
     };
 
     // 每帧做 3 毫秒；排着的帝国多了放宽

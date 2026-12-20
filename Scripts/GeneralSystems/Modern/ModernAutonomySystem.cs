@@ -250,6 +250,8 @@ public static class ModernAutonomySystem
         }
         float score = Score(empire, member, context);
         extra.autonomy_score = score;
+        // 邦联：成员自有军队，离心大了公决退出(见 ConfederationSystem)
+        if (ConfederationSystem.StepMember(empire, core, member, score)) return;
         int tier = Mathf.Clamp(extra.autonomy_tier, Direct, Defiant);
         float upAt = tier == Direct ? RiseAt : tier == Strongman ? DefyAt : LeaveAt;
         bool up = score >= upAt && (tier != Direct || (member.cities?.Count ?? 0) >= RiseMinCities);

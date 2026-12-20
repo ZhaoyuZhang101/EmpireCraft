@@ -1,6 +1,7 @@
 {
-  "_comment": "制宪会议上各理念政党主张的宪法条款(见 Scripts/GeneralSystems/Modern/ConstitutionSystem.cs)。按 defaults → ideologies[理念] → monarchy[理念](君主立宪时) → one_party(一党制时) → 文化包 Constitution.clauses 的顺序依次覆盖。条款：territory(Unitary/Federal) economy(PrivateProperty/Mixed/Planned) religion(Secular/StateReligion) emergency(Prohibited/Allowed) amendment(ParliamentSupermajority/Referendum/PartyCongress) term_years(5~20) max_terms(0=不限) ideology_intensity(High/Medium/Low) speech(Free/Limited/Strict) civil_service(Mixed/Professional/Spoils) farmland(Adaptive/Strict/None) grain(Local/Tribute/Central)",
+  "_comment": "制宪会议上各理念政党主张的宪法条款(见 Scripts/GeneralSystems/Modern/ConstitutionSystem.cs)。按 defaults → ideologies[理念] → monarchy[理念](君主立宪时) → one_party(一党制时) → 文化包 Constitution.clauses 的顺序依次覆盖。条款：power_center(Presidential/Parliamentary/SemiPresidential/Assembly，共和国制宪会议表决；Assembly 公民议政只许小国普选) territory(Unitary/Federal/Confederal) economy(PrivateProperty/Mixed/Planned) religion(Secular/StateReligion) emergency(Prohibited/Allowed) amendment(ParliamentSupermajority/Referendum/PartyCongress) term_years(5~20) max_terms(0=不限) ideology_intensity(High/Medium/Low) speech(Free/Limited/Strict) civil_service(Mixed/Professional/Spoils) farmland(Adaptive/Strict/None) grain(Local/Tribute/Central)",
   "defaults": {
+    "power_center": "Presidential",
     "territory": "Unitary",
     "economy": "Mixed",
     "religion": "Secular",
@@ -17,14 +18,16 @@
   },
   "ideologies": {
     "Anarchism": {
+      "power_center": "Assembly",
       "grain": "Local",
-      "territory": "Federal",
+      "territory": "Confederal",
       "amendment": "Referendum",
       "ideology_intensity": "Low",
       "speech": "Free",
       "nation": "Pluralist"
     },
     "SocialDemocracy": {
+      "power_center": "Parliamentary",
       "amendment": "Referendum",
       "speech": "Free",
       "nation": "Pluralist",
@@ -42,6 +45,7 @@
       "civil_service": "Professional"
     },
     "SocialLiberalism": {
+      "power_center": "Parliamentary",
       "amendment": "Referendum",
       "ideology_intensity": "Low",
       "speech": "Free",
@@ -56,11 +60,14 @@
       "civil_service": "Professional"
     },
     "ConservativeLiberalism": {
+      "power_center": "Parliamentary",
       "economy": "PrivateProperty",
       "speech": "Free",
       "civil_service": "Professional"
     },
-    "Centrism": {},
+    "Centrism": {
+      "power_center": "SemiPresidential"
+    },
     "Socialism": {
       "grain": "Central",
       "farmland": "Strict",
@@ -86,6 +93,7 @@
       "civil_service": "Spoils"
     },
     "ReligiousDemocracy": {
+      "power_center": "Parliamentary",
       "religion": "StateReligion"
     },
     "Authoritarianism": {
@@ -97,6 +105,7 @@
       "civil_service": "Spoils"
     },
     "Conservatism": {
+      "power_center": "SemiPresidential",
       "economy": "PrivateProperty",
       "emergency": "Allowed",
       "max_terms": "0",

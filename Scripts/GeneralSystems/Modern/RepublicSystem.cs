@@ -329,6 +329,16 @@ public static class RepublicSystem
         return true;
     }
 
+    // 革命战争打赢(见 RevolutionExportSystem)：败国推翻君主，照战胜国的理念建立共和(革命政府)。返回是否建成
+    public static bool EstablishByLiberation(Empire empire, PartyIdeology ideology)
+    {
+        if (empire?.data == null || IsRepublic(empire) || State(empire) == null || empire.CoreKingdom == null) return false;
+        FixedFaction party = PartySystem.GetParties(empire).FirstOrDefault(item => item != null && !item.Ban && item.Ideology == ideology);
+        Establish(empire, party, ideology, LeaderOf(party), OnePartyIdeologies.Contains(ideology) && party != null,
+            "republic_liberation_history");
+        return IsRepublic(empire);
+    }
+
     public static bool TryModernizeLateMonarchy(Empire empire)
     {
         if (empire?.data == null || IsRepublic(empire) || !CanAbolish(empire)) return false;
@@ -1200,6 +1210,10 @@ public static class RepublicSystem
         state.republic_since = World.world.getCurWorldTime();
         ChooseCalendar(state);
         state.one_party_id = "";
+        // 来路(用户 2026-12-20 政制)：革命、逼宫、各省联合起来的是革命政府，其余和平转型的是临时政府
+        state.republic_origin = historyKey is "republic_revolution_history" or "republic_coup_history" or
+            "regional_republic_abdication_history" or "republic_liberation_history" or "republic_capital_uprising_history" ? 1 : 2;
+        state.junta_member_ids?.Clear();
         BeginTransition(state);
 
         TransitionRegime(empire, RegimeType.Modern);
@@ -1366,7 +1380,17 @@ public static class RepublicSystem
     {
         if (!IsRepublic(empire) || IsTransitioning(empire) ||
             State(empire)?.republic_first_election_pending == true) return;
+        // 军管：主席即元首(见 JuntaSystem)
+        if (JuntaSystem.Active(empire))
+        {
+            PersonView chair = JuntaSystem.Chair(empire);
+            if (chair.Alive && (!empire.HasEmperorPerson() || empire.EmperorPerson.Id != chair.Id)) InstallHead(empire, chair);
+            return;
+        }
         if (IsParliamentaryRepublic(empire) && UpdateCeremonialHead(empire, afterElection)) return;
+        // 半总统制：总统任期内不随总理更替，大选后或出缺才换——倒阁后总理换了党就是共治(见 GovernmentForm.Cohabitation)
+        if (!afterElection && GovernmentForm.IsSemiPresidential(empire) && empire.EmperorPerson.Alive &&
+            (empire.EmperorPerson.Body == null || empire.EmperorPerson.Body.kingdom?.GetEmpire() == empire)) return;
         // 党魁、首相按人认(纯净地图下多半没有实体)：出任元首时才落成(见 InstallHead)
         PersonView head = IsOneParty(empire)
             ? LeaderOf(PartySystem.GetParties(empire).FirstOrDefault(party => party.GetID() == State(empire).one_party_id))

@@ -312,6 +312,12 @@ public static class ProvincialPoliticsSystem
             ? state.local_opposition_streak + 1
             : 0;
         ConstitutionClauses clauses = ConstitutionSystem.GetClauses(empire);
+        // 联邦再往下就是邦联(见 ConfederationSystem)
+        if (clauses?.territory == ConstitutionTerritory.Federal && ConfederationSystem.TryLoosen(empire, state.local_opposition_streak))
+        {
+            state.local_opposition_streak = 0;
+            return;
+        }
         if (state.local_opposition_streak < 2 || clauses == null ||
             clauses.territory != ConstitutionTerritory.Unitary) return;
         if (!ConstitutionSystem.AmendByGovernment(empire, ConstitutionSystem.ClauseTerritory,

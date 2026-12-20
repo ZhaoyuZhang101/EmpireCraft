@@ -96,8 +96,8 @@ public static partial class ParliamentSystem
     {
         ConstitutionalEconomyState state = GetState(empire);
         if (state == null) return false;
-        // 临时政府和制宪会议不是已选出的议会。
-        if (state.is_republic) return state.republic_transition_stage == 0;
+        // 临时政府和制宪会议不是已选出的议会；军管期间议会解散(见 JuntaSystem)
+        if (state.is_republic) return state.republic_transition_stage == 0 && !(state.junta_member_ids?.Count > 0);
         if (!RegimeManager.IsMonarchy(empire.CoreKingdom?.GetRegime()?.type)) return false;
         return state.constitutional_monarchy ||
                state.constitutional_reform_active && state.constitutional_reform_stage >= stage;

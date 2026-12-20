@@ -19,7 +19,7 @@ namespace EmpireCraft.Scripts.UI.Shell.Pages;
 // 朝局(各派、议立、奏议、清议、分裂)与天下大势(周制)见 .Court.cs，民情与细目见 .Detail.cs
 public sealed partial class EmpireSummaryPage
 {
-    public const int Brief = 0, Court = 1, People = 2, Detail = 3, Zhou = 4;
+    public const int Brief = 0, Court = 1, People = 2, Detail = 3, Zhou = 4, Government = 5;
 
     // 去本窗口的哪一页、天平的哪一格；采纳属地制度要君主本人出面，由窗口去办
     private readonly Action _redraw, _adopt;
@@ -60,23 +60,27 @@ public sealed partial class EmpireSummaryPage
         bool zhou = ZhouEraSystem.Applies(_empire);
         if (Tab == Zhou && !zhou) Tab = Brief;
         var tabs = new List<(string text, bool on, UnityAction action)>();
-        foreach ((string key, int tab) in new[] { ("brief", Brief), ("court", Court), ("people", People), ("detail", Detail) })
+        foreach ((string key, int tab) in new[] { ("brief", Brief), ("court", Court), ("people", People), ("detail", Detail), ("government", Government) })
             tabs.Add((LM.Get("empire_overview_tab_" + key), Tab == tab, () => Turn(tab)));
         if (zhou) tabs.Add((LM.Get("zhou_title"), Tab == Zhou, () => Turn(Zhou)));
         List<War> wars = Wars(realm);
         int age = MonarchyLegitimacy.Applies(_empire) ? DynasticCycleSystem.GetAge(_empire) : realm.getAge();
+        string ageNote = string.Format(LM.Get("empire_age_note"), age);
+        string warNote = wars.Count > 0 ? string.Format(LM.Get("empire_rail_wars_value"), wars.Count) : LM.Get("empire_rail_peace");
         float top = RealmShell.Head(page, tabs.ToArray(),
-            ("calendar", string.Format(LM.Get("empire_age_note"), age), ShellColors.Text, null),
-            ("swords", wars.Count > 0 ? string.Format(LM.Get("empire_rail_wars_value"), wars.Count) : LM.Get("empire_rail_peace"),
-                wars.Count > 0 ? ShellColors.Red : ShellColors.Green, LM.Get("empire_rail_wars")));
+            ("calendar", ageNote, ShellColors.Text, null),
+            ("swords", warNote, wars.Count > 0 ? ShellColors.Red : ShellColors.Green, LM.Get("empire_rail_wars")));
         switch (Tab)
         {
             case Court: DrawCourtTab(page, top); break;
             case People: DrawPeopleTab(page, top); break;
             case Detail: DrawDetailTab(page, top); break;
             case Zhou: DrawZhouTab(page, top); break;
+            case Government: DrawGovernmentTab(page, top); break;
             default: DrawBrief(page, top, wars); break;
         }
+        // 页首右边几个数的左边挂政制签(指着浮出三轴、元首、议席，点了去政制签)；最后画，浮出的那块才盖得住下面的卡
+        DrawGovernmentChip(page, page.W - (31f + Pane.TextWidth(ageNote) + 2f) - (31f + Pane.TextWidth(warNote) + 2f) - 24f);
     }
 
     // ───────── 概要 ─────────

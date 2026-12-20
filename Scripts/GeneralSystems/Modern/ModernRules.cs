@@ -169,8 +169,108 @@ public sealed class IntelRules
     public float ai_chance = 0.45f;
 }
 
+// 政制(见 GovernmentForm)：从现行制度推出元首、结构、掌权、过渡四样
+public sealed class GovernmentFormRules
+{
+    // 独裁度到多少、元首又兼执政党魁，算个人独裁
+    public float dictator_autocracy = 80f;
+    // 至多几城的城邦、小国算得上直接民主(公民议政也只许这么小的国家选)
+    public int direct_democracy_cities = 3;
+    // 国号后缀里带这些字样的算联邦、邦联一类(三种语言都写)：单一制不取，联邦制只取联邦一类，邦联只取邦联一类
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public string[] federal_words = { "联邦", "聯邦", "合众", "合眾", "Federal", "Federation", "United States" };
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public string[] confederal_words = { "邦联", "邦聯", "Confedera" };
+    // 邦联：中央分税几成(单一制六成、联邦制三成五)；成员离心过多少、每年几成机会公决退出
+    public int confederal_tax = 15;
+    public float confederal_exit_score = 45f, confederal_exit_chance = 0.25f;
+    // 联邦退成邦联：在野党连着几届控制多数省、合法性低于多少
+    public int confederal_streak = 4, confederal_legitimacy = 35;
+}
+
+// 军政府与军人集团(见 JuntaSystem)
+public sealed class JuntaRules
+{
+    // 共和国兵变：正统低于多少、头号将领兵权过几成才可能；每年的基数机会；两次之间隔几年
+    public int coup_legitimacy = 40;
+    public float coup_power = 0.35f, coup_chance = 0.2f;
+    public int coup_cooldown_years = 15;
+    // 一员将领掌兵过几成即一人主政(军政府)，否则兵权前几名成军人集团；入集团至少要几成兵权
+    public float strongman_share = 0.5f, member_share = 0.08f;
+    public int council_size = 3;
+    // 军人集团几年轮一次主席
+    public int rotate_years = 4;
+    // 还政于民：军管满几年、合法性至少多少(宪法中止本身扣 25)、街头抗争不过几级时每年的机会
+    public int restore_years = 5, restore_legitimacy = 25, restore_unrest = 1;
+    public float restore_chance = 0.3f;
+    // 街头抗争到几级、或受制裁满几年时被迫还政的机会
+    public int forced_unrest = 3, forced_sanction_years = 4;
+    public float forced_chance = 0.35f;
+    // 一人独揽：主政将领坐满几年、正统至少多少，转为一党执政的机会
+    public int dictator_years = 8, dictator_legitimacy = 30;
+    public float dictator_chance = 0.25f;
+    // 再起政变：集团头两名兵权相差不到几成时每年的机会
+    public float rival_gap = 0.1f, countercoup_chance = 0.15f;
+    // 军管期间：平时军费多拨经常收入的几成、平时兵源多征几成
+    public float army_budget = 0.1f, army_pool = 0.1f;
+}
+
+// 输出革命(见 RevolutionExportSystem)
+public sealed class RevolutionExportRules
+{
+    // 革命政府，以及革命理念一党执政、立国不满几年的国家才输出
+    public int zeal_years = 30;
+    // 每年资助一个邻国的花费(倍数)、给它的革命组织添多少、给它的工农添多少怨气
+    public float fund_cost = 0.4f, fund_org = 8f, fund_grievance = 3f;
+    // 对方正在革命时派志愿军(出兵助革命一方)的机会
+    public float volunteer_chance = 0.35f;
+    // 革命战争：每年对一个接壤君主国开战的机会；兵力至少是对方的几倍
+    public float war_chance = 0.06f, war_power = 1.2f;
+    // 反革命同盟：革命战争打起来时，挨着两边的君主国各按这个机会加入守方
+    public float league_chance = 0.3f;
+    // 党纲诉求「输出革命」施行后隔几年才能再提：革命热忱期内(见 zeal_years)、热忱期过后
+    public int claim_cooldown = 10, claim_cooldown_late = 40;
+}
+
+// 市场机制(见 MarketRegimeSystem)：宪法经济制度与产业归属合一以后的效果
+public sealed class MarketRegimeRules
+{
+    // 计划经济(国有化)：工厂产值几成；每年缺货的机会、缺货时配给的民怨
+    public float planned_output = 0.9f, shortage_chance = 0.2f, ration_grievance = 5f;
+    // 自由市场(私有化)：工厂产值几成、景气起落放大几倍
+    public float free_output = 1.05f, free_swing = 1.3f;
+    // 战时统制：生死之战(或世界大战)打满几年起统制，统制时产值几成；仗打完几年解除
+    public int war_years = 1;
+    public float war_output = 1.08f;
+    public int war_release_years = 2;
+}
+
+// 制裁的种类与损失(见 SanctionEffects)：数组下标 = 全面禁运、武器禁运、战略资源禁运、冻结资产
+public sealed class SanctionRules
+{
+    // 打到对方工厂产值、国库(每年)、火力各几成；按对外贸易依存折算(贸易对象越多被禁的越少)
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public float[] output_loss = { 0.2f, 0f, 0.08f, 0.04f };
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public float[] treasury_loss = { 0.02f, 0f, 0f, 0.06f };
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public float[] fire_loss = { 0.05f, 0.15f, 0.06f, 0f };
+    // 制裁满几年起每年给对方添多少民怨
+    public int pressure_years = 3;
+    public float grievance = 3f;
+    // 民主国家对政变上台的政府起制裁的机会
+    public float coup_sanction_chance = 0.5f;
+    // 盟友、同阵营帮着破制裁：损失抵掉几成
+    public float bust_share = 0.5f;
+}
+
 public sealed class ModernRulesConfig
 {
+    public GovernmentFormRules government_form = new();
+    public JuntaRules junta = new();
+    public RevolutionExportRules revolution_export = new();
+    public MarketRegimeRules market_regime = new();
+    public SanctionRules sanctions = new();
     public ProgramRules programs = new();
     public StatecraftRules statecraft = new();
     public EnvoyRules envoys = new();
@@ -208,6 +308,11 @@ public static class ModernRules
             _config.crises ??= new CrisisRules();
             _config.league ??= new LeagueRules();
             _config.intel ??= new IntelRules();
+            _config.government_form ??= new GovernmentFormRules();
+            _config.junta ??= new JuntaRules();
+            _config.revolution_export ??= new RevolutionExportRules();
+            _config.market_regime ??= new MarketRegimeRules();
+            _config.sanctions ??= new SanctionRules();
             return _config;
         }
     }

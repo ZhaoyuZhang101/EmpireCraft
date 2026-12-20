@@ -355,6 +355,8 @@ public static class KingdomExtension
         public int autonomy_years;
         public float autonomy_score;
         public double autonomy_since = -1d;
+        // 邦联成员自有军队(见 ConfederationSystem)：邦联时给直辖成员开了兵，不再是邦联时收回
+        public bool confederal_armed;
         public double schism_breakaway_at = -1d;
         public long schism_breakaway_empire_id = -1L;
         // 去留冷却(见 MembershipCooldown)：神力从哪个帝国、哪位宗主放出，何时；神力拉入哪个帝国、归哪位宗主，何时；
@@ -4086,7 +4088,23 @@ public static class KingdomExtension
         if (kingdom?.data == null) return "";
         KingdomExtraData data = kingdom.GetOrCreate();
         string shortName = data.custom_country_short_name?.Trim();
-        return !string.IsNullOrWhiteSpace(shortName) ? shortName : data.custom_country_prefix + kingdom.GetCustomCountryName();
+        if (!string.IsNullOrWhiteSpace(shortName)) return shortName;
+        string name = kingdom.GetCustomCountryName();
+        // 国名带君主称号、国家已改行共和的(见 RepublicNameSuffix)：简称剥掉称号
+        if (GovernmentFormLogic.MonarchTitle(name) != null && !string.IsNullOrEmpty(kingdom.RepublicNameSuffix())) name = GovernmentFormLogic.StripMonarchTitle(name);
+        return data.custom_country_prefix + name;
+    }
+
+    // 剧本把君主称号写进了国名(「比利时王国」，冷战剧本跑出共和国还叫「沙特阿拉伯王国」)：
+    // 这国的帝国已是共和国时给执政理念的国号后缀，没有的现挑一个记下(同 Empire.GetBaseEmpireFullName)；不是共和国给空
+    public static string RepublicNameSuffix(this Kingdom kingdom)
+    {
+        Empire empire = kingdom?.data == null ? null : kingdom.GetEmpire();
+        if (empire?.data == null || empire.CoreKingdom != kingdom || !RepublicSystem.IsRepublic(empire)) return "";
+        KingdomExtraData data = kingdom.GetOrCreate();
+        if (string.IsNullOrWhiteSpace(data.ideology_country_suffix))
+            data.ideology_country_suffix = PartySystem.PickCountrySuffix(empire, IdeologyFamilies.StateIdeology(empire));
+        return data.ideology_country_suffix ?? "";
     }
 
     // 全称用前缀、国号和后缀；没有自定义国号时沿用 front。
@@ -4096,6 +4114,9 @@ public static class KingdomExtension
         string prefix = kingdom?.data != null ? kingdom.GetOrCreate().custom_country_prefix : "";
         string body = prefix + (!string.IsNullOrWhiteSpace(name) ? name : front);
         string suffix = kingdom.GetCustomCountrySuffix();
+        // 国名带君主称号、已改行共和的接执政理念的国号后缀，称号由下面的国体字样合并剥掉(见 RepublicNameSuffix)
+        if (string.IsNullOrWhiteSpace(suffix) && GovernmentFormLogic.MonarchTitle(body) != null)
+            suffix = GovernmentFormLogic.RepublicTail(body, suffix, true, kingdom.RepublicNameSuffix());
         // 国名已带国体字样的不叠(见 OverallHelperFunc.MergeStateSuffix)
         OverallHelperFunc.MergeStateSuffix(ref body, ref suffix);
         return OverallHelperFunc.JoinNameParts(body, suffix);

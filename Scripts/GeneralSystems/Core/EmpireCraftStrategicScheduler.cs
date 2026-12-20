@@ -242,6 +242,7 @@ public static class EmpireCraftStrategicScheduler
     {
         StateSettlementSystem.ResetWorldState();
         ConstitutionalEconomySystem.ResetWorldState();
+        GovernmentForm.ResetWorldState();
         CliqueSystem.ResetWorldState();
         CityStabilitySystem.ResetWorldState();
         AdministrationReorganizationSystem.ResetWorldState();

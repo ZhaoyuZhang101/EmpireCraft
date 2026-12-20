@@ -3714,10 +3714,12 @@
     });
     // ================= 近代国策与外交 =================
     // 分组、参数、说明、默认值都从 ModernRules.cs 现读：代码添了参数，这一页自动跟着有
-    const MR_TITLES = { programs: "三项国策", statecraft: "制裁、峰会与援助", envoys: "邦交与承认", treaties: "条约", crises: "危机", league: "公会表决", intel: "谍报" };
+    const MR_TITLES = { government_form: "政制", junta: "军政府与军人集团", revolution_export: "输出革命", market_regime: "市场机制", sanctions: "制裁种类与损失",
+      programs: "三项国策", statecraft: "制裁、峰会与援助", envoys: "邦交与承认", treaties: "条约", crises: "危机", league: "公会表决", intel: "谍报" };
+    const MR_SANCTION = ["全面禁运", "武器禁运", "资源禁运", "冻结资产"];
     const MR_LEVELS = ["零档", "一档", "二档", "三档"], MR_ENVOY = ["断交", "未建交", "代办", "大使", "盟好"],
       MR_TREATY = ["互不侵犯", "共同防御", "贸易", "驻军", "军控"], MR_INTEL = ["窃密", "扶植", "策反", "舆论", "破坏", "接应"];
-    const MR_SLOTS = { programs: MR_LEVELS, envoys: MR_ENVOY, treaties: MR_TREATY, intel: MR_INTEL };
+    const MR_SLOTS = { programs: MR_LEVELS, envoys: MR_ENVOY, treaties: MR_TREATY, intel: MR_INTEL, sanctions: MR_SANCTION };
     function mrParse(cs) {
       if (!cs) return [];
       const root = (cs.match(/class ModernRulesConfig\s*\{([\s\S]*?)\n\}/) || [])[1] || "";

@@ -872,7 +872,8 @@ public static partial class CorpsSystem
         if (!TreasurySystem.Enabled(kingdom)) return new BudgetBase(1f, 0d, 0f);
         if (TreasurySystem.Report(kingdom).months < 3) return new BudgetBase(1f, 0d, 0f);
         // 世界大战倾国而战，照生死存亡之战拨军费；军备竞赛中平时多拨(见 WorldOrderSystem)
-        float share = !war ? PeaceBudgetShare + WorldOrderSystem.ArmsBudget(kingdom)
+        // 军管时平时也多拨(见 JuntaSystem)
+        float share = !war ? PeaceBudgetShare + WorldOrderSystem.ArmsBudget(kingdom) + JuntaSystem.ArmsBudget(kingdom)
             : WarGoalSystem.FightingForSurvival(kingdom) || WorldOrderSystem.InWorldWar(kingdom) ? SurvivalBudgetShare
             // 总体战：工业国战时经常收入全数可拨作军费(见 TotalWar)
             : Mathf.Lerp(WarBudgetShare, SurvivalBudgetShare, TotalWar(kingdom));
@@ -1106,7 +1107,7 @@ public static partial class CorpsSystem
         // 平时只征兵源的一部分(有常备军的多些)，战时全征
         // 军备竞赛中平时多征(见 WorldOrderSystem)
         float peace = (doctrine.CentralStanding || doctrine.DistrictStanding ? StandingPoolShare : PeacePoolShare) +
-                      WorldOrderSystem.ArmsPool(kingdom);
+                      WorldOrderSystem.ArmsPool(kingdom) + JuntaSystem.ArmsPool(kingdom);
         // 鞭长莫及：控制力低的城征不齐(见 AdministrativeControlSystem.Yield)
         float background = 0f;
         // 奴隶不征为兵、野人大半不征(见 SlaverySystem、GuoyeSystem)；收人头税的国家异教之民大半不征(见 ReligiousTension)；

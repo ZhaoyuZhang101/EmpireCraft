@@ -10,7 +10,9 @@ OUT = HERE.parent.parent / 'GameResources/ui/shell'
 ICONS = ('seal cash_coins banners envoy palace sentencing gentry edict bamboo military hu tablet compass crown brush ingots people market heat_flag '
          'token diet wheat water_wheel farmland broken_chain open_book cocoons book road_connect ding salt_pile whiteflag peaks sailboat minister '
          'temple calendar shield lock swords chain axe houses wall rifle_shells factory imperial_seal sword title phoenix keys party_affairs city '
-         'anchor tower flag edification governance furnace loom locomotive factories bulb flask wine staff sun envoy list list_rows calligraphy').split()
+         'anchor tower flag edification governance furnace loom locomotive factories bulb flask wine staff sun envoy list list_rows calligraphy '
+         # 政制页、外交·革命页、国库·市场页(2026-12-20)
+         'scales stamp heavy_works res_oil coins flag_map').split()
 
 
 def hall(theme, w=370, h=341):

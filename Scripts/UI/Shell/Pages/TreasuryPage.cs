@@ -13,8 +13,9 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.UI.Shell.Pages;
 
-// 国库：收支(近十二月、收支两张饼、税率、各国上供)、征税(应征实收与流失、全境合计、对账)、国债、工商(物资、市场、公司)
-public sealed class TreasuryPage
+// 国库：收支(近十二月、收支两张饼、税率、各国上供)、征税(应征实收与流失、全境合计、对账)、国债、工商(物资、市场、公司)、
+// 市场(近代主权国家：经济制度、景气、制裁，见 TreasuryPage.Market.cs)
+public sealed partial class TreasuryPage
 {
     private const int Flow = 0, Tax = 1, Debt = 2, Trade = 3;
 
@@ -57,13 +58,16 @@ public sealed class TreasuryPage
             return;
         }
         PersonView ruler = realm.RulerPerson();
-        float top = RealmShell.Head(page, new (string, bool, UnityEngine.Events.UnityAction)[]
-            {
-                (LM.Get("treasury_tab_flow"), _tab == Flow, () => Turn(Flow)),
-                (LM.Get("treasury_tab_tax"), _tab == Tax, () => Turn(Tax)),
-                (LM.Get("state_debt"), _tab == Debt, () => Turn(Debt)),
-                (LM.Get("empire_company_card"), _tab == Trade, () => Turn(Trade))
-            },
+        if (_tab == Market && !HasMarket) _tab = Flow;
+        var tabs = new List<(string, bool, UnityEngine.Events.UnityAction)>
+        {
+            (LM.Get("treasury_tab_flow"), _tab == Flow, () => Turn(Flow)),
+            (LM.Get("treasury_tab_tax"), _tab == Tax, () => Turn(Tax)),
+            (LM.Get("state_debt"), _tab == Debt, () => Turn(Debt)),
+            (LM.Get("empire_company_card"), _tab == Trade, () => Turn(Trade))
+        };
+        if (HasMarket) tabs.Add((LM.Get("treasury_tab_market"), _tab == Market, () => Turn(Market)));
+        float top = RealmShell.Head(page, tabs.ToArray(),
             ("cash_coins", MoneyDisplay.Format(_core.GetTreasuryBalance()), ShellColors.Gold, $"{LM.Get("label_national_treasury")}\n" +
                 $"{LM.Get("fiscal_available")} {MoneyDisplay.Format(StateSettlementSystem.DiscretionaryBalance(_core))}\n" +
                 $"{LM.Get("fiscal_safety_reserve")} {MoneyDisplay.Format(TreasurySystem.SafetyReserve(_core))}"),
@@ -71,6 +75,7 @@ public sealed class TreasuryPage
         if (_tab == Tax) DrawTax(page, top);
         else if (_tab == Debt) DrawDebt(page, top);
         else if (_tab == Trade) DrawTrade(page, top);
+        else if (_tab == Market) DrawMarket(page, top);
         else DrawFlow(page, top);
     }
 

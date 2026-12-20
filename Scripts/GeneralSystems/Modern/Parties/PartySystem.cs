@@ -1220,7 +1220,10 @@ public static class PartySystem
     {
         // 国号后缀词库照风俗文化(旧制犹存不改口径，见 InstitutionSystem.GetCustomsCulture)
         List<string> pool = CountrySuffixPool(InstitutionSystem.GetCustomsCulture(empire), ideology);
-        return pool.Count == 0 ? LM.Get("republic_default_suffix") : pool[Random.Range(0, pool.Count)];
+        if (pool.Count == 0) return LM.Get("republic_default_suffix");
+        // 跟政制结构走(用户 2026-12-20)：单一制不取联邦、合众国一类，联邦制取联邦一类，邦联取邦联(见 GovernmentForm)
+        return GovernmentForm.FitSuffix(pool, GovernmentForm.SuffixStructure(empire, ideology), count => Random.Range(0, count)) ??
+               pool[Random.Range(0, pool.Count)];
     }
 
     // 国号后缀词库：本文化 Party.suffix_groups 配的词库(可写"别的文化:词库名") → PartyNames/Suffix<理念>.csv

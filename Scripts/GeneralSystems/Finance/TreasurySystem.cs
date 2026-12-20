@@ -180,7 +180,7 @@ public static class TreasurySystem
         var territory = ConstitutionSystem.GetClauses(empire)?.territory;
         int centralPercent;
         if (type == RegimeType.Modern || type == RegimeType.Republic || territory.HasValue)
-            centralPercent = territory == ConstitutionTerritory.Federal ? 35 : 60;
+            centralPercent = ConfederationSystem.CentralPercent(territory);
         else if (JimiSystem.IsJimiAdministration(local))
             centralPercent = JimiSystem.CentralTaxPercent;
         else

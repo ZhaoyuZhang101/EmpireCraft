@@ -44,9 +44,8 @@ public static class EconomicCycleSystem
 
     private static int Era(Empire empire) => TechnologySystem.GetEraTier(InstitutionSystem.GetPrimaryCulture(empire));
 
-    // 统制经济：国有化的社会主义国家，不随行情起落
-    public static bool Planned(Empire empire) =>
-        State(empire)?.nationalization >= 1 && IdeologyFamilies.IsSocialist(WarlordEraSystem.GovernmentIdeology(empire));
+    // 统制经济：计划经济(国有化)与战时统制，不随行情起落(见 MarketRegimeSystem；以前只认国有化的社会主义国家)
+    public static bool Planned(Empire empire) => MarketRegimeSystem.Controlled(empire);
 
     public static bool Applies(Empire empire)
     {
@@ -339,14 +338,15 @@ public static class EconomicCycleSystem
     #region 效果
 
     // 税收(见 PopulationEconomySystem.PayTaxes)：繁荣多收一点，恐慌、萧条少收
-    public static float TaxFactor(City city) => State(city?.kingdom)?.cycle_phase switch
+    // 自由市场起落更大(见 MarketRegimeSystem.Swing)
+    public static float TaxFactor(City city) => MarketRegimeSystem.Swing(State(city?.kingdom), State(city?.kingdom)?.cycle_phase switch
     {
         Boom => 1.05f,
         Overheat => 1.1f,
         Panic => 0.75f,
         Depression => 0.85f,
         _ => 1f
-    };
+    });
 
     // 工厂开工(见 FactorySystem.Produce)：萧条开工不足；高筑关税护着本国工厂，好过一点
     public static float FactoryFactor(City city)
@@ -354,32 +354,33 @@ public static class EconomicCycleSystem
         ConstitutionalEconomyState state = State(city?.kingdom);
         if (state == null) return 1f;
         float guard = state.cycle_response == Tariff ? 0.05f : 0f;
-        return state.cycle_phase switch
+        return MarketRegimeSystem.Swing(state, state.cycle_phase switch
         {
             Overheat => 1.05f,
             Panic => 0.75f + guard,
             Depression => 0.85f + guard,
             _ => 1f
-        };
+        });
     }
 
     // 消费品、奢侈品的销路(见 CommodityMarketSystem.Book)：萧条时没人买，价格跟着跌
-    public static float DemandFactor(Kingdom kingdom) => State(kingdom)?.cycle_phase switch
+    public static float DemandFactor(Kingdom kingdom) => MarketRegimeSystem.Swing(State(kingdom), State(kingdom)?.cycle_phase switch
     {
         Boom => 1.05f,
         Overheat => 1.15f,
         Panic => 0.6f,
         Depression => 0.75f,
         _ => 1f
-    };
+    });
 
     // 阶层怨气的目标值加减(见 InstitutionSystem)：失业、破产
     public static float GrievanceShift(Empire empire, SocialClass socialClass)
     {
         ConstitutionalEconomyState state = State(empire);
         if (state == null || state.cycle_phase == None) return 0f;
+        float swing = MarketRegimeSystem.Swing(state, 2f) - 1f;
         if (state.cycle_phase is Boom or Overheat)
-            return socialClass is SocialClass.Merchant or SocialClass.Citizen or SocialClass.Labour ? -3f : 0f;
+            return socialClass is SocialClass.Merchant or SocialClass.Citizen or SocialClass.Labour ? -3f * swing : 0f;
         if (state.cycle_phase is not (Panic or Depression)) return 0f;
         float shift = socialClass switch
         {
@@ -390,6 +391,7 @@ public static class EconomicCycleSystem
             _ => 0f
         };
         if (shift <= 0f) return 0f;
+        shift *= swing;
         return state.cycle_response switch
         {
             // 以工代赈：失业的有活干；商人照旧难熬

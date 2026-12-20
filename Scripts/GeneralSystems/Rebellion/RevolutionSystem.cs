@@ -444,6 +444,9 @@ public static class RevolutionSystem
         state.revolution_tension = Mathf.Max(0f, state.revolution_tension - 8f);
     }
 
+    // 正在打的革命战争(输出革命的国家派志愿军，见 RevolutionExportSystem)
+    public static War CurrentWar(Empire empire) => RevolutionWar(empire);
+
     private static War RevolutionWar(Empire empire) => empire?.CoreKingdom?.getWars()
         ?.FirstOrDefault(war => war != null && !war.hasEnded() && RepublicSystem.IsRevolutionWar(war));
 

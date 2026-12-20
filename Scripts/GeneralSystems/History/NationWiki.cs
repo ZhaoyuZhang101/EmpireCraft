@@ -143,6 +143,7 @@ public static class NationWiki
         // 信息框
         AddFact(article, "nation_wiki_fact_people", people);
         AddFact(article, "nation_wiki_fact_regime", RegimeOf(kingdom));
+        if (fallen == null && empire != null) AddFact(article, "nation_wiki_fact_government", GovernmentForm.Name(empire));
         AddFact(article, "nation_wiki_fact_capital", capital);
         AddFact(article, "nation_wiki_fact_founded", startText);
         AddFact(article, "nation_wiki_fact_founder", founder);
@@ -202,6 +203,8 @@ public static class NationWiki
         var institutions = Section(article, Institutions);
         string regime = RegimeOf(kingdom);
         if (!string.IsNullOrWhiteSpace(regime)) institutions.Paragraphs.Add(string.Format(LM.Get("nation_wiki_regime_now"), regime));
+        string forms = FormLineage(empire);
+        if (!string.IsNullOrWhiteSpace(forms)) institutions.Paragraphs.Add(string.Format(LM.Get("nation_wiki_government_lineage"), forms));
         AddEvents(institutions, told.Where(e => e.kind == WorldChronicle.Culture || e.kind == WorldChronicle.Faith), EventsPerSection);
 
         // 六 外交与藩属
@@ -345,6 +348,15 @@ public static class NationWiki
         return OnomasticsRule.ALL_CULTURE_TRANSLATE.ContainsKey(culture) ? culture.GetCultureTranslate() : culture;
     }
 
+
+    // 政制沿革：一笔一笔"某某(年份)"，用 → 连起来；只有一笔不写
+    private static string FormLineage(Empire empire)
+    {
+        List<GovernmentFormRecord> records = empire?.data?.constitutional_economy?.government_forms;
+        if (records == null || records.Count < 2) return null;
+        return string.Join(" → ", records.Where(record => record != null && !string.IsNullOrEmpty(record.form)).Select(record =>
+            record.since >= 0d ? GovernmentForm.RecordName(record) + string.Format(LM.Get("paren_wrap"), Year(record.since)) : GovernmentForm.RecordName(record)));
+    }
     private static string RegimeOf(Kingdom kingdom)
     {
         try

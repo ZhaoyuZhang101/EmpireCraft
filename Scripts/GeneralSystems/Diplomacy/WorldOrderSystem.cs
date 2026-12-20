@@ -198,6 +198,8 @@ public static partial class WorldOrderSystem
         if (ea == null || eb == null || ea == eb) return false;
         foreach (SanctionData sanction in _data.sanctions)
         {
+            // 只有全面禁运断通商，别的种类另算损失(见 SanctionEffects)
+            if (sanction.kind != SanctionEffects.Full) continue;
             if (sanction.by_empire >= 0)
             {
                 if (sanction.target_id == ea.id && sanction.by_empire == eb.id || sanction.target_id == eb.id && sanction.by_empire == ea.id) return true;

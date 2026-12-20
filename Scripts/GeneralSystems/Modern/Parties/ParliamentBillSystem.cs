@@ -111,6 +111,8 @@ public static class ParliamentBillSystem
         }
         var coalition = new HashSet<string>(ParliamentSystem.GetCoalitionIds(empire));
         tally.GovernmentBill = sponsor != null && coalition.Contains(sponsor.GetID());
+        // 公民议政(直接民主)：议案交公决，各党的支持者只按立场投，不守党纪(见 GovernmentForm)
+        bool referendum = GovernmentForm.IsAssembly(empire);
         foreach (IGrouping<string, ParliamentSeat> group in state.parliament_seats.GroupBy(seat => seat.faction_id))
         {
             FixedFaction party = Find(empire, group.Key);
@@ -118,6 +120,7 @@ public static class ParliamentBillSystem
             int seats = group.Count();
             float stance = Stance(party, claim);
             int vote = party == sponsor ? 1
+                : referendum ? CourtIssues.StanceLevel(stance)
                 : tally.GovernmentBill && coalition.Contains(group.Key)
                     ? stance <= DisciplineBreak ? -1 : stance <= DisciplineAbstain ? 0 : 1
                     : CourtIssues.StanceLevel(stance);
@@ -128,6 +131,9 @@ public static class ParliamentBillSystem
             else tally.Abstain += seats;
         }
         tally.Passed = tally.Parties.Count == 0 || tally.Yes > tally.No;
+        // 共治(半总统制总统与总理分属两党)：政府的议案总统不签，要议会过半数(不只是赞成多过反对)才强行通过
+        if (tally.Passed && tally.GovernmentBill && tally.Parties.Count > 0 && GovernmentForm.Cohabitation(empire))
+            tally.Passed = tally.Yes * 2 > tally.Yes + tally.No + tally.Abstain;
         return tally;
     }
 

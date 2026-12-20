@@ -21,7 +21,8 @@ public enum ConstitutionPowerCenter
     SemiPresidential,   // 半总统制：元首与总理分掌
     Congress,           // 代表大会制(民主集中制)
     DualMonarchy,       // 二元君主制：有议会但内阁对君主负责
-    MilitaryJunta       // 军政府(宪法中止时)
+    MilitaryJunta,      // 旧枚举：从没用过。军管不改这一条，只中止宪法(见 JuntaSystem)，还政后照原条款
+    Assembly            // 公民议政(直接民主)：议案交全民公决，小国、普选才可选(见 GovernmentForm)
 }
 
 public enum ConstitutionHeadSelection
@@ -38,7 +39,8 @@ public enum ConstitutionSuffrage { None, Property, Male, Universal }
 
 public enum ConstitutionPartySystem { MultiParty, UnitedFront, OneParty, Banned }
 
-public enum ConstitutionTerritory { Unitary, Federal }
+// 邦联：成员保留军队、中央分税最少、成员可经公决退出(见 ConfederationSystem)
+public enum ConstitutionTerritory { Unitary, Federal, Confederal }
 
 public enum ConstitutionEconomy { PrivateProperty, Mixed, Planned }
 
@@ -145,10 +147,12 @@ public sealed class ConstitutionData
     // 玩家亲手改过的条款名(见 ConstitutionSystem.ClauseNames)：年度同步不再覆盖
     public List<string> player_locked = new();
     public List<ConstitutionAmendmentRecord> amendments = new();
-    // 宪法中止(紧急状态、政变)，后续步骤使用
+    // 宪法中止：军管期间(见 JuntaSystem)，还政后照原条款
     public bool suspended;
     public double suspended_since = -1d;
     // 宪政稳定度 0~100，后续步骤使用
     public float stability = 50f;
     public double last_sync = -1d;
+    // 权力中心由制宪会议表决定下(总统/议会/半总统/公民议政)：此后年度同步不再按元首产生方式推；旧档 false 照旧推
+    public bool power_center_drafted;
 }

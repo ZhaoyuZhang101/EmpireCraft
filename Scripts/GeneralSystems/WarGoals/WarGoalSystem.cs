@@ -111,6 +111,8 @@ public static class WarGoalSystem
     // 判定战争目标(从 Ensure 抽出来，Review 每年重算时复用同一套算式)
     private static WarGoal Decide(War war, Kingdom attacker, Kingdom defender, float strength)
     {
+        // 革命战争：攻下都城即胜，败国改建共和、附从战胜国(见 RevolutionExportSystem.ResolveWar)
+        if (war.GetEmpireWarType() == EmpireWarType.革命战争) return WarGoal.迫使附庸;
         WarGoal goal;
         int theirs = WarSituation.SideCities(defender), ours = WarSituation.SideCities(attacker);
         // 只隔着无人区的也算接壤(走得通才开得了这一仗，见 WarReach)，不走跨海那套；

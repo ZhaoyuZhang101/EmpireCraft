@@ -116,6 +116,37 @@ public static class ShellMap
         });
     }
 
+    // 按国上色的图(成员国、属国、政制页的央地与制裁国……)：color 给空的是不相干的国家，压暗；ring 描金边，flags 里的插旗
+    public static void Tinted(Pane pane, float x, float y, float width, float height, string key, ICollection<Kingdom> focus, string legend,
+        Func<Kingdom, Color32?> color, Kingdom ring, ICollection<Kingdom> flags, Func<Kingdom, string> tell, Action<Kingdom> pick) =>
+        Place(pane, x, y, width, height, key, focus, legend, (map, say) =>
+        {
+            Color32[] tones = map.Kingdoms.Select(kingdom => color(kingdom) ?? RealmMiniMap.QuietColor).ToArray();
+            var pixels = new Color32[map.Owner.Length];
+            for (int at = 0; at < pixels.Length; at++)
+            {
+                int owner = map.Owner[at];
+                pixels[at] = owner >= 0 ? tones[owner] : owner == -2 ? RealmMiniMap.Water : RealmMiniMap.Wild;
+            }
+            RealmMiniMap.Outline(map, pixels, map.Owner, owner => owner >= 0 && map.Kingdoms[owner] == ring, ShellColors.Gold);
+            var frame = new ClaimTargetMap.Frame
+            {
+                Width = map.Width, Height = map.Height, Pixels = pixels,
+                OnClick = (px, py) =>
+                {
+                    int owner = map.Owner[py * map.Width + px];
+                    if (owner >= 0) pick?.Invoke(map.Kingdoms[owner]);
+                },
+                OnHover = (px, py) =>
+                {
+                    int owner = px < 0 ? -1 : map.Owner[py * map.Width + px];
+                    say(owner < 0 ? null : tell(map.Kingdoms[owner]));
+                }
+            };
+            PlantFlags(frame, map, flags, 0);
+            return frame;
+        });
+
     // 各城分着色的图(厂区、信众、文化、封地、宣称……)：color 给空的按底色压暗；border 说哪些城算一片(空 = 按国)，只在片与片之间画界；
     // mark 给要插的小图标(空 = 不插)；点一城 pick
     public static void Cities(Pane pane, float x, float y, float width, float height, string key, IEnumerable<Kingdom> focus, string legend,

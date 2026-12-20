@@ -46,6 +46,8 @@ public static class ModernPolicySystem
         int next = Mathf.Clamp(state.nationalization + (toward > 0 ? 1 : -1), Privatized, Nationalized);
         if (next == state.nationalization) return 0;
         state.nationalization = next;
+        // 宪法经济制度跟着改(两套合一，见 MarketRegimeSystem)
+        MarketRegimeSystem.OnOwnershipChanged(empire, next);
         int proceeds = 0;
         if (next == Mixed) return 0;
         bool nationalize = next == Nationalized;
@@ -79,6 +81,7 @@ public static class ModernPolicySystem
         state.founding_nationalized = true;
         if (state.nationalization >= Nationalized) return;
         state.nationalization = Nationalized;
+        MarketRegimeSystem.OnOwnershipChanged(empire, Nationalized);
         foreach (City city in ClaimPolicySystem.Cities(empire).ToList())
             foreach (FactorySite site in FactorySystem.InCity(city)) site.state = true;
         ConglomerateSystem.Nationalize(empire);
@@ -92,13 +95,8 @@ public static class ModernPolicySystem
         _ => null
     };
 
-    // 工厂产值(见 FactorySystem.Produce)
-    public static float OutputFactor(City city) => State(city?.kingdom)?.nationalization switch
-    {
-        Nationalized => 0.9f,
-        Privatized => 1.05f,
-        _ => 1f
-    };
+    // 工厂产值(见 FactorySystem.Produce)：计划/自由市场、战时统制、受制裁(见 MarketRegimeSystem)
+    public static float OutputFactor(City city) => MarketRegimeSystem.OutputFactor(city);
 
     #region 国民教育
 

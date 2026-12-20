@@ -130,7 +130,7 @@ public sealed class DietPage
     }
 
     // 半圆席：四排，按角度从左到右排各院；席位太多就按比例折成 72 席
-    private static void Hemicycle(Pane pane, float x, float y, float width, float height, List<(int seats, Color32 color)> parts)
+    internal static void Hemicycle(Pane pane, float x, float y, float width, float height, List<(int seats, Color32 color)> parts)
     {
         int total = parts.Sum(part => part.seats);
         if (total == 0) return;
