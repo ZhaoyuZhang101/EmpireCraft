@@ -78,7 +78,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 无人区也算(2026-11-07 群友"然后还是老问题，帝国不会主动出击统一天下"，见 Borders；以前只认原版邻城，隔着无人区的各家
 // 统一者不打、共主不平定，三年后统一草草收束)。共主收拾残局掷中了却一家也动不了时记"[天下诊断] ... 收拾残局无从下手"(见 DiagnosePacify)。
 // 周室分封(ZhouEraSystem)的天下另有一套春秋战国，不在这里管。
-public static class UnificationSystem
+public static partial class UnificationSystem
 {
     private const float ContenderShare = 0.4f, PowerLead = 2f, PowerLeadMinShare = 0.08f, UnifiedShare = 0.9f,
         LostShare = 0.2f, CollapsedShare = 0.06f;
@@ -157,6 +157,7 @@ public static class UnificationSystem
         Adjacency.Clear();
         _adjacencyFrame = -1;
         _adjacencyAt = -1d;
+        ResetSway();
     }
 
     #region 查询
@@ -244,7 +245,9 @@ public static class UnificationSystem
         if (war?.data == null || war.hasEnded()) return false;
         Kingdom attacker = war.getMainAttacker(), defender = war.getMainDefender();
         return Contends(attacker, defender) || Contends(defender, attacker) ||
-               war.GetEmpireWarType() == EmpireWarType.统一 && Pacifies(attacker, defender);
+               war.GetEmpireWarType() == EmpireWarType.统一 && Pacifies(attacker, defender) ||
+               // 区域霸主的兼并之战(见 UnificationSystem.Hegemony)
+               IsSwayWar(war, attacker);
     }
 
     // holder 是天下共主，它收拾残局的天下里有 rival 这一家(年度结算记下，见 Pacify；失了天命、天下散了就不算，
@@ -301,7 +304,9 @@ public static class UnificationSystem
     public static float PushFactor(Kingdom side, Kingdom opponent)
     {
         Kingdom sovereign = Sovereign(side), foe = Sovereign(opponent);
-        if (!Alive(sovereign) || !Alive(foe) || sovereign == foe || sovereign.GetOrCreate().unify_since < 0d) return 1f;
+        if (!Alive(sovereign) || !Alive(foe) || sovereign == foe) return 1f;
+        // 区域霸主兼并霸域里的各家也快几成(见 UnificationSystem.Hegemony)
+        if (sovereign.GetOrCreate().unify_since < 0d) return SwayPush(sovereign, foe);
         float drive = Mathf.Clamp01(UnificationDrive.Of(sovereign));
         return UnifyYears(sovereign) >= LateYears
             ? Mathf.Lerp(LatePushBonus, DriveLatePushBonus, drive)
@@ -1089,6 +1094,8 @@ public static class UnificationSystem
         using (FrameProfiler.Measure("天下大势·收拾残局"))
             foreach (Realm realm in realms)
                 Pacify(realm);
+        // 区域霸业：各天下清点霸主(见 UnificationSystem.Hegemony)
+        Hegemony(realms);
         // 天下散了(都城不在任何一片天下里、天下不到八座城)的统一者：连着 UntrackedYears 年算不进天下才中辍，不再算在统一战争里。
         // 头一年照去年的对手表接着打——都城刚被攻破、据地又不到四分之一时一时算不进天下(玩家 2026-11-08 日志：韩统一第 8 年
         // 京师洛阳失守，当年就被无声清掉，打着的统一战争改名，次年从第 1 年重来)
@@ -1543,6 +1550,13 @@ public static class UnificationSystem
         WatchHeroes();
         foreach (Kingdom unifier in World.world.kingdoms.list.Where(Campaigning).ToList())
             MonthQueue.Enqueue(() => MonthUnifier(unifier));
+        // 区域霸主各自开兼并之战(见 UnificationSystem.Hegemony)
+        foreach (Kingdom hegemon in World.world.kingdoms.list.Where(Swaying).ToList())
+            MonthQueue.Enqueue(() =>
+            {
+                using var measure = FrameProfiler.Measure("天下大势·霸主开战");
+                MonthHegemon(hegemon);
+            });
         // 动荡期有统一倾向的共主按月收拾残局(用户 2026-11-07 选 C「动荡期按月挑」，见 PacifyMonthly)：天下按年度结算记下的那一片
         foreach (Realm realm in Pacifying.Values.ToList())
             MonthQueue.Enqueue(() =>

@@ -662,6 +662,11 @@ public static class KingdomExtension
         public string unified_realm = "";
         public float unify_mark;
         public double unify_mark_at = -1d;
+        // 区域霸业(见 UnificationSystem.Hegemony)：称雄一方起于何时(-1 不是霸主)、在哪个天下、霸域里的法理
+        public double sway_since = -1d;
+        public string sway_realm = "";
+        public List<long> sway_titles;
+        public bool ShouldSerializesway_titles() => sway_titles?.Count > 0;
         // 剧本定下的入主(世界地图后金入关称大清，见 CompositeEmpireService.ScriptedConquestName)：入主华夏时的国号、据有即算入关的城
         public string scripted_conquest_name = "";
         // 汉化的行政区名(剧本的都护府：安西、北庭……，"简体|英文|繁体"；用户 10-30 "把他作为一个汉化的行政区，独立后可以恢复

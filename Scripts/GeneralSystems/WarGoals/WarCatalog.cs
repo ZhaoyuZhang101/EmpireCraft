@@ -89,6 +89,7 @@ public static class WarCatalog
         else if (!string.IsNullOrEmpty(data.war_cause)) tags.Add(LM.Get("war_tag_" + data.war_cause));
         if (type == EmpireWarType.统一 || data.war_label == "unify") tags.Add(LM.Get("war_tag_unify"));
         if (data.war_label == "princes") tags.Add(LM.Get("war_tag_princes"));
+        if (data.war_label == "sway") tags.Add(LM.Get("war_tag_sway"));
         if (data.world_war) tags.Add(LM.Get("war_tag_world_war"));
         if (WarGoalSystem.Get(war) == WarGoal.侵略) tags.Add(LM.Get("war_tag_invasion"));
         return tags;

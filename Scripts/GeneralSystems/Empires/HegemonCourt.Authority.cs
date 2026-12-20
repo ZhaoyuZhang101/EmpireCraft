@@ -45,14 +45,16 @@ public static partial class HegemonCourt
         _ => -1
     };
 
-    // 每年：权威、威望各自涨落
-    private static void Wax(Empire empire, Kingdom holder)
+    // 每年：权威、威望各自涨落。当权者越压得住别镇，权威涨得越快(见 HegemonRules.YearAuthority)
+    private static void Wax(Empire empire, Kingdom holder, List<(Kingdom seat, List<Kingdom> bloc, double power)> blocs)
     {
         int grade = Grade(empire.EmperorPerson);
         Provision(empire, holder);
         AddThrone(empire, (grade > 0 ? Rules.throne_wise : grade < 0 ? Rules.throne_dull : 0f) + TributeThrone(empire) +
                          (50f - Math.Max(0f, empire.data.hegemon_throne)) * Rules.throne_settle);
-        if (holder != null) AddAuthority(empire, Rules.authority_year);
+        if (holder == null) return;
+        double power = Power(Bloc(empire, holder));
+        AddAuthority(empire, Rules.YearAuthority(power, blocs.Where(entry => !entry.bloc.Contains(holder)).Sum(entry => entry.power)));
     }
 
     #region 讨僭越

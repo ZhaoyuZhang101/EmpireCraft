@@ -110,6 +110,8 @@ public static class CityExtension
         public bool ShouldSerializepeerage() => peerage != null;
         // 那次是在统一战争里打下的(不算"一代人侵占"的数，见 AdministrativeControlSystem.GenerationConquests)
         public bool conquered_unification;
+        // 那次是同一帝国的成员之间夺的(藩镇火并，不算"一代人侵占"的数，见 AdministrativeControlSystem.MarkConquered)
+        public bool conquered_in_empire;
         // 那次是从反叛本帝国的叛军手里收复的(不算"一代人侵占"，根源没消也不放作羁縻都司，见 AdministrativeControlSystem.RootCauseResolved)
         public bool recaptured_from_rebels;
         // 异族之地(见 ForeignLandSystem)：归这个帝国(按中央记)的时间与帝国中央；-1 = 不是异族之地

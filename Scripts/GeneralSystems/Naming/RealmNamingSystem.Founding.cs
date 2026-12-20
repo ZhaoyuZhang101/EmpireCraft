@@ -612,7 +612,10 @@ public static partial class RealmNamingSystem
     }
 
     // 帝国内部改朝换代(权臣篡位、外戚代立、太后另立……，见 Empire.NewEmperor)：用篡位者的封国名(他持有的王国法理)，没有封国用美号；
-    // 宗室复辟(篡位者的宗族建过帝国)沿用旧号，不走这里。返回 false = 不是华夏、照旧规则
+    // 宗室复辟(篡位者的宗族建过帝国)沿用旧号，不走这里。返回 false = 不是华夏、照旧规则。
+    // 中央移交给篡位者自己那一国的(霸府受禅，见 HegemonCourt.Usurp)：那一国的主法理就是他受封的国(封吴王的称吴)，排在最前——
+    // 以前当成"接过来的京畿主法理"跳过，改取他受加封的别块法理(用户 2026-12-20 "本来是越封的吴王……不应该是吴朝才是最正统的吗"：
+    // 吴王受越禅，取了加封的晋，晋前朝用过再冠方位，成了东晋)
     public static bool NameUsurper(Empire empire, Actor usurper)
     {
         if (!Enabled || empire?.data == null || empire.CoreKingdom == null || !IsHuaxia(empire) ||
@@ -621,8 +624,10 @@ public static partial class RealmNamingSystem
         string fief = "";
         // 封国：他持有的王国法理(即位时接过来的京畿主法理、都城法理不算)
         KingdomTitle seatTitle = empire.CoreKingdom.GetMainTitle(), capitalTitle = empire.CoreKingdom.capital?.GetTitle();
+        if (empire.CoreTransferredTo == empire.CoreKingdom && seatTitle?.data != null && !seatTitle.isRekt() && !PlaceTitle(seatTitle))
+            fief = EmpireCoreManager.NormalizeCoreName(seatTitle.data.name);
         // 照地名起的封国不当帝国号，改用美号
-        foreach (long titleId in usurper?.GetOwnedTitle()?.ToList() ?? new List<long>())
+        foreach (long titleId in string.IsNullOrWhiteSpace(fief) ? usurper?.GetOwnedTitle()?.ToList() ?? new List<long>() : new List<long>())
         {
             KingdomTitle title = ModClass.KINGDOM_TITLE_MANAGER?.get(titleId);
             if (title == null || title == seatTitle || title == capitalTitle || PlaceTitle(title)) continue;

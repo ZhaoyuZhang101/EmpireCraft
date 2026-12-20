@@ -36,6 +36,8 @@ public class Empire : MetaObject<EmpireData>
     private Vector3 _empireCenter;
     private bool _updatingHonoraryPeerages;
     private bool _completingMinisterUsurpation;
+    // 中央正移交给这一国(见 TransferCoreTo)：它的主法理是篡位者自己的封国，定号时不当京畿跳过(见 RealmNamingSystem.NameUsurper)
+    public Kingdom CoreTransferredTo { get; private set; }
     public EmpireAddition Additions => data.additions;
     private readonly List<TileZone> _zoneScratch = new();
     private readonly int _avgCitiesPerKingdom = 3;
@@ -2073,9 +2075,12 @@ public class Empire : MetaObject<EmpireData>
         if (settledContest) _completingMinisterUsurpation = true;
         // 即位登记要新君本人：没有实体的这时落成，登记完并回
         Actor crowned = KingdomRulerSummon.Take(newCore, null, out bool freshCrowned);
+        Kingdom transferring = CoreTransferredTo;
+        CoreTransferredTo = newCore;
         try { NewEmperor(crowned); }
         finally
         {
+            CoreTransferredTo = transferring;
             _completingMinisterUsurpation = completing;
             KingdomRulerSummon.Release(crowned, freshCrowned);
         }

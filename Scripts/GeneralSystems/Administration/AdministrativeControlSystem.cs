@@ -102,6 +102,21 @@ public static class AdministrativeControlSystem
 
     private static Kingdom Realm(Kingdom kingdom) => kingdom?.GetEmpire()?.CoreKingdom ?? kingdom;
 
+    // 自主外交的世袭成员(游牧兀鲁思、世袭的埃米尔与苏丹国、封国藩镇)与自治城邦：间接统治(见 IsIndirect)，向外扩张也各算各的
+    public static bool SelfGoverning(Kingdom kingdom)
+    {
+        Empire empire = kingdom?.GetEmpire();
+        if (empire == null || kingdom == empire.CoreKingdom) return false;
+        Regime own = kingdom.GetRegime();
+        return own != null && own.IsAllowDiplomacy() &&
+               (own.GetLeaderSelectMethod() == LeaderSelectMethod.Succession || CityStateService.IsCityState(kingdom));
+    }
+
+    // 扩张算在谁头上(用户 2026-12-20 选"藩镇各算各的")：自主外交的世袭成员按它自己——以前一律按帝国中央，一帝国的藩镇共用中央的
+    // 一代人侵占上限、跟着中央过度扩张，一个藩镇夺了城，全体藩镇都不能再谋土地(盛唐那局河北、幽燕、齐鲁等七镇的侵占数一齐涨)，
+    // 互相攻伐只能逼对方称臣、要赔款，谁也做不大。别的成员仍随中央
+    private static Kingdom Expander(Kingdom kingdom) => SelfGoverning(kingdom) ? kingdom : Realm(kingdom);
+
     // 治所挪了地方(迁城，见 CityRelocationSystem)：本国(在帝国里的算整个帝国)排进队里重算路程，不等满一年
     public static void Refresh(Kingdom kingdom)
     {
@@ -149,9 +164,7 @@ public static class AdministrativeControlSystem
         if (empire == null || kingdom == empire.CoreKingdom) return false;
         if (JimiSystem.IsJimiAdministration(kingdom) || JimiSystem.IsJimiRegion(kingdom, empire)) return true;
         // 自主外交的世袭成员(游牧兀鲁思、世袭的埃米尔与苏丹国、封国藩镇)与自治城邦也是间接统治
-        Regime own = kingdom.GetRegime();
-        if (own != null && own.IsAllowDiplomacy() &&
-            (own.GetLeaderSelectMethod() == LeaderSelectMethod.Succession || CityStateService.IsCityState(kingdom))) return true;
+        if (SelfGoverning(kingdom)) return true;
         // 政体配置(indirect_rule、direct_member_types)：封建、原始部落联盟、周制(郡除外)、幕府(天领除外)的成员自治
         Regime template = RegimeManager.GetTemplate(empire.CoreKingdom?.GetRegime()?.type);
         return template?.indirect_rule == true &&
@@ -169,9 +182,11 @@ public static class AdministrativeControlSystem
         WesternRealm.OnConquered(city, receiver);
         var data = city.GetOrCreate();
         data.conquered_at = World.world.getCurWorldTime();
-        data.conquered_by = Realm(receiver).id;
+        data.conquered_by = Expander(receiver).id;
         // 调用时城还在原主手里
         data.conquered_unification = UnificationBetween(receiver, city.kingdom);
+        // 同一帝国的成员互相夺城(藩镇火并)：不算侵占别人的法理
+        data.conquered_in_empire = receiver.GetEmpire() != null && city.kingdom?.GetEmpire() == receiver.GetEmpire();
         Empire empire = Realm(receiver).GetEmpire();
         data.recaptured_from_rebels = empire != null && city.kingdom?.data != null && city.kingdom.HasRebelledAgainst(empire);
     }
@@ -221,10 +236,10 @@ public static class AdministrativeControlSystem
     public const float GenerationYears = 30f;
     public const int KingdomCoresPerGeneration = 3, EmpireCoresPerGeneration = 1;
 
-    // 本国(帝国按中央，连同成员)这一代人侵占的王国法理、帝国法理各几个
+    // 本国(帝国按中央，连同成员；自主外交的世袭成员按它自己，见 Expander)这一代人侵占的王国法理、帝国法理各几个
     public static (int kingdoms, int empires) GenerationConquests(Kingdom kingdom)
     {
-        Kingdom realm = Realm(kingdom);
+        Kingdom realm = Expander(kingdom);
         if (!Valid(realm) || World.world?.cities == null) return (0, 0);
         var titles = new HashSet<long>();
         var cores = new HashSet<EmpireCore>();
@@ -232,9 +247,10 @@ public static class AdministrativeControlSystem
         double now = World.world.getCurWorldTime();
         foreach (City city in World.world.cities.list)
         {
-            if (city?.data == null || city.isRekt() || city.kingdom?.data == null || Realm(city.kingdom) != realm) continue;
+            if (city?.data == null || city.isRekt() || city.kingdom?.data == null || Expander(city.kingdom) != realm) continue;
             var data = city.GetOrCreate();
-            if (data.conquered_by != realm.id || data.conquered_unification || data.recaptured_from_rebels || data.conquered_at < 0d || now < data.conquered_at ||
+            if (data.conquered_by != realm.id || data.conquered_unification || data.recaptured_from_rebels || data.conquered_in_empire ||
+                data.conquered_at < 0d || now < data.conquered_at ||
                 Date.getYearsSince(data.conquered_at) >= GenerationYears) continue;
             KingdomTitle title = city.GetTitle();
             if (title?.data != null) titles.Add(title.id);
@@ -268,6 +284,8 @@ public static class AdministrativeControlSystem
     // 够不着，用户 2026-10-29，见 WildernessPassage)，或本国已过度扩张
     public static bool BeyondReach(Kingdom attacker, City target)
     {
+        // 自主外交的世袭成员不跟着中央过度扩张，路程从它自己的都城量(见 Expander)
+        if (SelfGoverning(attacker)) return Beyond(attacker, target);
         Kingdom realm = Realm(attacker);
         if (!Valid(realm) || target?.data == null || target.isRekt()) return false;
         if (realm.GetOrCreate().admin_overextension > 0f) return true;
@@ -306,9 +324,10 @@ public static class AdministrativeControlSystem
 
     // 只按都城(汗庭)算、不借成员国的都城：对方的城在都城的控制范围之外(按沿直线的地形阻力估路程，隔着绕不过去的无人区的
     // 算在外；大汗东西分立用，见 EmpirePartitionSystem.KhanateSplit)
-    public static bool BeyondCourt(Kingdom kingdom, City target)
+    public static bool BeyondCourt(Kingdom kingdom, City target) => Beyond(Realm(kingdom), target);
+
+    private static bool Beyond(Kingdom realm, City target)
     {
-        Kingdom realm = Realm(kingdom);
         if (!Valid(realm) || realm.capital == null || target?.data == null || target.isRekt()) return false;
         TileZone from = CenterZone(realm.capital), goal = CenterZone(target);
         if (from == null || goal == null) return false;

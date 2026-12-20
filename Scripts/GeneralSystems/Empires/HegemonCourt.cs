@@ -181,6 +181,10 @@ public static partial class HegemonCourt
                !ConstitutionSystem.HasConstitution(empire) && !StateModernization.IsModernPower(core);
     }
 
+    // 藩镇割据只出在天下共主的王朝(用户 2026-12-20 "另外藩镇割据只有天下共主才能触发")：朝廷眼下受着天下的天命。
+    // 割据的天下一方、偏安的小朝廷崩了照旧各自立国。只管成局，已成的局不因天命后来失了就散
+    private static bool Reigns(Empire empire) => TianxiaSystem.MandateOf(empire?.CoreKingdom) != null;
+
     // 能改军府的成员(同 SouthernGarrisonSystem.Enfeoff)
     private static List<Kingdom> Candidates(Empire empire) => empire.kingdoms_list.Where(member =>
         Alive(member) && member != empire.CoreKingdom && member.cities?.Count > 0 && !member.IsFactionRebelling() && !member.IsLocalRebelling() &&
@@ -190,7 +194,7 @@ public static partial class HegemonCourt
     // 土崩瓦解破局时问：成霸府时局，不各自立国
     public static bool TryBegin(Empire empire, string why)
     {
-        if (!Rules.enabled || Active(empire) || !Fits(empire) || Candidates(empire).Count < Rules.min_lords) return false;
+        if (!Rules.enabled || Active(empire) || !Fits(empire) || !Reigns(empire) || Candidates(empire).Count < Rules.min_lords) return false;
         Begin(empire, why);
         return true;
     }
@@ -200,7 +204,7 @@ public static partial class HegemonCourt
     public static bool HoldsTogether(Empire empire)
     {
         if (Active(empire)) return true;
-        if (!Rules.enabled || !FitsRealm(empire) || Candidates(empire).Count < Rules.min_lords) return false;
+        if (!Rules.enabled || !FitsRealm(empire) || !Reigns(empire) || Candidates(empire).Count < Rules.min_lords) return false;
         if (!empire.HasEmperorPerson() || SchismSystem.StageOf(empire) == SchismSystem.Contest) return true;
         if (!TryBegin(empire, "正统崩坏")) return false;
         SchismSystem.Absorb(empire);
@@ -229,7 +233,7 @@ public static partial class HegemonCourt
     // 藩镇坐大：正统衰微时离心的道各自谋划下一步。以前只靠决议天平自己挑，这几项不急，打仗时更排不上，从没人发起
     private static void Entrench(Empire empire)
     {
-        if (!Rules.enabled || empire.Legitimacy > Rules.entrench_legitimacy || !Fits(empire) || SouthernGarrisonSystem.Active(empire) ||
+        if (!Rules.enabled || empire.Legitimacy > Rules.entrench_legitimacy || !Fits(empire) || !Reigns(empire) || SouthernGarrisonSystem.Active(empire) ||
             UnificationSystem.InGrace(empire.CoreKingdom) || !RebellionSystem.CanAttempt(empire.CoreKingdom)) return;
         int started = 0;
         foreach (Kingdom member in Candidates(empire).Where(member => member.GetKingdomType() != KingdomType.LvLing_jimizhou)
@@ -270,7 +274,7 @@ public static partial class HegemonCourt
     // 世袭军府自己坐大，朝廷已压不住
     private static void Drift(Empire empire)
     {
-        if (!Rules.enabled || !Fits(empire) || SouthernGarrisonSystem.Active(empire) || SchismSystem.Active(empire) ||
+        if (!Rules.enabled || !Fits(empire) || !Reigns(empire) || SouthernGarrisonSystem.Active(empire) || SchismSystem.Active(empire) ||
             ProvincialCollapseSystem.Active(empire) || UnificationSystem.InGrace(empire.CoreKingdom)) return;
         List<Kingdom> lords = empire.kingdoms_list.Where(kingdom => kingdom != empire.CoreKingdom && Alive(kingdom) &&
             EmpireCraftKingdomBehCheckKingdomType.IsHereditaryGarrison(kingdom, kingdom.GetRegime())).ToList();
@@ -371,19 +375,19 @@ public static partial class HegemonCourt
                 Bestow(empire, lord, RankOf(lord));
         Entrust(empire);
         SouthernGarrisonSystem.Recolor(empire);
-        Wax(empire, holder);
+        Wax(empire, holder, blocs);
         Adopt(empire, blocs);
         blocs = Blocs(empire);
         if (holder == null)
         {
-            if (!Enter(empire, blocs))
+            if (!Enter(empire, blocs) && !Proclaim(empire, null, blocs))
             {
                 Reclaim(empire, blocs);
                 Ennoble(empire, null, blocs);
             }
         }
-        else if (!Throne(empire, holder, blocs) && !Plot(empire, holder) && !Flee(empire, holder, blocs) && !Rival(empire, holder, blocs) &&
-                 !Gambit(empire, holder, blocs))
+        else if (!Throne(empire, holder, blocs) && !Proclaim(empire, holder, blocs) && !Plot(empire, holder) && !Flee(empire, holder, blocs) &&
+                 !Rival(empire, holder, blocs) && !Gambit(empire, holder, blocs))
         {
             Contest(empire, holder, blocs);
             Advance(empire, holder, blocs);
@@ -809,10 +813,11 @@ public static partial class HegemonCourt
         double power = Power(Bloc(empire, holder));
         HegemonRules.Throne wish = Rules.WantsThrone(Rules.Unified(rivals, share, alone), data.powerful_minister_stage, data.hegemon_authority,
             YearsSince(data.hegemon_king_at), power, blocs.Where(entry => Resists(entry, holder, power)).Sum(entry => entry.power),
-            ruler.Stat("intelligence"), YearsSince(data.hegemon_since));
+            ruler.Stat("intelligence"), YearsSince(data.hegemon_since), out float chance);
         if (wish == HegemonRules.Throne.Wait) return false;
         bool rash = wish == HegemonRules.Throne.Rash;
-        if (UnityEngine.Random.value >= (rash ? Rules.rash_chance : Rules.accept_chance)) return false;
+        // 越强越等不及(用户 2026-12-20 "越强篡位或者独立的概率越大")
+        if (UnityEngine.Random.value >= chance) return false;
         return Usurp(empire, holder, blocs.Where(entry => Resists(entry, holder, power)).ToList(), rash);
     }
 
@@ -829,9 +834,25 @@ public static partial class HegemonCourt
         if (foes.Count > 0 && SecessionGate.Forbids("篡位群攻", empire.GetEmpireFullName())) return false;
         PersonView ruler = holder.RulerPerson();
         string oldName = empire.GetEmpireFullName(), rulerName = ruler.Name;
-        double power = Power(Bloc(empire, holder));
-        // 不服的几镇合起来也不成气候：都改奉新朝
-        if (foes.Sum(entry => entry.power) < power * Rules.patron_ratio) foes = new List<(Kingdom seat, List<Kingdom> bloc, double power)>();
+        List<Kingdom> ours = Bloc(empire, holder);
+        double power = Power(ours);
+        // 余下的各镇到这一刻各自掂量：远在一方的、据有一方的更不肯奉新朝(见 HegemonRules.RefuseChance)
+        var regions = new HashSet<Kingdom>();
+        foreach (var entry in Blocs(empire))
+        {
+            if (entry.bloc.Contains(holder)) continue;
+            (float held, float within) = KinHold(entry.bloc);
+            bool region = Rules.Region(held, within);
+            if (region) regions.Add(entry.seat);
+            if (foes.Any(foe => foe.seat == entry.seat)) continue;
+            bool far = !entry.bloc.Any(member => Borders(ours, member));
+            if (UnityEngine.Random.value >= Rules.RefuseChance(far, region, Friendly(entry.seat, holder), empire.data.hegemon_throne)) continue;
+            foes.Add(entry);
+            LogService.LogInfo($"{Tag} {entry.seat.GetKingdomName()} 不奉 {rulerName}({(far ? "远在一方" : "接壤")}{(region ? "、据有一方" : "")})");
+        }
+        // 不服的几镇合起来也不成气候：都改奉新朝，远在一方又据有一方的照旧不奉
+        if (foes.Sum(entry => entry.power) < power * Rules.patron_ratio)
+            foes = foes.Where(entry => regions.Contains(entry.seat) && !entry.bloc.Any(member => Borders(ours, member))).ToList();
         // 前朝还在位时先挑好宗室：别镇里最强的一方拥立幼主，不奉新朝的都跟过去，不各自立国
         Empire loyal = null;
         Kingdom patron = null;
@@ -900,6 +921,16 @@ public static partial class HegemonCourt
         if (risen.Count == 0) return;
         List<string> names = risen.Select(lord => called.TryGetValue(lord, out string name) ? name : lord.GetKingdomName()).ToList();
         Say(empire, risen[0].RulerPerson(), risen[0], "hegemon_coalition_history", true, Join(names), newName);
+        // 前朝已亡、没有宗室可奉的：据有一方的就地称帝(区域霸主称帝)
+        if (loyal != null) return;
+        foreach (Kingdom lord in risen)
+        {
+            if (!Alive(lord) || lord.IsEmpire() || lord.IsInEmpire()) continue;
+            (float held, float within) = KinHold(new List<Kingdom> { lord });
+            if (!Rules.ProclaimsAfter(lord.cities?.Count ?? 0, held, within) || UnityEngine.Random.value >= Rules.proclaim_after) continue;
+            string before = called.TryGetValue(lord, out string name) ? name : lord.GetKingdomName();
+            Crown(empire, lord, before, held, "篡位后不奉新朝");
+        }
     }
 
     // 一方势力脱离帝国自成一方：兼镇到了帝国外头没有都督可言，各镇并进主镇。没封过王的仍称军(见 CalcKingdomType)。没走成为空

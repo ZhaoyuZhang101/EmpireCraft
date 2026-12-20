@@ -45,14 +45,26 @@ public sealed class HegemonRules
     public float authority_enter = 12f, authority_contest = 25f, authority_year = 1f, authority_edict = 10f, authority_submit = 4f,
         authority_crusade = 25f, authority_crusade_city = 3f, authority_guard = 6f, authority_loss = 15f, authority_defied = 3f,
         authority_heir = 0.6f;
+    // 越强涨得越快(用户 2026-12-20 "越强篡位或者独立的概率越大"；以前一年只涨 1，入京 12 起步，封国公要二十多年、九锡要近九十年)：
+    // 每年再按国力压过别镇合计的倍数加，每倍加 authority_dominance，至多按 dominance_cap 倍算
+    public float authority_dominance = 6f, dominance_cap = 2f;
     // 封国公、加九锡封王要多少权威；加九锡满几年才受禅
     public float duke_authority = 35f, king_authority = 100f;
     public int accept_years = 2;
     // 受禅要压得住会起兵的别镇(合计国力的几倍)；占天下几成算归一；每年的机会
     public float accept_power = 1.1f, unified_share = 0.9f, accept_chance = 0.5f;
-    // 等不及的：智谋不过多少、掌朝满几年、国力至少有别镇合计几成、每年的机会
+    // 等不及九锡的(用户 2026-12-20 "越强篡位概率越大""称帝的门槛可以定高点")：掌朝满几年、封了国公，国力至少是会起兵的别镇合计的
+    // rash_power 倍；智谋不过 dull_intelligence 的不等封公，门槛乘 dull_rash。每年的机会按倍数涨：rash_chance × 倍数/门槛，
+    // 智谋短浅的再加倍，至多 rash_max。受禅的机会也按倍数涨：accept_chance × 倍数/accept_power
     public int dull_intelligence = 3, rash_years = 5;
-    public float rash_power = 0.6f, rash_chance = 0.15f;
+    public float rash_power = 1.2f, dull_rash = 0.5f, rash_chance = 0.12f, rash_max = 0.5f;
+    // 区域霸主称帝(用户 2026-12-20 "一个是区域霸主称帝一个是篡位称帝""称帝的门槛可以定高点""称帝算法可以把法理亲疏考虑进去")：
+    // 不挟天子的一方，成局满几年、至少几城；国力至少是当权者(没人挟制时是朝廷)连同接壤各镇合计的 proclaim_power 倍；
+    // 据有一方：起家那块法理与它的同系各块(亲疏够同系)里占几成城、自家的城又有几成在这一片里。
+    // 每年的机会 = proclaim_chance × 国力倍数 × 同系占比/门槛，至多 proclaim_max。
+    // 篡位之后起兵不奉新朝的各镇：够据有一方、城数的，按 proclaim_after 的机会就地称帝
+    public int proclaim_years = 5, proclaim_cities = 8;
+    public float proclaim_power = 1f, proclaim_kin = 0.6f, proclaim_core = 0.6f, proclaim_chance = 0.08f, proclaim_max = 0.35f, proclaim_after = 0.5f;
     // 时局里谁称帝都先掂量别的节度使：国力不到别镇合计几成的不称
     public float deter_ratio = 0.7f;
     // 号召诸镇讨僭越：每年的机会；应召的机会 = 底数 + 权威每点加多少，交好的再加、接壤的再加；一次至多几镇
@@ -79,8 +91,13 @@ public sealed class HegemonRules
     public float throne_settle = 0.08f;
     // 法理须请封：节度使没受封不得自取王国法理；脱离帝国的旧镇在时局头几年里也一样
     public int grant_years = 20;
-    // 不奉新朝的几镇合计不到篡位者几成的，也都改奉新朝；够的推最强一家拥立前朝幼主
-    public float patron_ratio = 0.25f;
+    // 不奉新朝的几镇合计不到篡位者几成的，也都改奉新朝(远在一方又据有一方的照旧不奉)；够的推最强一家拥立前朝幼主。
+    // 以前是两成五，一个兼领了大半军府的权臣篡位，各镇凑不够就一齐投了新朝
+    public float patron_ratio = 0.1f;
+    // 受禅那一刻，没算在会起兵里的各镇各自掂量(用户 2026-12-20 "他称帝后为什么所有的诸侯就瞬间并进去了，居然没一个不服的"
+    // "而且他可是篡位啊 诸侯就这么投降了")：不奉新朝的机会 = 底数，前朝天子的威望每点加多少，不与篡位者接壤(鞭长莫及)、
+    // 据有一方(见 proclaim_kin、proclaim_core)各加，与他交好的减，至多 refuse_max
+    public float refuse_base = 0.1f, refuse_throne = 0.004f, refuse_far = 0.2f, refuse_region = 0.25f, refuse_good = 0.2f, refuse_max = 0.8f;
     // 还没篡位时另立宗室：至少是当权者几成、每年的机会、掌朝头几年不另立
     public float rival_ratio = 0.7f, rival_chance = 0.03f;
     public int rival_grace_years = 4;
@@ -130,12 +147,51 @@ public sealed class HegemonRules
 
     public enum Throne { Wait, Accept, Rash }
 
+    // 国力是对方的几倍，至多按 dominance_cap 算；对方没有兵按满算
+    public double Dominance(double power, double others) => others <= 0d ? dominance_cap : Math.Min(dominance_cap, Math.Max(0d, power / others));
+
+    // 当权者这一年涨的权威
+    public float YearAuthority(double power, double others) => authority_year + authority_dominance * (float)Dominance(power, others);
+
     // 称不称帝：忌惮的是别的节度使，不是天子。加过九锡、满了年头，权威仍满、压得住会起兵的别镇(或天下已归一)才受禅；
-    // 智谋短浅的等不到权威攒满，但也得有别镇合计的几成
+    // 等不及的要封了国公、兵力压过会起兵的别镇(智谋短浅的不等封公、门槛减半)
     public Throne WantsThrone(bool unified, int stage, float authority, int kingYears, double power, double foes, int intelligence, int years) =>
-        stage >= StageKing && kingYears >= accept_years && (unified || authority >= king_authority * 0.8f && power >= foes * accept_power)
-            ? Throne.Accept
-            : !unified && intelligence <= dull_intelligence && years >= rash_years && power >= foes * rash_power ? Throne.Rash : Throne.Wait;
+        WantsThrone(unified, stage, authority, kingYears, power, foes, intelligence, years, out _);
+
+    // chance：这一年真动手的机会，越强越大
+    public Throne WantsThrone(bool unified, int stage, float authority, int kingYears, double power, double foes, int intelligence, int years, out float chance)
+    {
+        chance = 0f;
+        if (stage >= StageKing && kingYears >= accept_years && (unified || authority >= king_authority * 0.8f && power >= foes * accept_power))
+        {
+            chance = unified ? 0.95f : Math.Min(0.95f, accept_chance * (float)(Dominance(power, foes) / accept_power));
+            return Throne.Accept;
+        }
+        bool dull = intelligence <= dull_intelligence;
+        float bar = rash_power * (dull ? dull_rash : 1f);
+        if (unified || years < rash_years || !dull && stage < StageDuke || power < foes * bar) return Throne.Wait;
+        chance = Math.Min(rash_max, rash_chance * (float)(Dominance(power, foes) / bar) * (dull ? 2f : 1f));
+        return Throne.Rash;
+    }
+
+    // 区域霸主称帝这一年的机会；不够格为 0。foes：当权者(没人挟制时是朝廷)连同接壤各镇合计；
+    // kinHeld：起家那片同系法理里占几成城；kinWithin：自家的城几成在那一片里
+    public float ProclaimChance(int years, int cities, double power, double foes, float kinHeld, float kinWithin)
+    {
+        if (years < proclaim_years || cities < proclaim_cities || kinHeld < proclaim_kin || kinWithin < proclaim_core) return 0f;
+        if (power < foes * proclaim_power) return 0f;
+        return Math.Min(proclaim_max, proclaim_chance * (float)Dominance(power, foes * proclaim_power) * kinHeld / proclaim_kin);
+    }
+
+    // throne：前朝天子的威望(0~100)
+    public float RefuseChance(bool far, bool region, bool good, float throne) =>
+        Math.Max(0f, Math.Min(refuse_max, refuse_base + Math.Max(0f, throne) * refuse_throne + (far ? refuse_far : 0f) +
+                                          (region ? refuse_region : 0f) - (good ? refuse_good : 0f)));
+
+    public bool Region(float kinHeld, float kinWithin) => kinHeld >= proclaim_kin && kinWithin >= proclaim_core;
+
+    // 篡位后不奉新朝的一镇能不能就地称帝(据有一方、城够)
+    public bool ProclaimsAfter(int cities, float kinHeld, float kinWithin) => cities >= proclaim_cities && Region(kinHeld, kinWithin);
 
     // 时局里称帝：国力不到别的节度使合计几成的不敢
     public bool Deters(double power, double others) => others > 0d && power < others * deter_ratio;

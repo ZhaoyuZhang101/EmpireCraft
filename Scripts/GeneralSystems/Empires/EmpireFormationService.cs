@@ -604,6 +604,38 @@ public static class EmpireFormationService
 
     #endregion
 
+    // 称帝落地(AI 筹备称帝、霸府里区域霸主称帝共用，见 HegemonCourt.Crown)：资格由调用方查过。没成为空。
+    // 路线在称帝这一刻最终确定：定国号(SelectFoundingEmpireName 读取)、初始天命与诸国表态都按它来；一条都不合的用 fallback，
+    // 再没有就用筹备时定的
+    public static Empire Proclaim(Kingdom kingdom, EmpireFormationRoute fallback = EmpireFormationRoute.None)
+    {
+        if (kingdom?.data == null || kingdom.isRekt()) return null;
+        EmpireFormationRoute route = GetBestRoute(kingdom);
+        if (route == EmpireFormationRoute.None) route = fallback != EmpireFormationRoute.None ? fallback : kingdom.GetOrCreate().empire_formation_route;
+        kingdom.GetOrCreate().empire_formation_route = route;
+        Alliance foundingAlliance = kingdom.hasAlliance() ? kingdom.getAlliance() : null;
+        List<Kingdom> allianceMembers = foundingAlliance?.kingdoms_hashset?.ToList() ?? new List<Kingdom>();
+        List<Kingdom> coRuledRealms = KingdomRulers.RealmsOf(kingdom.RulerPerson())
+            .Where(realm => realm != kingdom && !realm.IsEmpire() && !realm.IsInEmpire()).ToList();
+        // 同文化可以有多个帝国并立；主法理在别国核心里的是僭越称帝，先用临时核心，正统之争胜出后再接管原核心
+        Empire contested = GetSeatCoreEmpire(kingdom);
+        // 据有法理(华夏)：主法理所在帝国法理空闲先绑它，否则绑据三分之二的那个；那个还被旧朝占着就对它僭越(见 RealmNamingSystem)
+        EmpireCore bindCore = null;
+        bool forceNewCore = contested != null;
+        if (route == EmpireFormationRoute.Dominion)
+            contested = RealmNamingSystem.PlanDominionBinding(kingdom, contested, out bindCore, out forceNewCore);
+        Empire empire = ModClass.EMPIRE_MANAGER?.NewEmpire(kingdom, allowCultureRival: true, forceNewCore: forceNewCore, bindCore: bindCore);
+        if (empire == null)
+        {
+            kingdom.GetOrCreate().empire_formation_route = EmpireFormationRoute.None;
+            return null;
+        }
+        CompleteFormation(empire, kingdom, route, foundingAlliance, allianceMembers, coRuledRealms);
+        if (contested != null) ImperialLegitimacyChallengeService.DeclareUsurpation(empire, contested);
+        RealmNamingSystem.AfterProclaimed(empire);
+        return empire;
+    }
+
     #region 称帝之后
 
     // 新帝国建立后调用(剧情路线)：定初始天命、处理原同盟成员、同文化不服者记仇与结盟。

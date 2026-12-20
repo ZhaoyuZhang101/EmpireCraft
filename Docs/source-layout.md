@@ -39,7 +39,7 @@
 | `EmpireLaw` | 律法、量刑、罪案 |
 | `Factions` | 派系与诉求 |
 | `Decisions` | 决议与大政 |
-| `Empires` | 立国称帝、天下、法理、统一、分治、南渡、多京、霸府时局(`HegemonCourt.*`，规则在根目录 `HegemonRules.json`) |
+| `Empires` | 立国称帝、天下、法理、统一、分治、南渡、多京、霸府时局(`HegemonCourt.*`，规则在根目录 `HegemonRules.json`)、区域霸业(`UnificationSystem.Hegemony`，规则在根目录 `RegionHegemonyRules.json`) |
 | `Vassals` | 附庸、分封、羁縻、朝贡，高寒高原之国的称臣受封(规则在根目录 `PlateauRules.json`) |
 | `Administration` | 行政区划、控制力、飞地、异族之地；省与省之间孤悬的城怎么并(规则在根目录 `ProvinceRules.json`) |
 | `Diplomacy` | 邦交、同盟、质子、世界格局；`Modern` 近代的邦交、条约、危机、公会表决、谍报 |
