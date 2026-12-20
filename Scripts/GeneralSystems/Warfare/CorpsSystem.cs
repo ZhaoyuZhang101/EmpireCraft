@@ -147,6 +147,8 @@ public static partial class CorpsSystem
         _calmStretch = 1;
         GeneralMoves.Clear();
         Paths.Clear();
+        Journeys.Clear();
+        Refilled.Clear();
         MarchRates.Clear();
         MarchBlocked.Clear();
         PathFailures.Clear();
@@ -1736,6 +1738,7 @@ public static partial class CorpsSystem
         // 新兵冲淡老兵(见 CorpsVeterancy)
         CorpsVeterancy.Dilute(corps, corps.strength, taken);
         corps.strength += taken;
+        if (taken > 0f) NoteRefill(corps);
         if (taken > 0f) CityPopulationSystem.InvalidateHouseholdCaches();
     }
 
@@ -2413,6 +2416,7 @@ public static partial class CorpsSystem
                     if (!corps.embarked) MarchBlocked[corps.id] = target;
                     break;
                 }
+                NoteStep(corps);
                 // 迈进了新的一块：下一拍按新地块的速度走，兵牌也按它往前插值(以前照旧地块的速度，
                 // 从大路走进山地、荒野时兵牌先冲过头、结算后再往回拉)
                 MarchBlocked.Remove(corps.id);
@@ -3595,15 +3599,72 @@ public static partial class CorpsSystem
         if (corps == null || corps.embarked || corps.pocket_months > 0) return -1;
         TileZone here = Zone(corps), target = FrontSystem.TargetZone(corps);
         if (here == null || target == null || here == target) return -1;
-        float left = Paths.TryGetValue(corps.id, out var cached) && cached.target == target.id && cached.path.Count >= 2 && cached.path[0] == here.id
-            ? cached.path.Count - 1
-            : ZoneDistance(here, target);
+        float left = ZonesLeft(corps, here, target);
         float rate = MarchRates.TryGetValue(corps.id, out float now) && now > 0f
             ? now
             : MarchZonesPerSecond * CorpsArmSystem.Speed(CorpsArmSystem.Of(corps));
         if (rate <= 0f) return -1;
         float seconds = Mathf.Max(0f, left - corps.march_progress) / rate;
         return Mathf.Max(1, Mathf.CeilToInt(seconds / 5f));
+    }
+
+    // 到目标还有几块地：有缓存的路线按路线，没有按直线
+    private static float ZonesLeft(CorpsData corps, TileZone here, TileZone target) =>
+        Paths.TryGetValue(corps.id, out var cached) && cached.target == target.id && cached.path.Count >= 2 && cached.path[0] == here.id
+            ? cached.path.Count - 1
+            : ZoneDistance(here, target);
+
+    // 这一趟(同一件差事、同一座城)走过了几块地，地图上的箭头按它画走完几成(见 FrontSystem.ArrowOf)。
+    // 换了差事从头记；不存档，读档后从眼下的位置算起。best 是画出来过的最大份额：半路改走绕远的路、
+    // 前面挤满走不动时攒着的进度清零，都不往回缩
+    private static readonly Dictionary<long, (string task, long sector, int zones, float best)> Journeys = new();
+    private const int MaxJourneys = 8192;
+
+    private static void NoteStep(CorpsData corps)
+    {
+        if (corps.task == "reserve") return;
+        if (Journeys.Count > MaxJourneys) Journeys.Clear();
+        bool same = Journeys.TryGetValue(corps.id, out var journey) && journey.task == corps.task && journey.sector == corps.sector_city_id;
+        int zones = same ? journey.zones + 1 : 1;
+        TileZone here = Zone(corps), target = FrontSystem.TargetZone(corps);
+        float share = here == null || target == null ? 0f : zones / (zones + ZonesLeft(corps, here, target));
+        Journeys[corps.id] = (corps.task, corps.sector_city_id, zones, same ? Mathf.Max(journey.best, share) : share);
+    }
+
+    // 眼下真的在走(到了的、前面堵着走不动的不算)
+    public static bool OnTheMove(CorpsData corps) =>
+        corps != null && !corps.embarked && corps.zone_id != corps.target_zone_id && MarchRates.TryGetValue(corps.id, out float rate) && rate > 0f;
+
+    // 上回补进新兵的时候：几个月里补过、还没满编的算正在补兵(地图上画新兵入营，见 FrontSystem.PoseOf)。不存档
+    private static readonly Dictionary<long, double> Refilled = new();
+    private const int RefillMonths = 3;
+    private const float RefillFull = 0.97f;
+
+    private static void NoteRefill(CorpsData corps)
+    {
+        if (Refilled.Count > MaxJourneys) Refilled.Clear();
+        Refilled[corps.id] = World.world.getCurWorldTime();
+    }
+
+    public static bool Refilling(CorpsData corps) =>
+        corps != null && corps.strength < corps.full * RefillFull && Refilled.TryGetValue(corps.id, out double at) && Date.getMonthsSince(at) <= RefillMonths;
+
+    // 奔着眼下的差事走完几成(0~1)；海上按航线的段数
+    public static float MarchShare(CorpsData corps)
+    {
+        if (corps == null) return 0f;
+        if (corps.embarked) return corps.sea_route == null || corps.sea_route.Count == 0 ? 0f : Mathf.Clamp01(corps.sea_step / (float)corps.sea_route.Count);
+        TileZone here = Zone(corps), target = FrontSystem.TargetZone(corps);
+        if (here == null || target == null || here == target) return 1f;
+        bool same = Journeys.TryGetValue(corps.id, out var journey) && journey.task == corps.task && journey.sector == corps.sector_city_id;
+        int walked = same ? journey.zones : 0;
+        float total = walked + ZonesLeft(corps, here, target);
+        // 走不动的军(前面挤满、断粮)进度攒满又清零，不算进来
+        float step = MarchRates.ContainsKey(corps.id) ? Mathf.Clamp01(corps.march_progress) : 0f;
+        float share = total <= 0f ? 1f : Mathf.Clamp01((walked + step) / total), best = same ? journey.best : 0f;
+        if (share <= best) return best;
+        if (corps.task != "reserve" && Journeys.Count <= MaxJourneys) Journeys[corps.id] = (corps.task, corps.sector_city_id, walked, share);
+        return share;
     }
 
     private static void MoveGeneral(CorpsData corps)

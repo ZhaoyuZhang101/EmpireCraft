@@ -12,6 +12,7 @@ namespace EmpireCraft.Scripts.GamePatches;
 // 原版的战争标记(箭头 + 刀盾图标)从主攻方都城画到主守方都城：大国的都城离前线很远，
 // 箭头横跨大半张地图，看起来像隔着别国开战。改为画在两边离得最近的两座城之间
 // (帝国一方连同成员国的城一起算)，刀盾图标也放在这两座城上。最近的一对城每两秒重找一次。
+// 屏上已经有这场仗的军团箭头(见 CorpsArrows)时不画这一支，免得两种箭头各指各的；还没出兵的仗照画。
 public class WarMarkerPatch : GamePatch
 {
     public ModDeclare declare { get; set; }
@@ -81,6 +82,9 @@ public class WarMarkerPatch : GamePatch
             // 两边够不着的不画(见 WarReach，久不接触自会判和)
             if (war.hasEnded() || war.isTotalWar() || EmpireCraft.Scripts.GeneralSystems.WarReach.IsFar(war)) continue;
             if (hovered == null && !Shown.Contains(war)) continue;
+#if !EC_SERVER
+            if (EmpireCraft.Scripts.UI.Components.CorpsMapRenderer.ShowsArrowsOf(war)) continue;
+#endif
             float alpha = 1f;
             if (hovered != null)
             {
