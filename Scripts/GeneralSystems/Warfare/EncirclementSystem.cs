@@ -192,6 +192,13 @@ public static class EncirclementSystem
         Surrender(kingdom, corps, zone);
     }
 
+    // 守着的孤城开城，城里的军随城投降(见 FrontSystem.CutOff)
+    public static void LayDown(Kingdom kingdom, CorpsData corps, TileZone zone)
+    {
+        Seen.Clear();
+        Surrender(kingdom, corps, zone);
+    }
+
     private static void Surrender(Kingdom kingdom, CorpsData corps, TileZone zone)
     {
         Kingdom captor = Captor(kingdom, zone);

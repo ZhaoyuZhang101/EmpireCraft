@@ -20,5 +20,8 @@
   "hungry_supply": 0.5,
   "invest_loss": 0.2,
   "invest_org": 0.15,
-  "invest_tightness": 0.7
+  "invest_tightness": 0.7,
+  "pocket_months": 1,
+  "pocket_garrison_months": 3,
+  "pocket_cities": 5
 }

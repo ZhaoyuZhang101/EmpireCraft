@@ -94,6 +94,8 @@ public static class EmpireCraftStrategicScheduler
         // 高寒高原之国看正统与门户来朝(每年，见 PlateauTributary)
         FrameJobs.Run("高原来朝", FrameJobs.Priority.Low, PlateauTributary.Tick);
         FrameJobs.Run("飞地年度维护", FrameJobs.Priority.Low, ExclaveMaintenanceSystem.Tick);
+        // 断了补给的孤城开城归降(每月，每帧至多一国，见 FrontSystem.CutOff)
+        FrameJobs.Run("孤城归降", FrameJobs.Priority.Low, FrontSystem.CutOffTick);
         FrameJobs.Run("行政控制力", FrameJobs.Priority.Low, AdministrativeControlSystem.Tick, measure: false);
         // 水土：游牧离草、定居入草(每帧至多一个政权，一年一次，见 ShuiTuSystem)
         FrameJobs.Run("水土", FrameJobs.Priority.Low, ShuiTuSystem.Tick, measure: false);

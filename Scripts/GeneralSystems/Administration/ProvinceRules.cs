@@ -14,6 +14,9 @@ public sealed class ProvinceRules
     // 开局之后每个帝国每年至多并几片(开局那一回不限)，免得版图一夜大变
     public int yearly_folds = 2;
 
+    // 一国隔在别国境内的飞地：四邻的陆地有这么多是同一家的，就算被它围死，整片划给它(见 ExclaveMaintenanceSystem)
+    public float enclosed_share = 0.9f;
+
     public const string FileName = "ProvinceRules.json";
     private static ProvinceRules _config;
 

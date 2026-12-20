@@ -135,6 +135,7 @@ public static partial class FrontSystem
         _assignFrame = -1;
         ResetLandings();
         ResetEngagements();
+        ResetCutOff();
         ResetParallel();
     }
 

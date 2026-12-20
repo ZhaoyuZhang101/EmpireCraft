@@ -12,7 +12,10 @@ using NeoModLoader.services;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
 
-// 两种人口模式共用年度维护。按区域邻接分帧扫描，跨封国的帝国陆路也算连通。
+// 两种人口模式共用年度维护。每帧至多审一国、一次审完(见 RealmPieces)，跨封国的帝国陆路也算连通。
+// 被围的飞地归围它的国(用户 2026-12-21 截图越境内嵌着辽的城："战争结束后被包围的飞地直接打包送给包围他的国家不就好了")：
+//   · 四邻的陆地有 ProvinceRules.enclosed_share 以上是同一家(帝国连同各成员、从属国)的、又不靠外海的一片，连城带成员国整片划给它，
+//     帝国的照战后分配分给各行政区；夹在几国之间的、靠海的照旧自立(下面)。两边还在打仗的不划，断了补给由战线管(见 FrontSystem.CutOff)；
 // 飞地独立(用户 2026-10-27 截图西辽汗国"飞地维护 202 区域"："都说了飞地要独立""这个西遼汗国的地盘隔这么远")：
 //   · 与都城同在一块陆地、却被别国隔开的陆上飞地，每年结算时整片自立——整个在这片里的成员国连国离开帝国，
 //     本国的无人区(挂在本国法理上的，见 WildernessSystem.OwnerOf；用户 2026-10-29 "取得这个法理的国家就把这些无人区算作本国范围")
@@ -30,18 +33,11 @@ public static class ExclaveMaintenanceSystem
     {
         public Kingdom realm;
         public City capital;
-        public City[] cities;
-        public int cityCursor, zoneCursor;
-        public readonly HashSet<TileZone> zones = new();
-        public readonly HashSet<TileZone> seen = new();
-        public readonly Queue<TileZone> frontier = new();
-        public readonly List<List<TileZone>> components = new();
-        public IEnumerator<TileZone> roots;
-        public List<TileZone> component;
+        public List<List<TileZone>> components;
     }
 
-    private static readonly Dictionary<long, Audit> Audits = new();
     private static readonly Queue<long> Pending = new();
+    private static readonly HashSet<long> Queued = new();
     private static Kingdom Realm(Kingdom kingdom) => kingdom?.GetEmpire()?.CoreKingdom ?? kingdom;
 
     // 本国(连同本帝国成员)法理上的无人区
@@ -51,7 +47,7 @@ public static class ExclaveMaintenanceSystem
     private static bool Valid(City city, Kingdom realm) => city?.data != null && !city.isRekt() &&
         !AncientWarfareCompatibility.OwnsObject(city) && Realm(city.kingdom) == realm;
 
-    public static void ResetWorldState() { Audits.Clear(); Pending.Clear(); }
+    public static void ResetWorldState() { Queued.Clear(); Pending.Clear(); }
 
     public static void ModeChanged()
     {
@@ -72,13 +68,12 @@ public static class ExclaveMaintenanceSystem
     {
         if (kingdom?.data == null || kingdom.isRekt() ||
             AncientWarfareCompatibility.Owns(kingdom) || Realm(kingdom) != kingdom || ColonySystem.IsColony(kingdom) ||
-            !Valid(kingdom.capital, kingdom) || Audits.ContainsKey(kingdom.id)) return;
+            !Valid(kingdom.capital, kingdom) || Queued.Contains(kingdom.id)) return;
         ExclaveMaintenanceData state = kingdom.GetOrCreate().exclave_maintenance;
         double now = World.world.getCurWorldTime();
         if (state?.last_settled >= 0d && now >= state.last_settled && Date.getYearsSince(state.last_settled) < 1)
             return;
-        var cities = StateSettlementSystem.ExpansionCities(kingdom).Where(city => Valid(city, kingdom)).Distinct().ToArray();
-        Audits[kingdom.id] = new Audit { realm = kingdom, capital = kingdom.capital, cities = cities };
+        Queued.Add(kingdom.id);
         Pending.Enqueue(kingdom.id);
     }
 
@@ -87,93 +82,35 @@ public static class ExclaveMaintenanceSystem
         if (World.world == null || ModClass.IS_CLEAR) { ResetWorldState(); return; }
         if (!SimulationFrameBudget.HasTime || Pending.Count == 0) return;
         long id = Pending.Dequeue();
-        if (!Audits.TryGetValue(id, out Audit work)) return;
-        try { Advance(id, work); }
-        catch (Exception error)
-        {
-            Audits.Remove(id);
-            LogService.LogWarning($"[EmpireCraft] 飞地审计失败({id}): {error.Message}");
-        }
+        Queued.Remove(id);
+        try { Run(World.world.kingdoms.get(id)); }
+        catch (Exception error) { LogService.LogWarning($"[EmpireCraft] 飞地审计失败({id}): {error.Message}"); }
     }
 
-    private static void Advance(long id, Audit work)
+    private static void Run(Kingdom realm)
     {
-        if (work.realm.isRekt() || Realm(work.realm) != work.realm || work.realm.capital != work.capital ||
-            !Valid(work.capital, work.realm)) { Audits.Remove(id); return; }
-        int budget = 128;
-        while (work.cityCursor < work.cities.Length && budget > 0 && SimulationFrameBudget.HasTime)
+        if (realm?.data == null || realm.isRekt() || Realm(realm) != realm || !Valid(realm.capital, realm)) return;
+        Finish(new Audit
         {
-            City city = work.cities[work.cityCursor];
-            if (!Valid(city, work.realm)) { Audits.Remove(id); return; }
-            if (work.zoneCursor >= city.zones.Count) { work.cityCursor++; work.zoneCursor = 0; budget--; continue; }
-            TileZone zone = city.zones[work.zoneCursor++];
-            if (zone?.city == city && zone.tiles_with_ground > 0) work.zones.Add(zone);
-            budget--;
-        }
-        if (work.cityCursor < work.cities.Length) { Pending.Enqueue(id); return; }
-        work.roots ??= work.zones.GetEnumerator();
-        while (budget-- > 0 && SimulationFrameBudget.HasTime)
-        {
-            if (work.frontier.Count == 0)
-            {
-                TileZone root = null;
-                bool exhausted = false;
-                while (budget > 0)
-                {
-                    if (!work.roots.MoveNext()) { exhausted = true; break; }
-                    if (!work.seen.Contains(work.roots.Current)) { root = work.roots.Current; break; }
-                    budget--;
-                }
-                if (root == null)
-                {
-                    if (exhausted) { Finish(work); Audits.Remove(id); }
-                    else Pending.Enqueue(id);
-                    return;
-                }
-                work.component = new List<TileZone>();
-                work.components.Add(work.component);
-                work.seen.Add(root); work.frontier.Enqueue(root);
-            }
-            TileZone current = work.frontier.Dequeue();
-            // 本国的无人区只用来连通
-            if (work.zones.Contains(current))
-            {
-                if (!Valid(current.city, work.realm)) { Audits.Remove(id); return; }
-                work.component.Add(current);
-            }
-            foreach (TileZone next in current.neighbours ?? Array.Empty<TileZone>())
-                if (next != null && (work.zones.Contains(next) || OwnWild(next, work.realm)) && work.seen.Add(next))
-                    work.frontier.Enqueue(next);
-        }
-        Pending.Enqueue(id);
+            realm = realm, capital = realm.capital,
+            components = RealmPieces.Split(StateSettlementSystem.ExpansionCities(realm).Where(city => Valid(city, realm)).Distinct(), zone => OwnWild(zone, realm))
+        });
     }
 
     private static void Finish(Audit work)
     {
-        // 分帧期间版图发生变化就重做，不能按旧归属扣钱或割让。
-        if (work.cities.Any(city => !Valid(city, work.realm)) ||
-            work.zones.Any(zone => !Valid(zone.city, work.realm) || !zone.city.zones.Contains(zone)) ||
-            work.cities.Sum(city => city.zones.Count(zone => zone?.city == city && zone.tiles_with_ground > 0)) != work.zones.Count)
-            return;
         List<TileZone> home = work.components.FirstOrDefault(part => part.Contains(work.capital.getTile()?.zone));
         if (home == null) return;
         var remote = work.components.Where(part => part != home).ToList();
-        var membership = new Dictionary<TileZone, int>();
-        for (int i = 0; i < work.components.Count; i++)
-            foreach (TileZone zone in work.components[i]) membership[zone] = i;
-        // 两片在扫描期间新接通时取消旧快照，避免把已经接回本土的城市送走。
-        foreach (TileZone zone in work.zones)
-            foreach (TileZone next in zone.neighbours ?? Array.Empty<TileZone>())
-                if (next != null && membership.TryGetValue(next, out int group) && group != membership[zone]) return;
         // 陆上飞地整片自立；正统崩坏的帝国隔海的也放弃(见文件头)
         WorldTile seat = work.capital.getTile();
         Layer.Empire empire = work.realm.IsEmpire() ? work.realm.GetEmpire() : null;
         // 够格采用当地制度的(入主中原正筹备)：异族之地那笔扣分采用了就消，不算崩坏(见 CompositeEmpireService.GetAdoptionStatus)
         bool faltering = empire?.data != null && !empire.isRekt() && !empire.IsArchived() && empire.Legitimacy < FalterLegitimacy &&
                          !CompositeEmpireService.GetAdoptionStatus(empire).IsEligible;
-        foreach (List<TileZone> part in remote.Where(part => faltering || seat != null && part.FirstOrDefault()?.centerTile is WorldTile at &&
-                                                              at.isSameIsland(seat)).ToList())
-            if (Secede(work, part)) remote.Remove(part);
+        foreach (List<TileZone> part in remote.ToList())
+            if (HandOver(work, part) || (faltering || seat != null && part.FirstOrDefault()?.centerTile is WorldTile at && at.isSameIsland(seat)) &&
+                Secede(work, part)) remote.Remove(part);
         if (faltering) ReleaseDistantMembers(empire, work.realm);
         var state0 = work.realm.GetOrCreate().exclave_maintenance ??= new ExclaveMaintenanceData();
         if (!TreasurySystem.Enabled(work.realm))
@@ -273,26 +210,57 @@ public static class ExclaveMaintenanceSystem
                            string.Join(LM.Get("list_separator"), gone.Select(member => member.GetKingdomName())));
     }
 
+    // 挨着敌国。敌我按整个帝国的仗算(见 FrontSystem.Hostile)：以前只认成员国自己的仗，四周是敌国行省的飞地打着仗就自立了
     private static bool Front(City city, Kingdom realm)
     {
-        if (!city.kingdom.hasEnemies() && !realm.hasEnemies()) return false;
         foreach (City next in (IEnumerable<City>)city.neighbours_cities ?? Array.Empty<City>())
-            if (next?.kingdom != null && !next.isRekt() && (next.kingdom.isInWarWith(city.kingdom) || next.kingdom.isInWarWith(realm)))
+            if (next?.kingdom != null && !next.isRekt() && (FrontSystem.Hostile(next.kingdom, city.kingdom) || FrontSystem.Hostile(next.kingdom, realm)))
                 return true;
         return false;
+    }
+
+    // 这一片里的城；今年动不得的返回空
+    private static List<City> Movable(Audit work, List<TileZone> part)
+    {
+        var zones = new HashSet<TileZone>(part);
+        var cities = part.Select(zone => zone.city).Where(city => city != null).Distinct().ToList();
+        if (cities.Count == 0) return null;
+        // 神力拉入未满期的成员不走(见 MembershipCooldown)；挨着敌国(前线上)、被占领的今年不动；城的地跨了几片的不动。
+        // 以前只要在打仗就不动，帝国常年有仗，远方的飞地就年年留着(用户 2026-10-27 截图拜占庭远在东方的行省)
+        if (cities.Any(city => !Valid(city, work.realm) || city == work.realm.capital || Front(city, work.realm) ||
+                               city.GetOrCreate().OccupiedStatus.Count > 0 || MembershipCooldown.ManualJoinActive(city.kingdom) ||
+                               city.zones.Any(zone => zone.tiles_with_ground > 0 && !zones.Contains(zone)))) return null;
+        return cities;
+    }
+
+    // 一片飞地四面都是同一家的地：整片划给这一家，里头的成员国随城一并没了；返回是否划走了
+    private static bool HandOver(Audit work, List<TileZone> part)
+    {
+        Kingdom lord = EnclosedSubjects.Encloser(part, ProvinceRules.Config.enclosed_share);
+        // 围着的是自家的从属国：不倒贴给它。「禁止AI归附」开着不划
+        if (lord == null || Realm(lord) == work.realm || EnclosedSubjects.Head(lord) == EnclosedSubjects.Head(work.realm) ||
+            FrontSystem.Hostile(lord, work.realm) || AncientWarfareCompatibility.Owns(lord) || DiplomacyLaws.VassalBlocked) return false;
+        List<City> cities = Movable(work, part);
+        if (cities == null) return false;
+        // 西方一代只取一块王国法理：整国都在这片里的照吞并的规矩
+        var whole = cities.Select(city => city.kingdom).Distinct().Where(owner => owner != work.realm && owner.cities.All(cities.Contains)).ToList();
+        if (whole.Any(owner => !WesternRealm.MayTakeRealm(lord, owner))) return false;
+        string names = string.Join(LM.Get("list_separator"), cities.Select(city => city.data.name));
+        Layer.Empire empire = EnclosedSubjects.ReceivingEmpire(lord);
+        string receiver = empire?.GetEmpireName() ?? lord.GetKingdomName();
+        EnclosedSubjects.Transfer(cities, lord, empire);
+        string text = string.Format(LM.Get("exclave_handover_history"), work.realm.GetKingdomName(), names, receiver);
+        EventRecorder.Record(work.realm.GetEmpire(), logKingdom: work.realm, text: text);
+        EventRecorder.Record(lord, text);
+        LogService.LogInfo($"[EmpireCraft][飞地划归] {work.realm.GetKingdomName()} 的飞地 {names}({cities.Count}城) 四面都在 {receiver} 境内，划归 {receiver}");
+        return true;
     }
 
     // 一片飞地整片自立：整个在这片里的成员国连国离开帝国，其余的城按原属国各自由当地首领立国；返回是否走了
     private static bool Secede(Audit work, List<TileZone> part)
     {
-        var zones = new HashSet<TileZone>(part);
-        var cities = part.Select(zone => zone.city).Where(city => city != null).Distinct().ToList();
-        if (cities.Count == 0) return false;
-        // 神力拉入未满期的成员不走(见 MembershipCooldown)；挨着敌国(前线上)、被占领的今年不动；城的地跨了几片的不动。
-        // 以前只要在打仗就不动，帝国常年有仗，远方的飞地就年年留着(用户 2026-10-27 截图拜占庭远在东方的行省)
-        if (cities.Any(city => !Valid(city, work.realm) || city == work.realm.capital || Front(city, work.realm) ||
-                               city.GetOrCreate().OccupiedStatus.Count > 0 || MembershipCooldown.ManualJoinActive(city.kingdom) ||
-                               city.zones.Any(zone => zone.tiles_with_ground > 0 && !zones.Contains(zone)))) return false;
+        List<City> cities = Movable(work, part);
+        if (cities == null) return false;
         var gone = new List<string>();
         foreach (var group in cities.GroupBy(city => city.kingdom).ToList())
         {

@@ -148,33 +148,75 @@ public static class EnclosedSubjects
         if (tributary) subject.RemoveTakenAlliance(recordHistory: false);
         else FeudalVassalService.Break(subject);
         WesternRealm.NoteRealmTaken(lord, subject, capital);
-        while (left.Count > 0)
-        {
-            // 挨着宗主一家多的先并，都城最后(里头的城等外面的并过去了再按接壤分)
-            City city = left.OrderBy(candidate => candidate == capital)
-                .ThenByDescending(candidate => Contact(candidate, subject)).ThenBy(candidate => candidate.id).First();
-            left.Remove(city);
-            if (city.kingdom != subject) continue;
-            Kingdom target = empire != null ? WartimeCustodySystem.Allocate(city, empire, null) : lord;
-            city.joinAnotherKingdom(Alive(target) ? target : lord);
-            // 纳土不算新征服
-            var data = city.GetOrCreate();
-            data.conquered_at = -1d;
-            data.conquered_by = -1L;
-        }
+        Transfer(left, lord, empire, capital);
         string text = string.Format(LM.Get("enclosed_subject_absorbed_history"), name, lordName);
         EventRecorder.Record(lord, text);
         TranslateHelper.LogEventMessage(text, lord);
         LogService.LogInfo($"[EmpireCraft][被围纳土] {name}({count}城，{(tributary ? "朝贡国" : "附庸")}) 四境都在 {lordName} 一家境内，纳土并入");
     }
 
-    // 城四邻里已不是这个从属国的地块数
-    private static int Contact(City city, Kingdom subject)
+    // 接收的帝国：在帝国里的归它那个帝国，逐城分给各家；不是的空着
+    public static Empire ReceivingEmpire(Kingdom lord) => lord?.GetEmpire() is { } empire && !empire.isRekt() && !empire.IsArchived() && Alive(empire.CoreKingdom) ? empire : null;
+
+    // 一批城并给 lord：有帝国的逐城照战后分配归法理所在、接壤最长的行政区。挨着外头多的先并，last 最后
+    // (里头的城等外面的并过去了再按接壤分)；不算新征服
+    public static void Transfer(IEnumerable<City> cities, Kingdom lord, Empire empire, City last = null)
+    {
+        var left = cities.Where(city => city?.data != null && !city.isRekt()).ToList();
+        Dictionary<City, Kingdom> owners = left.ToDictionary(city => city, city => city.kingdom);
+        while (left.Count > 0)
+        {
+            City city = left.OrderBy(candidate => candidate == last)
+                .ThenByDescending(candidate => Contact(candidate, left)).ThenBy(candidate => candidate.id).First();
+            left.Remove(city);
+            if (city.kingdom != owners[city]) continue;
+            Kingdom target = empire != null ? WartimeCustodySystem.Allocate(city, empire, null) : lord;
+            city.joinAnotherKingdom(Alive(target) ? target : lord);
+            var data = city.GetOrCreate();
+            data.conquered_at = -1d;
+            data.conquered_by = -1L;
+        }
+    }
+
+    // 这一片地被哪一家围着：四邻的陆地里这一家(见 Head)占到 share 以上、又不靠外海、不到地图边。返回这一家里挨得最长的一国。
+    // 有主的无人区算那一国的地，无主的不算谁的；隔着的河、湖不计
+    public static Kingdom Encloser(ICollection<TileZone> part, float share)
+    {
+        var own = new HashSet<City>();
+        foreach (TileZone zone in part)
+            if (zone?.city != null) own.Add(zone.city);
+        var contact = new Dictionary<Kingdom, int>();
+        int total = 0;
+        foreach (TileZone zone in part)
+        {
+            if (zone?.neighbours == null || zone.neighbours.Length < 4) return null;
+            foreach (TileZone next in zone.neighbours)
+            {
+                if (next == null) return null;
+                if (SeaRegionSystem.IsSea(next))
+                {
+                    if (SeaRegionSystem.IsOpenSea(SeaRegionSystem.Of(next))) return null;
+                    continue;
+                }
+                if (next.city != null && own.Contains(next.city)) continue;
+                total++;
+                Kingdom holder = next.city != null ? next.city.kingdom : WildernessSystem.OwnerOf(next);
+                if (Alive(holder)) contact[holder] = contact.TryGetValue(holder, out int count) ? count + 1 : 1;
+            }
+        }
+        if (total == 0 || contact.Count == 0) return null;
+        var family = contact.GroupBy(pair => Head(pair.Key)).OrderByDescending(group => group.Sum(pair => pair.Value)).First();
+        if (family.Sum(pair => pair.Value) < total * share) return null;
+        return family.OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key.id).First().Key;
+    }
+
+    // 城四邻里不在这批城里的地块数
+    private static int Contact(City city, List<City> batch)
     {
         int contact = 0;
         foreach (TileZone zone in city.zones ?? new List<TileZone>())
             foreach (TileZone next in zone?.neighbours ?? Array.Empty<TileZone>())
-                if (next?.city != null && next.city.kingdom != subject) contact++;
+                if (next?.city != null && next.city != city && !batch.Contains(next.city)) contact++;
         return contact;
     }
 }

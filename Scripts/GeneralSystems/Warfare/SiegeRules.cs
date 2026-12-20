@@ -44,6 +44,11 @@ public sealed class SiegeRules
     public float invest_org = 0.15f;
     public float invest_tightness = 0.7f;
 
+    // 与本土隔开、四面都是敌境的孤城(见 FrontSystem.CutOff)：断补给满几个月开城，城里有军的守到第几个月；一片超过几座城的不算
+    public int pocket_months = 1;
+    public int pocket_garrison_months = 3;
+    public int pocket_cities = 5;
+
     // 打到城下围不围(真 = 围困，假 = 强攻)。storm/field 强攻与野战时攻方占几成；foodMonths 照围困的耗法城里还能吃几个月；
     // supply 攻方补给；guns 有破城的火炮；storming 上个月已在强攻
     public bool Choose(float storm, float field, float foodMonths, float supply, bool guns, bool storming)
