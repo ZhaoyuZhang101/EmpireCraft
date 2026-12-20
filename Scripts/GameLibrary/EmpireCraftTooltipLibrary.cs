@@ -758,7 +758,7 @@ public static class EmpireCraftTooltipLibrary
         EmpireCore core = city?.GetEmpireCore();
         if (core == null) return;
 
-        City repCity = EmpireCoreManager.GetRepresentativeCity(core) ?? city;
+        City repCity = EmpireCoreManager.GetHomeCity(core) ?? city;
         Kingdom repKingdom = repCity?.kingdom;
         string colorText = repKingdom?.getColor().color_text ?? "#FFFFFF";
         bool westernCore = WesternTerms.Western(core);

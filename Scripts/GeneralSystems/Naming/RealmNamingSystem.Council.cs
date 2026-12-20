@@ -45,7 +45,7 @@ public static partial class RealmNamingSystem
                      .Select(core => (core, Holding(core, kingdom).held, Holding(core, kingdom).total)).Where(item => item.Item2 > 0)
                      .OrderByDescending(item => item.Item2).Take(CouncilRows))
         {
-            City seat = EmpireCoreManager.GetRepresentativeCity(core);
+            City seat = EmpireCoreManager.GetHomeCity(core);
             Add("core", SourceEmpireTitle, new[] { CoreName(core) }, CoreName(core), held, total, seat?.GetCityName() ?? "",
                 seat?.kingdom != null && EmpireCoreControl.Sovereign(seat.kingdom) == kingdom, HolderOf(core, empire)?.GetEmpireName() ?? "");
             if (found.Count > 0) found[found.Count - 1].Core = core.id;
@@ -141,7 +141,7 @@ public static partial class RealmNamingSystem
         List<City> mine = EmpireCoreControl.HeldCities(empire, core);
         held = mine.Count;
         total = EmpireCoreControl.GetHolders(core).total;
-        capital = core.CoreCapital > 0 ? World.world.cities.get(core.CoreCapital) : null;
+        capital = EmpireCoreManager.GetHomeCity(core);
         seated = capital != null && mine.Contains(capital);
         Empire bound = core.empire_id > 0 && core.empire_id != empire.id ? ModClass.EMPIRE_MANAGER.get(core.empire_id) : null;
         bool free = bound == null || bound.isRekt();

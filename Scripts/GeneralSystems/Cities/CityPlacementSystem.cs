@@ -152,7 +152,7 @@ public static class CityPlacementSystem
         Kingdom core = empire == null || empire.isRekt() || empire.IsArchived() ? null : empire.CoreKingdom;
         EmpireCore empireCore = core == null ? null : EmpireCoreManager.Get(empire);
         if (core == null || city.kingdom != core || empireCore == null) return BuildRoyalPalace(city);
-        City current = empireCore.GetCoreCapital();
+        City current = empireCore.GetSeatedCapital();
         if (current == city && core.capital == city) return string.Format(LM.Get("palace_already"), city.GetCityName());
         bool confirmed = _armedPalace == city.data.id && UnityEngine.Time.unscaledTime - _armedAt <= ConfirmSeconds;
         if (!confirmed)

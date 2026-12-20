@@ -285,7 +285,7 @@ public static class ImperialLegitimacyChallengeService
         if (!rivalGone && years < EstablishYears) return false;
         // 固定法理(模组设置)：法理不自动挪动，同 EmpireCoreManager.TryAbsorbTitle
         if (ModClass.KINGDOM_TITLE_FREEZE) return false;
-        City lawfulSeat = lawful?.GetCoreCapital();
+        City lawfulSeat = lawful?.GetSeatedCapital() ?? EmpireCoreManager.GetHomeCity(lawful);
         List<KingdomTitle> titles = EmpireCoreManager.GetTitles(falseCore).ToList();
         List<KingdomTitle> keep = titles.Where(title => title?.title_capital != null && !title.title_capital.isRekt() &&
                                                         Holds(empire, title.title_capital) &&

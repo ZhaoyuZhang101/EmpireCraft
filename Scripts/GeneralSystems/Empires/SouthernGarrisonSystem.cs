@@ -49,7 +49,10 @@ public static class SouthernGarrisonSystem
     {
         if (!Formed(empire) || World.world == null) return false;
         if (SouthernRetreatSystem.Sheltered(empire)) return true;
-        City capital = EmpireCoreManager.Get(empire)?.GetCoreCapital();
+        EmpireCore realm = EmpireCoreManager.Get(empire);
+        // 法理首府从没坐过，谈不上收回京师
+        if (realm?.capital_unseated == true) return false;
+        City capital = realm?.GetCoreCapital();
         return capital?.kingdom == null || capital.isRekt() || capital.kingdom.GetEmpire() != empire;
     }
 

@@ -393,10 +393,21 @@ public static class EmpireCoreManager
         {
             KingdomTitle firstTitle = GetFirstLivingTitleWithCapital(core);
             if (firstTitle == null) return null;
+            bool unseated = core.capital_unseated;
             core.SetCoreCapital(firstTitle.title_capital);
+            core.capital_unseated = unseated;
         }
         city = core.GetCoreCapital();
         return city;
+    }
+
+    // 本地首府：首府落在兼收地区的(蜀都西安，楚、越都南京，见 cities.json 的 cores)，取打头那块王国法理的首府(成都、江陵、广州)；
+    // 首府就在自己法理里的是同一座。国号凭据、名色认它——几家共一座古都，占了西安不能就号蜀；迁都、多京认 GetCoreCapital
+    public static City GetHomeCity(EmpireCore core)
+    {
+        City seat = GetRepresentativeCity(core);
+        if (seat == null || ContainsTitle(core, seat.GetTitle())) return seat;
+        return GetFirstLivingTitleWithCapital(core)?.title_capital ?? seat;
     }
 
     public static KingdomTitle GetColorTitle(EmpireCore core)

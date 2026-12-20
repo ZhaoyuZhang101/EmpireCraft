@@ -139,6 +139,38 @@ def render(base, era, cities, owner, preview, out_path):
     img.save(out_path)
 
 
+# 帝国法理：首府在自有地区(r)或兼收地区(share)里。在兼收地区里的(越的首府是南京)那个地区写在 share 末尾：
+# 兼属默认最多 SHARE_LIMIT 家(DeJureShareSystem.CoreShareLimit)，满了先挤掉前面的；斜纹最多三色，一块地区最多再归两家
+SHARE_LIMIT, STRIPES = 5, 3
+
+
+def check_cores(cores, regions, cities, label):
+    owner, shared = {}, {}
+    for core in cores:
+        name, share = "%s的帝国法理 %s(%s)" % (label, core["id"], core.get("zh", "")), core.get("share", [])
+        for rid in core["r"] + share:
+            if rid not in regions:
+                print("%s 的地区 %s 不存在" % (name, rid))
+        for rid in core["r"]:
+            if owner.setdefault(rid, core["id"]) != core["id"]:
+                print("%s 的地区 %s 已归 %s" % (name, rid, owner[rid]))
+            if rid in share:
+                print("%s 的地区 %s 又自有又兼收" % (name, rid))
+        for rid in share:
+            shared[rid] = shared.get(rid, 1) + 1
+            if shared[rid] > STRIPES:
+                print("%s 兼收的 %s 超过 %d 家，斜纹画不下" % (name, rid, STRIPES))
+        if len(share) > SHARE_LIMIT:
+            print("%s 兼收 %d 块，超过 %d" % (name, len(share), SHARE_LIMIT))
+        seat = cities.get(core["cap"])
+        if seat is None:
+            print("%s 的首府 %s 不存在" % (name, core["cap"]))
+        elif seat["r"] not in core["r"] and seat["r"] not in share:
+            print("%s 的首府 %s 在 %s，不在自己的地区里" % (name, core["cap"], seat["r"]))
+        elif seat["r"] in share and share[-1] != seat["r"]:
+            print("%s 的首府在兼收的 %s，要写在 share 末尾" % (name, seat["r"]))
+
+
 def main():
     mod_dir = sys.argv[1]
     preview = sys.argv[2] if len(sys.argv) > 2 else None
@@ -152,6 +184,7 @@ def main():
     for c in base["cities"]:
         if c["r"] not in regions:
             print("城 %s 的地区 %s 不存在" % (c["id"], c["r"]))
+    check_cores(base["cores"], regions, {c["id"]: c for c in base["cities"]}, "内置")
     for era in eras:
         cities, owner, problems = plan(base, era)
         free = [name_at(cities[c], era["year"]) for c in cities if c not in owner]

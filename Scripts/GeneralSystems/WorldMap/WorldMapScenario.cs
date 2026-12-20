@@ -3047,8 +3047,12 @@ public static class WorldMapScenario
             {
                 List<KingdomTitle> titles = regions.Select(id => _titleByRegion[id]).ToList();
                 List<PlannedCity> members = _cities.Where(city => city.city != null && regions.Contains(city.region.id)).ToList();
+                // 首府可以在兼收的地区里(蜀都西安，楚、越都南京：割据一方的称了帝，据有古都就迁过去)；
+                // 这时打头的王国法理仍是本地的(写在最前的那个地区)，国号、名色认它(见 EmpireCoreManager.GetHomeCity)
+                PlannedCity shared = members.Any(city => city.data.id == data.capital) ? null : _cities.FirstOrDefault(city =>
+                    city.city != null && !city.city.isRekt() && city.data.id == data.capital && data.share.Contains(city.region.id));
                 PlannedCity seat = members.FirstOrDefault(city => city.data.id == data.capital) ??
-                                   members.OrderBy(city => city.rank).FirstOrDefault();
+                                   members.Where(city => shared == null || city.region.id == regions[0]).OrderBy(city => city.rank).FirstOrDefault();
                 KingdomTitle first = seat != null && _titleByRegion.TryGetValue(seat.region.id, out KingdomTitle own) ? own : titles[0];
                 EmpireCore core = EmpireCoreManager.CreateCoreFromTitle(first);
                 if (core == null) continue;
@@ -3058,7 +3062,9 @@ public static class WorldMapScenario
                 string culture = members.GroupBy(city => city.culture).OrderByDescending(g => g.Count()).Select(g => g.Key)
                     .FirstOrDefault(CultureService.IsValidCulture) ?? data.culture;
                 if (CultureService.IsValidCulture(culture)) core.default_culture = culture;
-                if (seat?.city != null) core.SetCoreCapital(seat.city);
+                if ((shared ?? seat)?.city is City capital) core.SetCoreCapital(capital);
+                // 还没有哪朝坐过：称帝建国的随后照实际都城改(见 AnchorCapital)
+                core.capital_unseated = true;
                 _coreById[data.id] = core;
                 _cores.Add((data, core));
                 foreach (string region in regions)

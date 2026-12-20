@@ -81,7 +81,7 @@ public static class SouthernRetreatSystem
             if (Alive(former)) Rally(empire, FrontSystem.Realm(former) ?? former);
             return;
         }
-        City capital = EmpireCoreManager.Get(empire)?.GetCoreCapital();
+        City capital = EmpireCoreManager.Get(empire)?.GetSeatedCapital();
         Kingdom invader = null;
         bool holdsCapital = false, holdsThird = false;
         if (capital?.kingdom != null && !capital.isRekt() && capital.kingdom.GetEmpire() != empire)

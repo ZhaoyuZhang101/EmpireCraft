@@ -63,7 +63,8 @@ public static class CapitalLossNamingSystem
         // 国号是城名、州名的，改国号(见 RealmNamingSystem.TryRetitlePlaceName)
         // 立国后攀附同姓前代改号(李寿改成为汉、刘䶮改越为汉，见 RealmNamingSystem.TryAncestralRename)
         if (!RealmNamingSystem.TryRetitlePlaceName(empire)) RealmNamingSystem.TryAncestralRename(empire);
-        City oldCapital = EmpireCoreManager.Get(empire)?.GetCoreCapital();
+        // 没有哪朝坐过的法理首府不算旧都
+        City oldCapital = EmpireCoreManager.Get(empire)?.GetSeatedCapital();
         if (oldCapital == null || oldCapital.isRekt()) return;
         EmpireData data = empire.data;
         bool lost = oldCapital.kingdom == null || oldCapital.kingdom.GetEmpire() != empire;
@@ -179,7 +180,7 @@ public static class CapitalLossNamingSystem
         if (empire?.data == null || empire.isRekt() || empire.IsArchived()) return false;
         Kingdom core = empire.CoreKingdom;
         if (core == null || core.isRekt() || core.capital == null || core.HasCustomCountryNaming()) return false;
-        City oldCapital = EmpireCoreManager.Get(empire)?.GetCoreCapital();
+        City oldCapital = EmpireCoreManager.Get(empire)?.GetSeatedCapital();
         if (oldCapital == null || oldCapital.isRekt() || core.capital == oldCapital) return false;
         if (oldCapital.kingdom != null && oldCapital.kingdom.GetEmpire() == empire) return false;
         EmpireData data = empire.data;
@@ -199,7 +200,7 @@ public static class CapitalLossNamingSystem
         Empire empire = kingdom.GetEmpire();
         if (empire?.data == null || empire.CoreKingdom != kingdom || empire.IsArchived()) return false;
         if (!kingdom.GetKingdomType().ToString().EndsWith("_centre", StringComparison.Ordinal)) return false;
-        City oldCapital = EmpireCoreManager.Get(empire)?.GetCoreCapital();
+        City oldCapital = EmpireCoreManager.Get(empire)?.GetSeatedCapital();
         if (oldCapital == null || oldCapital.isRekt() || kingdom.capital == oldCapital) return false;
         if (oldCapital.kingdom != null && oldCapital.kingdom.GetEmpire() == empire) return false;
         return InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(kingdom)) == "Huaxia";

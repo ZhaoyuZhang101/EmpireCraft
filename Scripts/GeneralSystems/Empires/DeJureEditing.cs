@@ -335,13 +335,13 @@ public static class DeJureEditing
         public string Name, TianxiaName, MandateName;
         public long Seat, Empire, Lead, Mandate, Former;
         public int Color, Phase;
-        public bool Locked;
+        public bool Locked, Unseated;
         public double MandateAt, MandateLost;
         public List<MandateRecord> History;
         public List<(double time, long titleId)> Titles;
         public List<DeJureShare> SharedTitles, SharedTianxia;
 
-        public string Key => $"{Name}|{Seat}|{Empire}|{Color}|{KeyOf(SharedTitles)}|{KeyOf(SharedTianxia)}|{string.Join(",", Titles.Select(item => item.titleId))}|{TianxiaKey}";
+        public string Key => $"{Name}|{Seat}|{Unseated}|{Empire}|{Color}|{KeyOf(SharedTitles)}|{KeyOf(SharedTianxia)}|{string.Join(",", Titles.Select(item => item.titleId))}|{TianxiaKey}";
         // 天下归属与天命：只有这一步动过它们才改回去
         public string TianxiaKey => $"{TianxiaName}|{Lead}|{Locked}|{Mandate}|{MandateAt}|{MandateLost}|{Former}|{Phase}|{History?.Count ?? 0}";
     }
@@ -399,7 +399,7 @@ public static class DeJureEditing
             if (core == null) continue;
             shot.Cores[core.id] = new CoreState
             {
-                Core = core, Name = core.name, TianxiaName = core.tianxia_name, Seat = core.CoreCapital, Empire = core.empire_id, Lead = core.tianxia_lead_id,
+                Core = core, Name = core.name, TianxiaName = core.tianxia_name, Seat = core.CoreCapital, Unseated = core.capital_unseated, Empire = core.empire_id, Lead = core.tianxia_lead_id,
                 Locked = core.tianxia_locked, Color = core.map_color, Mandate = core.mandate_kingdom_id, MandateAt = core.mandate_at,
                 MandateName = core.mandate_holder_name, MandateLost = core.mandate_lost_at, Former = core.mandate_former_kingdom_id, Phase = core.tianxia_phase,
                 History = core.mandate_history, Titles = core.titlesRecord?.ToList() ?? new List<(double time, long titleId)>(),
@@ -553,6 +553,7 @@ public static class DeJureEditing
         EmpireCoreManager.EmpireCores[core.id] = core;
         core.name = state.Name;
         core.CoreCapital = state.Seat;
+        core.capital_unseated = state.Unseated;
         core.empire_id = state.Empire;
         core.map_color = state.Color;
         core.titlesRecord = state.Titles.ToList();

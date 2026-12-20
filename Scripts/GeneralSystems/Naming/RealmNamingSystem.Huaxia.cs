@@ -141,8 +141,8 @@ public static partial class RealmNamingSystem
         if (string.IsNullOrWhiteSpace(name)) return null;
         EmpireCore ancestral = AncestralCore(house);
         EmpireCore newTitle = dominion ?? (IsFormalCore(riseCore) ? riseCore : null);
-        City ancestralSeat = ancestral == null ? null : EmpireCoreManager.GetRepresentativeCity(ancestral);
-        City newSeat = (newTitle == null ? null : EmpireCoreManager.GetRepresentativeCity(newTitle)) ?? kingdom.capital;
+        City ancestralSeat = ancestral == null ? null : ancestral.GetSeatedCapital();
+        City newSeat = (newTitle == null ? null : EmpireCoreManager.GetHomeCity(newTitle)) ?? kingdom.capital;
         float ax = ancestralSeat != null ? ancestralSeat.city_center.x : house.capital_city_pos_x;
         float ay = ancestralSeat != null ? ancestralSeat.city_center.y : house.capital_city_pos_y;
         if (newSeat == null) return null;

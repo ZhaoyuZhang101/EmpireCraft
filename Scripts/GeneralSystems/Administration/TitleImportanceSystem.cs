@@ -60,7 +60,7 @@ public static class TitleImportanceSystem
         if (Cache.TryGetValue(title.id, out Parts parts)) return parts;
         parts.size = MaxSize * Mathf.Clamp01(People(title) / (AveragePeople() * 2f));
         EmpireCore core = EmpireCoreManager.LawfulCoreOf(title);
-        if (core != null && EmpireCoreManager.GetRepresentativeCity(core)?.GetTitle() == title) parts.seat = SeatScore;
+        if (core != null && EmpireCoreManager.GetHomeCity(core)?.GetTitle() == title) parts.seat = SeatScore;
         parts.centre = MaxCentre * Mathf.Clamp01(TitleAffinitySystem.Neighbours(title).Count(entry => entry.parts.total >= Kin) / 4f);
         parts.prestige = title.data.prestige;
         parts.total = parts.size + parts.seat + parts.centre + parts.prestige;

@@ -14,6 +14,10 @@ public class EmpireCore
     public string name { get; set; }
     public double create_timestamp { get; set; }
     public long CoreCapital { get; set; }
+    // 首府是剧本给的、还没有哪朝真正坐过(越的首府是南京，起家两广的王朝还没打到那里)：不算旧都，没握着不叫失都，
+    // 头一回坐进去是定都不是还都。坐进去了、另定了京师(SetCoreCapital)就清掉；旧存档没有这一项，照旧当旧都
+    public bool capital_unseated { get; set; }
+    public bool ShouldSerializecapital_unseated() => capital_unseated;
     // 迁都前的都城(营宫殿迁都时记下；世界地图剧本里明的南京)：留都，行多京时作陪京(见 MultiCapitalSystem.CandidateCapitals)；-1 没有
     public long former_capital { get; set; } = -1L;
     public List<(double time, long titleId)> titlesRecord;
@@ -77,12 +81,15 @@ public class EmpireCore
     {
         if (city.isRekt())  return false;
         CoreCapital = city.id;
+        capital_unseated = false;
         return true;
     }
     public City GetCoreCapital()
     {
         return World.world.cities.get(CoreCapital);
     }
+    // 有哪朝坐过的京师(失都、行在、还都认它)；剧本给的首府还没人坐过时为空
+    public City GetSeatedCapital() => capital_unseated ? null : GetCoreCapital();
     public bool AddTitle(KingdomTitle title)
     {
         if (title == null || title.isRekt()) return false;

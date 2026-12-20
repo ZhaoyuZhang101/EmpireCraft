@@ -499,7 +499,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             List<KingdomTitle> rank = TitleImportanceSystem.Rank(title);
             // 右边写明省名、国号各取哪个：上面有帝国法理的，国号先取它；没有的取起家这块，这块是地名才取同系第 1(见 RealmNamingSystem.Founding)
             EmpireCore core = RealmNamingSystem.NameCore(title);
-            string none = LM.Get("label_none"), first = LM.Get("title_rank_first"), seat = EmpireCoreManager.GetRepresentativeCity(core)?.GetCityName();
+            string none = LM.Get("label_none"), first = LM.Get("title_rank_first"), seat = EmpireCoreManager.GetHomeCity(core)?.GetCityName();
             string empireName = core != null ? RealmNamingSystem.CoreName(core)
                 : rank.Prepend(title).Where(item => !RealmNamingSystem.PlaceTitle(item)).Select(item => item.data.name).FirstOrDefault() ?? none;
             float end = card.W;

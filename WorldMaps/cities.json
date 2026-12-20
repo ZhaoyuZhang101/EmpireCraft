@@ -1,5 +1,5 @@
 {
-  "_note": "世界地图的地区与城市。地区=王国法理(名字即法理名)，culture 是古典时代的默认文化，各时代可在 eras/*.json 的 culture 里改。城市 x/y 为经纬度，k 为等级(1 大城 2 中城 3 小城，小号地图只放 1、2)，from/to 为建城、废弃年份(含)，alt 为旧称：\"到某年为止|简体|英文\"，按年份从早到晚排。繁体名由 Tools/WorldMap/add_traditional.py 生成到 tw 字段。",
+  "_note": "世界地图的地区与城市。地区=王国法理(名字即法理名)，culture 是古典时代的默认文化，各时代可在 eras/*.json 的 culture 里改。城市 x/y 为经纬度，k 为等级(1 大城 2 中城 3 小城，小号地图只放 1、2)，from/to 为建城、废弃年份(含)，alt 为旧称：\"到某年为止|简体|英文\"，按年份从早到晚排。繁体名由 Tools/WorldMap/add_traditional.py 生成到 tw 字段。cores 为帝国法理：cap 首府可以在 r(自己的地区)里，也可以在 share(兼收的地区，至多五个)里；在 share 里时 r 的头一个写本地，share 里首府那块写末尾。",
   "tianxia": {"Huaxia": "中华|Zhonghua|中華", "Roma": "罗马|Rome|羅馬", "Steppe": "草原|Steppe|草原", "Umma": "阿拉伯|Arabia|阿拉伯", "Slavia": "斯拉夫|Slavia|斯拉夫", "India": "天竺|India|天竺", "Africa": "非洲|Africa|非洲"},
   "regions": [
     {"id": "guanzhong", "zh": "关中", "en": "Guanzhong", "c": "Huaxia", "tw": "關中", "t": "秦|Qin|秦", "alt": ["-771|雍|Yong|雍"]},
@@ -156,16 +156,16 @@
     {"id": "livonia", "zh": "波罗的海东岸", "en": "East Baltic", "c": "Germanic", "t": "利沃尼亚|Livonia|利沃尼亞", "tw": "波羅的海東岸", "alt": ["1185|艾斯蒂|Aestii|艾斯蒂"]}
   ],
   "cores": [
-    {"id": "qin", "zh": "秦", "en": "Qin", "c": "Huaxia", "cap": "xian", "r": ["guanzhong", "longxi", "hexi", "guasha", "hetao"], "share": ["hanzhong", "qinghai"], "tx": "Huaxia", "tw": "秦"},
-    {"id": "shu", "zh": "蜀", "en": "Shu", "c": "Huaxia", "cap": "chengdu", "r": ["bashu", "ba", "nanzhong", "nanzhao", "yelang"], "share": ["hanzhong", "wan"], "tx": "Huaxia", "tw": "蜀"},
-    {"id": "hanc", "zh": "漢", "en": "Han", "c": "Huaxia", "cap": "hanzhong", "r": ["hanzhong", "wan"], "tx": "Huaxia", "tw": "漢"},
-    {"id": "zhou", "zh": "周", "en": "Zhou", "c": "Huaxia", "cap": "luoyang", "r": ["henan", "daliang", "suiyang"], "tx": "Huaxia", "tw": "周"},
-    {"id": "jin", "zh": "晋", "en": "Jin", "c": "Huaxia", "cap": "taiyuan", "r": ["hedong", "dai", "hebei"], "share": ["hetao", "zhongshan", "henan", "daliang"], "tx": "Huaxia", "tw": "晉"},
-    {"id": "qi", "zh": "齐", "en": "Qi", "c": "Huaxia", "cap": "linzi", "r": ["qilu", "zoulu", "huaisi"], "tx": "Huaxia", "tw": "齊"},
+    {"id": "qin", "zh": "秦", "en": "Qin", "c": "Huaxia", "cap": "xian", "r": ["guanzhong", "longxi", "hexi", "guasha", "hetao"], "share": ["qinghai", "hedong", "bashu", "hanzhong"], "tx": "Huaxia", "tw": "秦"},
+    {"id": "shu", "zh": "蜀", "en": "Shu", "c": "Huaxia", "cap": "xian", "r": ["bashu", "ba", "nanzhong", "nanzhao", "yelang"], "share": ["wan", "hanzhong", "guanzhong"], "tx": "Huaxia", "tw": "蜀"},
+    {"id": "hanc", "zh": "漢", "en": "Han", "c": "Huaxia", "cap": "xian", "r": ["hanzhong", "wan"], "share": ["henan", "guanzhong"], "tx": "Huaxia", "tw": "漢"},
+    {"id": "zhou", "zh": "周", "en": "Zhou", "c": "Huaxia", "cap": "kaifeng", "r": ["henan", "daliang", "suiyang"], "share": ["zoulu", "huainan"], "tx": "Huaxia", "tw": "周"},
+    {"id": "jin", "zh": "晋", "en": "Jin", "c": "Huaxia", "cap": "kaifeng", "r": ["hedong", "dai", "hebei"], "share": ["hetao", "zhongshan", "henan", "daliang"], "tx": "Huaxia", "tw": "晉"},
+    {"id": "qi", "zh": "齐", "en": "Qi", "c": "Huaxia", "cap": "kaifeng", "r": ["qilu", "zoulu", "huaisi"], "share": ["suiyang", "daliang"], "tx": "Huaxia", "tw": "齊"},
     {"id": "yan", "zh": "燕", "en": "Yan", "c": "Huaxia", "cap": "beijing", "r": ["youyan", "zhongshan"], "share": ["hebei", "liaodong", "monan", "dai", "liaoxi"], "tx": "Huaxia", "tw": "燕"},
-    {"id": "chu", "zh": "楚", "en": "Chu", "c": "Huaxia", "cap": "jiangling", "r": ["jingchu", "ezhou", "xiang"], "share": ["huaisi", "jiangxi", "huainan", "wan"], "tx": "Huaxia", "tw": "楚"},
-    {"id": "wu", "zh": "吴", "en": "Wu", "c": "Huaxia", "cap": "nanjing", "r": ["jiangdong", "kuaiji", "huainan", "jiangxi"], "share": ["huaisi"], "tx": "Huaxia", "tw": "吳"},
-    {"id": "yue", "zh": "越", "en": "Yue", "c": "Huaxia", "cap": "guangzhou", "r": ["minyue", "lingnan", "guangxi", "yongzhou", "qiongya", "jiaozhi"], "tx": "Huaxia", "tw": "越"},
+    {"id": "chu", "zh": "楚", "en": "Chu", "c": "Huaxia", "cap": "nanjing", "r": ["jingchu", "ezhou", "xiang"], "share": ["huaisi", "jiangxi", "huainan", "wan", "jiangdong"], "tx": "Huaxia", "tw": "楚"},
+    {"id": "wu", "zh": "吴", "en": "Wu", "c": "Huaxia", "cap": "nanjing", "r": ["jiangdong", "kuaiji", "huainan", "jiangxi"], "share": ["huaisi", "ezhou", "minyue", "lingnan"], "tx": "Huaxia", "tw": "吳"},
+    {"id": "yue", "zh": "越", "en": "Yue", "c": "Huaxia", "cap": "nanjing", "r": ["lingnan", "minyue", "guangxi", "yongzhou", "qiongya", "jiaozhi"], "share": ["jiangxi", "kuaiji", "jiangdong"], "tx": "Huaxia", "tw": "越"},
     {"id": "francia", "zh": "法兰西", "en": "France", "c": "Frankish", "cap": "paris", "r": ["gaul_n", "gaul_s"], "share": ["rhine", "italy_n", "hispania_n"], "tw": "法蘭西", "tx": "Roma"},
     {"id": "germany", "zh": "德意志", "en": "Germany", "c": "Germanic", "cap": "aachen", "r": ["rhine", "germania", "bavaria", "bohemia"], "share": ["italy_n"], "tw": "德意志", "tx": "Roma"},
     {"id": "italy", "zh": "意大利", "en": "Italy", "c": "Roma", "cap": "rome", "r": ["italy_n", "italy_c", "italy_s", "sicily", "sardinia"], "tw": "意大利", "tx": "Roma"},

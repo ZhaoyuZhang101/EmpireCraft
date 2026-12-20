@@ -331,7 +331,9 @@ namespace EmpireCraft.Scripts.UI.Windows
             var colors = cores.ToDictionary(core => core, CoreColor);
             var seats = new Dictionary<City, EmpireCore>();
             foreach (EmpireCore core in cores)
-                if (EmpireCoreManager.GetRepresentativeCity(core) is City seat) seats[seat] = core;
+                // 几家共一座首府的，旗画现有帝国的那家
+                if (EmpireCoreManager.GetRepresentativeCity(core) is City seat &&
+                    (!seats.ContainsKey(seat) || EmpireCoreManager.GetEmpires(core).Any(empire => !empire.IsArchived()))) seats[seat] = core;
             IEnumerable<Kingdom> focus = (picked != null ? new[] { picked } : cores).SelectMany(EmpireCoreManager.EnumerateCities)
                 .Select(city => city.kingdom).Where(kingdom => kingdom != null).Distinct().ToList();
             ShellMap.Cities(pane, x, y, width, height, key, focus, LM.Get("mini_map_zoom_hint"),

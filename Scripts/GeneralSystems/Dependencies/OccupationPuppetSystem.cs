@@ -169,7 +169,8 @@ public static class OccupationPuppetSystem
     private static Kingdom Create(Kingdom occupier, List<City> cities)
     {
         EmpireCore core = cities[0].GetEmpireCore();
-        City seat = cities.FirstOrDefault(city => core != null && core.GetCoreCapital() == city) ??
+        City home = EmpireCoreManager.GetHomeCity(core);
+        City seat = cities.FirstOrDefault(city => home != null && home == city) ??
                     cities.OrderByDescending(PeaceTermRules.CityValue).First();
         PersonView leader = Collaborator(seat, occupier);
         if (!leader.Exists) return null;

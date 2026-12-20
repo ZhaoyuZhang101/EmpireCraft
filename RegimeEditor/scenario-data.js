@@ -936,10 +936,13 @@
     changed();
   }
 
+  // 城在这个帝国法理收的、兼收的王国法理里(首都可以落在兼收的：楚、越都南京)
+  const inCore = (target, item) => target.r?.includes(item.r) === true || target.share?.includes(item.r) === true;
+
   function setCoreCapital(coreId, cityId) {
     const target = core(coreId), item = city(cityId);
     if (!target || !item) return null;
-    if (!target.r?.includes(item.r)) return `「${cityName(item)}」不在帝国法理「${coreName(target)}」收的王国法理里`;
+    if (!inCore(target, item)) return `「${cityName(item)}」不在帝国法理「${coreName(target)}」收的王国法理里`;
     before();
     ensureOwnWorld();
     core(coreId).cap = cityId;
@@ -950,7 +953,7 @@
   function coreCapitalName(item) {
     if (!item) return "";
     const chosen = city(item.cap);
-    if (chosen && item.r?.includes(chosen.r)) return cityName(chosen);
+    if (chosen && inCore(item, chosen)) return cityName(chosen);
     const largest = cities().filter(entry => active(entry) && item.r?.includes(entry.r)).sort((a, b) => rankOf(a) - rankOf(b))[0];
     return largest ? `${cityName(largest)}(自动)` : "";
   }

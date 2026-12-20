@@ -15,6 +15,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 只有天下的正统(据有整个天下一半以上城)才行多京；
 //   · 主京 = 本国都城(在本帝国法理之内，见 CoreCapitalRestorationSystem)，称京师；
 //   · 陪京 = 同一天下别的帝国法理的首都：控制那座城、且据有那个帝国法理三分之二城；按据城多少挑，连京师最多四京；
+//     几家帝国法理共一座首都的(楚、吴、越都南京)只算一京，记在据城最多的那家名下；
 //   · 京名按相对京师的方位称东京、西京、南京、北京(四方各用一次)，城名不改；
 //   · 效果：各京当行政治所(与都城同起点，见 AdministrativeControlSystem)、京城自然稳定 +5、画宫城(宫城此后留着)；
 //   · 设、撤都自动(每年随帝国年度结算)：京城失了、那个帝国法理退出天下、离了三省六部阶段、改了政体即撤。
@@ -128,7 +129,8 @@ public static partial class MultiCapitalSystem
             if (!RealmNameRules.HoldsShare(held, total)) continue;
             result.Add((core, seat, held));
         }
-        return result.OrderByDescending(entry => entry.held).ThenBy(entry => entry.core.id).Take(limit)
+        return result.OrderByDescending(entry => entry.held).ThenBy(entry => entry.core.id)
+            .GroupBy(entry => entry.city.data.id).Select(same => same.First()).Take(limit)
             .Select(entry => (entry.core, entry.city)).ToList();
     }
 

@@ -466,7 +466,7 @@
         el("div", { class: "chips" }, ...(item.r || []).map(id => el("span", { class: "chip" }, D.regionTitle(D.region(id)) || id, button("×", () => commit(() => UI.say(D.removeRegionFromCore(id)))))))),
       hint("开局称帝的国家仍以本国都城为帝国法理首都。"),
       el("div", { class: "row" },
-        selected && (item.r || []).includes(selected.r) && item.cap !== selected.id ? button(`立「${D.cityName(selected)}」为帝国法理首都`, () => commit(() => UI.say(D.setCoreCapital(item.id, selected.id)))) : null,
+        selected && [...(item.r || []), ...(item.share || [])].includes(selected.r) && item.cap !== selected.id ? button(`立「${D.cityName(selected)}」为帝国法理首都`, () => commit(() => UI.say(D.setCoreCapital(item.id, selected.id)))) : null,
         found,
         button("删帝国法理", () => commit(() => { D.deleteCore(item.id); s.core = null; }), "small danger")));
   }

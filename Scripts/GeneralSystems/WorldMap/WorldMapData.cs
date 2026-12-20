@@ -93,9 +93,11 @@ public sealed class WorldMapCore
     public string tw = "";
     public string en = "";
     [JsonProperty("c")] public string culture = "";
+    // 首府：可以在自己的地区里，也可以在兼收的地区里(华夏各家都凑到西安、开封、北京、南京，用户 2026-12-21)；
+    // 在兼收地区里时 regions 的头一个是本地(国号看它的首府)，那个兼收地区写在 share 末尾(兼属满了先挤掉前面的)
     [JsonProperty("cap")] public string capital = "";
     [JsonProperty("r")] public List<string> regions = new();
-    // 兼收的其它地区的王国法理(争议法理，如漢兼收秦的雍)；兼属的天下(天下标识，如西域也算中华)
+    // 兼收的其它地区的王国法理(争议法理，如漢兼收秦的雍)，至多五个(设置里的兼属上限)；兼属的天下(天下标识，如西域也算中华)
     public List<string> share = new();
     public List<string> tianxia = new();
     // 所在的联合天下(天下标识：华夏七个法理同属中华，欧洲拉丁诸法理同属罗马……)；不写的自成一个天下

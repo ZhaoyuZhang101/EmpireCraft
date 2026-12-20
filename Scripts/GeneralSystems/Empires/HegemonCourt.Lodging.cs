@@ -91,7 +91,7 @@ public static partial class HegemonCourt
         if (data.hegemon_restored || data.hegemon_throne < Rules.restore_throne || UnityEngine.Random.value >= Rules.restore_chance) return false;
         Kingdom core = empire.CoreKingdom;
         EmpireCore realm = EmpireCoreManager.Get(empire);
-        City lawful = realm?.GetCoreCapital(), seat;
+        City lawful = realm?.GetSeatedCapital(), seat;
         List<Kingdom> ours = Bloc(empire, holder);
         bool Spare(City city) => Usable(city) && city.kingdom != core && ours.Contains(city.kingdom) &&
                                  city.kingdom.cities.Count > 1 && city != holder.capital && !(city.GetOrCreate().OccupiedStatus?.Count > 0);

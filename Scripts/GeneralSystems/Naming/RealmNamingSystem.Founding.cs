@@ -283,7 +283,8 @@ public static partial class RealmNamingSystem
     private static EmpireCore TitleNameCore(Kingdom kingdom, Empire founding) =>
         NameCores(kingdom).FirstOrDefault(core => !NameInUse(CoreName(core), founding) && !IsPlaceName(CoreName(core)));
 
-    // 本国(连同附庸)握着首府、或占着过半城的正式帝国法理(至少三城)：主法理所在的在前，其次握首府的、据城多的
+    // 本国(连同附庸)握着首府、或占着过半城的正式帝国法理(至少三城)：主法理所在的在前，其次握首府的、据城多的。
+    // 首府看本地的(见 EmpireCoreManager.GetHomeCity)：几家共一座古都，只占西安的不能号蜀
     public static List<EmpireCore> NameCores(Kingdom kingdom)
     {
         var found = new List<(EmpireCore core, bool main, bool seat, int held)>();
@@ -294,7 +295,7 @@ public static partial class RealmNamingSystem
             if (!IsFormalCore(core)) continue;
             (int held, int total) = Holding(core, kingdom);
             if (total < RealmNameRules.CoreNameMinCities || held <= 0) continue;
-            City seat = EmpireCoreManager.GetRepresentativeCity(core);
+            City seat = EmpireCoreManager.GetHomeCity(core);
             bool seated = seat?.kingdom != null && EmpireCoreControl.Sovereign(seat.kingdom) == kingdom;
             if (!seated && !RealmNameRules.HoldsMajority(held, total)) continue;
             found.Add((core, core == main, seated, held));
@@ -323,7 +324,7 @@ public static partial class RealmNamingSystem
             if (!IsFormalCore(core)) continue;
             (int held, int total) = Holding(core, kingdom);
             if (total < RealmNameRules.CoreNameMinCities) continue;
-            City seat = EmpireCoreManager.GetRepresentativeCity(core);
+            City seat = EmpireCoreManager.GetHomeCity(core);
             if (seat?.kingdom == null || EmpireCoreControl.Sovereign(seat.kingdom) != kingdom) continue;
             if (core == main) return core;
             if (held <= bestHeld) continue;
@@ -488,7 +489,7 @@ public static partial class RealmNamingSystem
         if (lead == null || ModClass.EMPIRE_MANAGER == null) return result;
         foreach (EmpireCore core in TianxiaSystem.Members(lead))
         {
-            City seat = core.GetCoreCapital() ?? EmpireCoreManager.GetRepresentativeCity(core);
+            City seat = core.GetSeatedCapital() ?? EmpireCoreManager.GetHomeCity(core);
             foreach (long id in core.empire_history_ids ?? new List<long>())
             {
                 Empire living = ModClass.EMPIRE_MANAGER.get(id);
@@ -549,7 +550,7 @@ public static partial class RealmNamingSystem
         string prefix = "";
         if (NameInUse(banner, empire))
         {
-            City seat = bannerCore == null ? null : EmpireCoreManager.GetRepresentativeCity(bannerCore);
+            City seat = bannerCore == null ? null : bannerCore.GetSeatedCapital() ?? EmpireCoreManager.GetHomeCity(bannerCore);
             EmpireCore here = kingdom.capital?.GetEmpireCore();
             prefix = here != null && here == bannerCore || seat == null || kingdom.capital == null
                 ? RealmNameRules.Later

@@ -1379,13 +1379,13 @@ public static class ScenarioEditing
         Changed();
     }
 
-    // 立城为帝国法理首都(城得在这个帝国法理收的地区里)；开局称帝的国家，它那个帝国法理的首都照它的都城
+    // 立城为帝国法理首都(城得在这个帝国法理收的、兼收的地区里)；开局称帝的国家，它那个帝国法理的首都照它的都城
     public static string SetCoreCapital(string coreId, string cityId)
     {
         WorldMapCore core = Core(coreId);
         WorldMapCity city = City(cityId);
         if (core == null || city == null) return null;
-        if (core.regions?.Contains(city.region) != true)
+        if (!InCore(core, city))
             return string.Format(LM.Get("scenario_editor_not_in_core"), CityName(city), CoreName(core));
         Before();
         EnsureOwnWorld();
@@ -1394,6 +1394,9 @@ public static class ScenarioEditing
         return string.Format(LM.Get("scenario_editor_core_capital_set"), CoreName(Core(coreId)), CityName(city));
     }
 
+    private static bool InCore(WorldMapCore core, WorldMapCity city) =>
+        core.regions?.Contains(city.region) == true || core.share?.Contains(city.region) == true;
+
     // 帝国法理在本剧本年份的名字(东北那块按时代叫遼、金、满洲，见 WorldMapCore.alt)
     public static string CoreName(WorldMapCore core) => core == null ? "" : Era == null ? core.Name : core.NameIn(Era.year);
 
@@ -1401,7 +1404,7 @@ public static class ScenarioEditing
     {
         if (core == null) return "";
         WorldMapCity chosen = City(core.capital);
-        if (chosen != null && core.regions?.Contains(chosen.region) == true) return CityName(chosen);
+        if (chosen != null && InCore(core, chosen)) return CityName(chosen);
         WorldMapCity largest = Cities.Where(city => Active(city) && core.regions?.Contains(city.region) == true).OrderBy(RankOf).FirstOrDefault();
         return largest == null ? "" : string.Format(LM.Get("scenario_editor_auto_capital"), CityName(largest));
     }
