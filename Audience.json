@@ -124,6 +124,7 @@
   "languages": {
     "cz": "say、mood、says、next 用简体中文写，浅近文言，口气合乎身份。",
     "ch": "say、mood、says、next 用繁體中文寫，淺近文言，口氣合乎身份。",
+    "ko": "say、mood、says、next 用韩语(한국어)写，自然简短，口气合乎时代与身份，不夹汉字，人名地名写成汉字的韩文读音。",
     "en": "Write say, mood, says and next in short, natural, period-appropriate English."
   },
   "heads": { "scene": "【场合】", "self": "【你】", "world": "【天下】", "facts": "【实情】", "terms": "【可议之款】", "people": "【牵涉之人】", "past": "【前几回问答】", "ask": "【这一问】" },

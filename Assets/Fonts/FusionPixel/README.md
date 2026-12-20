@@ -7,3 +7,6 @@
 窗口界面的字都按它自己排版(见 Scripts/UI/Shell/PixelLabel.cs)，不靠 Unity 读字体文件。
 重新生成：python3 Tools/FontBake/bake_seal_glyphs.py fusion-pixel-12px.ttf Assets/Fonts/FusionPixel/FusionPixel12.glyphs 24 2
 补字：python3 Tools/FontBake/add_pixel_marks.py Assets/Fonts/FusionPixel/FusionPixel12.glyphs（✓ › − ≥ ≤ ≈ 等原字体没有的符号，自己画的点阵）
+
+韩文字(韩语界面用)取自同一字体 2026.11.10 版的韩语版 `fusion-pixel-12px-proportional-ko`，字形出自 Galmuri（Lee Minseo，OFL 1.1，见 Galmuri-OFL.txt）。
+补字：python3 Tools/FontBake/add_hangul_glyphs.py fusion-pixel-12px-proportional-ko.ttf.woff2 Assets/Fonts/FusionPixel/FusionPixel12.glyphs

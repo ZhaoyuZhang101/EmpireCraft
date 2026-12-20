@@ -168,14 +168,14 @@ public sealed class ScribeSettings
                (preset.local || preset.id == "custom" || !string.IsNullOrWhiteSpace(account.key));
     }
 
-    // 随游戏：简、繁之外都写英文
+    // 随游戏：简、繁、韩之外都写英文
     [JsonIgnore] public string Language
     {
         get
         {
             if (language != "auto") return language;
             string game = LocalizedTextManager.instance?.language ?? "cz";
-            return game is "cz" or "ch" ? game : "en";
+            return game is "cz" or "ch" or "ko" ? game : "en";
         }
     }
 }

@@ -143,7 +143,7 @@ public static class MapLabelOverlay
         try
         {
             _font = UnityEngine.Font.CreateDynamicFontFromOSFont(
-                new[] { "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Noto Sans CJK SC", "SimHei", "Arial" }, 48);
+                new[] { "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Noto Sans CJK SC", "SimHei", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Arial" }, 48);
         }
         catch
         {

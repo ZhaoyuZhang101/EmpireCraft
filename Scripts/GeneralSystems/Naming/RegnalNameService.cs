@@ -49,14 +49,14 @@ public static class RegnalNameService
         PersonalUnionService.IsUnionRegime(empire.CoreKingdom) ||
         CultureService.GetRealmCulture(empire.CoreKingdom).GetInstitutionLine() == "Roma";
 
-    // 名字后面显示的序数：中文"二世"，别的语言罗马数字
+    // 名字后面显示的序数：中文"二世"，韩语"2世"(显示时转成 2세)，别的语言罗马数字
     public static string Display(string stored)
     {
         if (string.IsNullOrWhiteSpace(stored)) return "";
         string language = PlayerConfig.dict.TryGetValue("language", out PlayerOptionData option) ? option.stringVal : "";
-        if (language != "cz" && language != "ch") return stored;
+        if (language != "cz" && language != "ch" && language != "ko") return stored;
         int number = FromRoman(stored.Trim());
-        return number <= 0 ? stored : ChineseNumber(number) + "世";
+        return number <= 0 ? stored : (language == "ko" ? number.ToString() : ChineseNumber(number)) + "世";
     }
 
     private static int FromRoman(string text)

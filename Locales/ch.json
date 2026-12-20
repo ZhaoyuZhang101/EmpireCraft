@@ -691,6 +691,7 @@
   "empirecraft_law_corps_general_title": "軍團統領實體",
   "empirecraft_law_corps_general_description": "開啟後，每支軍團在地圖上由一名統領代表，隨軍團開赴前線。需同時開啟無小人模式與帝國占領模式。\n關閉後，地圖上不再出現任何軍人：\n· 沒有軍團統領，軍團只以兵牌顯示\n· 城市守兵只記人數，不再組建城市軍隊，羽林大將軍、都督、鎮將、戍主等軍職空缺\n· 擴展模組提供的坦克、飛機等載具只記在城市賬面上，照樣為軍團加火力\n· 城主、刺史等地方官不受影響",
   "corps_name": "第{0}軍",
+  "corps_ordinal_suffixes": "th,st,nd,rd",
   "formation_standing": "常備軍",
   "formation_regional": "地方軍",
   "formation_levy": "徵召軍",

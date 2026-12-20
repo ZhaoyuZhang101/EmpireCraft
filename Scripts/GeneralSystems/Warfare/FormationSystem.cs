@@ -298,7 +298,7 @@ public static class FormationSystem
         Kingdom kingdom = World.world?.kingdoms?.get(corps.kingdom_id);
         bool modern = !string.IsNullOrEmpty(def.modern_template) && kingdom?.data != null &&
                       TechnologySystem.GetEraTier(TechnologySystem.GetCultureOf(kingdom)) >= ModernNamingTier;
-        bool ordinal = LM.Get("corps_name").StartsWith("{0}");
+        bool ordinal = !CorpsSystem.ChineseNumerals;
         string number = modern ? PlainNumber(corps.formation_serial, ordinal) : Numeral(def.numeral, corps.formation_serial, ordinal);
         return string.Format(LM.Get(modern ? def.modern_template : def.template), number, DisplayName(def),
             CorpsSystem.Home(corps)?.GetCityName() ?? "", EchelonName(def, corps), RegionPrefix(kingdom, ordinal));

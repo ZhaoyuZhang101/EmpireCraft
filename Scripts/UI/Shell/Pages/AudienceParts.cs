@@ -170,7 +170,7 @@ public static class AudienceParts
         {
             keep(typed);
             if (Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter)) Send();
-        }, AudienceBook.Rules.ask_chars * (ScribeSettings.Current.Language == "en" ? 3 : 1));
+        }, AudienceBook.Rules.ask_chars * (ScribeSettings.Current.Language == "en" ? 3 : ScribeSettings.Current.Language == "ko" ? 2 : 1));
         field.onValueChanged.AddListener(typed => keep(typed));
         page.Button(LM.Get("audience_ask"), x + width - button, y, button, 38f, Send, false, Audience.Ask == null, LM.Get("audience_ask"), BusyTip ?? LM.Get("audience_cost"), 18f);
     }

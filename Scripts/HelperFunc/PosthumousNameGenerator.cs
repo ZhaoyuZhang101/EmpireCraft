@@ -350,7 +350,7 @@ namespace EmpireCraft.Scripts.HelperFunc
         private static bool ChineseLocale()
         {
             string language = LocalizedTextManager.instance?.language;
-            return language == "cz" || language == "ch";
+            return language == "cz" || language == "ch" || language == "ko";
         }
 
         // 谥号的显示：帝国设置开了长谥号、有长谥且在中文下为"……孝某皇帝"，否则"国号某帝"

@@ -298,6 +298,8 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "OfficialRanks.csv"));
         //加载文化名称模板
         LoadCultureNameTemplate();
+        // 韩语界面：名字词库按繁体抄给韩语(见 KoreanDisplayPatch)，要赶在应用语言表之前
+        KoreanDisplayPatch.PrepareIfKorean();
         LM.ApplyLocale(); // Apply the loaded locales to the game
         Type[] types = Assembly.GetExecutingAssembly().GetTypes();
         foreach (Type type in types)

@@ -3635,11 +3635,17 @@ public static partial class CorpsSystem
         return number.ToString();
     }
 
+    // 番号用汉字还是阿拉伯序数，看界面语言(以前看 corps_name 译文是不是 {0} 开头，机翻西语"Cuerpo {0}"就成了汉字番号)
+    internal static bool ChineseNumerals => !OverallHelperFunc.IsEnglishLanguage();
+
+    // 序数后缀取 corps_ordinal_suffixes(第0项=其余，1/2/3 项=个位是1/2/3)，英文 th,st,nd,rd
     internal static string Ordinal(int number)
     {
+        string[] suffixes = LM.Has("corps_ordinal_suffixes") ? LM.Get("corps_ordinal_suffixes").Split(',') : null;
+        if (suffixes == null || suffixes.Length != 4) suffixes = new[] { "th", "st", "nd", "rd" };
         int tens = number % 100;
-        string suffix = tens is >= 11 and <= 13 ? "th" : (number % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
-        return number + suffix;
+        int ones = number % 10;
+        return number + (tens is >= 11 and <= 13 || ones is 0 or > 3 ? suffixes[0] : suffixes[ones]);
     }
 
     public static string Name(CorpsData corps)
@@ -3650,13 +3656,13 @@ public static partial class CorpsSystem
         string formal = FormationSystem.Name(corps);
         if (formal != null) return formal;
         string format = LM.Get("corps_name");
-        return string.Format(format, format.StartsWith("{0}") ? Ordinal(corps.serial) : Chinese(corps.serial));
+        return string.Format(format, ChineseNumerals ? Chinese(corps.serial) : Ordinal(corps.serial));
     }
 
     // 兵力简写：中文按"万"，英文按 k
     public static string ShortStrength(float people)
     {
-        bool chinese = !LM.Get("corps_name").StartsWith("{0}");
+        bool chinese = ChineseNumerals;
         if (chinese)
             return people >= 10000f ? $"{people / 10000f:0.#}万" : $"{Mathf.RoundToInt(people)}";
         return people >= 1000f ? $"{people / 1000f:0.#}k" : $"{Mathf.RoundToInt(people)}";

@@ -44,7 +44,7 @@ public static class TemplateNameRepair
     private static bool Vanilla(string name)
     {
         string language = LocalizedTextManager.instance?.language;
-        if (language != "cz" && language != "ch") return false;
+        if (language != "cz" && language != "ch" && language != "ko") return false;
         foreach (char c in name)
             if (c is >= 'A' and <= 'Z' or >= 'a' and <= 'z') return true;
         return false;

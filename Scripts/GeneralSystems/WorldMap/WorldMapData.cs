@@ -715,7 +715,7 @@ public static class WorldMapData
 
     public static string Folder => Path.Combine(ModClass._declare?.FolderPath ?? "", FolderName);
 
-    // ch = 繁体、cz = 简体，其余语言用英文名
+    // ch = 繁体(韩语也取繁体，显示时转韩文读音)、cz = 简体，其余语言用英文名
     public static string Pick(string zh, string tw, string en)
     {
         string language = "en";
@@ -730,7 +730,7 @@ public static class WorldMapData
         string result = language switch
         {
             "cz" => zh,
-            "ch" => string.IsNullOrEmpty(tw) ? zh : tw,
+            "ch" or "ko" => string.IsNullOrEmpty(tw) ? zh : tw,
             _ => en
         };
         return string.IsNullOrEmpty(result) ? zh ?? en ?? "" : result;
@@ -751,7 +751,7 @@ public static class WorldMapData
             try
             {
                 string language = PlayerConfig.dict["language"].stringVal;
-                return language is "cz" or "ch";
+                return language is "cz" or "ch" or "ko";
             }
             catch
             {

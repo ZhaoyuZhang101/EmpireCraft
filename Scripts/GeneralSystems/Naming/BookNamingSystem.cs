@@ -179,8 +179,8 @@ public static class BookNamingSystem
         return name;
     }
 
-    private static string Language() => LocalizedTextManager.instance?.language ?? "en";
-    private static bool IsChinese() => Language() is "cz" or "ch";
+    private static string Language() => OverallHelperFunc.ContentLanguage(LocalizedTextManager.instance?.language ?? "en");
+    private static bool IsChinese() => Language() != "en";
 
     private static string EnsureUnique(string name, HashSet<string> used)
     {

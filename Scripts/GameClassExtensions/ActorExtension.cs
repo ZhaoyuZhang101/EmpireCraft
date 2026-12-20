@@ -70,7 +70,7 @@ public class Name
         this.has_sex_post = setting.Clan?.has_sex_post == true;
         this.use_local_as_family_name = setting.Clan?.use_local_as_lastname == true;
         this.is_invert = setting.Unit.is_invert;
-        var language = PlayerConfig.dict["language"].stringVal;
+        var language = OverallHelperFunc.ContentLanguage(PlayerConfig.dict["language"].stringVal);
         int suffixIndex = language == "ch" ? 0 : language == "cz" ? 2 : 1;
         this.sex_post_Male = LocalizedSuffix(setting.Clan?.sex_post_Male, suffixIndex);
         this.sex_post_Female = LocalizedSuffix(setting.Clan?.sex_post_Female, suffixIndex);

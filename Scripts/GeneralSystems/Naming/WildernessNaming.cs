@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using EmpireCraft.Scripts.Data;
 using NeoModLoader.General;
+using EmpireCraft.Scripts.HelperFunc;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
 
@@ -47,8 +48,7 @@ public static class WildernessNaming
     {
         try
         {
-            string language = LocalizedTextManager.instance?.language ?? "cz";
-            return language is "cz" or "ch" or "en" ? language : "en";
+            return OverallHelperFunc.ContentLanguage(LocalizedTextManager.instance?.language ?? "cz");
         }
         catch
         {

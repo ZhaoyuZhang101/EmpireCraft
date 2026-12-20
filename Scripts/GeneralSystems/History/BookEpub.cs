@@ -531,7 +531,7 @@ public static class BookEpub
         return result.StartsWith("一十", StringComparison.Ordinal) ? result.Substring(1) : result;
     }
 
-    private static bool Chinese => LocalizedTextManager.instance?.language is "cz" or "ch";
+    private static bool Chinese => LocalizedTextManager.instance?.language is "cz" or "ch"; // 韩语书用阿拉伯数字
 
     // 汉字占一半以上算中文书；繁体界面标 zh-Hant
     private static string LanguageOf(string text)
@@ -542,11 +542,13 @@ public static class BookEpub
             if (character >= 0x3400 && character <= 0x9FFF) cjk++;
             else if (char.IsLetter(character)) letters++;
         }
+        if (KoreanReading.Active) return "ko";
         if (cjk == 0 || cjk < letters) return "en";
         return LocalizedTextManager.instance?.language == "ch" ? "zh-Hant" : "zh-Hans";
     }
 
-    private static string Plain(string text) => TerminalIntel.Strip(text ?? "").Trim();
+    // 韩语界面导出的书也把汉字名转成韩文读音、助词定形
+    private static string Plain(string text) => KoreanReading.Display(TerminalIntel.Strip(text ?? "").Trim());
 
     private static string Esc(string text)
     {

@@ -302,7 +302,7 @@ public sealed class LineageTree
     public static string Numeral(int n)
     {
         string language = LocalizedTextManager.instance?.language;
-        if (language != "cz" && language != "ch" || n >= 100) return n.ToString();
+        if (language != "cz" && language != "ch" && language != "ko" || n >= 100) return n.ToString();
         if (n < 10) return Digits[n];
         return (n / 10 == 1 ? "" : Digits[n / 10]) + "十" + Digits[n % 10];
     }

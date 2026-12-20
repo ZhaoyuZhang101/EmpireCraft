@@ -92,6 +92,11 @@ public static class TerritoryLabelRenderer
         "Microsoft YaHei",
         "Microsoft YaHei UI",
         "SimHei",
+        // 韩语界面的韩文
+        "Malgun Gothic",
+        "Apple SD Gothic Neo",
+        "Noto Sans CJK KR",
+        "NanumGothic",
         "PingFang SC",
         "Hiragino Sans GB",
         "Noto Sans CJK SC",
@@ -419,6 +424,8 @@ public static class TerritoryLabelRenderer
 
     private static Font ResolveTerritoryFont(Font fallback, string text, bool richText, bool sealFont, out string display)
     {
+        // 韩语界面先把名字转成韩文读音再挑字体：书法、篆书字体没有韩文，会落到带韩文的兜底字体
+        text = KoreanReading.Display(text);
         var key = (text ?? "", richText, sealFont, fallback);
         if (_resolve_cache.TryGetValue(key, out var cached))
         {

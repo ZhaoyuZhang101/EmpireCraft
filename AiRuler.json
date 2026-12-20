@@ -224,6 +224,7 @@
   "languages": {
     "cz": "strategy、title、reason 用简体中文写，浅近文言，简短。",
     "ch": "strategy、title、reason 用繁體中文寫，淺近文言，簡短。",
+    "ko": "strategy、title、reason 用韩语(한국어)写，简短庄重，不夹汉字，人名地名写成汉字的韩文读音。",
     "en": "Write strategy, title and reason in short, dignified English."
   },
   "lively": {

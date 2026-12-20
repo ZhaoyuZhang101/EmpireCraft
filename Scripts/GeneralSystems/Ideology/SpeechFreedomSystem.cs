@@ -181,7 +181,7 @@ public static class SpeechFreedomSystem
 
     private static string Fill(string pattern, PartyIdeology ideology, Actor author, City city)
     {
-        bool chinese = LocalizedTextManager.instance?.language is "cz" or "ch";
+        bool chinese = LocalizedTextManager.instance?.language is "cz" or "ch" or "ko";
         string Tidy(string text) => chinese && text != null ? text.Replace(" ", "") : text ?? "";
         string result = pattern.Replace("{0}", PartySystem.GetIdeologyName(ideology))
             .Replace("{1}", Tidy(author?.getName()))

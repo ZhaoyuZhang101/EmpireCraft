@@ -689,6 +689,7 @@
   "empirecraft_law_corps_general_title": "Corps Commander Units",
   "empirecraft_law_corps_general_description": "When on, each corps is represented on the map by a commander who marches with it to the front. Requires both No Commoners Mode and EmpireCraft Occupation Mode.\nWhen off, no soldiers appear on the map at all:\n· There are no corps commanders; corps appear only as counters\n· City guards are kept as numbers only and no city armies are formed, leaving military posts such as generals and garrison commanders vacant\n· Tanks, planes and other vehicles from add-on mods are kept only on city rolls, still adding firepower to corps\n· Governors and other civil officials are unaffected",
   "corps_name": "{0} Corps",
+  "corps_ordinal_suffixes": "th,st,nd,rd",
   "formation_standing": "Standing Army",
   "formation_regional": "Regional Army",
   "formation_levy": "Levy",

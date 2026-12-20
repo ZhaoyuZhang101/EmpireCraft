@@ -106,7 +106,7 @@ public static class FactionRebelNaming
     {
         string language = PlayerConfig.dict != null && PlayerConfig.dict.TryGetValue("language", out PlayerOptionData option)
             ? option.stringVal : "";
-        return language is "cz" or "ch";
+        return language is "cz" or "ch" or "ko";
     }
 
     // 家数：中文界面用汉字(七国、八王；两家称"两"不称"二")，其余用阿拉伯数字

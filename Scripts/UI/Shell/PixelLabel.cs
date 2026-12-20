@@ -6,6 +6,7 @@ using EmpireCraft.Scripts.UI.Components;
 using NeoModLoader.services;
 using UnityEngine;
 using UnityEngine.UI;
+using EmpireCraft.Scripts.HelperFunc;
 
 namespace EmpireCraft.Scripts.UI.Shell;
 
@@ -39,6 +40,7 @@ public static class PixelFont
 
     public static float Measure(string text, float size)
     {
+        text = KoreanReading.Display(text);
         float width = 0f, widest = 0f;
         foreach (RichChar item in RichChar.Parse(text))
         {
@@ -153,7 +155,7 @@ public sealed class PixelLabel : MaskableGraphic
     }
 
     // 给定宽度里占多高(换行的长文用)
-    public static float HeightOf(string text, float size, float width) => Break(RichChar.Parse(text), size, width, true).Count * size * LineHeight;
+    public static float HeightOf(string text, float size, float width) => Break(RichChar.Parse(KoreanReading.Display(text)), size, width, true).Count * size * LineHeight;
 
     private static List<List<RichChar>> Break(List<RichChar> chars, float size, float width, bool wrap)
     {
@@ -220,6 +222,8 @@ public sealed class PixelLabel : MaskableGraphic
     {
         BakedGlyphFont font = PixelFont.Font;
         if (font == null || string.IsNullOrEmpty(text)) return;
+        // 韩语界面：汉字转韩文读音(Unity 文字在设字时已转过，这里管直接画的像素字)
+        text = KoreanReading.Display(text);
         List<List<RichChar>> lines = Break(RichChar.Parse(text), size, rect.width, wrap);
         if (cut)
             foreach (List<RichChar> line in lines) Ellipsize(line, size, rect.width);

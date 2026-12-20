@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.HelperFunc;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
 
@@ -15,8 +16,7 @@ public static class UrbanLabelNaming
 
     public static Names For(City city)
     {
-        string language = LocalizedTextManager.instance?.language ?? "cz";
-        if (language is not ("cz" or "ch" or "en")) language = "en";
+        string language = OverallHelperFunc.ContentLanguage(LocalizedTextManager.instance?.language ?? "cz");
         Load(language);
         string culture = CultureService.GetMainCulture(city, initialize: false);
         if (string.IsNullOrEmpty(culture) && city?.kingdom != null)

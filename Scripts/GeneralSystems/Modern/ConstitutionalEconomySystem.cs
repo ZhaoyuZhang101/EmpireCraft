@@ -703,7 +703,7 @@ public static class ConstitutionalEconomySystem
         if (view.blocker == "constitution_requires_institutions")
             view.missing_institutions = DescribeMissingFeatures(empire, GetMissingFeatures(empire));
         if (view.blocker == "constitution_requires_tech")
-            view.missing_techs = string.Join(LocalizedTextManager.instance?.language is "cz" or "ch" ? "、" : ", ",
+            view.missing_techs = string.Join(LM.Get("list_separator"),
                 GetMissingTechs(empire).Select(TechnologySystem.GetTechName));
         return view;
     }

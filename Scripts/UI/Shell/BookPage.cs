@@ -6,6 +6,7 @@ using EmpireCraft.Scripts.UI.Components;
 using NeoModLoader.General;
 using UnityEngine;
 using UnityEngine.UI;
+using EmpireCraft.Scripts.HelperFunc;
 
 namespace EmpireCraft.Scripts.UI.Shell;
 
@@ -268,6 +269,10 @@ public static class BookPage
     // 画一卷，返回共几页。spine：书口上竖写的字(书名卷次)；turn 为空不给翻
     public static int Draw(this Pane pane, float x, float y, float width, float height, string title, string text, int page, Action<int> turn, string spine = null, string keep = null)
     {
+        // 韩语界面先转成韩文(转完不是汉字，自然横排)
+        title = KoreanReading.Display(title);
+        text = KoreanReading.Display(text);
+        spine = KoreanReading.Display(spine);
         Board(pane, x, y, width, height);
         bool tall = VerticalLayout.Suits(text), two = tall && width >= 560f;
         float inner = height - 18f, left = x + 11f, whole = width - 22f, leaf = two ? (whole - Spine) / 2f : whole;

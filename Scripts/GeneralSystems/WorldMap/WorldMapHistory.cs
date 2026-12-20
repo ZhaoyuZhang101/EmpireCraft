@@ -255,7 +255,7 @@ internal static class WorldMapHistory
     {
         try
         {
-            return PlayerConfig.dict["language"].stringVal;
+            return OverallHelperFunc.ContentLanguage(PlayerConfig.dict["language"].stringVal);
         }
         catch
         {
