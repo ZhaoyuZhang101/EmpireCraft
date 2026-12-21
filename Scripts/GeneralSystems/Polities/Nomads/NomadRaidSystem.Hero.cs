@@ -11,8 +11,8 @@ using NeoModLoader.services;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 出雄主与失败内讧：
-//   · 盟主威望(SteppeState.prestige)：率众劫掠得手(抢到过、或被买和)一回 +1；被打退清零，首领本人威望 −RepulsedRenown；
-//     换了首领从零算。单国劫掠也记威望，只有联盟得手后才掷成雄主——机会见 SteppeRules.HeroChance(威望 2 起 10%，每回 +10%，至多 60%)；
+//   · 盟主威望(SteppeState.prestige)：率众劫掠得手(抢到过、或被买和)一回 +1；被打退减一，首领本人威望 −RepulsedRenown；
+//     换了首领从零算。单国劫掠也记威望，只有联盟得手后才掷成雄主——机会见 SteppeRules.HeroChance(头一胜 15%，每回 +15%，至多 60%)；
 //   · 成雄主(下个月办，不在战争收尾那一帧里改帝国)：盟主还不是帝国的，称汗建国(EmpireManager.NewEmpire + 称帝收尾，按武力霸权)，
 //     首领即开国雄主(RulerTraitSystem.Founder)；已是汗国核心的，大汗得开国雄主之号。这一回出过兵的各部(独立的游牧政权，
 //     原始部落、别家帝国里的不算)并入汗国为兀鲁思。之后照游牧难一统的规矩走：只有雄主在位能发动统一战争、可南下入主，
@@ -39,12 +39,12 @@ public static partial class NomadRaidSystem
         if (!success)
         {
             int before = steppe.prestige;
-            steppe.prestige = 0;
+            steppe.prestige = SteppeRules.PrestigeAfterDefeat(before);
             if (leader.RulerPerson() is { Alive: true } chief) chief.AddRenown(-RepulsedRenown);
             if (league)
                 steppe.rift_members = members.Where(member => member != leader && UnityEngine.Random.value < InfightChance)
                     .Select(member => member.id).ToList();
-            LogService.LogInfo($"{LogTag} 盟主{state.leader_name} 劫掠被打退，威望{before}→0" +
+            LogService.LogInfo($"{LogTag} 盟主{state.leader_name} 劫掠被打退，威望{before}→{steppe.prestige}" +
                                (steppe.rift_members?.Count > 0 ? $"，{steppe.rift_members.Count}部将反目" : ""));
             return;
         }

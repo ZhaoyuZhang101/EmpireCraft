@@ -21,7 +21,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 结盟：压力够的游牧政权(独立的国或帝国核心)按国力从强到弱当盟主召集——接壤的游牧政权(本汗国的兀鲁思也算)按自身压力、
 //     亲疏(同文化、姻亲、同一汗国)、强弱掷入盟(比盟主强的不跟)，一盟至多 MaxMembers 部；没人来就单独劫掠
 //     (每年 SingleRaidChance 的机会，而且要比对方强)；
-//   · 选目标：盟里各部接壤的定居之国(连同定居帝国的边地成员)，过开战闸门(停战、同盟、正给盟里送岁币的不打，见 WarGate)，
+//   · 选目标：盟里各部接壤的定居之国(连同定居帝国的边地成员)，过开战闸门(停战、同盟、正给盟里送岁币的不打，见 WarGate；
+//     国力与宣称那一关是征服战的，劫掠不看)，
 //     五年内遭劫过的不打；联盟兵力要有对方八成(单国要强过对方)；按财富 × 强弱 × 关隘之固打分，断了岁币、互市的那家加倍；
 //   · 劫掠之战(EmpireWarType.劫掠，只抢不占，见 NomadRaidSystem.War)；出过兵的部 RaidCooldownYears 年内不再出兵；
 //   · 汗国已有的游牧帝国核心也照此结盟；同在一个帝国里的定居政权、羁縻的部落不劫。
@@ -228,6 +229,17 @@ public static partial class NomadRaidSystem
         return empire?.CoreKingdom == kingdom && ClaimRules.HasTrait(empire, OnomasticsRule.NomadTrait);
     }
 
+    // 离南下多近(0~1，定居各国的边镇按它备边，见 BorderPostSystem)：本国与所属汗国里压力大的一个；两年没结算过的不算
+    public static float Menace(Kingdom kingdom)
+    {
+        if (!IsRaider(kingdom)) return 0f;
+        Kingdom realm = Realm(kingdom);
+        return SteppeRules.Menace(Mathf.Max(FreshPressure(kingdom), realm != null && realm != kingdom ? FreshPressure(realm) : 0f));
+    }
+
+    private static float FreshPressure(Kingdom kingdom) =>
+        kingdom.GetOrCreate().steppe is { pressure_at: >= 0d } state && Date.getYearsSince(state.pressure_at) < 2 ? state.pressure : 0f;
+
     // 有劫掠传统(草原、维京)
     public static bool IsRaider(Kingdom kingdom)
     {
@@ -371,11 +383,12 @@ public static partial class NomadRaidSystem
     private static void Muster(Kingdom leader, HashSet<Kingdom> assigned)
     {
         List<Kingdom> members = IsNomad(leader) ? Gather(leader, assigned) : new List<Kingdom> { leader };
-        (Kingdom target, double score) = PickTarget(leader, members);
+        var refused = new List<(Kingdom target, string why)>();
+        (Kingdom target, double score) = PickTarget(leader, members, refused);
         if (target == null)
         {
             LogService.LogInfo($"{LogTag} {leader.GetKingdomName()} 压力{State(leader).pressure:0} 想劫掠，四邻无可劫之国" +
-                               (members.Count > 1 ? $"(应召{members.Count - 1}部作罢)" : ""));
+                               (members.Count > 1 ? $"(应召{members.Count - 1}部作罢)" : "") + "：" + RefusedText(refused));
             return;
         }
         if (members.Count == 1 && UnityEngine.Random.value >= SingleRaidChance) return;
@@ -441,14 +454,22 @@ public static partial class NomadRaidSystem
     }
 
     // 盟里各部接壤的定居之国里挑一家
-    private static (Kingdom target, double score) PickTarget(Kingdom leader, List<Kingdom> members)
+    private static (Kingdom target, double score) PickTarget(Kingdom leader, List<Kingdom> members,
+        List<(Kingdom target, string why)> refused = null)
     {
-        List<(Kingdom target, double score)> ranked = RankTargets(leader, members);
+        List<(Kingdom target, double score)> ranked = RankTargets(leader, members, refused);
         return ranked.Count > 0 ? ranked[0] : ((Kingdom)null, 0d);
     }
 
+    // 记日志：四邻各因什么劫不得，同一条原因的并在一起(最多各写四家)
+    private static string RefusedText(List<(Kingdom target, string why)> refused) =>
+        refused.Count == 0 ? "不挨别国" : string.Join("；", refused.GroupBy(item => item.why).Select(group =>
+            $"{group.Key} {string.Join(" ", group.Take(4).Select(item => item.target.GetKingdomName()))}" +
+            (group.Count() > 4 ? $"等{group.Count()}家" : "")));
+
     // 可劫的各家连同分数，从高到低(一样高的照遇到的先后；分数不过零的不算)
-    private static List<(Kingdom target, double score)> RankTargets(Kingdom leader, List<Kingdom> members)
+    private static List<(Kingdom target, double score)> RankTargets(Kingdom leader, List<Kingdom> members,
+        List<(Kingdom target, string why)> refused = null)
     {
         double ours = members.Sum(PowerOf);
         bool league = members.Count > 1;
@@ -458,37 +479,62 @@ public static partial class NomadRaidSystem
             foreach (City city in member.cities)
                 foreach (Kingdom target in city?.neighbours_kingdoms ?? new HashSet<Kingdom>())
                 {
-                    if (!seen.Add(target) || !Raidable(leader, members, target)) continue;
+                    if (!Alive(target) || !seen.Add(target)) continue;
+                    string why = RaidBlock(leader, members, target);
+                    if (why != null)
+                    {
+                        refused?.Add((target, why));
+                        continue;
+                    }
                     double theirs = Math.Max(1d, PowerOf(target));
                     double ratio = ours / theirs;
-                    if (ratio < (league ? LeaguePowerShare : 1d) || !league && ratio <= 1d) continue;
+                    if (ratio < (league ? LeaguePowerShare : 1d) || !league && ratio <= 1d)
+                    {
+                        refused?.Add((target, "打不过"));
+                        continue;
+                    }
                     double score = SteppeRules.TargetScore(Wealth(target), ratio, Defense(members, target), Grievance(members, target));
                     if (score > 0d) found.Add((target, score));
+                    else refused?.Add((target, "没有可抢的"));
                 }
         return found.OrderByDescending(item => item.score).ToList();
     }
 
     // 可劫：定居之国，不在盟里、不与盟里同一帝国，五年内没遭劫，过得了开战闸门，没给盟里送岁币，没在被别家劫
-    private static bool Raidable(Kingdom leader, List<Kingdom> members, Kingdom target)
+    // 返回劫不得的缘由(只进日志)，劫得返回 null
+    private static string RaidBlock(Kingdom leader, List<Kingdom> members, Kingdom target)
     {
-        if (!Alive(target) || members.Contains(target) || IsNomad(Realm(target))) return false;
+        if (members.Contains(target)) return "在盟里";
+        if (IsNomad(Realm(target))) return "也是游牧";
         // 劫异族：同一文化的不劫(维京不劫维京)
-        if (CultureService.GetRealmCulture(Realm(target)) == CultureService.GetRealmCulture(leader)) return false;
+        if (CultureService.GetRealmCulture(Realm(target)) == CultureService.GetRealmCulture(leader)) return "同一文化";
         Empire theirs = target.GetEmpire();
         // 对方的君主兼领着本部这一圈的共主之号(见 CoTitleSystem)：不劫共主
-        if (CoTitleSystem.ShieldsFromRaid(leader, target)) return false;
+        if (CoTitleSystem.ShieldsFromRaid(leader, target)) return "是共主";
         foreach (Kingdom member in members)
         {
-            if (theirs != null && member.GetEmpire() == theirs) return false;
-            if (theirs != null && member.GetGivenAllianceEmpire() == theirs) return false;
-            if (MarketTreaty(member, target)) return false;
+            if (theirs != null && member.GetEmpire() == theirs) return "同一帝国";
+            if (theirs != null && member.GetGivenAllianceEmpire() == theirs) return "送岁币";
+            if (MarketTreaty(member, target)) return "买和互市在期";
         }
-        if (TribalFissionService.IsTribal(target) && TribalFissionService.IsTribal(leader)) return false;
-        if (target.GetOrCreate().raided_at >= 0d && YearsSince(target.GetOrCreate().raided_at) < VictimImmunityYears) return false;
+        if (TribalFissionService.IsTribal(target) && TribalFissionService.IsTribal(leader)) return "都是部落";
+        if (target.GetOrCreate().raided_at >= 0d && YearsSince(target.GetOrCreate().raided_at) < VictimImmunityYears) return "五年内遭过劫";
         if (target.getWars().Any(war => war?.data != null && !war.hasEnded() && war.GetEmpireWarType() == EmpireWarType.劫掠 &&
-                                       war.isDefender(target))) return false;
+                                       war.isDefender(target))) return "正被别家劫";
         // 开战的是盟主：目标只挨着盟里远处的某部、盟主够不着的，开战会被远战闸拦下(见 WarReach)，劫掠白白作罢
-        return WarGate.CanDeclare(leader, target) && WarReach.Reachable(leader, target);
+        if (!WarGate.CanDeclare(leader, target, raid: true)) return GateText(leader, target);
+        return WarReach.Reachable(leader, target) ? null : "够不着";
+    }
+
+    // 记日志：开战闸拦下的，把常见的几样分开写(见 WarGate)
+    private static string GateText(Kingdom leader, Kingdom target)
+    {
+        Empire theirs = target.GetEmpire();
+        if (theirs != null && leader.GetTakenAllianceEmpire() == theirs) return "向它朝贡";
+        if (RoyalMarriageSystem.Allied(leader, target)) return "是姻亲";
+        if (WarGate.Forbidden(leader, target)) return "有约在身";
+        double ended = World.world.diplomacy?.getRelation(leader, target)?.data?.timestamp_last_war_ended ?? -1d;
+        return ended >= 0d && YearsSince(ended) < SimGlobals.m.minimum_years_between_wars ? "刚停战" : "不能开战";
     }
 
     // 财富：国库 + 存粮 + 户数(同一量级的粗算)
@@ -542,7 +588,7 @@ public static partial class NomadRaidSystem
             leader_id = leader.id, leader_name = leader.GetKingdomName(), target_name = target.GetKingdomName(),
             members = joined.Select(member => member.id).ToList(),
             troops = joined.ToDictionary(member => member.id, member => Mathf.Max(1f, Troops(member))),
-            goal = SteppeRules.SackGoal(joined.Count), defense = Defense(joined, target), started_at = now
+            goal = Mathf.Min(SteppeRules.SackGoal(joined.Count), CitiesInReach(target)), defense = Defense(joined, target), started_at = now
         };
         war.GetOrCreate().raid = state;
         foreach (Kingdom member in joined)
@@ -564,6 +610,11 @@ public static partial class NomadRaidSystem
                            (league ? $"，应召{others}" : "") + $"，目标{state.target_name}(打分{score:0}，关隘之固{state.defense:0.00})，" +
                            $"要抢{state.goal:0.#}城，兵{state.troops.Values.Sum():0}");
     }
+
+    // 对方有几座城可抢：帝国的边地成员连同整个帝国(别省来援的也抢得着)。以前四部结盟去抢一城小国也要抢够四城，
+    // 抢完那一座还得耗到期满
+    private static int CitiesInReach(Kingdom target) =>
+        Math.Max(1, target.GetEmpire() is Empire empire ? empire.countCities() : target.cities.Count);
 
     // 记一笔：世界日志一条，涉及各国所在的帝国史书各一条
     private static void Chronicle(string text, IEnumerable<Kingdom> involved)

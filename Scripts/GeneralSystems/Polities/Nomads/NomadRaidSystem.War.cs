@@ -16,13 +16,14 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 攻方破城不易主，改为洗劫(见 CityPatch.FinishedCapture → OnSack)：拿走这座城金帛三成(都城拿国库三成)、各样存粮三成、
 //     背景人口百分之八(掳到出兵各部的都城)，按开战时各部出兵多少分；同一座城一场仗只洗劫一回；遭劫之国五年内不再遭劫；
 //   · 抢够就退：洗劫的城数到了要抢的数(单国一城，联盟每部一城，至多四城)，当场判攻方胜、罢兵；
-//   · 打满 RaidYears 年还没抢够也退兵：抢到过就算得手(攻方胜)，一城没抢到算被打退(守方胜)；
+//   · 踏进守方地界后打满 RaidYears 年还没抢够也退兵：抢到过就算得手(攻方胜)，一城没抢到算被打退(守方胜)；
+//     开战 MarchYears 年还没走到的作罢(以前从开战算一年，路远的部还在半路就算打满)；
 //   · 收场：战争结束、联盟解散，出过兵的部从这时起 RaidCooldownYears 年内不再出兵；守方胜不索赔(打退就是，见 WarGoalSystem)；
 //     买了和、判攻方胜(抢够了或守方求和)、议和时抢到过都算得手，判守方胜或一城没抢到就罢兵算被打退；
 //     得手、被打退、联盟散伙各记一笔。旧档里打着的劫掠之战补一份记录(盟主 = 主攻方，抢一城即退，同旧规；一年从读档起算)。
 public static partial class NomadRaidSystem
 {
-    private const float RaidYears = 1f;
+    private const float RaidYears = 1f, MarchYears = 2f;
 
     // 劫掠之战的记录(旧档补出来)
     private static RaidWarState Ensure(War war)
@@ -45,6 +46,29 @@ public static partial class NomadRaidSystem
     private static float RaidAge(War war, RaidWarState state) =>
         state.started_at >= 0d ? YearsSince(state.started_at) : WarSituation.WarYears(war);
 
+    // 出兵各部有一支军踏进守方地界了；没有军团的(关了军团)开战就算到了
+    private static bool Reached(War war, RaidWarState state)
+    {
+        if (!CorpsSystem.Enabled) return true;
+        foreach (long id in state.members)
+        {
+            Kingdom member = LiveKingdom(id);
+            if (member == null || !war.isAttacker(member)) continue;
+            foreach (CorpsData corps in CorpsSystem.Of(member))
+                if (!corps.militia && CorpsSystem.Zone(corps)?.city?.kingdom is Kingdom host && war.isDefender(host)) return true;
+        }
+        return false;
+    }
+
+    // 只在外头劫掠、没有别的仗要打(见 FrontSystem.Assign：这样的不为几十人来犯掉头)
+    public static bool OnlyRaiding(Kingdom kingdom)
+    {
+        SteppeState state = kingdom?.data == null ? null : kingdom.GetOrCreate().steppe;
+        if (state == null || LiveWar(state.raid_war_id) == null) return false;
+        return kingdom.getWars().All(war => war?.data == null || war.hasEnded() ||
+                                            war.GetEmpireWarType() == EmpireWarType.劫掠 && war.isAttacker(kingdom));
+    }
+
     private static List<War> RaidWars() =>
         World.world.wars.list.Where(war => war?.data != null && war.isAlive() && !war.hasEnded() &&
                                            war.GetEmpireWarType() == EmpireWarType.劫掠).ToList();
@@ -56,9 +80,11 @@ public static partial class NomadRaidSystem
         foreach (War war in RaidWars())
         {
             RaidWarState state = Ensure(war);
-            if (RaidAge(war, state) >= RaidYears)
+            if (state.reached_at < 0d && Reached(war, state)) state.reached_at = World.world.getCurWorldTime();
+            bool arrived = state.reached_at >= 0d;
+            if (arrived ? YearsSince(state.reached_at) >= RaidYears : RaidAge(war, state) >= MarchYears)
             {
-                LogService.LogInfo($"{LogTag} {war.data.name} 打满一年退兵(洗劫{state.sacked:0.#}/{state.goal:0.#}城)");
+                LogService.LogInfo($"{LogTag} {war.data.name} {(arrived ? "打满一年退兵" : "两年没走到，作罢")}(洗劫{state.sacked:0.#}/{state.goal:0.#}城)");
                 World.world.wars.endWar(war, state.sacked > 0f ? WarWinner.Attackers : WarWinner.Defenders);
                 continue;
             }
@@ -259,7 +285,7 @@ public static partial class NomadRaidSystem
     // 诉求施行：单独劫掠(开战前再查一遍)
     public static void RaidFromClaim(Kingdom core, Kingdom target)
     {
-        if (!IsRealm(core) || !CanRaid(core) || !Raidable(core, new List<Kingdom> { core }, target)) return;
+        if (!IsRealm(core) || !CanRaid(core) || !Alive(target) || RaidBlock(core, new List<Kingdom> { core }, target) != null) return;
         Launch(new List<Kingdom> { core }, target, 0d);
     }
 

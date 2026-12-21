@@ -91,18 +91,19 @@ public static class WarWeather
         if (kingdom?.data == null) return 1f;
         float exposure = 1f;
         string culture = CultureService.GetRealmCulture(kingdom);
-        bool used = terrain switch
-        {
-            FrontTerrain.Desert => culture == "Arab" || AnimalHusbandrySystem.IsNomadic(kingdom),
-            FrontTerrain.Snow => culture == "Slavonic" || AnimalHusbandrySystem.IsNomadic(kingdom),
-            // 高原：青藏文化与游牧惯了(高寒高原的牧人)
-            FrontTerrain.Plateau => culture == "Xizang" || AnimalHusbandrySystem.IsNomadic(kingdom),
-            _ => false
-        };
-        if (used) exposure *= Softened;
+        if (Accustomed(kingdom, culture, terrain)) exposure *= Softened;
         if (!string.IsNullOrEmpty(culture) && TechnologySystem.GetEraTier(culture) >= ModernTier) exposure *= Softened;
         return exposure;
     }
+
+    // 惯了这种地的：阿拉伯人与沙漠，斯拉夫人与雪原，青藏文化与高原；三样游牧都惯
+    private static bool Accustomed(Kingdom kingdom, string culture, FrontTerrain terrain) => terrain switch
+    {
+        FrontTerrain.Desert => culture == "Arab" || AnimalHusbandrySystem.IsNomadic(kingdom),
+        FrontTerrain.Snow => culture == "Slavonic" || AnimalHusbandrySystem.IsNomadic(kingdom),
+        FrontTerrain.Plateau => culture == "Xizang" || AnimalHusbandrySystem.IsNomadic(kingdom),
+        _ => false
+    };
 
     // 交战地形效果叠上时令
     public static TerrainEffect Apply(TerrainEffect ground, FrontTerrain terrain, Kingdom attacker)
@@ -118,6 +119,14 @@ public static class WarWeather
     public static bool SlowsMarch(TileZone zone) => zone != null && SlowsMarch(TerrainSystem.Of(zone));
 
     internal static bool SlowsMarch(FrontTerrain terrain) => HardshipOf(terrain).Slow;
+
+    // 积雪拖慢行军，惯了雪地的军不慢(冰封纪元处处是雪，草原骑兵也走一半的速度，南下劫掠一年走不到地方)
+    public static bool SlowsMarch(TileZone zone, Kingdom kingdom)
+    {
+        if (zone == null) return false;
+        FrontTerrain terrain = TerrainSystem.Of(zone);
+        return SlowsMarch(terrain) && (kingdom?.data == null || !Accustomed(kingdom, CultureService.GetRealmCulture(kingdom), terrain));
+    }
 
     // 这种地形眼下有多难打(0~1)：AI 挑战线时打折
     public static float Harshness(FrontTerrain terrain) => Mathf.Clamp01((1f - HardshipOf(terrain).Attack) * 4f);

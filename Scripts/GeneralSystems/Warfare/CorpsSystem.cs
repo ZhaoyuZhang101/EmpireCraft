@@ -2313,10 +2313,11 @@ public static partial class CorpsSystem
     private static readonly List<(Kingdom, CorpsData)> MarchBuffer = new();
 
     // 一支军在这块地上的行军速度(块/秒)：兵种定行军速度；山地、沼泽、丛林按兵种减速，离开道路再按兵种减速，飞机不受地形影响
-    private static float MarchSpeed(CorpsArmSystem.Arm arm, TileZone zone)
+    private static float MarchSpeed(CorpsArmSystem.Arm arm, TileZone zone, long kingdom)
     {
         float value = MarchZonesPerSecond * CorpsArmSystem.Speed(arm);
-        if (TerrainSystem.SlowsMarch(zone) || WarWeather.SlowsMarch(zone)) value *= CorpsArmSystem.Rough(arm);
+        if (TerrainSystem.SlowsMarch(zone) || WarWeather.SlowsMarch(zone) &&
+            WarWeather.SlowsMarch(zone, World.world.kingdoms.get(kingdom))) value *= CorpsArmSystem.Rough(arm);
         if (!CorpsArmSystem.Flies(arm) && !RoadNetwork.IsRoad(zone)) value *= CorpsArmSystem.OffRoad(arm);
         return value;
     }
@@ -2392,7 +2393,7 @@ public static partial class CorpsSystem
         {
             // 兵种定行军速度；山地、沼泽、丛林按兵种减速，离开道路再按兵种减速，飞机不受地形影响(见 CorpsArmSystem、RoadNetwork)
             CorpsArmSystem.Arm arm = CorpsArmSystem.Of(corps);
-            float speed = MarchSpeed(arm, Zone(corps));
+            float speed = MarchSpeed(arm, Zone(corps), corps.kingdom_id);
             corps.march_progress += speed * beats;
             int target = FrontSystem.TargetZone(corps)?.id ?? -1;
             bool blocked = MarchBlocked.TryGetValue(corps.id, out int blockedAt) && blockedAt == target;
@@ -2427,7 +2428,7 @@ public static partial class CorpsSystem
                 // 迈进了新的一块：下一拍按新地块的速度走，兵牌也按它往前插值(以前照旧地块的速度，
                 // 从大路走进山地、荒野时兵牌先冲过头、结算后再往回拉)
                 MarchBlocked.Remove(corps.id);
-                MarchRates[corps.id] = MarchSpeed(arm, Zone(corps));
+                MarchRates[corps.id] = MarchSpeed(arm, Zone(corps), corps.kingdom_id);
             }
         }
     }

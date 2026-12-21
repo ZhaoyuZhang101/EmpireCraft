@@ -10,11 +10,13 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 岁币、朝贡两头都不打(送的不打收的，收的也不打送的)——只有天下共主平定天下里自己的朝贡国例外(用户 2026-11-07 选
 //     「共主可以打朝贡国」，只由 UnificationSystem.Pacify 传 ownTributary；别家、原版谋划、朝堂照旧不打)；
 //   · 同一同盟不打；
-//   · 最后看封建附庸能否对外开战(FeudalVassalService.CanDeclareExternalWar)。
+//   · 最后看封建附庸能否对外开战、国力与宣称够不够(FeudalVassalService.CanDeclareExternalWar)；劫掠只看前一半(BarredFromWar)。
 // 独立王国走原版挑宣战对象(见 WarTargetPatch)，兵力自有比较，只用 Forbidden 避开这些不该打的关系。
 public static class WarGate
 {
-    public static bool CanDeclare(Kingdom attacker, Kingdom target, bool ownTributary = false)
+    // raid：劫掠只抢不占，不看国力与宣称(征服战要压过对方整个帝国，草原诸部对大国永远开不了战)，
+    // 强弱由劫掠自己按全盟的兵力比(见 NomadRaidSystem.RankTargets)
+    public static bool CanDeclare(Kingdom attacker, Kingdom target, bool ownTributary = false, bool raid = false)
     {
         if (attacker?.data == null || target?.data == null || attacker == target || attacker.isRekt() || !target.isAlive())
             return false;
@@ -38,6 +40,7 @@ public static class WarGate
         if (Forbidden(attacker, target, ownTributary)) return false;
         double lastWarEnded = World.world?.diplomacy?.getRelation(attacker, target)?.data?.timestamp_last_war_ended ?? -1d;
         if (lastWarEnded >= 0d && Date.getYearsSince(lastWarEnded) < SimGlobals.m.minimum_years_between_wars) return false;
+        if (raid) return !FeudalVassalService.BarredFromWar(attacker, target);
         return FeudalVassalService.CanDeclareExternalWar(attacker, target, includeImperialMembers: attacker.IsEmpire());
     }
 

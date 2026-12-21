@@ -993,6 +993,9 @@ public static partial class FrontSystem
         bool MilitiaHolds(City city) => city != hold && city.GetOrCreate().OccupiedStatus?.Any(pair => pair.Value?.Count > 0) != true &&
                                         Raider(city) is Kingdom raider && Militia(city, raider) >= Threat(city) * MilitiaCover;
         threatened.RemoveAll(MilitiaHolds);
+        // 劫掠之师：自家一块地没丢就不掉头守城(对方几十人来犯，兵临城下的几百骑就整军撤回去，一直守到期满)
+        if (NomadRaidSystem.OnlyRaiding(kingdom))
+            threatened.RemoveAll(city => city != hold && city.GetOrCreate().OccupiedStatus?.Any(pair => pair.Value?.Count > 0) != true);
         var counterOf = new Dictionary<CorpsData, City>();
         void Garrison(CorpsData corps, City city, TileZone anchor, List<TileZone> line, Dictionary<int, int> load)
         {

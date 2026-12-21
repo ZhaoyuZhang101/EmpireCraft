@@ -11,7 +11,7 @@ public sealed class SteppeState
     public double pressure_at = -1d;
     // 头一次被看到的时间(互市断绝从这时起算)
     public double watch_since = -1d;
-    // 盟主威望：率众劫掠得胜几回(打输清零)；记的是哪位首领，换了人从零算
+    // 盟主威望：率众劫掠得胜几回(打输减一)；记的是哪位首领，换了人从零算
     public int prestige;
     public long prestige_ruler_id = -1L;
     // 上次出兵劫掠(发起或应召)的时间、正在打的劫掠战；-1 = 没有
@@ -71,6 +71,8 @@ public sealed class RaidWarState
     public float defense;
     // 从何时起算一年退兵(新开的劫掠之战 = 开战时；旧档里打着的 = 读档后头一回看到时，免得读档就成批收场)
     public double started_at = -1d;
+    // 头一支军踏进守方地界的时候，一年退兵从这时算起；还没到为 -1(旧档里打着的照样现查)
+    public double reached_at = -1d;
     // 战利品合计(金帛、粮、人口)
     public int loot_money;
     public int loot_food;

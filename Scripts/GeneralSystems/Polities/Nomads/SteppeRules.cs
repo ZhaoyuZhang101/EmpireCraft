@@ -3,7 +3,9 @@ using System;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 草原压力、结盟、劫掠的纯算式(只依赖 System，便于单测；规则见 NomadRaidSystem)：
-//   · 纪元(只算游牧)：寒冬纪元(冰河、绝望)20 + 15×纪元进度(寒冬越久牲畜死得越多)；不长庄稼的纪元(黑暗)10 + 10×进度；
+//   · 纪元(只算游牧)：寒冬纪元(冰河、绝望)30 + 15×纪元进度；不长庄稼的纪元(黑暗)10 + 10×进度；
+//     寒冬里牧群还会逐月冻毙(见 HerdKeep)，牲畜一项跟着涨。两样合起来，吃得饱的大部入冬五到八年也要南下
+//     (2026-12-22 群友"我开了冰封时代没有触发"：以前寒冬只给 20 起，牧群又照样长满，富足的部整个寒冬都不到 40)；
 //   · 牲畜粮食(白灾)：闹饥荒的城占比 ×25 + (游牧)牧群不满栏的比例 ×15，至多 30；
 //   · 国库：欠饷 25；不欠饷时国库不到安全储备，差几成算几成 ×15，经常收支还亏 +5，至多 25；
 //   · 互市岁币(只算游牧)：十年内岁币停付 +12、互市断绝 +8、朝贡赏赐断绝 +12，至多 20；
@@ -11,7 +13,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 public static class SteppeRules
 {
     public const float RaidThreshold = 40f;
-    public const float WinterBase = 20f, WinterRamp = 15f, DarkBase = 10f, DarkRamp = 10f;
+    public const float WinterBase = 30f, WinterRamp = 15f, DarkBase = 10f, DarkRamp = 10f;
     public const float FamineWeight = 25f, HerdWeight = 15f, HerdCap = 30f;
     public const float UnpaidPressure = 25f, ReserveWeight = 15f, DeficitPressure = 5f, TreasuryCap = 25f;
     public const float TributeCutPressure = 12f, MarketCutPressure = 8f, GiftCutPressure = 12f, MarketCap = 20f;
@@ -23,6 +25,12 @@ public static class SteppeRules
         if (winter) return WinterBase + WinterRamp * p;
         return cropsGrow ? 0f : DarkBase + DarkRamp * p;
     }
+
+    // 寒冬里牧群养得住几成：头四分之一个纪元从满栏降到 1 − WinterHerdLoss，之后就这么多；不是寒冬照旧满栏
+    public const float WinterHerdLoss = 0.4f, WinterHerdPhase = 0.25f;
+
+    public static float HerdKeep(bool winter, float progress) =>
+        winter ? 1f - WinterHerdLoss * Clamp01(Clamp01(progress) / WinterHerdPhase) : 1f;
 
     public static float Herd(bool nomad, float famineShare, float herdFill) =>
         Math.Min(HerdCap, FamineWeight * Clamp01(famineShare) + (nomad ? HerdWeight * (1f - Clamp01(herdFill)) : 0f));
@@ -98,8 +106,16 @@ public static class SteppeRules
     // 草原苦寒的纪元：寒冬(冰封、悲怆)或五谷不生(黑暗)
     public static bool HardEra(bool winter, bool cropsGrow) => winter || !cropsGrow;
 
-    // 盟主转雄主的机会(每回得胜之后掷一次)：威望 2 起 10%，每多一回 +10%，至多 60%
-    public static float HeroChance(int prestige) => prestige < 2 ? 0f : Math.Min(0.6f, 0.1f * (prestige - 1));
+    // 盟主转雄主的机会(每回得胜之后掷一次)：头一胜 15%，每多一胜 +15%，至多 60%。
+    // 以前两胜才有 10%、打输清零：2026-12-22 六局 132 年推算约 275 年才出一个，草原永远统一不了(用户选"一胜起 15%，打输只减一")
+    public static float HeroChance(int prestige) => prestige < 1 ? 0f : Math.Min(0.6f, 0.15f * prestige);
+
+    // 被打退之后剩多少威望
+    public static int PrestigeAfterDefeat(int prestige) => Math.Max(0, prestige - 1);
+
+    // 草原警报(0~1，见 BorderPostSystem)：压力过 MenaceFrom 起渐响，到起兵的门槛响满
+    public const float MenaceFrom = 20f;
+    public static float Menace(float pressure) => Clamp01((pressure - MenaceFrom) / (RaidThreshold - MenaceFrom));
 
     private static float Clamp01(float value) => value < 0f ? 0f : value > 1f ? 1f : value;
 }

@@ -569,25 +569,27 @@ public static class FeudalVassalService
         return visited.Sum(id => World.world.kingdoms.get(id)?.GetNationalPower() ?? 0d);
     }
 
-    public static bool CanDeclareExternalWar(Kingdom attacker, Kingdom target,
-        bool includeImperialMembers = false)
+    // 名分上打不得：自家人、姻亲、上下级、同一君主，或附庸等级不许自行对外开战。不看强弱
+    public static bool BarredFromWar(Kingdom attacker, Kingdom target)
     {
         if (attacker == null || target == null || attacker == target || !target.isAlive() ||
             attacker.IsInSameEmpire(target) || RoyalMarriageSystem.Allied(attacker, target) ||
             IsInChain(attacker, target) || IsInChain(target, attacker) || ColonySystem.Bound(attacker, target) ||
             SameRuler(attacker, target) ||
-            attacker.hasAlliance() && attacker.getAlliance() == target.getAlliance()) return false;
+            attacker.hasAlliance() && attacker.getAlliance() == target.getAlliance()) return true;
         Kingdom attackerRoot = GetFeudalRoot(attacker);
         Kingdom targetRoot = GetFeudalRoot(target);
-        if (attackerRoot == targetRoot || attackerRoot.IsInSameEmpire(targetRoot)) return false;
+        if (attackerRoot == targetRoot || attackerRoot.IsInSameEmpire(targetRoot)) return true;
         Kingdom lord = GetOverlord(attacker);
-        if (lord != null)
-        {
-            int level = attacker.GetOrCreate().feudal_vassal_level;
-            if (level >= 3) return false;
-            if (level == 2 && (World.world?.diplomacy?.getOpinion(lord, target)?.total ?? 0) >= 0)
-                return false;
-        }
+        if (lord == null) return false;
+        int level = attacker.GetOrCreate().feudal_vassal_level;
+        return level >= 3 || level == 2 && (World.world?.diplomacy?.getOpinion(lord, target)?.total ?? 0) >= 0;
+    }
+
+    public static bool CanDeclareExternalWar(Kingdom attacker, Kingdom target,
+        bool includeImperialMembers = false)
+    {
+        if (BarredFromWar(attacker, target)) return false;
         bool hostile = (World.world?.diplomacy?.getOpinion(attacker, target)?.total ?? 0) < 0;
         if (!hostile && includeImperialMembers && attacker.IsEmpire())
         {

@@ -196,6 +196,8 @@ public static class AnimalHusbandrySystem
     private const float HuntPerSlaughterhouseMonth = 6f;
     // 牧群每月自行补栏(占容量的比例)
     private const float RestockPerMonth = 0.04f;
+    // 寒冬里一个月至多冻毙几成(按满栏算)
+    private const float WinterKillPerMonth = 0.05f;
 
     // ---- 每月一轮 ----
     private static readonly Queue<City> Pending = new();
@@ -339,8 +341,12 @@ public static class AnimalHusbandrySystem
             }
         }
         // 牧群：自行补栏、繁殖、产出
-        if (capacity > 0f)
-            data.herd = Mathf.Min(capacity, data.herd + capacity * RestockPerMonth * (nomadic ? 1.5f : 1f) +
+        // 寒冬纪元草原上的牧群养不了那么多，多出来的逐月冻毙(见 SteppeRules.HerdKeep)；栏数不变，草原压力按空栏算
+        float kept = nomadic ? capacity * SteppeRules.HerdKeep(World.world_era?.flag_winter == true,
+            World.world.map_stats?.current_age_progress ?? 0f) : capacity;
+        if (data.herd > kept) data.herd = Mathf.Max(kept, data.herd - capacity * WinterKillPerMonth);
+        else if (capacity > 0f)
+            data.herd = Mathf.Min(kept, data.herd + capacity * RestockPerMonth * (nomadic ? 1.5f : 1f) +
                                             data.herd * HerdGrowthPerMonth * (nomadic ? 1.5f : 1f));
         if (data.herd > 0f)
         {

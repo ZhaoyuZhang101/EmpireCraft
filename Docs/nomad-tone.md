@@ -7,7 +7,7 @@
 | 税收低 | 真游牧(游牧政体、汗国分封，且文化带 nomad 特性或水土整国游牧化)收税打对折(包税制七五折)，税级只有无/低两档；阿兹特克、奥吉布瓦挂在游牧线却不游牧，照定居收税、能用到中档(用户 2026-10-21 选) | `KingdomExtension.IsTrueNomad`、`NomadTaxFactor`；`Regime.MaxTaxLevel`；游牧政体 `SystemConfig.json` 的 `option_tax_level` 配了三档 |
 | 可以劫掠 | 草原压力(纪元、牲畜粮食、国库、互市岁币)到 40 结盟南下；只抢不占、抢够就退、可买和；长城关隘、屯田边城挡劫掠；单国劫掠诉求并入同一规矩 | `NomadRaidSystem`(四个分部文件)、`SteppeRules`、`TempFac_劫掠`、`CityPatch.FinishedCapture`(洗劫)、`WarPatch.end_war`(收场) |
 | 大汗死后会分裂 | 积弊重或正统低时换汗，兀鲁思据地自立；雄主之后第一回换汗必乱 | `NomadCycleSystem.OnKhanSucceeded`、`UnificationSystem.TakeHeroTurmoil` |
-| 高扩张 | 只有雄主能发动统一战争；雄主在位游牧扩张两年一次、可同时两场、不看过度扩张；劫掠屡胜的盟主成雄主、联盟转汗国 | `UnificationSystem`(游牧难一统)、`TempFac_游牧扩张`(HeroCooldownYears、HeroMaxWars)、`NomadRaidSystem.Hero` |
+| 高扩张 | 只有雄主能发动统一战争；雄主在位游牧扩张两年一次、可同时两场、不看过度扩张；劫掠得胜的盟主有机会成雄主(头一胜 15%，每多一胜 +15%，至多 60%；被打退只减一胜)，联盟转汗国 | `UnificationSystem`(游牧难一统)、`TempFac_游牧扩张`(HeroCooldownYears、HeroMaxWars)、`NomadRaidSystem.Hero` |
 | 低控制 | 真游牧才有：直辖容量 ×0.6；满控路程游牧 ×1.1、汗国分封 ×1；新打下的城控制力不到 0.45 就转间接统治 | `AdministrativeControlSystem`(NomadCapacity、NomadReach、NomadHardLimit、NomadRegime) |
 
 常态(没灾、没雄主)下的游牧(用户 2026-10-20 定的四项)：
@@ -19,5 +19,14 @@
 | 依附强部 | 弱部投靠接壤最强汗国为兀鲁思；易汗、汗国衰落时按机会散去 | `SteppeOrderSystem.Attach` |
 | 朝贡换赏赐 | 向强盛定居帝国称臣，回赐一到两倍(按正统，末世减半，正统不到 30 断)；赏赐减国库压力，断了成压力、可不再称臣 | `SteppeOrderSystem.Tribute`、`TributaryRelations.AfterTribute` |
 
-诊断日志：`[EmpireCraft][游牧劫掠]`(每年各游牧政权的草原压力构成、结盟与目标、洗劫、买和、收场、雄主机会)、
+劫掠怎么发动、怎么收(2026-12-22 群友"我开了冰封时代没有触发"后改)：
+
+| 环节 | 规矩 | 代码 |
+| --- | --- | --- |
+| 寒冬催压力 | 寒冬纪元 30 + 15×进度；牧群头四分之一个纪元逐月冻毙到六成。富足的大部入冬五到八年也过 40 | `SteppeRules.Era`、`HerdKeep`、`AnimalHusbandrySystem.Settle` |
+| 开战闸 | 只看名分(同盟、姻亲、朝贡、岁币、上下级)，不看国力与宣称；强弱由劫掠自己按全盟兵力比 | `WarGate.CanDeclare(raid: true)`、`FeudalVassalService.BarredFromWar` |
+| 行军 | 惯了雪地的军队不因积雪减速；自家没丢地就不为小股来犯掉头 | `WarWeather.SlowsMarch(zone, kingdom)`、`NomadRaidSystem.OnlyRaiding` |
+| 收兵 | 踏进敌境后打满一年；两年还没走到作罢；要抢的城数不多过对方有的 | `NomadRaidSystem.MonthTick`、`CitiesInReach` |
+
+诊断日志：`[EmpireCraft][游牧劫掠]`(每年各游牧政权的草原压力构成、结盟与目标、四邻各因什么劫不得、洗劫、买和、收场、雄主机会)、
 `[EmpireCraft][游牧常态]`(争草场、依附与散去、称臣与赏赐断绝)、`[EmpireCraft][汗位更替]`、`[EmpireCraft][扩张上限]`。
