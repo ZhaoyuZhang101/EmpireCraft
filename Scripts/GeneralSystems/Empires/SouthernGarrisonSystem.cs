@@ -105,29 +105,35 @@ public static class SouthernGarrisonSystem
         {
             if (!Alive(member) || member == empire.CoreKingdom || member.IsFactionRebelling() || member.IsLocalRebelling()) continue;
             if (member.GetOrCreate().jimi_mode != 0 || member.GetKingdomType() == KingdomType.LvLing_zhili) continue;
-            Regime regime = member.GetRegime();
-            if (regime == null || regime.type != RegimeType.LvLing ||
-                EmpireCraftKingdomBehCheckKingdomType.IsHereditaryGarrison(member, regime)) continue;
-            // 先照"转军府"改成军府(自主外交、自收自支)，再改世袭：世袭以后照旧是军府，不改封国
-            regime.SetAllowDiplomacy(true);
-            regime.SetAllowArmy(true);
-            regime.SetLeaderSelectMethod(LeaderSelectMethod.Exam);
-            TreasurySystem.EnsureCollectsTax(regime);
-            EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(member);
-            if (member.GetKingdomType() is not (KingdomType.LvLing_jiedushi or KingdomType.LvLing_duhufu))
-            {
-                LogService.LogWarning($"[EmpireCraft][南明诸镇] {member.GetKingdomName()} 没改成军府({member.GetKingdomType()})");
-                continue;
-            }
-            regime.SetLeaderSelectMethod(LeaderSelectMethod.Succession);
-            EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(member);
-            converted.Add(member.GetKingdomName());
+            if (Convert(member)) converted.Add(member.GetKingdomName());
         }
         Recolor(empire);
         if (converted.Count == 0) return;
         string text = string.Format(LM.Get("southern_garrison_history"), empire.GetEmpireName(), string.Join(LM.Get("list_separator"), converted));
         EventRecorder.Record(empire, text, empire.EmperorPerson, empire.CoreKingdom);
         LogService.LogInfo($"[EmpireCraft][南明诸镇] {empire.GetEmpireFullName()} 改藩镇 {converted.Count} 家：{string.Join("、", converted)}");
+    }
+
+    // 一个成员改成世袭军府；本来就是的、改不成的返回 false
+    internal static bool Convert(Kingdom member)
+    {
+        Regime regime = member.GetRegime();
+        if (regime == null || regime.type != RegimeType.LvLing ||
+            EmpireCraftKingdomBehCheckKingdomType.IsHereditaryGarrison(member, regime)) return false;
+        // 先照"转军府"改成军府(自主外交、自收自支)，再改世袭：世袭以后照旧是军府，不改封国
+        regime.SetAllowDiplomacy(true);
+        regime.SetAllowArmy(true);
+        regime.SetLeaderSelectMethod(LeaderSelectMethod.Exam);
+        TreasurySystem.EnsureCollectsTax(regime);
+        EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(member);
+        if (member.GetKingdomType() is not (KingdomType.LvLing_jiedushi or KingdomType.LvLing_duhufu))
+        {
+            LogService.LogWarning($"[EmpireCraft][南明诸镇] {member.GetKingdomName()} 没改成军府({member.GetKingdomType()})");
+            return false;
+        }
+        regime.SetLeaderSelectMethod(LeaderSelectMethod.Succession);
+        EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(member);
+        return true;
     }
 
     // 诸镇与朝廷同一色系

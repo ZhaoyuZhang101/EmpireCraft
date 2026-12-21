@@ -534,6 +534,8 @@ public static partial class EmperorMarkerRenderer
     private static string State(Empire empire, string culture, bool modern = false)
     {
         var data = empire.data;
+        // 被挟往别处、还都、出奔(见 HegemonCourt.Journey)
+        if (HegemonCourt.RoadText(empire) is string road) return road;
         // 寄居权臣的都城(见 HegemonCourt)
         if (string.IsNullOrEmpty(data.tour_kind) && HegemonCourt.Displaced(empire) && HegemonCourt.HolderOf(empire) is Kingdom holder)
             return string.Format(LM.Get("emperor_tip_state_held"), EmperorTourSystem.Home(empire)?.GetCityName() ?? "", holder.RulerPerson().Name);

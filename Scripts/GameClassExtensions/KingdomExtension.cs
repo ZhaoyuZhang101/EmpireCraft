@@ -874,6 +874,8 @@ public static class KingdomExtension
         public int jimi_mode;
         // 霸府时局(见 HegemonCourt)：天子给的爵(2 国公、3 王)；篡位后脱离帝国、没封过王的仍称军
         public int hegemon_rank;
+        // 上回看到的节度使是谁(见 RulerKeys.Of)：换了人，继任的要请朝廷授节(见 HegemonCourt.Decree)
+        public long hegemon_head_id = -1L;
         // 霸府时局里这一镇拿赋税的几成供奉朝廷(百分数，见 HegemonCourt.Upkeep)
         public int hegemon_tribute;
         public bool hegemon_exile;

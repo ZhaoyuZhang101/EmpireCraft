@@ -10,8 +10,8 @@ using NeoModLoader.services;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 霸府时局里天子住在哪(用户 2026-12-18 "不分割城, 直接让天子坐镇自己的首都")：
-//   · 有人挟制天子：不割城，天子搬进权臣的都城。那座城仍是权臣的军府，不算朝廷的版图；
-//   · 朝廷自己的城丢光了也不亡：天子寄居诸镇，中央不换人(见 Lodged)。当权的没了，由最强的一镇接走；
+//   · 有人挟制天子：不割城，天子沿路去权臣的都城(见 HegemonCourt.Journey)，到了就住下。那座城仍是权臣的军府，不算朝廷的版图；
+//   · 朝廷自己的城丢光了也不亡：天子寄居诸镇，中央不换人(见 Lodged)。当权的没了，去投走得到的、近而强的一镇；
 //     同一个天下的别镇都没了才散伙，那时才是亡国；
 //   · 还都(同日 "天子权威高的时候权臣若有额外的城或者打回法理首都了还是可以让出去的")：天子威望够高，
 //     权臣手里有法理首都的让出它，没有的让出一座多余的城；朝廷本来就有城的直接回去。还都以后权臣照旧当权
@@ -40,7 +40,8 @@ public static partial class HegemonCourt
     public static bool IsLodgedCourt(Kingdom kingdom) =>
         Alive(kingdom) && !(kingdom.cities?.Count > 0) && kingdom.GetEmpire() is Empire empire && empire.CoreKingdom == kingdom && Lodged(empire);
 
-    // 天子眼下该住的城：被挟制的住权臣都城；奉还旧都的、没人挟制的住自己的都城。不在时局里就是都城
+    // 天子该住的城：被挟制的住权臣都城；出奔的去投奔那一镇的都城；奉还旧都的、没人挟制的住自己的都城。不在时局里就是都城。
+    // 眼下人在哪见 CourtCity
     public static City SeatOf(Empire empire)
     {
         Kingdom core = empire?.CoreKingdom;
@@ -51,6 +52,7 @@ public static partial class HegemonCourt
             Kingdom holder = World.world?.kingdoms?.get(empire.data.hegemon_kingdom_id);
             if (Alive(holder) && holder.GetEmpire() == empire && Usable(holder.capital)) return holder.capital;
         }
+        if (HostOf(empire) is Kingdom host && Usable(host.capital)) return host.capital;
         return own ?? empire.kingdoms_list.Where(member => Hosts(empire, member) && Usable(member.capital))
             .OrderByDescending(member => member.cities.Count).FirstOrDefault()?.capital;
     }
@@ -61,26 +63,22 @@ public static partial class HegemonCourt
 
     private static bool Usable(City city) => city?.data != null && !city.isRekt();
 
-    // 天子、储君搬到该住的城。没有实体的改族谱记的城；有实体的随下次并回人口再搬(见 KingdomRulers.FoldIdle)
-    internal static void Escort(Empire empire)
-    {
-        City seat = SeatOf(empire);
-        if (seat == null || !empire.HasEmperorPerson()) return;
-        PersonView emperor = empire.EmperorPerson;
-        if (emperor.City != seat) emperor.MoveTo(seat);
-        PersonView heir = empire.CoreKingdom.GetHeirPerson();
-        if (heir.Exists && heir.Alive && heir.Body == null && heir.City != seat && !KingdomRulers.IsRuler(heir)) heir.MoveTo(seat);
-    }
-
-    // 朝廷没了城又没人挟制：最强的一镇把天子接去。没有能接的返回 false
+    // 朝廷没了城又没人挟制：天子去投走得到的一镇，近而强的在先；一家都走不到(隔海)的，挑直线近而强的，照样一块块过去。
+    // 已在他城里的当场归他。没有能接的返回 false
     private static bool Shelter(Empire empire)
     {
-        if (!Lodged(empire) || Held(empire)) return true;
-        var host = Blocs(empire).FirstOrDefault(entry => Hosts(empire, entry.seat));
-        if (host.seat == null) return false;
-        Seize(empire, host.seat, Rules.authority_enter);
-        PersonView ruler = host.seat.RulerPerson();
-        Say(empire, ruler, host.seat, "hegemon_shelter_history", true, empire.EmperorPerson.Name, host.seat.capital.GetCityName(), ruler.Name);
+        if (!Lodged(empire) || Held(empire) || HostOf(empire) != null) return true;
+        var choices = Blocs(empire).Where(entry => Hosts(empire, entry.seat)).ToList();
+        if (choices.Count == 0) return false;
+        TileZone at = Whereabouts(empire);
+        City place = CourtCity(empire);
+        Kingdom host = choices.FirstOrDefault(entry => place != null && entry.bloc.Contains(place.kingdom)).seat ?? Refuge(empire, choices) ??
+                       choices.OrderByDescending(entry => Rules.Reach(entry.power,
+                           Rules.JourneyMonths(CorpsSystem.ZoneDistance(at, entry.seat.capital.getTile()?.zone) * Rules.RoughZone))).First().seat;
+        PersonView ruler = host.RulerPerson();
+        if (place?.kingdom == host) Seize(empire, host, Rules.authority_enter);
+        else Fly(empire, host, -1L);
+        Say(empire, ruler, host, "hegemon_shelter_history", true, empire.EmperorPerson.Name, host.capital.GetCityName(), ruler.Name);
         return true;
     }
 
@@ -134,6 +132,8 @@ public static partial class HegemonCourt
         {
             twin.data.warlord_era_at = twin.data.hegemon_year_at = World.world.getCurWorldTime();
             twin.data.hegemon_kingdom_id = patron.id;
+            // 宗室就在拥立者那里登基，不走路
+            twin.data.hegemon_seat_city = Usable(capital) ? capital.data.id : -1L;
         }
         if (!Alive(patron)) return;
         if (Usable(seat) && seat.kingdom != patron) seat.joinAnotherKingdom(patron);

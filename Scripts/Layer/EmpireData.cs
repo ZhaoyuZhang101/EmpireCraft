@@ -132,6 +132,8 @@ public class EmpireData : MetaObjectData
     public double hegemon_refused_at = -1d;
     public long hegemon_edict_war_id = -1L, hegemon_call_war_id = -1L, hegemon_call_foe_id = -1L;
     public List<long> hegemon_called;
+    // 天子眼下驻在哪座城(在路上时是刚走过的那座；-1 旧档，当场补，见 HegemonCourt.CourtCity)；出奔去投的那一镇、从谁手里逃出来的(-1 没有)
+    public long hegemon_seat_city = -1L, hegemon_host_id = -1L, hegemon_fled_id = -1L;
     public bool capital_loss_prefix_applied;
     public string capital_loss_previous_prefix = "";
     public string core_name = "";
@@ -365,7 +367,7 @@ public class EmpireData : MetaObjectData
     public double partition_time { get; set; } = -1d;
     public bool partition_amity { get; set; }
     public bool partition_claimant { get; set; }
-    // 皇帝出行(纯净地图的皇帝标记，见 EmperorTourSystem)：出行方式(""=在宫里，tour/visit/campaign)、所在地块、
+    // 皇帝出行(纯净地图的皇帝标记，见 EmperorTourSystem)：出行方式(""=在宫里，tour/visit/campaign；escort 被挟着走、还都，flight 出奔)、所在地块、
     // 目的城、随驾的军、出发与到达的时间、是否回銮、出行的皇帝、上次回宫的时间
     public string tour_kind { get; set; } = "";
     public int tour_zone { get; set; } = -1;

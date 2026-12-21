@@ -26,6 +26,28 @@ public sealed class HegemonRules
     public int contest_grace_years = 3;
     // 天子出奔：另一方是当权者几倍、每年的机会
     public float flee_ratio = 1.8f, flee_chance = 0.25f;
+    // 天子沿路走(用户 2026-12-21 "这个挟持天子我总感觉天子是瞬移过去的一点都不考虑地理因素")：官道上一个世界秒走几块地、路外折几成；
+    // 率兵入京的镇，迎驾回自己都城至多走几个月；争奉打赢了来迎、天子出奔，至多走几个月；掂量哪家时，路程每多 reach_half 个月国力折半
+    public float journey_pace = 0.3f, journey_offroad = 0.5f;
+    public int enter_months = 18, escort_months = 30, reach_half = 12;
+    // 半路截驾、夺回：国力至少是护驾一方几成才动得了手；机会 = 底数 × 国力之比(至多两倍)，兵就在跟前(几块地以内)再加，至多几成。
+    // 底数：沿途不服的镇、朝廷夺还(再看天子威望)、原来的当权者追出奔的天子；天子出奔，投奔的那一镇的兵还在远处，只算几成
+    public float waylay_ratio = 0.4f, waylay_chance = 0.25f, waylay_army = 0.15f, waylay_max = 0.7f, rescue_chance = 0.15f, pursue_chance = 0.35f,
+        flight_guard = 0.6f;
+    public int waylay_range = 2;
+    // 掌禁军的在宫里挟制天子(没有军府挟制时)：禁军忠诚低于多少才动心；每年的机会 = 底数 × 差多少，天子幼弱昏庸的加倍，
+    // 掌兵满几年的加一半
+    public float palace_loyalty = 60f, palace_chance = 0.35f;
+    public int palace_years = 8;
+    // 诏邻镇讨伐够不着的强镇(用户 2026-12-21 "那远方的强镇呢""怎么去平衡")：每年的机会；应诏各镇合计至少是对方几倍才打；
+    // 打赢天子威望涨多少(打输跌一半)，没人应诏跌多少
+    public float decree_chance = 0.25f, decree_ratio = 1.05f, decree_gain = 10f, decree_snub = 4f;
+    // 换人授节(同日 "节度使也不可能平白的被换吧")：节度使换了人，继任的要请朝廷授节，朝廷借此令他割地另置一镇。
+    // 几座城以上的才提；肯割的机会 = 底数 + 威望每点加多少 − 国力超过朝廷(连同肯帮忙的邻镇一半)五成的每一倍扣多少，交好的再加；
+    // 不到 invest_dare 的朝廷不敢提。割几成城、至多几座；抗命的朝廷跌多少威望、下诏讨他的机会
+    public int invest_cities = 5, invest_max = 4;
+    public float invest_base = 0.3f, invest_prestige = 0.006f, invest_strength = 0.4f, invest_good = 0.15f, invest_dare = 0.15f, invest_share = 0.34f,
+        invest_drop = 6f, invest_war = 0.6f;
     // 诸镇火并
     public float feud_chance = 0.25f;
     public int feuds_per_year = 4;
@@ -123,6 +145,32 @@ public sealed class HegemonRules
     public bool MayContest(double power, double holder, int years) => years >= contest_grace_years && power >= holder * contest_ratio;
 
     public bool MayFlee(double power, double holder) => power >= holder * flee_ratio;
+
+    // 几个月路程：zones 是折成官道的块数(路外一块按 1 / journey_offroad 算)。一个月 5 个世界秒(见 WorldPace.MonthSeconds)
+    public float JourneyMonths(float zones) => zones / Math.Max(0.01f, journey_pace * 5f);
+
+    // 路外一块地抵官道几块
+    public float RoughZone => 1f / Math.Max(0.1f, Math.Min(1f, journey_offroad));
+
+    // 隔着 months 个月的路，这份国力使得出多少：鞭长莫及，近的占便宜
+    public double Reach(double power, float months) => power * Math.Pow(0.5d, Math.Max(0f, months) / Math.Max(1, reach_half));
+
+    // 半路动手得不得手。guard：护驾一方的国力；army：动手的兵就在跟前
+    public float WaylayChance(double power, double guard, float chance, bool army) =>
+        power < guard * waylay_ratio ? 0f
+            : Math.Max(0f, Math.Min(waylay_max, chance * (float)Math.Min(2d, guard <= 0d ? 2d : power / guard) + (army ? waylay_army : 0f)));
+
+    // 禁军统领这一年在宫里挟制天子的机会。weak：天子年幼或庸弱昏聩；years：他掌禁军几年了
+    public float PalaceChance(float loyalty, bool weak, int years) =>
+        loyalty >= palace_loyalty ? 0f
+            : Math.Min(0.9f, palace_chance * (palace_loyalty - loyalty) / Math.Max(1f, palace_loyalty) * (weak ? 2f : 1f) * (years >= palace_years ? 1.5f : 1f));
+
+    // 新任节度使肯不肯割地换节钺。weight：天子威望(有人挟制时是当权者的权威)；ratio：他的国力是朝廷连同帮手的几倍
+    public float YieldChance(float weight, double ratio, bool good) =>
+        Math.Max(0f, Math.Min(0.9f, invest_base + weight * invest_prestige - (float)Math.Max(0d, ratio - 0.5d) * invest_strength + (good ? invest_good : 0f)));
+
+    // 割几座城另置一镇：原镇至少留一半
+    public int CedeCities(int cities) => cities < invest_cities ? 0 : Math.Max(1, Math.Min(Math.Min(invest_max, cities / 2), (int)Math.Round(cities * invest_share)));
 
     public bool Submits(double power, double holder) => power < holder * submit_ratio;
 

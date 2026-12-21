@@ -261,7 +261,13 @@ public static partial class HegemonCourt
         if (data.hegemon_edict_war_id == id)
         {
             data.hegemon_edict_war_id = -1L;
-            if (holder == null) return;
+            // 没人挟制时是天子自己下的诏(见 Decree)
+            if (holder == null)
+            {
+                if (winner == WarWinner.Attackers) AddThrone(empire, Rules.decree_gain);
+                else if (winner == WarWinner.Defenders) AddThrone(empire, -Rules.decree_gain * 0.5f);
+                return;
+            }
             if (winner == WarWinner.Attackers) AddAuthority(empire, Rules.authority_edict);
             else if (winner == WarWinner.Defenders) Setback(empire, holder);
             return;

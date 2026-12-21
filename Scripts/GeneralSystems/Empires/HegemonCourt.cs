@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.AI.KingdomAI;
+using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems.Decisions;
 using EmpireCraft.Scripts.HelperFunc;
@@ -20,7 +21,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     正统崩坏、中央够不着各省时同样成局(见 HoldsTogether；用户 2026-12-17 "节度使机制似乎一直没触发"：以前这时各省一年里
 //     全部独立，还记下十五年大分裂冷却，土崩瓦解轮不到，唐、明、吴、金都是这么散的)；
 //   · 坐大：正统衰微时，离心的道一步步要到自主外交(成节度使)、世袭、不养中央军，边镇走得早(见 Entrench)；
-//   · 挟天子：无人挟制时强镇率兵入京；已有人挟制的，够强的别镇起兵争奉天子，打赢了换他；天子也会出奔去投更强的一镇。
+//   · 挟天子：无人挟制时挨着京畿的强镇率兵入京，掌禁军的也会在宫里挟制他；已有人挟制的，够强的别镇起兵争奉天子，打赢了换他；
+//     天子也会出奔去投更强的一镇。都要看路走不走得到，天子沿路走，半路可能被截(见 HegemonCourt.Journey.cs)。
 //     当权者就是本朝权臣(powerful_minister_*)，他死了由本镇新君接着挟制；
 //   · 号令：奉诏讨伐邻镇，弱小亲附的随征、受赏，极弱的归附(编进他兼领的镇，满了就并入本镇)，强镇不奉诏、出兵相救；
 //   · 不马上篡位：攒权威，够数封国公，满了加九锡、进爵为王，再压得住别的节度使才受禅(见 HegemonCourt.Authority.cs)。
@@ -33,6 +35,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     受了封就改军为国，不再是节度使(用户 2026-12-18 "都封国公了为什么还是节度使")；
 //   · 地图(同日"节度使也不再帝国图层，只不过是一个色系，像战国那样成诸侯")：帝国图层上诸镇各画各的，与朝廷同一色系，
 //     整个势力外圈描金(见 EmpireMembershipService.MapEmpire、SphereOf)；
+//   · 够不着的远方强镇，下诏让它的邻镇去打；节度使换了人，朝廷借授节令他割地(见 HegemonCourt.Decree.cs)；
 //   · 收场：受禅；诸镇平尽；或天子诛了权臣、逐镇收回。
 // 状态存 EmpireData.warlord_era_at、hegemon_*。军府互攻、配色、不奉诏复用南明诸镇那一套(见 SouthernGarrisonSystem)。
 public static partial class HegemonCourt
@@ -256,7 +259,7 @@ public static partial class HegemonCourt
     private static void Begin(Empire empire, string why)
     {
         empire.data.warlord_era_at = World.world.getCurWorldTime();
-        empire.data.hegemon_kingdom_id = -1L;
+        empire.data.hegemon_kingdom_id = empire.data.hegemon_host_id = empire.data.hegemon_fled_id = empire.data.hegemon_seat_city = -1L;
         empire.data.hegemon_throne = HegemonRules.Clamp(empire.Legitimacy * Rules.throne_start);
         foreach (Kingdom member in empire.kingdoms_list)
             // 早先就受封为国、有自己王国法理的(藩王)照旧是国；别的军府都还没受封
@@ -289,7 +292,11 @@ public static partial class HegemonCourt
     {
         if (empire?.data == null) return;
         if (empire.data.hegemon_kingdom_id >= 0) Release(empire);
+        empire.data.hegemon_host_id = -1L;
+        // 天子还在外头的，走回自己的都城(时局散了照样走完，见 EmperorTourSystem.Journey)
+        if (Usable(empire.CoreKingdom?.capital)) Escort(empire);
         empire.data.warlord_era_at = -1d;
+        empire.data.hegemon_seat_city = empire.data.hegemon_fled_id = -1L;
         empire.data.hegemon_war_id = empire.data.hegemon_edict_war_id = empire.data.hegemon_call_war_id = empire.data.hegemon_call_foe_id = -1L;
         empire.data.hegemon_throne = -1f;
         World.world.zone_calculator?.dirtyAndClear();
@@ -305,6 +312,7 @@ public static partial class HegemonCourt
     {
         Months.Clear();
         Asked.Clear();
+        Met.Clear();
         _world = null;
     }
 
@@ -317,6 +325,7 @@ public static partial class HegemonCourt
             _world = World.world;
             Months.Clear();
             Asked.Clear();
+            Met.Clear();
         }
         double now = World.world.getCurWorldTime();
         if (Months.TryGetValue(empire.id, out double last) && now >= last && Date.getMonthsSince(last) < 1) return;
@@ -344,7 +353,10 @@ public static partial class HegemonCourt
             }
             Fill(empire);
             if (data.hegemon_kingdom_id >= 0) Sync(empire);
-            // 朝廷没了城、挟制天子的又没了：最强的一镇接走；一镇都没有就散了
+            // 投奔的那一镇半路没了：另找，或者回京
+            if (data.hegemon_host_id >= 0 && HostOf(empire) == null) data.hegemon_host_id = -1L;
+            Captured(empire, HolderOf(empire));
+            // 朝廷没了城、挟制天子的又没了：去投别的一镇；一镇都没有就散了
             if (!Shelter(empire))
             {
                 End(empire, null, "朝廷没城，也没有能寄居的镇");
@@ -378,11 +390,16 @@ public static partial class HegemonCourt
         Wax(empire, holder, blocs);
         Adopt(empire, blocs);
         blocs = Blocs(empire);
-        if (holder == null)
+        // 天子还在路上：朝廷的事都等他到了再说，只有诸镇各打各的
+        bool road = EmperorTourSystem.OnRoad(empire);
+        // 换了节度使的请朝廷授节
+        if (!road && Invest(empire, holder, blocs)) blocs = Blocs(empire);
+        if (road) LogService.LogInfo($"{Tag} {empire.EmperorPerson.Name} 还在路上，约 {EmperorTourSystem.MonthsLeft(empire)} 月到");
+        else if (holder == null)
         {
             if (!Enter(empire, blocs) && !Proclaim(empire, null, blocs))
             {
-                Reclaim(empire, blocs);
+                if (!Palace(empire) && !Decree(empire, null, blocs)) Reclaim(empire, blocs);
                 Ennoble(empire, null, blocs);
             }
         }
@@ -392,7 +409,7 @@ public static partial class HegemonCourt
             Contest(empire, holder, blocs);
             Advance(empire, holder, blocs);
             Restore(empire, holder);
-            if (!Crusade(empire, holder, blocs)) Edict(empire, holder, blocs);
+            if (!Crusade(empire, holder, blocs) && !Edict(empire, holder, blocs)) Decree(empire, holder, blocs);
             Ennoble(empire, holder, blocs);
         }
         if (Active(empire)) SouthernGarrisonSystem.Feuds(empire, Rules.feud_chance, Rules.feuds_per_year);
@@ -455,7 +472,9 @@ public static partial class HegemonCourt
         data.hegemon_king_at = -1d;
         data.hegemon_restored = false;
         data.hegemon_refused_at = -1d;
+        data.hegemon_host_id = data.hegemon_fled_id = -1L;
         Sync(empire);
+        // 天子起驾，沿路去他的都城
         Escort(empire);
         EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(holder);
         // 天子住进来就由他供养
@@ -465,28 +484,63 @@ public static partial class HegemonCourt
     private static void Release(Empire empire)
     {
         empire.data.hegemon_kingdom_id = empire.data.hegemon_ruler_id = empire.data.hegemon_war_id = -1L;
+        empire.data.hegemon_host_id = empire.data.hegemon_fled_id = -1L;
         empire.data.hegemon_since = empire.data.hegemon_king_at = -1d;
         empire.data.hegemon_authority = -1f;
         empire.data.hegemon_restored = false;
         empire.ResetPowerfulMinister();
     }
 
-    // 入京：挨着京畿、压得住朝廷的最强一方
+    // 入京：挨着京畿、压得住朝廷，又有路把天子接回自己都城的；近而强的在先
     private static bool Enter(Empire empire, List<(Kingdom seat, List<Kingdom> bloc, double power)> blocs)
     {
-        double court = empire.CoreKingdom.GetNationalPower();
+        // 御驾亲征、出巡在外的，入京也扑个空
+        if (EmperorTourSystem.Away(empire) != null) return false;
+        double court = empire.CoreKingdom.GetNationalPower(), most = 0d;
         int years = YearsSince(empire.data.warlord_era_at);
-        foreach (var (seat, bloc, power) in blocs)
+        Kingdom seat = null;
+        foreach (var entry in blocs)
         {
-            if (!Rules.MayEnter(power, court, years) || !seat.RulerPerson().Adult || !Borders(bloc, empire.CoreKingdom)) continue;
-            if (UnityEngine.Random.value >= Rules.enter_chance) return false;
-            PersonView ruler = seat.RulerPerson();
-            Seize(empire, seat, Rules.authority_enter);
-            Say(empire, ruler, seat, "hegemon_enter_history", true, ruler.Name, seat.GetKingdomName(), empire.EmperorPerson.Name, seat.capital.GetCityName());
-            ruler.Note(Text("hegemon_enter_history", ruler.Name, seat.GetKingdomName(), empire.EmperorPerson.Name, seat.capital.GetCityName()), major: true);
-            return true;
+            if (!Rules.MayEnter(entry.power, court, years) || !entry.seat.RulerPerson().Adult || !Borders(entry.bloc, empire.CoreKingdom)) continue;
+            float months = MonthsTo(empire, entry.seat, entry.bloc);
+            double reach = months > Rules.enter_months ? 0d : Rules.Reach(entry.power, months);
+            if (reach <= most) continue;
+            most = reach;
+            seat = entry.seat;
         }
-        return false;
+        if (seat == null || UnityEngine.Random.value >= Rules.enter_chance) return false;
+        PersonView ruler = seat.RulerPerson();
+        Seize(empire, seat, Rules.authority_enter);
+        Say(empire, ruler, seat, "hegemon_enter_history", true, ruler.Name, seat.GetKingdomName(), empire.EmperorPerson.Name, seat.capital.GetCityName());
+        ruler.Note(Text("hegemon_enter_history", ruler.Name, seat.GetKingdomName(), empire.EmperorPerson.Name, seat.capital.GetCityName()), major: true);
+        return true;
+    }
+
+    // 掌禁军的在宫里挟制天子：没有军府挟制、朝中也没人把持时。天子不离京，他就做朝中的权臣，往后照朝中权臣那一套
+    // (见 Empire.UpdatePowerfulMinister：天子有为、朝臣不附的会一点点失势)
+    private static bool Palace(Empire empire)
+    {
+        EmpireData data = empire.data;
+        Kingdom core = empire.CoreKingdom;
+        if (data.is_been_controlled || EmperorTourSystem.Away(empire) != null || !(core.cities?.Count > 0) || CourtCity(empire)?.kingdom != core) return false;
+        CorpsData guard = PalaceArmySystem.Palace(core).OrderByDescending(corps => corps.strength).FirstOrDefault();
+        PersonView general = guard == null ? default : CorpsSystem.GeneralView(guard), emperor = empire.EmperorPerson;
+        if (!general.Alive || !general.Adult || KingdomRulers.IsRuler(general) || UnityEngine.Random.value >=
+            Rules.PalaceChance(guard.loyalty, !emperor.Adult || Grade(emperor) < 0, YearsSince(guard.commander_since))) return false;
+        double now = World.world.getCurWorldTime();
+        empire.ResetPowerfulMinister();
+        data.powerful_minister_id = general.Id;
+        data.powerful_minister_identity_id = general.Identity?.id ?? -1L;
+        data.powerful_minister_progress = 100;
+        data.powerful_minister_is_regent = RulerQualitySystem.IsMinor(emperor);
+        data.powerful_minister_emperor_id = emperor.Id;
+        data.powerful_minister_stage = HegemonRules.StageDominant;
+        data.powerful_minister_stage_timestamp = data.last_powerful_minister_timestamp = now;
+        data.is_been_controlled = true;
+        AddThrone(empire, -Rules.decree_gain);
+        Say(empire, general, core, "hegemon_palace_history", true, general.Name, emperor.Name);
+        general.Note(Text("hegemon_palace_history", general.Name, emperor.Name), major: true);
+        return true;
     }
 
     // 争奉天子：够强的一方起兵打当权者，打赢了天子归他(见 OnWarEnded)
@@ -537,6 +591,13 @@ public static partial class HegemonCourt
                     !empire.HasEmperorPerson()) return;
                 string former = empire.data.hegemon_name;
                 PersonView ruler = victor.RulerPerson();
+                // 打赢了，天子却还在别处、中间隔着别家：迎不回来，天子照旧在原处，当权的只折了威风
+                if (!WonOver(empire, victor, war.main_defender))
+                {
+                    if (Held(empire)) AddAuthority(empire, -Rules.authority_loss);
+                    Say(empire, ruler, victor, "hegemon_contest_far_history", false, ruler.Name, former, empire.EmperorPerson.Name);
+                    return;
+                }
                 Seize(empire, victor, Rules.authority_contest);
                 Say(empire, ruler, victor, "hegemon_contest_won_history", true, ruler.Name, former, empire.EmperorPerson.Name);
                 return;
@@ -548,16 +609,18 @@ public static partial class HegemonCourt
         }
     }
 
-    // 天子出奔：当权者势衰，另有一方强得多，天子去投他
+    // 天子出奔：当权者势衰，另有走得到的一方强得多，天子去投他。上路以后没人挟制，走到了才归他(见 Arrived)
     private static bool Flee(Empire empire, Kingdom holder, List<(Kingdom seat, List<Kingdom> bloc, double power)> blocs)
     {
         double power = Power(Bloc(empire, holder));
-        var host = blocs.FirstOrDefault(entry => !entry.bloc.Contains(holder) && entry.seat.RulerPerson().Adult);
-        if (host.seat == null || !Rules.MayFlee(host.power, power) || UnityEngine.Random.value >= Rules.flee_chance) return false;
+        var choices = blocs.Where(entry => !entry.bloc.Contains(holder) && Rules.MayFlee(entry.power, power) && entry.seat.RulerPerson().Adult).ToList();
+        if (choices.Count == 0 || UnityEngine.Random.value >= Rules.flee_chance || Refuge(empire, choices) is not Kingdom host) return false;
         string former = empire.data.hegemon_name;
-        PersonView ruler = host.seat.RulerPerson();
-        Seize(empire, host.seat, Rules.authority_enter);
-        Say(empire, ruler, host.seat, "hegemon_flee_history", true, empire.EmperorPerson.Name, former, ruler.Name, host.seat.GetKingdomName());
+        PersonView ruler = host.RulerPerson();
+        long fled = holder.id;
+        Release(empire);
+        Fly(empire, host, fled);
+        Say(empire, ruler, host, "hegemon_flee_history", true, empire.EmperorPerson.Name, former, ruler.Name, host.GetKingdomName());
         return true;
     }
 
@@ -574,6 +637,8 @@ public static partial class HegemonCourt
             empire.AddMandate(5);
             AddThrone(empire, Rules.throne_gain * 2f);
             Say(empire, emperor, empire.CoreKingdom, "hegemon_slain_history", true, emperor.Name, name);
+            // 天子回自己的都城；没有城的下个月另找一镇(见 Shelter)
+            if (Usable(empire.CoreKingdom.capital)) Escort(empire);
             FactionPeople.Execute(hegemon, BiographySystem.Format("death_cause_executed_by", emperor.Name), emperor, destroy: true, countDeath: false);
         }
         else
@@ -617,8 +682,8 @@ public static partial class HegemonCourt
 
     #region 号令
 
-    // 奉诏讨伐、招抚邻镇
-    private static void Edict(Empire empire, Kingdom holder, List<(Kingdom seat, List<Kingdom> bloc, double power)> blocs)
+    // 奉诏讨伐、招抚邻镇。开了仗、抽不出身的返回 true
+    private static bool Edict(Empire empire, Kingdom holder, List<(Kingdom seat, List<Kingdom> bloc, double power)> blocs)
     {
         List<Kingdom> ours = Bloc(empire, holder);
         double power = Power(ours);
@@ -636,7 +701,8 @@ public static partial class HegemonCourt
             Say(empire, lord, ours[0], "hegemon_submit_history", false, name, holder.RulerPerson().Name);
             break;
         }
-        if (Busy(ours) || UnityEngine.Random.value >= Rules.edict_chance) return;
+        if (Busy(ours)) return true;
+        if (UnityEngine.Random.value >= Rules.edict_chance) return false;
         // 先讨够得着、打得过的最强一方：留着它迟早要来争
         others = Blocs(empire).Where(entry => !entry.bloc.Contains(holder)).ToList();
         var target = others.FirstOrDefault(entry => power >= entry.power * Rules.edict_ratio && !Busy(entry.bloc) &&
@@ -644,11 +710,11 @@ public static partial class HegemonCourt
         if (target.seat == null)
         {
             if (others.Count == 0) Beyond(empire, holder, ours, power);
-            return;
+            return false;
         }
         Kingdom front = ours.First(member => Borders(target.bloc, member));
         War war = Attack(empire, front == ours[0] || Borders(target.bloc, ours[0]) ? ours[0] : front, target.seat, ours, target.bloc);
-        if (war == null) return;
+        if (war == null) return false;
         empire.data.hegemon_edict_war_id = war.data.id;
         Say(empire, holder.RulerPerson(), holder, "hegemon_edict_history", true, holder.RulerPerson().Name, target.seat.GetKingdomName());
         var rewarded = new List<string>();
@@ -672,6 +738,7 @@ public static partial class HegemonCourt
             }
         }
         if (rewarded.Count > 0) Say(empire, holder.RulerPerson(), holder, "hegemon_reward_history", false, Join(rewarded));
+        return true;
     }
 
     // 境内诸镇已平：奉诏讨伐天下里还自立的别国
@@ -961,6 +1028,8 @@ public static partial class HegemonCourt
     {
         twin.data.warlord_era_at = World.world.getCurWorldTime();
         twin.data.hegemon_year_at = World.world.getCurWorldTime();
+        // 宗室就在拥立者那里登基，不走路
+        if (Usable(patron?.capital)) twin.data.hegemon_seat_city = patron.capital.data.id;
         SouthernGarrisonSystem.Enfeoff(twin);
         Entrust(twin);
         if (IsLord(patron) && patron.GetEmpire() == twin) Seize(twin, patron, Rules.authority_contest);

@@ -232,6 +232,7 @@ public static partial class TerminalHost
     private static string EmperorDoing(Empire empire, string culture)
     {
         var data = empire.data;
+        if (HegemonCourt.RoadText(empire) is string road) return road;
         if (string.IsNullOrEmpty(data.tour_kind))
             return string.Format(CT("emperor_tip_state_palace", culture), EmperorTourSystem.Home(empire)?.GetCityName() ?? "");
         if (data.tour_returning) return CT("emperor_tip_state_returning", culture);
