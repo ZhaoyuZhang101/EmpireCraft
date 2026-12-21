@@ -70,6 +70,14 @@ public sealed class GovernmentAgenda
 }
 
 // 一个外国对本国施加的理念压力(民意系统每年重算，只用于显示和转化)
+// 某一年的民心(见 IdeologyClimate.Record)：全国人口在四根轴上的重心、各理念占几成
+public sealed class IdeologyYear
+{
+    public double at = -1d;
+    public float[] axes;
+    public Dictionary<string, float> shares = new();
+}
+
 public sealed class IdeologyPressureSource
 {
     public long empire_id = -1L;
@@ -121,6 +129,8 @@ public sealed class ConstitutionalEconomyState
     public long ideology_line_head_id = -1L;
     public string ideology_line = "";
     public List<float> prosperity_history = new();
+    // 近十年的民心(最多 11 年，旧档从空开始记，见 IdeologyClimate)
+    public List<IdeologyYear> ideology_years = new();
     public int ideology_constitution_number;
     // 言论压力 -100~100：正 = 要求放开言论，负 = 要求收紧；越过 ±50 言论自由改一档后归零(见 IdeologyDynamicsSystem)
     public float speech_pressure;

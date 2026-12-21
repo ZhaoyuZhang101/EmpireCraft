@@ -379,7 +379,7 @@ public static class MonetarySystem
         if (!canPay && !canPrint) return 0f;
         if (MarketRegimeSystem.PlannedEconomy(empire.data.constitutional_economy)) return 2f;
         float chance = Era(empire) >= 9 ? 0.85f : 0.3f;
-        if (GovernmentProgramSystem.Position(empire) is Vector2 at && at.x <= 0f) chance += 0.3f;
+        if (GovernmentProgramSystem.Position(empire) is { } at && at.E <= 0f) chance += 0.3f;
         return chance;
     }
 

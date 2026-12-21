@@ -164,8 +164,12 @@ public class SenateWindow : ShellWindow<SenateWindow>, IShellRealm
         hall.Picture(ShellArt.Icon("hall_senate"), 0f, 0f, HallWidth, HallHeight, keepAspect: false);
         hall.Picture(chart.Draw(group, picked?.seat ?? -1, state.chairman_seat), 0f, 0f, HallWidth, HallHeight, keepAspect: false);
         PixelLabel pointed = hall.Text("", 10f, HallHeight - 30f, 230f, 24f, ShellColors.Cream, 15f);
-        SenateChartInput.Attach(hall.Sub(0f, 0f, HallWidth, HallHeight, "Seats"), chart, spot => Pick(spot.Seat),
-            spot => pointed.Text = spot?.Seat == null ? "" : TransmigrantSystem.FullName(spot.Seat) + " · " + GroupName(spot.Group));
+        // 五百来席共用一块点击区
+        PlotInput.Attach(hall.Sub(0f, 0f, HallWidth, HallHeight, "Seats"), (x, y) => chart.Nearest(x * SenateChart.Width, y * SenateChart.Height),
+            spot => pointed.Text = spot is SenateChart.Spot { Seat: not null } over ? TransmigrantSystem.FullName(over.Seat) + " · " + GroupName(over.Group) : "", spot =>
+            {
+                if (spot is SenateChart.Spot { Seat: not null } chosen) Pick(chosen.Seat);
+            });
 
         // 徽号压在自己那一片上，点了看这组
         foreach ((string name, int count, float x, float y) in chart.Emblems)

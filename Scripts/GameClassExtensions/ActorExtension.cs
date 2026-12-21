@@ -423,6 +423,9 @@ public static class ActorExtension
         // Advanced urban housing creates a persistent citizen stratum. Migration ends the status.
         public long urban_citizen_city_id = -1L;
         public string personal_ideology = "";
+        // 理念坐标(经济、权力、传统、民族，各 -100~100，见 IdeologyAxes)；personal_ideology 是它落在哪片地方的地名。
+        // 旧档没有，头一回用到时按地名的锚点补上
+        public float[] ideology_axes;
         // Used by the yearly ideology pass to react when urbanisation changes an actor's class.
         public string last_ideology_social_class = "";
         // 商人不是职业，而是家庭长期收入形成的经济身份。收入按城市年度结算滚动。

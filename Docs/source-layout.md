@@ -60,7 +60,7 @@
 | `Flags` | 国旗国徽 |
 | `Culture` | 文化 |
 | `Religion` | 宗教；`Papacy` 教廷 |
-| `Ideology` | 理念、舆论、传播 |
+| `Ideology` | 理念、舆论、传播；理念四轴坐标(`IdeologyAxes*`、`IdeologyPoints.cs`，规则在根目录 `IdeologyRules.json`)；全国民心的统计与走势(`IdeologySurvey.cs` 纯数、`IdeologyClimate.cs` 取数)，页面在 `UI/Shell/Pages/IdeologyBoard*` |
 | `Institutions` | 制度树 |
 | `Technology` | 科技 |
 | `Modern` | 宪政、共和、近代化、劳工、国策(数值在根目录 `ModernRules.json`)；`Parties` 政党与议会 |

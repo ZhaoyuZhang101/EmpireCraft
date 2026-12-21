@@ -186,7 +186,7 @@ public sealed partial class EmpireSummaryPage
             return;
         }
         List<ParliamentFactionView> parties = view.Factions.Where(item => item.Faction != null && item.Seats > 0)
-            .OrderBy(item => PartySystem.GetPosition(item.Ideology).x).ThenByDescending(item => item.Seats).ToList();
+            .OrderBy(item => PartySystem.GetPosition(item.Ideology).E).ThenByDescending(item => item.Seats).ToList();
         Dictionary<string, Color32> colors = BodiesPage.PartyColors(parties);
         bool universal = PartySystem.HasUniversalSuffrage(_empire);
         Pane card = page.TagCard(x, y, width, height, G("gov_ui_chamber"), "diet", (G(universal ? "gov_ui_universal" : "gov_ui_restricted"), universal ? TagGreen : TagOrange),
@@ -363,14 +363,7 @@ public sealed partial class EmpireSummaryPage
         ParliamentView view = ParliamentSystem.HasParliament(_empire) ? ParliamentSystem.GetView(_empire) : null;
         bool seats = view != null && view.TotalSeats > 0;
         float height = 252f + (seats ? 30f : 0f);
-        Pane tip = page.Sub(x, y, width, height, "GovPeek");
-        tip.Rect.SetAsLastSibling();
-        CanvasGroup group = tip.Object.AddComponent<CanvasGroup>();
-        group.blocksRaycasts = false;
-        group.interactable = false;
-        tip.Fill(0f, 0f, width, height, ShellColors.Edge);
-        tip.Fill(2f, 2f, width - 4f, height - 4f, ShellColors.RingOn);
-        tip.Fill(4f, 4f, width - 8f, height - 8f, ShellColors.Hex(0x14130F));
+        Pane tip = page.Floating(x, y, width, height);
         tip.Flag(_realm, 14f, 14f, 60f);
         tip.Text(GovernmentForm.Name(form), 84f, 14f, width - 98f, 24f, ShellColors.Gold, 17f);
         tip.Text(G("gov_ui_peek_sub"), 84f, 38f, width - 98f, 18f, ShellColors.Muted, 13f);
@@ -398,7 +391,7 @@ public sealed partial class EmpireSummaryPage
         if (seats)
         {
             List<ParliamentFactionView> parties = view.Factions.Where(item => item.Faction != null && item.Seats > 0)
-                .OrderBy(item => PartySystem.GetPosition(item.Ideology).x).ToList();
+                .OrderBy(item => PartySystem.GetPosition(item.Ideology).E).ToList();
             Dictionary<string, Color32> colors = BodiesPage.PartyColors(parties);
             tip.Shares(14f, at, width - 28f, 14f, parties.Select(item => ((float)item.Seats, colors[item.Faction.GetID()])).ToList());
             at += 22f;

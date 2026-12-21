@@ -273,6 +273,19 @@ public static class LedgerParts
         return 76f;
     }
 
+    // 浮在页面最上层的一块(指着什么时的说明、选单)：黑边、金线、深底；live 为真的里面点得动，否则不挡鼠标
+    public static Pane Floating(this Pane page, float x, float y, float width, float height, bool live = false)
+    {
+        Pane tip = page.Sub(x, y, width, height, "Floating");
+        tip.Rect.SetAsLastSibling();
+        CanvasGroup group = tip.Object.AddComponent<CanvasGroup>();
+        group.blocksRaycasts = group.interactable = live;
+        tip.Fill(0f, 0f, width, height, ShellColors.Edge);
+        tip.Fill(2f, 2f, width - 4f, height - 4f, ShellColors.RingOn);
+        tip.Fill(4f, 4f, width - 8f, height - 8f, ShellColors.Hex(0x14130F));
+        return tip;
+    }
+
     // 页底一行提示
     public static void Hint(this Pane page, string text) =>
         page.Text("· " + text, 0f, page.H - 18f, page.W, 18f, ShellColors.Muted, 13f);

@@ -594,6 +594,7 @@ public static class LandmarkBookSystem
     {
         if (World.world?.cities == null) return;
         EnvironmentCache.Clear();
+        IdeologyClimate.NewBookRound();
         InfluenceQueue.Start(World.world.cities);
     }
 
@@ -612,7 +613,7 @@ public static class LandmarkBookSystem
         {
             float radiance = pair.Value * NeighbourSpreadFactor * neighbourMedia *
                              Math.Min(1f, IdeologyPopulationSystem.GetCityShare(city, pair.Key) / SaturationShare);
-            IdeologyPopulationSystem.InfluenceCity(city, pair.Key, Damped(city, pair.Key, pair.Value));
+            Persuade(city, pair.Key, pair.Value);
             if (radiance <= 0f) continue;
             foreach (City neighbour in city.neighbours_cities ?? Enumerable.Empty<City>())
             {
@@ -620,9 +621,16 @@ public static class LandmarkBookSystem
                 float reach = ConnectivitySystem.NeighbourStrength(city, neighbour);
                 float amount = radiance * (reach < 0f ? 1f : reach);
                 if (amount <= 0f) continue;
-                IdeologyPopulationSystem.InfluenceCity(neighbour, pair.Key, Damped(neighbour, pair.Key, amount));
+                Persuade(neighbour, pair.Key, amount);
             }
         }
+    }
+
+    private static void Persuade(City city, PartyIdeology ideology, float strength)
+    {
+        float intensity = Damped(city, ideology, strength);
+        IdeologyPopulationSystem.InfluenceCity(city, ideology, intensity);
+        IdeologyClimate.NoteBook(city, ideology, intensity);
     }
 
     // 书的社会条件(繁荣/工业化/工潮……)要算城市的就业和土地报告，很贵；同一轮里同一城同一条件只算一次

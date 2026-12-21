@@ -40,9 +40,11 @@ public static partial class IdeologyPopulationSystem
         ContactWorkerResults=ContactFallbackResults=0;
     }
 
+    // withBackground：连背景人口一起算(无小人模式)；immediate：当场算完写回，不交给工作线程
     private static void StartParallelContact(City city,Dictionary<PartyIdeology,int> counts,
         Dictionary<PartyIdeology,int> organizers,HashSet<PartyIdeology> available,
-        IReadOnlyDictionary<SocialClass,float> grievances,string culture,ContactSettings settings)
+        IReadOnlyDictionary<SocialClass,float> grievances,string culture,ContactSettings settings,
+        bool withBackground=true,bool immediate=false)
     {
         if(PendingContact.ContainsKey(city))return;
         using var timing=FrameProfiler.Measure("多核理念·取得快照");
@@ -69,14 +71,15 @@ public static partial class IdeologyPopulationSystem
             if(MediaSystem.IsMassIdeology(idea))movement*=massFactor;
             // 百家争鸣、定于一尊(见 AncientSchoolsSystem)
             movement*=AncientSchoolsSystem.SpreadFactor(culture,idea);
-            options[i]=new ContactOption((int)idea,flags,count,organized,movement);
+            options[i]=new ContactOption((int)idea,flags,count,organized,movement,IdeologyAxes.Anchor(idea));
         }
         var classes=(SocialClass[])Enum.GetValues(typeof(SocialClass));
         int classCount=classes.Max(c=>(int)c)+1;
-        var affinity=new float[classCount,ideas.Length];var grievance=new float[classCount];
+        var affinity=new float[classCount,ideas.Length];var grievance=new float[classCount];var anchors=new IdeologyPoint[classCount];
         foreach(SocialClass c in classes)
         {
             if(grievances!=null&&grievances.TryGetValue(c,out float value))grievance[(int)c]=value/100f;
+            anchors[(int)c]=IdeologyAxes.ClassAnchor(c);
             for(int i=0;i<ideas.Length;i++)affinity[(int)c,i]=PartySystem.GetAffinity(ideas[i],c);
         }
         var subjects=new List<ContactSubject>();var actors=new List<Actor>();
@@ -87,26 +90,29 @@ public static partial class IdeologyPopulationSystem
             if(IdeologyFamilies.IsCourtOnly(Get(actor)))continue;
             var extra=actor.GetOrCreate();SocialClass socialClass=extra.socialClass;
             subjects.Add(new ContactSubject((int)socialClass,(int)Get(actor),actor.getAge(),
-                !string.IsNullOrEmpty(extra.last_ideology_social_class)&&extra.last_ideology_social_class!=socialClass.ToString()));
+                !string.IsNullOrEmpty(extra.last_ideology_social_class)&&extra.last_ideology_social_class!=socialClass.ToString(),
+                GetPoint(actor)));
             actors.Add(actor);
         }
-        CityPopulationData data=CityPopulationSystem.Get(city);PopGroup[] groups=data.groups.ToArray();
+        CityPopulationData data=CityPopulationSystem.Get(city);
+        PopGroup[] groups=withBackground&&data?.groups!=null?data.groups.ToArray():Array.Empty<PopGroup>();
         for(int g=0;g<groups.Length;g++)
         {
             PopGroup group=groups[g];if(group==null)continue;
             float adults=group.Background*.7f;if(adults<1f)continue;
             int samples=Math.Max(1,Math.Min(8,(int)Math.Ceiling(adults)));float amount=adults/samples;
-            for(int i=0;i<samples;i++)subjects.Add(new ContactSubject((int)group.social_class,(int)group.ideology,-1,false,g,amount));
+            IdeologyPoint center=CityPopulationSystem.GroupPoint(group);
+            for(int i=0;i<samples;i++)subjects.Add(new ContactSubject((int)group.social_class,(int)group.ideology,-1,false,center,g,amount));
         }
         var input=new PopulationNumericInput(new PopulationContactInput(options,available.Select(i=>indexes[i]).ToArray(),
-            counts.Keys.Where(available.Contains).Select(i=>indexes[i]).ToArray(),affinity,grievance,subjects.ToArray(),settings,
+            counts.Keys.Where(available.Contains).Select(i=>indexes[i]).ToArray(),affinity,grievance,anchors,subjects.ToArray(),settings,
             (uint)UnityEngine.Random.Range(1,int.MaxValue)));
         var request=new ContactRequest{World=World.world,City=city,Owner=city.kingdom,Culture=culture,Data=data,
             At=World.world.getCurWorldTime(),Actors=actors.ToArray(),ActorIds=actors.Select(a=>a.id).ToArray(),Groups=groups,Input=input,
             Sizes=groups.Select(g=>g?.size??0f).ToArray(),Named=groups.Select(g=>g?.named??0).ToArray(),
             Classes=groups.Select(g=>g?.social_class??default).ToArray(),Ideologies=groups.Select(g=>g?.ideology??default).ToArray(),
             Cultures=groups.Select(g=>g?.culture).ToArray(),Species=groups.Select(g=>g?.species).ToArray()};
-        if(_forceContact)
+        if(_forceContact||immediate)
         {ContactFallbackResults++;ApplyContact(request,PopulationMathWorkers.Compute(input).Contact);return;}
         request.Job=PopulationMathWorkers.Submit(input);PendingContact[city]=request;
     }
@@ -169,13 +175,19 @@ public static partial class IdeologyPopulationSystem
             if(actor?.data==null||actor.id!=r.ActorIds[i]||actor.isRekt()||!actor.isAlive()||actor.city!=r.City||!actor.isAdult()||
                 (int)actor.GetOrCreate().socialClass!=old.Class||(int)Get(actor)!=old.Current)continue;
             actor.GetOrCreate().last_ideology_social_class=((SocialClass)old.Class).ToString();
-            if(result.Targets[i]!=old.Current)Set(actor,(PartyIdeology)result.Targets[i]);
+            SetPoint(actor,result.Points[i],(PartyIdeology)result.Targets[i]);
+        }
+        // 没换地名的代表让本组重心挪一点；换了地名的带着自己的落点并到新地名的组里
+        for(int g=0;g<r.Groups.Length&&g<result.Shifts.Length;g++)
+        {
+            PopGroup group=r.Groups[g];
+            if(group!=null)CityPopulationSystem.SetGroupPoint(group,CityPopulationSystem.GroupPoint(group)+result.Shifts[g]);
         }
         foreach(ContactMove move in result.Moves)
         {
             PopGroup from=r.Groups[move.Group];float removed=CityPopulationSystem.RemoveBackground(from,move.Amount);
             if(removed>0f)CityPopulationSystem.AddBackground(r.City,from.social_class,from.culture,from.species,
-                (PartyIdeology)move.Target,removed);
+                (PartyIdeology)move.Target,removed,move.Point);
         }
         if(result.Moves.Length>0)DominantCache.Remove(r.City);
     }

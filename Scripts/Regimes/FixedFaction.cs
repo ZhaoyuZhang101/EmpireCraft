@@ -348,7 +348,9 @@ public class FixedFaction
     public double GoverningSince { get; set; } = -1d;
     // 这一回执政的施政纲领记进史书的时间(见 GovernmentProgramSystem)；旧档 -1
     public double ProgramAnnouncedAt { get; set; } = -1d;
-    // 纲领偏离本理念坐标的偏移(见 PartyPlatformSystem)；旧档 0
+    // 纲领偏离本理念锚点的偏移(四轴：经济、权力、传统、民族，见 PartyPlatformSystem)；旧档没有，从锚点重新漂
+    public float[] PlatformOffset { get; set; }
+    // 旧档二维光谱上的偏移，改四轴坐标后不再用，留着只为读旧档不报错
     public float PlatformX { get; set; }
     public float PlatformY { get; set; }
     public float PartyIncome { get; set; }

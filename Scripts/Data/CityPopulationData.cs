@@ -16,6 +16,8 @@ public class PopGroup
     public string culture = "";
     public string species = "";
     public PartyIdeology ideology = PartyIdeology.Conservatism;
+    // 这一组背景人口的理念坐标重心(见 IdeologyAxes)；为空(旧档、按地名新建的组)就是地名的锚点
+    public float[] axes;
     // 总人数(背景 + 实体)。背景人口按年连续增减，所以用小数累积
     public float size;
     // 上次校准时这一组里数到的实体单位数

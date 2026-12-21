@@ -205,7 +205,7 @@ public static class PartyBanSystem
         float share = ParliamentSystem.HasParliament(empire) && seats > 0
             ? state.parliament_seats.Count(seat => seat.faction_id == party.GetID()) / (float)seats
             : party.CentralRatio / 100f;
-        float authority = Mathf.Clamp01(-PartySystem.GetPosition(party.Ideology).y / 75f);
+        float authority = Mathf.Clamp01(PartySystem.GetPosition(party.Ideology).P / 75f);
         PersonView leader = party.GetLeaderPerson();
         bool personalRule = leader.Exists && empire.HasEmperorPerson() && leader.Id == empire.EmperorPerson.Id;
         float years = state.ruling_streak_party_id == party.GetID() && state.ruling_streak_since >= 0d

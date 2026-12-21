@@ -234,14 +234,14 @@ public static class CultureDoctrines
         string set = SetOf(culture);
         if (Has(set, faction.Ideology)) return false;
         PartyIdeology old = faction.Ideology;
-        Vector2 position = PartySystem.ClassCenter(faction) ?? PartySystem.GetPosition(old);
+        IdeologyPoint position = PartySystem.ClassCenter(faction) ?? PartySystem.GetPosition(old);
         bool stance = IdeologyFamilies.IsIdentityStance(old);
         bool school = IdeologyFamilies.IsSchool(old);
         List<PartyIdeology> candidates = FactionEditor.Ancient.Where(ideology => Has(set, ideology) &&
             IdeologyFamilies.IsIdentityStance(ideology) == stance && IdeologyFamilies.IsSchool(ideology) == school).ToList();
         if (candidates.Count == 0) candidates = FactionEditor.Ancient.Where(ideology => Has(set, ideology)).ToList();
         if (candidates.Count == 0) return false;
-        faction.Ideology = candidates.OrderBy(ideology => Vector2.Distance(PartySystem.GetPosition(ideology), position)).First();
+        faction.Ideology = candidates.OrderBy(ideology => IdeologyAxes.Distance(PartySystem.GetPosition(ideology), position)).First();
         return true;
     }
 

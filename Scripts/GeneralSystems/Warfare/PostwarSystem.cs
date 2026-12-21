@@ -280,7 +280,7 @@ public static class PostwarSystem
 
         // 战债：定一条还债的路子
         if (macro.war_debt_years > 0) return;
-        bool left = GovernmentProgramSystem.Position(empire) is Vector2 at && at.x < 0f;
+        bool left = GovernmentProgramSystem.Position(empire) is { } at && at.E < 0f;
         string policy = MacroRules.WarDebtPolicy(R, StateDebtSystem.Outstanding(core), income, MonetarySystem.Fiat(empire), left);
         if (string.IsNullOrEmpty(policy)) return;
         macro.war_debt_policy = policy;

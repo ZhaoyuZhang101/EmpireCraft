@@ -284,6 +284,8 @@ public static class ConstitutionalEconomySystem
         ("帝国·年结·Restoration", (empire, state) => RestorationSystem.Update(empire, state)),
         ("帝国·年结·IdeologyEducation", (empire, state) => IdeologyEducationSystem.Update(empire)),
         ("帝国·年结·SpeechFreedom", (empire, state) => SpeechFreedomSystem.Update(empire)),
+        // 记一笔今年的民心(总览「理念」页的十年漂移，见 IdeologyClimate)
+        ("帝国·年结·IdeologyClimate", (empire, state) => IdeologyClimate.Record(empire, state)),
         ("帝国·年结·Republic·UpdateAbolitionPressure", (empire, state) => RepublicSystem.UpdateAbolitionPressure(empire)),
         ("帝国·年结·Republic·TryMandateCollapseCoalition", (empire, state) => RepublicSystem.TryMandateCollapseCoalition(empire)),
         ("帝国·年结·RebellionSnowball", (empire, state) => RebellionSnowballSystem.Update(empire)),

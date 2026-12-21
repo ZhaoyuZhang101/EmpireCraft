@@ -16,10 +16,10 @@ using UnityEngine.Events;
 namespace EmpireCraft.Scripts.UI.Shell.Pages;
 
 // 帝国的「总览」：概要一屏看完(疆域图、国力六项、眼下要紧的事、朝中要人、派系、国势)；
-// 朝局(各派、议立、奏议、清议、分裂)与天下大势(周制)见 .Court.cs，民情与细目见 .Detail.cs
+// 朝局(各派、议立、奏议、清议、分裂)与天下大势(周制)见 .Court.cs，民情与细目见 .Detail.cs，理念坐标见 .Ideology.cs
 public sealed partial class EmpireSummaryPage
 {
-    public const int Brief = 0, Court = 1, People = 2, Detail = 3, Zhou = 4, Government = 5;
+    public const int Brief = 0, Court = 1, People = 2, Detail = 3, Zhou = 4, Government = 5, Ideology = 6;
 
     // 去本窗口的哪一页、天平的哪一格；采纳属地制度要君主本人出面，由窗口去办
     private readonly Action _redraw, _adopt;
@@ -59,13 +59,13 @@ public sealed partial class EmpireSummaryPage
         bool zhou = ZhouEraSystem.Applies(_empire);
         if (Tab == Zhou && !zhou) Tab = Brief;
         var tabs = new List<(string text, bool on, UnityAction action)>();
-        foreach ((string key, int tab) in new[] { ("brief", Brief), ("court", Court), ("people", People), ("detail", Detail), ("government", Government) })
+        foreach ((string key, int tab) in new[] { ("brief", Brief), ("court", Court), ("people", People), ("ideology", Ideology), ("detail", Detail), ("government", Government) })
             tabs.Add((LM.Get("empire_overview_tab_" + key), Tab == tab, () => Turn(tab)));
         if (zhou) tabs.Add((LM.Get("zhou_title"), Tab == Zhou, () => Turn(Zhou)));
         List<War> wars = Wars(realm);
         int age = MonarchyLegitimacy.Applies(_empire) ? DynasticCycleSystem.GetAge(_empire) : realm.getAge();
         string ageNote = string.Format(LM.Get("empire_age_note"), age);
-        if (TallLayout.On && Tab is not (Court or People or Detail or Zhou or Government))
+        if (TallLayout.On && Tab is not (Court or People or Detail or Zhou or Government or Ideology))
         {
             DrawTall(shell.OpenTall(), tabs.ToArray(), wars, Republic || Transmigrant ? ageNote : _empire.GetYearNameWithTime());
             return;
@@ -82,6 +82,7 @@ public sealed partial class EmpireSummaryPage
             case Detail: DrawDetailTab(page, top); break;
             case Zhou: DrawZhouTab(page, top); break;
             case Government: DrawGovernmentTab(page, top); break;
+            case Ideology: DrawIdeologyTab(page, top); break;
             default: DrawBrief(page, top, wars); break;
         }
         // 页首右边几个数的左边挂政制签(指着浮出三轴、元首、议席，点了去政制签)；最后画，浮出的那块才盖得住下面的卡

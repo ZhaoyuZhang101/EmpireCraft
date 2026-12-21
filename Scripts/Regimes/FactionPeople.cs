@@ -395,7 +395,22 @@ public static class FactionPeople
             return;
         }
         if (person.Id <= 0 || !Living(person)) return;
-        PersonExtras.GetOrCreate(person.Id).personal_ideology = ideology.ToString();
+        ActorExtension.ActorExtraData data = PersonExtras.GetOrCreate(person.Id);
+        string label = ideology.ToString();
+        if (data.personal_ideology == label) return;
+        data.personal_ideology = label;
+        data.ideology_axes = null;
+    }
+
+    // 理念坐标(见 IdeologyAxes)：有实体的照本人的；没有实体的带着并回人口前的坐标，没带的按学说的锚点、
+    // 照编号散开一点(每次算出来都一样，不必另存)
+    public static IdeologyPoint IdeologyPoint(PersonView person)
+    {
+        if (person.Body != null) return IdeologyPopulationSystem.GetPoint(person.Body);
+        PartyIdeology ideology = Ideology(person);
+        float[] stored = Extras(person)?.ideology_axes;
+        return stored?.Length >= IdeologyAxes.Count ? GeneralSystems.IdeologyPoint.From(stored)
+            : IdeologyAxes.Steady(ideology, person.Id);
     }
 
     private static PartyIdeology Draw(City city)

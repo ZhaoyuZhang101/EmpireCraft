@@ -122,6 +122,7 @@ public static class PersonExtras
         is_on_office = ServesWithoutBody(data, data.id),
         factionID = data.factionID,
         personal_ideology = data.personal_ideology,
+        ideology_axes = data.ideology_axes,
         socialClass = data.socialClass,
         banned_office_empire_ids = data.banned_office_empire_ids,
         banned_office_kingdom_ids = data.banned_office_kingdom_ids,
@@ -212,7 +213,11 @@ public static class PersonExtras
                 office.actor_id = now;
             }
             if (!string.IsNullOrEmpty(kept.factionID)) data.factionID = kept.factionID;
-            if (!string.IsNullOrEmpty(kept.personal_ideology)) data.personal_ideology = kept.personal_ideology;
+            if (!string.IsNullOrEmpty(kept.personal_ideology))
+            {
+                data.personal_ideology = kept.personal_ideology;
+                data.ideology_axes = kept.ideology_axes;
+            }
             if (kept.last_fiscal_corruption_crime_timestamp > data.last_fiscal_corruption_crime_timestamp)
                 data.last_fiscal_corruption_crime_timestamp = kept.last_fiscal_corruption_crime_timestamp;
             Merge(ref data.banned_office_empire_ids, kept.banned_office_empire_ids);

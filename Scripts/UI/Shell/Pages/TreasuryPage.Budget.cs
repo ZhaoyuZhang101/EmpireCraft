@@ -64,13 +64,13 @@ public sealed partial class TreasuryPage
             (T("budget_ui_welfare") + " " + Pc(macro.budget_welfare), WelfareTone),
             (T("budget_ui_industry") + " " + Pc(macro.budget_industry), IndustryTone)
         }) + 6f;
-        Vector2 at2 = GovernmentProgramSystem.Position(_empire) ?? new Vector2(0f, -20f);
+        IdeologyPoint at2 = GovernmentProgramSystem.Position(_empire) ?? new IdeologyPoint(0f, 20f, 0f, 0f);
         bool planned = MarketRegimeSystem.PlannedEconomy(_empire.data.constitutional_economy);
         var rows = new List<Row>
         {
             R(ruling != null ? ShellArt.Emblem(ruling, _core) : ShellArt.Icon("staff"), T("budget_ui_program"),
-                T(at2.x <= -20f ? "budget_ui_econ_left" : at2.x >= 20f ? "budget_ui_econ_right" : "budget_ui_econ_center") + " · " +
-                T(at2.y <= -20f ? "budget_ui_auth" : at2.y >= 20f ? "budget_ui_lib" : "budget_ui_mid")),
+                T(at2.E <= -20f ? "budget_ui_econ_left" : at2.E >= 20f ? "budget_ui_econ_right" : "budget_ui_econ_center") + " · " +
+                T(at2.P >= 20f ? "budget_ui_auth" : at2.P <= -20f ? "budget_ui_lib" : "budget_ui_mid")),
             R("swords", T("budget_ui_war"), TF("budget_ui_war_arms", "+" + Pc(rules.war_arms)), war ? ShellColors.Orange : ShellColors.Muted),
             R("factory", T("budget_ui_planned"), TF("budget_ui_planned_industry", "+" + Pc(rules.planned_industry)), planned ? ShellColors.Gold : ShellColors.Muted)
         };

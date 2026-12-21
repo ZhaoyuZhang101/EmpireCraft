@@ -400,7 +400,7 @@ public static class PublicOpinionSystem
             return;
         }
 
-        bool authoritarian = PartySystem.GetPosition(preferred).y <= -50f;
+        bool authoritarian = PartySystem.GetPosition(preferred).P >= 50f;
         if (authoritarian && RepublicSystem.CanCoup(empire, party))
         {
             // 军方站在这一边：新党夺权，建立一党制(原先的一党制先解除，再由新党关闭党禁)

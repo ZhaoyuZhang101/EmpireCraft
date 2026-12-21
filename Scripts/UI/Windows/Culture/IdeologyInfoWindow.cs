@@ -126,11 +126,11 @@ public class IdeologyInfoWindow : ShellWindow<IdeologyInfoWindow>
     protected override void DrawRail()
     {
         Survey();
-        Vector2 position = PartySystem.GetPosition(_selected);
+        IdeologyPoint position = PartySystem.GetPosition(_selected);
         Shell.DrawRail(new RealmShell.RailHead
             {
                 Centered = true, Icon = ShellArt.Emblem(_selected), Nation = ShellArt.DefaultNation, Name = PartySystem.GetIdeologyName(_selected),
-                Line = $"{EconomicLabel(position.x)} · {AuthorityLabel(position.y)}", Title = $"{PartySystem.GetIdeologyName(_selected)} · {PartySystem.GetRouteName(PartySystem.RouteOf(_selected))}",
+                Line = IdeologyAxes.Describe(position, IdeologyAxes.All, IdeologyFamilies.IsAncient(_selected)), Title = $"{PartySystem.GetIdeologyName(_selected)} · {PartySystem.GetRouteName(PartySystem.RouteOf(_selected))}",
                 Facts = About(_selected)
             }, _selected.ToString(),
             Family(IdeologyFamilies.IsAncient(_selected)).Select(ideology => new RailNavItem
@@ -157,13 +157,6 @@ public class IdeologyInfoWindow : ShellWindow<IdeologyInfoWindow>
         List<string> techs = AncientSchoolsSystem.Requirements(ideology);
         return techs.Count == 0 ? L("ideology_scope_school") : F("ideology_scope_school_techs", string.Join(LM.Get("list_separator"), techs));
     }
-
-    private static string EconomicLabel(float x) =>
-        L(x <= -60f ? "ideology_axis_far_left" : x < -20f ? "ideology_axis_left" : x >= 60f ? "ideology_axis_far_right" : x > 20f ? "ideology_axis_right" : "ideology_axis_center");
-
-    private static string AuthorityLabel(float y) =>
-        L(y >= 60f ? "ideology_axis_libertarian" : y > 20f ? "ideology_axis_liberal" :
-            y <= -60f ? "ideology_axis_totalitarian" : y < -20f ? "ideology_axis_authoritarian" : "ideology_axis_moderate");
 
     private static string Description(PartyIdeology ideology)
     {
@@ -255,22 +248,24 @@ public class IdeologyInfoWindow : ShellWindow<IdeologyInfoWindow>
         }
     }
 
-    // 左右、放威两条轴，游标是它站的地方
+    // 四根轴一根一条，游标是它站的地方；古代学说不论经济、民族，只画权力、传统两根
     private void DrawCompass(Pane card)
     {
-        Vector2 position = PartySystem.GetPosition(_selected);
-        void Axis(float y, string low, string high, float value)
+        IdeologyPoint position = PartySystem.GetPosition(_selected);
+        bool ancient = IdeologyFamilies.IsAncient(_selected);
+        int[] axes = Enumerable.Range(0, IdeologyAxes.Count).Where(axis => !ancient || axis is IdeologyAxes.Power or IdeologyAxes.Trad || Mathf.Abs(position[axis]) >= IdeologyAxes.LeanFrom).ToArray();
+        float side = axes.SelectMany(axis => new[] { false, true }.Select(end => Pane.TextWidth(IdeologyAxes.EndName(axis, end, ancient), 14f))).Max() + 4f;
+        float step = card.H / axes.Length, tall = Mathf.Min(24f, step), width = card.W - 2f * side - 16f;
+        for (int i = 0; i < axes.Length; i++)
         {
-            card.Text(low, 0f, y, 34f, 24f, ShellColors.Muted, 14f);
-            card.Text(high, card.W - 34f, y, 34f, 24f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
-            float width = card.W - 84f;
-            card.Fill(42f, y + 8f, width, 8f, ShellColors.Trough);
-            card.Fill(42f + width / 2f - 1f, y + 6f, 2f, 12f, ShellColors.Muted);
-            card.Fill(42f + Mathf.Clamp01((value + 100f) / 200f) * (width - 10f), y + 3f, 10f, 18f, ShellColors.Gold);
+            float y = step * i + (step - tall) / 2f, value = position[axes[i]];
+            card.Text(IdeologyAxes.EndName(axes[i], false, ancient), 0f, y, side, tall, value <= -IdeologyAxes.LeanFrom ? ShellColors.Text : ShellColors.Muted, 14f);
+            card.Text(IdeologyAxes.EndName(axes[i], true, ancient), card.W - side, y, side, tall, value >= IdeologyAxes.LeanFrom ? ShellColors.Text : ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+            card.Fill(side + 8f, y + tall / 2f - 4f, width, 8f, ShellColors.Trough);
+            card.Fill(side + 8f + width / 2f - 1f, y + tall / 2f - 6f, 2f, 12f, ShellColors.Muted);
+            card.Fill(side + 8f + Mathf.Clamp01((value + 100f) / 200f) * (width - 10f), y + tall / 2f - 8f, 10f, 16f, ShellColors.Gold);
         }
-        Axis(4f, L("ideology_pole_left"), L("ideology_pole_right"), position.x);
-        Axis(38f, L("ideology_pole_free"), L("ideology_pole_order"), -position.y);
-        card.Hit(0f, 0f, card.W, card.H, null, F("ideology_window_compass", EconomicLabel(position.x), AuthorityLabel(position.y)), About(_selected));
+        card.Hit(0f, 0f, card.W, card.H, null, IdeologyAxes.Describe(position, IdeologyAxes.All, ancient, IdeologyAxes.Count), About(_selected));
     }
 
     // 最信的四个阶层、最不信的两个
@@ -342,9 +337,9 @@ public class IdeologyInfoWindow : ShellWindow<IdeologyInfoWindow>
     // 近亲：同一代里坐标上最近的两个、最远的一个；点了换着看
     private void DrawKin(Pane card)
     {
-        Vector2 own = PartySystem.GetPosition(_selected);
+        IdeologyPoint own = PartySystem.GetPosition(_selected);
         List<(PartyIdeology ideology, float distance)> ordered = Family(IdeologyFamilies.IsAncient(_selected)).Where(ideology => ideology != _selected)
-            .Select(ideology => (ideology, Vector2.Distance(PartySystem.GetPosition(ideology), own))).OrderBy(item => item.Item2).ToList();
+            .Select(ideology => (ideology, IdeologyAxes.Distance(PartySystem.GetPosition(ideology), own))).OrderBy(item => item.Item2).ToList();
         if (ordered.Count == 0)
         {
             card.Empty("bamboo", L("label_none"));

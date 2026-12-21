@@ -14,8 +14,6 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 public static partial class IdeologyPopulationSystem
 {
     public const float PartyFoundingShare = 0.10f;
-    // 本地已不流传的理念每年改信的机会下限(见 ContactCity)
-    public const float UnavailableSwitchChance = 0.2f;
     private const string TraitPrefix = "empire_ideology_";
     private static double _lastContactScan = -1d;
     private static object _cachedWorld;
@@ -51,6 +49,7 @@ public static partial class IdeologyPopulationSystem
         EconomyCache.Clear();
         LandmarkBookSystem.ResetRuntimeState();
         IdeologySpreadSystem.ResetWorldState();
+        IdeologyClimate.ResetWorldState();
     }
 
     public static void SetTraitsReady()
@@ -70,7 +69,13 @@ public static partial class IdeologyPopulationSystem
             !trait.id.StartsWith(TraitPrefix, StringComparison.Ordinal) ||
             !Enum.TryParse(trait.id.Substring(TraitPrefix.Length), out PartyIdeology ideology) ||
             !Enum.IsDefined(typeof(PartyIdeology), ideology)) return true;
-        actor.GetOrCreate().personal_ideology = ideology.ToString();
+        ActorExtension.ActorExtraData data = actor.GetOrCreate();
+        // 直接加理念特质(特质编辑器、神力)：换了地名就按新地名的锚点落点；SyncTrait 补特质时地名没变，坐标留着
+        if (data.personal_ideology != ideology.ToString())
+        {
+            data.personal_ideology = ideology.ToString();
+            data.ideology_axes = null;
+        }
         foreach (PartyIdeology other in Enum.GetValues(typeof(PartyIdeology)))
             if (other != ideology && actor.hasTrait(TraitId(other))) actor.removeTrait(TraitId(other));
         if (actor.city != null) DominantCache.Remove(actor.city);
@@ -78,10 +83,14 @@ public static partial class IdeologyPopulationSystem
         return true;
     }
 
+    // 直接指定理念：落到那个理念的锚点附近(原来就是这个理念的，坐标不动)
     public static void Set(Actor actor, PartyIdeology ideology)
     {
         if (actor == null || actor.isRekt()) return;
-        actor.GetOrCreate().personal_ideology = ideology.ToString();
+        ActorExtension.ActorExtraData data = actor.GetOrCreate();
+        string label = ideology.ToString();
+        if (data.personal_ideology != label || data.ideology_axes == null) WritePoint(data, Near(ideology));
+        data.personal_ideology = label;
         SyncTrait(actor, ideology);
         if (actor.city != null) DominantCache.Remove(actor.city);
     }
@@ -127,7 +136,8 @@ public static partial class IdeologyPopulationSystem
         if (child == null || parent == null || child == parent) return;
         ActorExtension.ActorExtraData data = child.GetOrCreate();
         if (!string.IsNullOrEmpty(data.personal_ideology) && UnityEngine.Random.value >= 0.8f) return;
-        Set(child, Get(parent));
+        // 子女随父母：坐标在父母附近
+        SetPoint(child, IdeologyAxes.Jitter(GetPoint(parent), IdeologyAxes.Rules.inherit_jitter, Gauss), Get(parent));
     }
 
     public static void OnCityEntered(Actor actor, City city)
@@ -411,170 +421,38 @@ public static partial class IdeologyPopulationSystem
         // 经济越繁荣(商人、市民多，有高级民居)，自由主义越盛行、传统理念越式微；
         // 工人越多的工业城市，社会主义越盛行
         CityEconomyProfile economy = CachedEconomy(city);
-        List<PartyIdeology> liberal = available.Where(IdeologyFamilies.IsLiberal).ToList();
-        List<PartyIdeology> socialist = available.Where(IdeologyFamilies.IsLabourMovement).ToList();
-        List<PartyIdeology> agrarianTraditional = available.Where(IdeologyFamilies.IsAgrarianTraditional).ToList();
-        List<PartyIdeology> agrarianRadical = available.Where(IdeologyFamilies.IsAgrarianRadical).ToList();
         // 自由主义是中间态：一旦在城里占优(过半)，言论结社自由让各种主义都冒出来
         int localTotal = localCounts.Values.Sum();
         float liberalShare = localTotal == 0 ? 0f
             : localCounts.Where(pair => IdeologyFamilies.IsLiberal(pair.Key)).Sum(pair => pair.Value) / (float)localTotal;
         float pluralism = Mathf.Clamp01((liberalShare - 0.5f) * 2f);
-        List<PartyIdeology> otherIsms = available.Where(ideology => !IdeologyFamilies.IsLiberal(ideology)).ToList();
-        // 印刷等级：新兴理念要靠大量印行的书报才能在民间传开(见 MediaSystem)
-        float massFactor = MediaSystem.MassFactor(MediaSystem.PrintLevel(city.kingdom));
-        if (CityPopulationSystem.AbstractPopulationEnabled &&
-            !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(city))
+        // 每人往接触到的理念挪一点、偶尔整个改信(算法见 PopulationContactMath)；背景人口按组抽代表，挪的是这一组的重心，
+        // 改信的代表把本组的 1/代表数带过去。无小人模式放到工作线程算，别的情况(或被古代战争接管的城)当场算完
+        bool withBackground = CityPopulationSystem.AbstractPopulationEnabled;
+        IdeologyRules rules = IdeologyAxes.Rules;
+        var settings = new ContactSettings
         {
-            var settings = new ContactSettings
-            {
-                Foreign=(int)foreign,Pressured=pressured.HasValue?(int)pressured.Value:-1,
-                Founding=founding.HasValue?(int)founding.Value:-1,Governing=governing.HasValue?(int)governing.Value:-1,
-                Conservative=(int)PartyIdeology.Conservatism,Peasant=(int)SocialClass.Peasant,
-                Labour=(int)SocialClass.Labour,Citizen=(int)SocialClass.Citizen,
-                Empire=empire!=null,ForeignCity=foreignCity!=null,
-                Revolutionary=city.kingdom?.GetOrCreate().is_peasant_revolutionary_government==true,
-                Pressure=pressured.HasValue?PublicOpinionSystem.GetPressure(empire,pressured.Value):0f,
-                External=externalSusceptibility,Fatigue=fatigue,Trend=economicTrend,Liberation=liberation,
-                Decay=traditionDecay,Prosperity=economy.Prosperity,Industry=economy.Industry,
-                Settled=economy.Settled,Landless=economy.Landless,Pluralism=pluralism,
-                GrowthThreshold=IdeologyDynamicsSystem.GrowthThreshold,DeclineThreshold=IdeologyDynamicsSystem.DeclineThreshold
-            };
-            StartParallelContact(city,localCounts,organizers,available,grievances,culture,settings);
-            return;
-        }
-        foreach (Actor actor in city.units)
-        {
-            if (actor == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult()) continue;
-            ActorExtension.ActorExtraData data = actor.GetOrCreate();
-            SocialClass socialClass = data.socialClass;
-            bool classChanged = !string.IsNullOrEmpty(data.last_ideology_social_class) &&
-                                data.last_ideology_social_class != socialClass.ToString();
-            data.last_ideology_social_class = socialClass.ToString();
-            // 外戚、宦官的立场只在朝堂里，不随民间交往改变(见 CliqueSystem)
-            if (IdeologyFamilies.IsCourtOnly(Get(actor))) continue;
-            if (Decide(socialClass, Get(actor), actor.getAge(), classChanged, out PartyIdeology target))
-                Set(actor, target);
-        }
-        ContactBackground(city, Decide);
-
-        // 一个人(或背景人口里的一个"代表")这一年的思想交往：接触到哪种理念、会不会改信
-        bool Decide(SocialClass socialClass, PartyIdeology current, int age, bool classChanged, out PartyIdeology target)
-        {
-            float grievance = grievances != null && grievances.TryGetValue(socialClass,
-                out float value) ? value / 100f : 0f;
-            float contact = UnityEngine.Random.value;
-            bool classResponse = UnityEngine.Random.value < 0.15f + 0.25f * grievance;
-            target = classResponse
-                ? PickClassResponse(socialClass, city.kingdom, available, grievance)
-                : contact < 0.15f ? PickInitial(socialClass, city, city.kingdom)
-                : contact < 0.3f ? (pressured.HasValue && available.Contains(pressured.Value) && contact < 0.24f
-                    ? pressured.Value : available.Contains(foreign) ? foreign : PickInitial(socialClass, city, city.kingdom))
-                // 思想解放期：不再一味随大流，一部分接触改为按自身阶层自由选择
-                : liberation > 0f && UnityEngine.Random.value < 0.5f * liberation ? PickInitial(socialClass, city, city.kingdom)
-                : SampleLocal(localCounts, organizers, socialClass, city, available);
-            // 繁荣之地更常接触到自由主义思想
-            if (otherIsms.Count > 0 && UnityEngine.Random.value < pluralism * PluralismContact)
-                target = otherIsms[UnityEngine.Random.Range(0, otherIsms.Count)];
-            else if (liberal.Count > 0 && UnityEngine.Random.value < economy.Prosperity * ProsperityLiberalContact)
-                target = WeightedChoice(liberal, socialClass, null);
-            // 工业城市更常接触到社会主义思想
-            else if (socialist.Count > 0 && UnityEngine.Random.value < economy.Industry * IndustrySocialistContact)
-                target = WeightedChoice(socialist, socialClass, null);
-            // 农村：无地农民接触激进左翼，有地小农守着传统
-            else if (agrarianRadical.Count > 0 && UnityEngine.Random.value < economy.Landless * AgrarianRadicalContact)
-                target = WeightedChoice(agrarianRadical, socialClass, null);
-            else if (agrarianTraditional.Count > 0 &&
-                     UnityEngine.Random.value < economy.Settled * AgrarianTraditionalContact * (1f - traditionDecay))
-                target = WeightedChoice(agrarianTraditional, socialClass, null);
-            if (current == target) return false;
-            float classAffinity = PartySystem.GetAffinity(target, socialClass);
-            float advantage = Mathf.Clamp01((classAffinity -
-                PartySystem.GetAffinity(current, socialClass) + 100f) / 200f);
-            float chance = (0.003f + 0.019f * advantage +
-                (governing.HasValue && target != governing.Value ? 0.012f * grievance : 0f)) *
-                (organizers.TryGetValue(target, out int organized) ? 1f + Mathf.Min(0.5f, organized * 0.05f) : 1f);
-            if (classResponse) chance += 0.012f + 0.045f * grievance;
-            if (classChanged) chance += 0.05f;
-            if (city.kingdom?.GetOrCreate().is_peasant_revolutionary_government == true &&
-                socialClass is SocialClass.Peasant or SocialClass.Labour && IdeologyFamilies.IsLeft(target))
-                chance += 0.08f;
-            if (!string.IsNullOrEmpty(culture) && InstitutionSystem.GetFeature(culture,
-                    IdeologyInstitutionPaths.StageFeature(target, 1)) > 0f)
-                chance *= IdeologyInstitutionPaths.GetProfile(target).MovementMultiplier;
-            // 百家争鸣、定于一尊(见 AncientSchoolsSystem)
-            chance *= AncientSchoolsSystem.SpreadFactor(culture, target);
-            // 压力越大越容易被说服(最多翻倍)
-            if (pressured.HasValue && target == pressured.Value)
-                chance *= 1f + Mathf.Min(1f, PublicOpinionSystem.GetPressure(empire, target) / 50f);
-            // 宪法的意识形态强度：来自外国的思潮(邻国主流理念、外国理念压力)改变立国理念信徒的难易——
-            // 高强度宣传不易被外部侵蚀，放开意识形态则容易被渗透
-            if (empire != null && current == founding && target != founding &&
-                (pressured.HasValue && target == pressured.Value || foreignCity != null && target == foreign))
-                chance *= externalSusceptibility;
-            // 代际更替：年轻人更容易接受新思想(思想解放期最多 ×3)，老人守着旧观念
-            if (age < 30) chance *= 1.5f * (1f + liberation);
-            else if (age > 55) chance *= 0.6f;
-            // 现代化侵蚀传统
-            if (traditionDecay > 0f && IdeologyFamilies.IsTraditional(target)) chance *= 1f - traditionDecay;
-            // 意识形态疲劳：立国理念的信徒越来越不当真，满疲劳时改信的概率翻倍(见 IdeologyDynamicsSystem)
-            if (founding.HasValue && current == founding.Value && target != founding.Value)
-                chance *= 1f + fatigue / 100f;
-            // 经济趋势：繁荣时自由主义更易传播，衰退(含金融危机)时激进左右翼更易传播
-            if (economicTrend >= IdeologyDynamicsSystem.GrowthThreshold && IdeologyFamilies.IsLiberal(target))
-                chance *= 1.3f;
-            else if (economicTrend <= IdeologyDynamicsSystem.DeclineThreshold &&
-                     (IdeologyFamilies.IsAgrarianRadical(target) || IdeologyFamilies.IsAuthoritarian(target)))
-                chance *= 1.4f;
-            chance *= EconomyFactor(target, economy);
-            if (!IdeologyFamilies.IsLiberal(target)) chance *= 1f + PluralismBoost * pluralism;
-            if (MediaSystem.IsMassIdeology(target)) chance *= massFactor;
-            // 手上的理念在本地已不流传(古代理念进了近代、近代理念回到古代)：很快改信
-            if (!available.Contains(current)) chance = Mathf.Max(chance, UnavailableSwitchChance);
-            return UnityEngine.Random.value < chance;
-        }
+            Foreign=(int)foreign,Pressured=pressured.HasValue?(int)pressured.Value:-1,
+            Founding=founding.HasValue?(int)founding.Value:-1,Governing=governing.HasValue?(int)governing.Value:-1,
+            Conservative=(int)PartyIdeology.Conservatism,Peasant=(int)SocialClass.Peasant,
+            Labour=(int)SocialClass.Labour,Citizen=(int)SocialClass.Citizen,
+            Empire=empire!=null,ForeignCity=foreignCity!=null,
+            Revolutionary=city.kingdom?.GetOrCreate().is_peasant_revolutionary_government==true,
+            Pressure=pressured.HasValue?PublicOpinionSystem.GetPressure(empire,pressured.Value):0f,
+            External=externalSusceptibility,Fatigue=fatigue,Trend=economicTrend,Liberation=liberation,
+            Decay=traditionDecay,Prosperity=economy.Prosperity,Industry=economy.Industry,
+            Settled=economy.Settled,Landless=economy.Landless,Pluralism=pluralism,
+            GrowthThreshold=IdeologyDynamicsSystem.GrowthThreshold,DeclineThreshold=IdeologyDynamicsSystem.DeclineThreshold,
+            Mask=IdeologyAxes.UnlockedMask(culture),JumpShare=rules.jump_share,JumpReach=rules.jump_reach,
+            StepScale=rules.step_scale,MaxStep=rules.max_step,Confidence=rules.confidence,Cohesion=rules.cohesion,
+            ClassPull=rules.class_pull,ClassPullGrievance=rules.class_pull_grievance,
+            Noise=rules.noise,NoisePluralism=rules.noise_pluralism,Spread=rules.background_spread,Margin=rules.relabel_margin,Fade=rules.fade
+        };
+        StartParallelContact(city, localCounts, organizers, available, grievances, culture, settings, withBackground,
+            immediate: !withBackground || EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(city));
     }
 
-    private delegate bool ContactDecision(SocialClass socialClass, PartyIdeology current, int age, bool classChanged,
-        out PartyIdeology target);
-
-    // 背景人口的思想交往(无小人模式)：每个人口组抽几名"代表"走和实体单位一样的接触、改信判定，
-    // 每名代表改信就把这一组成年人的 1/代表数 改信过去。这样城里的理念占比由全体居民的交往决定，
-    // 不再只看留在地图上的少数名人
-    private const int BackgroundContactSamples = 8;
-    private const float BackgroundAdultShare = 0.7f;
-
-    private static void ContactBackground(City city, ContactDecision decide)
-    {
-        if (!CityPopulationSystem.AbstractPopulationEnabled) return;
-        Data.CityPopulationData data = CityPopulationSystem.Get(city);
-        if (data?.groups == null) return;
-        var moves = new List<(Data.PopGroup from, PartyIdeology to, float amount)>();
-        foreach (Data.PopGroup group in data.groups)
-        {
-            float adults = group.Background * BackgroundAdultShare;
-            if (adults < 1f) continue;
-            int samples = Mathf.Clamp(Mathf.CeilToInt(adults), 1, BackgroundContactSamples);
-            float each = adults / samples;
-            for (int i = 0; i < samples; i++)
-            {
-                int age = UnityEngine.Random.Range(16, 70);
-                if (decide(group.social_class, group.ideology, age, false, out PartyIdeology target) &&
-                    target != group.ideology)
-                    moves.Add((group, target, each));
-            }
-        }
-        foreach ((Data.PopGroup from, PartyIdeology to, float amount) in moves)
-        {
-            float removed = CityPopulationSystem.RemoveBackground(from, amount);
-            if (removed > 0f)
-                CityPopulationSystem.AddBackground(city, from.social_class, from.culture, from.species, to, removed);
-        }
-        if (moves.Count > 0) DominantCache.Remove(city);
-    }
-
-    // 繁荣度对理念的影响：繁荣城市里接触自由主义思想的概率、改信自由主义的加成、改信传统理念的折扣
-    private const float ProsperityLiberalContact = 0.2f;
+    // 繁荣度对理念的影响：改信自由主义的加成、改信传统理念的折扣(每年接触到各种主义的概率见 PopulationContactMath)
     private const float ProsperityLiberalBoost = 1.5f;
     private const float ProsperityTraditionalDamp = 0.6f;
 
@@ -684,39 +562,10 @@ public static partial class IdeologyPopulationSystem
         return factor;
     }
 
-    // 农村：有地小农倾向传统理念，无地农民倾向激进左翼(接触概率、改信加成)
-    private const float AgrarianTraditionalContact = 0.15f;
+    // 农村：有地小农倾向传统理念，无地农民倾向激进左翼；工业城市倾向社会主义
     private const float AgrarianTraditionalBoost = 1f;
-    private const float AgrarianRadicalContact = 0.2f;
     private const float AgrarianRadicalBoost = 1.5f;
-
-    private const float IndustrySocialistContact = 0.2f;
-    // 自由主义占优城市里接触各种主义的概率、改信非自由主义理念的加成(城内自由主义占比 50%→100% 线性增至满额)
-    private const float PluralismContact = 0.25f;
-    private const float PluralismBoost = 1f;
     private const float IndustrySocialistBoost = 1.5f;
-
-    private static PartyIdeology SampleLocal(Dictionary<PartyIdeology, int> counts,
-        Dictionary<PartyIdeology, int> organizers, SocialClass socialClass, City city, HashSet<PartyIdeology> available)
-    {
-        List<KeyValuePair<PartyIdeology, int>> candidates = counts
-            .Where(pair => available.Contains(pair.Key)).ToList();
-        if (candidates.Count == 0) return PickInitial(socialClass, city, city?.kingdom);
-        float total = 0f;
-        foreach (KeyValuePair<PartyIdeology, int> pair in candidates)
-            total += pair.Value * (0.65f + 0.7f * Mathf.Clamp01((PartySystem.GetAffinity(pair.Key,
-                socialClass) + 100f) / 200f)) +
-                (organizers.TryGetValue(pair.Key, out int members) ? members * 2f : 0f);
-        float roll = UnityEngine.Random.value * total;
-        foreach (KeyValuePair<PartyIdeology, int> pair in candidates)
-        {
-            roll -= pair.Value * (0.65f + 0.7f * Mathf.Clamp01((PartySystem.GetAffinity(pair.Key,
-                socialClass) + 100f) / 200f)) +
-                (organizers.TryGetValue(pair.Key, out int members) ? members * 2f : 0f);
-            if (roll <= 0f) return pair.Key;
-        }
-        return candidates[0].Key;
-    }
 
     private static PartyIdeology PickInitial(Actor actor) =>
         PickInitial(actor.GetOrCreate().socialClass, actor.city, actor.kingdom);
@@ -857,24 +706,6 @@ public static partial class IdeologyPopulationSystem
                 state.seeded_ideologies.Add(ideology.ToString());
         }
         DominantCache.Clear();
-    }
-
-    private static PartyIdeology PickClassResponse(SocialClass socialClass, Kingdom kingdom,
-        HashSet<PartyIdeology> available, float grievance)
-    {
-        bool revolutionary = kingdom?.GetOrCreate().is_peasant_revolutionary_government == true;
-        return WeightedChoice(available.ToList(), socialClass, ideology =>
-        {
-            float multiplier = 1f;
-            if (socialClass is SocialClass.Peasant or SocialClass.Labour && IdeologyFamilies.IsLeft(ideology))
-                multiplier += 1.5f * grievance;
-            if (socialClass == SocialClass.Citizen && ideology is PartyIdeology.SocialLiberalism or
-                    PartyIdeology.Centrism or PartyIdeology.ConservativeLiberalism or PartyIdeology.Libertarianism)
-                multiplier += 0.8f;
-            if (revolutionary && socialClass is SocialClass.Peasant or SocialClass.Labour && IdeologyFamilies.IsLeft(ideology))
-                multiplier += 2.5f;
-            return multiplier;
-        });
     }
 
     internal static PartyIdeology WeightedChoice(IList<PartyIdeology> choices, Actor actor,

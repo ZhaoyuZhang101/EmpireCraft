@@ -108,6 +108,9 @@ public static class PartyPeople
     // 立场(没有实体的记在扩展数据里，见 FactionPeople.Ideology)
     public static PartyIdeology IdeologyOf(PersonView person) => FactionPeople.Ideology(person);
 
+    // 理念坐标(见 IdeologyAxes)
+    public static IdeologyPoint PointOf(PersonView person) => FactionPeople.IdeologyPoint(person);
+
     // 阶层：有实体的照扩展数据；没有实体的有官身算官僚，不然照扩展数据(没有记的算农民，同实体默认)
     public static SocialClass ClassOf(PersonView person)
     {

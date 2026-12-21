@@ -67,7 +67,7 @@ public sealed partial class BodiesPage
     private static string IdeologyName(ParliamentFactionView party) => PartySystem.GetIdeologyName(party.Ideology, CultureDoctrines.CultureOf(party.Faction));
 
     private static List<ParliamentFactionView> Ordered(ParliamentView view) => view.Factions.Where(party => party.Faction != null)
-        .OrderBy(party => PartySystem.GetPosition(party.Ideology).x).ThenByDescending(party => party.Seats).ToList();
+        .OrderBy(party => PartySystem.GetPosition(party.Ideology).E).ThenByDescending(party => party.Seats).ToList();
 
     private string Terms(PersonView person)
     {

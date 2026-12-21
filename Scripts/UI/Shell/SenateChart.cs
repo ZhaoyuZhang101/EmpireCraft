@@ -4,8 +4,6 @@ using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GeneralSystems;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Shell;
 
@@ -152,58 +150,5 @@ public sealed class SenateChart
         _texture.SetPixels32(buffer);
         _texture.Apply();
         return _sprite;
-    }
-}
-
-// 席位图上点哪一席、指着哪一席：五百来席共用一块点击区
-public sealed class SenateChartInput : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
-{
-    private SenateChart _chart;
-    private Action<SenateChart.Spot> _pick, _point;
-    private Camera _camera;
-    private bool _inside;
-    private SenateChart.Spot _over;
-
-    public static void Attach(Pane pane, SenateChart chart, Action<SenateChart.Spot> pick, Action<SenateChart.Spot> point)
-    {
-        pane.Object.AddComponent<Image>().color = Color.clear;
-        var input = pane.Object.AddComponent<SenateChartInput>();
-        input._chart = chart;
-        input._pick = pick;
-        input._point = point;
-    }
-
-    private SenateChart.Spot At(Vector2 screen)
-    {
-        var rect = (RectTransform)transform;
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, screen, _camera, out Vector2 local)) return null;
-        Rect area = rect.rect;
-        return _chart.Nearest((local.x - area.xMin) / area.width * SenateChart.Width, (area.yMax - local.y) / area.height * SenateChart.Height);
-    }
-
-    public void OnPointerClick(PointerEventData data)
-    {
-        _camera = data.pressEventCamera;
-        SenateChart.Spot spot = At(data.position);
-        if (spot?.Seat != null) _pick(spot);
-    }
-
-    public void OnPointerEnter(PointerEventData data)
-    {
-        _camera = data.enterEventCamera;
-        _inside = true;
-    }
-
-    public void OnPointerExit(PointerEventData data)
-    {
-        _inside = false;
-        if (_over != null) _point(_over = null);
-    }
-
-    private void Update()
-    {
-        if (!_inside) return;
-        SenateChart.Spot spot = At(Input.mousePosition);
-        if (spot != _over) _point(_over = spot);
     }
 }

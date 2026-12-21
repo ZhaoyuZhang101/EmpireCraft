@@ -108,59 +108,7 @@ public static class PartySystem
     private const int MinYearsBeforeMerge = 3;
     private const float OrganisationVotesPerMember = 0.3f;
 
-    // 光谱坐标：x 经济(-100 左 ~ 100 右)，y 权力(100 自由 ~ -100 极权)
-    private static readonly Dictionary<PartyIdeology, Vector2> IdeologyPositions = new()
-    {
-        { PartyIdeology.Anarchism, new Vector2(-80f, 85f) },
-        { PartyIdeology.SocialDemocracy, new Vector2(-50f, 40f) },
-        { PartyIdeology.Libertarianism, new Vector2(0f, 80f) },
-        { PartyIdeology.SocialLiberalism, new Vector2(0f, 40f) },
-        { PartyIdeology.Capitalism, new Vector2(75f, 70f) },
-        { PartyIdeology.ConservativeLiberalism, new Vector2(50f, 35f) },
-        { PartyIdeology.Centrism, new Vector2(0f, 0f) },
-        { PartyIdeology.Socialism, new Vector2(-50f, -35f) },
-        { PartyIdeology.Communism, new Vector2(-85f, -75f) },
-        { PartyIdeology.ReligiousDemocracy, new Vector2(0f, -30f) },
-        { PartyIdeology.Authoritarianism, new Vector2(0f, -70f) },
-        { PartyIdeology.Conservatism, new Vector2(45f, -30f) },
-        { PartyIdeology.Fascism, new Vector2(85f, -80f) },
-        { PartyIdeology.Confucianism, new Vector2(30f, -35f) },
-        { PartyIdeology.Legalism, new Vector2(10f, -75f) },
-        { PartyIdeology.HuangLao, new Vector2(-30f, 30f) },
-        { PartyIdeology.Mohism, new Vector2(-60f, 10f) },
-        { PartyIdeology.Agrarianism, new Vector2(-55f, -10f) },
-        { PartyIdeology.Strategists, new Vector2(25f, -60f) },
-        { PartyIdeology.Diplomatists, new Vector2(55f, 50f) },
-        { PartyIdeology.YinYang, new Vector2(-35f, -55f) },
-        { PartyIdeology.ImperialPower, new Vector2(0f, -88f) },
-        { PartyIdeology.GreatClans, new Vector2(60f, -50f) },
-        { PartyIdeology.ConsortKin, new Vector2(45f, -68f) },
-        { PartyIdeology.Eunuchs, new Vector2(-15f, -92f) },
-        { PartyIdeology.Animism, new Vector2(-40f, -30f) },
-        { PartyIdeology.RoyalKin, new Vector2(25f, -80f) },
-        { PartyIdeology.MilitaryMerit, new Vector2(15f, -70f) }
-    };
-
-    // 各阶层在光谱上的立场
-    private static readonly Dictionary<SocialClass, Vector2> ClassPositions = new()
-    {
-        { SocialClass.Labour, new Vector2(-70f, 20f) },
-        { SocialClass.Peasant, new Vector2(-45f, -10f) },
-        { SocialClass.Merchant, new Vector2(55f, 60f) },
-        { SocialClass.Landlord, new Vector2(60f, -20f) },
-        { SocialClass.Noble, new Vector2(50f, -55f) },
-        { SocialClass.Army, new Vector2(20f, -65f) },
-        { SocialClass.Officer, new Vector2(0f, -20f) },
-        { SocialClass.Citizen, new Vector2(0f, 25f) },
-        { SocialClass.Slave, new Vector2(-75f, -15f) },
-        { SocialClass.SlaveOwner, new Vector2(70f, -60f) },
-        { SocialClass.Guoren, new Vector2(-20f, -20f) },
-        { SocialClass.Yeren, new Vector2(-50f, -15f) },
-        { SocialClass.Banner, new Vector2(35f, -60f) },
-        // 资本家要市场、要宪政保产权；知识分子偏进步、要言论自由
-        { SocialClass.Capitalist, new Vector2(80f, 45f) },
-        { SocialClass.Intellectual, new Vector2(-20f, 60f) }
-    };
+    // 理念与阶层在光谱上的位置改成四轴坐标(经济、权力、传统、民族)，锚点、站位在根目录 IdeologyRules.json(见 IdeologyAxes)
 
     // 政党沿用派系类型(制度立场、立宪态度按类型算)，理念 → 最接近的派系类型
     private static readonly Dictionary<PartyIdeology, FactionType> IdeologyFactionTypes = new()
@@ -329,10 +277,9 @@ public static class PartySystem
     public static FactionType FactionTypeOf(PartyIdeology ideology) => IdeologyFactionTypes[ideology];
 
     // 理念在光谱上的坐标：x 经济(-100 左 ~ 100 右)，y 权力(100 自由 ~ -100 极权)
-    public static Vector2 GetPosition(PartyIdeology ideology) => IdeologyPositions[ideology];
+    public static IdeologyPoint GetPosition(PartyIdeology ideology) => IdeologyAxes.Anchor(ideology);
 
-    public static Vector2 GetClassPosition(SocialClass socialClass) =>
-        ClassPositions.TryGetValue(socialClass, out Vector2 position) ? position : Vector2.zero;
+    public static IdeologyPoint GetClassPosition(SocialClass socialClass) => IdeologyAxes.ClassAnchor(socialClass);
 
     // 限制选举下有选举权的阶层
     public static bool Enfranchised(SocialClass socialClass) => RestrictedFranchise.Contains(socialClass);
@@ -438,28 +385,27 @@ public static class PartySystem
 
     // 理念对某阶层的吸引力(-100~100)：两者在光谱上越近越高
     public static float GetAffinity(PartyIdeology ideology, SocialClass socialClass) =>
-        Mathf.Clamp(100f - Vector2.Distance(IdeologyPositions[ideology], ClassPositions[socialClass]) * 0.9f,
-            -100f, 100f);
+        IdeologyAxes.Affinity(ideology, socialClass);
 
     public static float IdeologyDistance(PartyIdeology a, PartyIdeology b) => Distance(a, b);
 
-    private static float Distance(PartyIdeology a, PartyIdeology b) =>
-        Vector2.Distance(IdeologyPositions[a], IdeologyPositions[b]);
+    private static float Distance(PartyIdeology a, PartyIdeology b) => IdeologyAxes.Distance(a, b);
 
-    private static PartyIdeology NearestIdeology(Vector2 position, Func<PartyIdeology, bool> filter = null) =>
-        IdeologyPositions.Where(pair => filter == null || filter(pair.Key))
-            .OrderBy(pair => Vector2.Distance(pair.Value, position)).First().Key;
+    private static PartyIdeology NearestIdeology(IdeologyPoint position, Func<PartyIdeology, bool> filter = null) =>
+        AllIdeologies.Where(ideology => IdeologyAxes.HasAnchor(ideology) && (filter == null || filter(ideology)))
+            .DefaultIfEmpty(PartyIdeology.Centrism)
+            .OrderBy(ideology => IdeologyAxes.Distance(IdeologyAxes.Anchor(ideology), position)).First();
 
     private static SocialClass ClassOf(Actor actor) => actor.GetOrCreate().socialClass;
 
     // 一个人对一个党的亲近：按党的纲领位置(会随选民漂移)，理念六成、阶层利益四成(见 PartyPlatformSystem)
     private static float MemberAffinity(Actor actor, FixedFaction party) =>
-        PartyPlatformSystem.VoterAffinity(IdeologyPopulationSystem.Get(actor), ClassOf(actor), party);
+        PartyPlatformSystem.VoterAffinity(IdeologyPopulationSystem.GetPoint(actor), ClassOf(actor), party);
 
     // 同上，按人认(纯净地图下没有实体的党员、数据官员：立场、阶层见 PartyPeople)
     private static float MemberAffinity(PersonView person, FixedFaction party) =>
         person.Body != null ? MemberAffinity(person.Body, party)
-            : PartyPlatformSystem.VoterAffinity(PartyPeople.IdeologyOf(person), PartyPeople.ClassOf(person), party);
+            : PartyPlatformSystem.VoterAffinity(PartyPeople.PointOf(person), PartyPeople.ClassOf(person), party);
 
     #endregion
 
@@ -537,8 +483,8 @@ public static class PartySystem
         if (founding?.is_republic == true && string.IsNullOrWhiteSpace(founding.one_party_id) &&
             RepublicSystem.FoundsOneParty(founding.republic_ideology) && factions.Count > 0)
         {
-            Vector2 target = GetPosition(founding.republic_ideology);
-            ruling = factions.OrderBy(faction => Vector2.Distance(ReorganizePosition(faction), target))
+            IdeologyPoint target = GetPosition(founding.republic_ideology);
+            ruling = factions.OrderBy(faction => IdeologyAxes.Distance(ReorganizePosition(faction), target))
                 .ThenByDescending(faction => faction.CentralRatio).First();
             available.Add(founding.republic_ideology);
             supported.Add(founding.republic_ideology);
@@ -566,10 +512,10 @@ public static class PartySystem
     }
 
     // 改组时派系落在光谱上的位置：原来偏向哪些阶层，就落到这些阶层立场的加权中心附近
-    private static Vector2 ReorganizePosition(FixedFaction faction)
+    private static IdeologyPoint ReorganizePosition(FixedFaction faction)
     {
         FactionClassSystem.EnsureProfile(faction);
-        return ClassCenter(faction) ?? Vector2.zero;
+        return ClassCenter(faction) ?? default;
     }
 
     // 派系/政党代表的理念：政党就是它的理念；党禁前的派系按它偏向的阶层落到光谱上最近的理念(与开放党禁时改组的算法一致)
@@ -583,24 +529,23 @@ public static class PartySystem
         // 所在文化线没有的立场(西方没有宦官……见 CultureDoctrines)也不落上去
         bool schools = CliqueSystem.Applies(faction.Empire);
         string set = CultureDoctrines.SetOf(CultureDoctrines.CultureOf(faction));
-        return NearestIdeology(ClassCenter(faction) ?? Vector2.zero,
+        return NearestIdeology(ClassCenter(faction) ?? default,
             ideology => IdeologyFamilies.IsAncient(ideology) && (schools || !IdeologyFamilies.IsSchool(ideology)) &&
                         CultureDoctrines.Has(set, ideology));
     }
 
     // 派系偏向的各阶层立场的加权中心；没有偏向任何阶层时返回空
-    public static Vector2? ClassCenter(FixedFaction faction)
+    public static IdeologyPoint? ClassCenter(FixedFaction faction)
     {
         if (faction?.ClassAffinities == null) return null;
-        Vector2 weighted = Vector2.zero;
+        IdeologyPoint weighted = default;
         float total = 0f;
         foreach (KeyValuePair<SocialClass, float> pair in faction.ClassAffinities.Where(pair => pair.Value > 0f))
         {
-            if (!ClassPositions.TryGetValue(pair.Key, out Vector2 position)) continue;
-            weighted += position * pair.Value;
+            weighted += IdeologyAxes.ClassAnchor(pair.Key) * pair.Value;
             total += pair.Value;
         }
-        return total > 0f ? weighted / total : null;
+        return total > 0f ? weighted * (1f / total) : null;
     }
 
     private static void ConvertToParty(Empire empire, FixedFaction faction, PartyIdeology ideology, string name)
@@ -1101,8 +1046,9 @@ public static class PartySystem
             {
                 float adults = group.Background * BackgroundAdultShare;
                 if (adults <= 0f || !universal && !RestrictedFranchise.Contains(group.social_class)) continue;
+                IdeologyPoint at = CityPopulationSystem.GroupPoint(group);
                 for (int i = 0; i < parties.Count; i++)
-                    affinity[i] = PartyPlatformSystem.VoterAffinity(group.ideology, group.social_class, parties[i]);
+                    affinity[i] = PartyPlatformSystem.VoterAffinity(at, group.social_class, parties[i]);
                 PartyPlatformSystem.SplitVote(affinity, weights, parties.Count);
                 for (int i = 0; i < parties.Count; i++) votes[parties[i]] += adults * weights[i];
             }

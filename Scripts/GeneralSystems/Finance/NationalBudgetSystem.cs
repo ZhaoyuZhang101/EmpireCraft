@@ -93,8 +93,9 @@ public static class NationalBudgetSystem
 
     private static void SetShares(Empire empire, ConstitutionalEconomyState state, MacroEconomyState macro, bool war, float totalWar)
     {
-        Vector2 at = GovernmentProgramSystem.Position(empire) ?? new Vector2(0f, -20f);
-        (float arms, float welfare, float industry) = MacroRules.Shares(R, at.x, at.y);
+        // 没有执政党的略偏威权
+        IdeologyPoint at = GovernmentProgramSystem.Position(empire) ?? new IdeologyPoint(0f, 20f, 0f, 0f);
+        (float arms, float welfare, float industry) = MacroRules.Shares(R, at.E, -at.P);
         if (war) arms += R.war_arms * (1f + Mathf.Clamp01(totalWar));
         if (MarketRegimeSystem.PlannedEconomy(state)) industry += R.planned_industry;
         float total = arms + welfare + industry;

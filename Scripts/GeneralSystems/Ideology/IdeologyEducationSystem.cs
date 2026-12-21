@@ -21,23 +21,7 @@ public static class IdeologyEducationSystem
 {
     public static void Update(Empire empire)
     {
-        if (empire?.CoreKingdom == null || empire.isRekt() || empire.IsArchived()) return;
-        var clauses = ConstitutionSystem.GetClauses(empire);
-        if (clauses == null) return;
-        ConstitutionIdeologyIntensity intensity = clauses.ideology_intensity;
-        if (intensity == ConstitutionIdeologyIntensity.Low) return;
-        float push = intensity == ConstitutionIdeologyIntensity.High ? 0.10f : 0.05f;
-        // 意识形态疲劳(见 IdeologyDynamicsSystem)：宣传越空洞越没人听，满疲劳时只剩三成效果
-        push *= 1f - 0.7f * IdeologyDynamicsSystem.GetFatigue(empire) / 100f;
-        float consolidated = intensity == ConstitutionIdeologyIntensity.High ? 0.75f : 0.55f;
-        // 竞争性选举之下学校教的是公民课，不替哪个党拉票：力度只剩四分之一、到三成五为止
-        // (以前一直把人往立国理念推到过半，等于年年给建国时那个党输送选民，实测某国一党独占议会五十年)
-        if (PublicOpinionSystem.HasCompetitiveElections(empire))
-        {
-            push *= 0.25f;
-            consolidated = Mathf.Min(consolidated, 0.35f);
-        }
-        PartyIdeology ideology = clauses.founding_ideology;
+        if (!TryPlan(empire, out PartyIdeology ideology, out float push, out float consolidated)) return;
         foreach (Kingdom kingdom in empire.kingdoms_list.ToList())
         {
             if (kingdom?.cities == null || kingdom.isRekt()) continue;
@@ -55,6 +39,31 @@ public static class IdeologyEducationSystem
                 }
             }
         }
+    }
+
+    // 学校教哪种理念、每年教过去几成、教到几成为止；没有宪法、强度低的不教
+    public static bool TryPlan(Empire empire, out PartyIdeology ideology, out float push, out float consolidated)
+    {
+        ideology = default;
+        push = consolidated = 0f;
+        if (empire?.CoreKingdom == null || empire.isRekt() || empire.IsArchived()) return false;
+        var clauses = ConstitutionSystem.GetClauses(empire);
+        if (clauses == null) return false;
+        ConstitutionIdeologyIntensity intensity = clauses.ideology_intensity;
+        if (intensity == ConstitutionIdeologyIntensity.Low) return false;
+        push = intensity == ConstitutionIdeologyIntensity.High ? 0.10f : 0.05f;
+        // 意识形态疲劳(见 IdeologyDynamicsSystem)：宣传越空洞越没人听，满疲劳时只剩三成效果
+        push *= 1f - 0.7f * IdeologyDynamicsSystem.GetFatigue(empire) / 100f;
+        consolidated = intensity == ConstitutionIdeologyIntensity.High ? 0.75f : 0.55f;
+        // 竞争性选举之下学校教的是公民课，不替哪个党拉票：力度只剩四分之一、到三成五为止
+        // (以前一直把人往立国理念推到过半，等于年年给建国时那个党输送选民，实测某国一党独占议会五十年)
+        if (PublicOpinionSystem.HasCompetitiveElections(empire))
+        {
+            push *= 0.25f;
+            consolidated = Mathf.Min(consolidated, 0.35f);
+        }
+        ideology = clauses.founding_ideology;
+        return true;
     }
 
     private static void Educate(City city, PartyIdeology ideology, float push, float consolidated)

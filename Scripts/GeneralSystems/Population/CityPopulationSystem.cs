@@ -909,7 +909,7 @@ public static class CityPopulationSystem
                 rebuilt.Add(new PopGroup
                 {
                     social_class = group.social_class, culture = group.culture ?? "", species = group.species ?? "",
-                    ideology = group.ideology, size = background, named = 0
+                    ideology = group.ideology, axes = group.axes, size = background, named = 0
                 });
             }
         }
@@ -1269,7 +1269,7 @@ public static class CityPopulationSystem
             if (removed <= 0f) continue;
             foreach (KeyValuePair<SocialClass, float> deficit in deficits)
                 AddBackground(city, deficit.Key, from.culture, from.species, from.ideology,
-                    removed * deficit.Value / deficitTotal);
+                    removed * deficit.Value / deficitTotal, GroupPoint(from));
         }
     }
 
@@ -1310,7 +1310,7 @@ public static class CityPopulationSystem
         foreach ((PopGroup from, float amount) in moves)
         {
             float removed = RemoveBackground(from, amount);
-            if (removed > 0f) AddBackground(city, from.social_class, main, from.species, from.ideology, removed);
+            if (removed > 0f) AddBackground(city, from.social_class, main, from.species, from.ideology, removed, GroupPoint(from));
         }
     }
 
@@ -1326,7 +1326,7 @@ public static class CityPopulationSystem
         foreach ((PopGroup from, float amount) in moves)
         {
             float removed = RemoveBackground(from, amount);
-            if (removed > 0f) AddBackground(city, from.social_class, culture, from.species, from.ideology, removed);
+            if (removed > 0f) AddBackground(city, from.social_class, culture, from.species, from.ideology, removed, GroupPoint(from));
         }
     }
 
@@ -2027,6 +2027,7 @@ public static class CityPopulationSystem
         string culture = CultureService.GetActorCulture(actor) ?? "";
         string species = actor.asset?.id ?? "";
         PartyIdeology ideology = IdeologyPopulationSystem.Get(actor);
+        IdeologyPoint ideologyPoint = IdeologyPopulationSystem.GetPoint(actor);
         ActorExtension.ActorExtraData extra = actor.GetOrCreate();
         LegionAlive(actor);
         List<LegionPopulationContribution> origins = extra.legion_population;
@@ -2074,7 +2075,7 @@ public static class CityPopulationSystem
         {
             PersonDeath.EndFold(folding);
         }
-        AddBackground(home, socialClass, culture, species, ideology, 1f);
+        AddBackground(home, socialClass, culture, species, ideology, 1f, ideologyPoint);
         if (origins == null) return true;
         foreach (LegionPopulationContribution origin in origins)
             if (origin != null && origin.size > 0f)
@@ -2351,7 +2352,7 @@ public static class CityPopulationSystem
         // 背景人口信本城的宗教(见 BackgroundReligionSystem)，落成的人也带着。以前不带，补上来的城主、君主都无教，
         // 原版的城教、国教跟着城主、君主走，就跟不上人口的信仰
         if (!actor.hasReligion() && city.hasReligion()) actor.setReligion(city.religion);
-        IdeologyPopulationSystem.Set(actor, group.ideology);
+        IdeologyPopulationSystem.SetPoint(actor, IdeologyPopulationSystem.Scatter(GroupPoint(group)), group.ideology);
         // 从人口里落成的都是成年人：士兵 18~35 岁(服役年龄)，平民(补位城主、官员) 25~55 岁；
         // 寿命短的物种按寿命折算，并保证已经成年
         AssignAdultAge(actor, soldier ? 18 : 25, soldier ? 35 : 55);
@@ -2705,9 +2706,10 @@ public static class CityPopulationSystem
 
     #region 背景人口增减(供无小人模式的生成、死亡、迁移使用)
 
-    // 往城里加入一批背景人口(例如迁入、或无小人模式下把普通单位并回数据)
+    // 往城里加入一批背景人口(例如迁入、或无小人模式下把普通单位并回数据)。
+    // point 是这批人的理念坐标(见 IdeologyAxes)，与组里原有的人按人数合成新重心；为空(出生、复员)当同组里的人一样，重心不动
     public static void AddBackground(City city, SocialClass socialClass, string culture, string species,
-        PartyIdeology ideology, float amount)
+        PartyIdeology ideology, float amount, IdeologyPoint? point = null)
     {
         CityPopulationData data = Get(city);
         if (data == null || amount <= 0f) return;
@@ -2720,7 +2722,19 @@ public static class CityPopulationSystem
             };
             data.groups.Add(group);
         }
+        if (point.HasValue) SetGroupPoint(group, IdeologyAxes.Blend(GroupPoint(group), group.Background, point.Value, amount));
         group.size += amount;
+    }
+
+    // 一组背景人口的理念坐标重心；没记过的(旧档、按地名新建)就是地名的锚点
+    public static IdeologyPoint GroupPoint(PopGroup group) => group == null ? default
+        : group.axes?.Length >= IdeologyAxes.Count ? IdeologyPoint.From(group.axes) : IdeologyAxes.Anchor(group.ideology);
+
+    public static void SetGroupPoint(PopGroup group, IdeologyPoint point)
+    {
+        if (group == null) return;
+        if (group.axes == null || group.axes.Length < IdeologyAxes.Count) group.axes = new float[IdeologyAxes.Count];
+        point.Stored().CopyTo(group.axes);
     }
 
     // 从背景人口中扣除一批人(死亡、迁出，或按需生成实体单位时从数据中"落成"一个人)，返回实际扣除的人数
@@ -2773,7 +2787,7 @@ public static class CityPopulationSystem
         {
             float removed = RemoveBackground(from, amount);
             if (removed <= 0f) continue;
-            AddBackground(city, from.social_class, from.culture, from.species, target, removed);
+            AddBackground(city, from.social_class, from.culture, from.species, target, removed, IdeologyAxes.Anchor(target));
             moved += removed;
         }
         return Mathf.RoundToInt(moved);
@@ -3039,7 +3053,7 @@ public static class CityPopulationSystem
         {
             float removed = RemoveBackground(group, amount);
             if (removed <= 0f) continue;
-            AddBackground(to, group.social_class, group.culture, group.species, group.ideology, removed);
+            AddBackground(to, group.social_class, group.culture, group.species, group.ideology, removed, GroupPoint(group));
             moved += removed;
         }
         CityAssetSettlement.MoveSavingsWithMigrants(from, to, moved, totalBefore);
@@ -3076,7 +3090,7 @@ public static class CityPopulationSystem
             if (group == null || group.social_class == SocialClass.Army || group.social_class == SocialClass.Officer) continue;
             float removed = RemoveBackground(group, group.Background * share);
             if (removed <= 0f) continue;
-            AddBackground(to, group.social_class, group.culture, group.species, group.ideology, removed);
+            AddBackground(to, group.social_class, group.culture, group.species, group.ideology, removed, GroupPoint(group));
             moved += removed;
         }
         CityAssetSettlement.MoveSavingsWithMigrants(from, to, moved, totalBefore);

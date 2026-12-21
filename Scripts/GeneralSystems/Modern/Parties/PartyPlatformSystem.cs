@@ -26,15 +26,23 @@ public static class PartyPlatformSystem
     public const float VoteSoftness = 10f;
     private const float BackgroundAdultShare = 0.7f;
 
-    public static Vector2 Platform(FixedFaction party) => party == null ? Vector2.zero
-        : PartySystem.GetPosition(party.Ideology) + new Vector2(party.PlatformX, party.PlatformY);
+    public static IdeologyPoint Offset(FixedFaction party) => IdeologyPoint.From(party?.PlatformOffset);
 
-    // 某理念、某阶层的选民对一个党有多亲近(-100~100)
-    public static float VoterAffinity(Vector2 voter, SocialClass socialClass, FixedFaction party)
+    public static IdeologyPoint Platform(FixedFaction party) => party == null ? default
+        : (PartySystem.GetPosition(party.Ideology) + Offset(party)).Clamped();
+
+    private static void SetOffset(FixedFaction party, IdeologyPoint offset)
     {
-        Vector2 platform = Platform(party);
-        float ideology = 100f - Vector2.Distance(voter, platform) * 0.9f;
-        float interest = Mathf.Clamp(100f - Vector2.Distance(PartySystem.GetClassPosition(socialClass), platform) * 0.9f, -100f, 100f);
+        party.PlatformOffset ??= new float[IdeologyAxes.Count];
+        offset.Stored().CopyTo(party.PlatformOffset);
+    }
+
+    // 落在某点、某阶层的选民对一个党有多亲近(-100~100)：理念按四轴坐标远近，阶层利益按本阶层站位到纲领的远近
+    public static float VoterAffinity(IdeologyPoint voter, SocialClass socialClass, FixedFaction party)
+    {
+        IdeologyPoint platform = Platform(party);
+        float ideology = 100f - IdeologyAxes.Distance(voter, platform) * IdeologyAxes.Rules.affinity_scale;
+        float interest = IdeologyAxes.Affinity(platform, socialClass);
         return ideology * IdeologyWeight + interest * ClassWeight;
     }
 
@@ -56,22 +64,22 @@ public static class PartyPlatformSystem
         for (int i = 0; i < count; i++) weights[i] /= sum;
     }
 
-    // 偏移限长(独立核心的 Vector2 替身没有 ClampMagnitude)
-    private static Vector2 Clamp(Vector2 offset, float max)
+    // 偏移限长
+    private static IdeologyPoint Clamp(IdeologyPoint offset, float max)
     {
-        float length = Mathf.Sqrt(offset.x * offset.x + offset.y * offset.y);
-        return length <= max || length <= 0f ? offset : new Vector2(offset.x / length * max, offset.y / length * max);
+        float length = Mathf.Sqrt(offset.E * offset.E + offset.P * offset.P + offset.T * offset.T + offset.N * offset.N);
+        return length <= max || length <= 0f ? offset : offset * (max / length);
     }
 
     // 两个党纲领的远近(组阁、合并用)
-    public static float Distance(FixedFaction a, FixedFaction b) => Vector2.Distance(Platform(a), Platform(b));
+    public static float Distance(FixedFaction a, FixedFaction b) => IdeologyAxes.Distance(Platform(a), Platform(b));
 
     // 每年(PartySystem.Update，多党竞争时)：纲领往选民挪，挪远了转向
     public static void Yearly(Empire empire, List<FixedFaction> parties, List<PersonView> citizens)
     {
         if (empire == null || parties == null || parties.Count == 0) return;
         int n = parties.Count;
-        var center = new Vector2[n];
+        var center = new IdeologyPoint[n];
         var mass = new float[n];
         var affinity = new float[n];
         var weights = new float[n];
@@ -86,7 +94,7 @@ public static class PartyPlatformSystem
                 {
                     float adults = group.Background * BackgroundAdultShare;
                     if (adults <= 0f || !universal && !PartySystem.Enfranchised(group.social_class)) continue;
-                    Vector2 position = PartySystem.GetPosition(group.ideology);
+                    IdeologyPoint position = CityPopulationSystem.GroupPoint(group);
                     for (int i = 0; i < n; i++) affinity[i] = VoterAffinity(position, group.social_class, parties[i]);
                     SplitVote(affinity, weights, n);
                     for (int i = 0; i < n; i++)
@@ -101,7 +109,7 @@ public static class PartyPlatformSystem
         {
             SocialClass socialClass = PartyPeople.ClassOf(person);
             if (!universal && !PartySystem.Enfranchised(socialClass)) continue;
-            Vector2 position = PartySystem.GetPosition(PartyPeople.IdeologyOf(person));
+            IdeologyPoint position = PartyPeople.PointOf(person);
             for (int i = 0; i < n; i++) affinity[i] = VoterAffinity(position, socialClass, parties[i]);
             SplitVote(affinity, weights, n);
             for (int i = 0; i < n; i++)
@@ -116,27 +124,23 @@ public static class PartyPlatformSystem
         {
             FixedFaction party = parties[i];
             if (mass[i] <= 0f) continue;
-            Vector2 platform = Platform(party);
-            Vector2 target = Vector2.Lerp(platform, center[i] / mass[i], DriftRate);
-            Vector2 offset = Clamp(target - PartySystem.GetPosition(party.Ideology), MaxOffset);
-            party.PlatformX = offset.x;
-            party.PlatformY = offset.y;
+            IdeologyPoint platform = Platform(party);
+            IdeologyPoint target = platform + (center[i] * (1f / mass[i]) - platform) * DriftRate;
+            SetOffset(party, Clamp(target - PartySystem.GetPosition(party.Ideology), MaxOffset));
             platform = Platform(party);
-            float own = Vector2.Distance(platform, PartySystem.GetPosition(party.Ideology));
+            float own = IdeologyAxes.Distance(platform, PartySystem.GetPosition(party.Ideology));
             if (own < RealignMargin) continue;
             PartyIdeology? nearest = PartySystem.UnlockedIdeologies(empire)
                 .Where(ideology => ideology != party.Ideology && !represented.Contains(ideology) && !IdeologyFamilies.IsAncient(ideology))
-                .OrderBy(ideology => Vector2.Distance(platform, PartySystem.GetPosition(ideology)))
+                .OrderBy(ideology => IdeologyAxes.Distance(platform, PartySystem.GetPosition(ideology)))
                 .Select(ideology => (PartyIdeology?)ideology).FirstOrDefault();
-            if (!nearest.HasValue || Vector2.Distance(platform, PartySystem.GetPosition(nearest.Value)) + RealignMargin > own) continue;
+            if (!nearest.HasValue || IdeologyAxes.Distance(platform, PartySystem.GetPosition(nearest.Value)) + RealignMargin > own) continue;
             PartyIdeology before = party.Ideology;
             if (party.GetAnyTFactionRuns() != null) continue;
             represented.Remove(before);
             represented.Add(nearest.Value);
             PartySystem.Realign(empire, party, nearest.Value);
-            Vector2 kept = Clamp(platform - PartySystem.GetPosition(nearest.Value), MaxOffset);
-            party.PlatformX = kept.x;
-            party.PlatformY = kept.y;
+            SetOffset(party, Clamp(platform - PartySystem.GetPosition(nearest.Value), MaxOffset));
             EventRecorder.Record(empire, string.Format(LM.Get("party_platform_realign_history"), empire.GetEmpireFullName(),
                 party.Name, PartySystem.GetIdeologyName(before), PartySystem.GetIdeologyName(nearest.Value)));
         }

@@ -120,6 +120,7 @@ public static class PersonRecruit
         extra.personal_identity = person.id;
         extra.socialClass = group.social_class;
         extra.personal_ideology = group.ideology.ToString();
+        extra.ideology_axes = IdeologyPopulationSystem.Scatter(CityPopulationSystem.GroupPoint(group)).Stored().ToArray();
         if (People.Track(person) is EmpireCraft.Scripts.Data.Person record && (record.traits == null || record.traits.Count == 0)) RollTemper(record);
         PersonView.Of(person).Note(string.Format(LM.Get(BioKey(kind)), home.GetCityName()), RecruitKey);
         return person;
