@@ -234,8 +234,8 @@ public partial class InstitutionWindow
     {
         string FormatGroup(Dictionary<T, float> group) => group == null || group.Count == 0
             ? ""
-            : string.Join(" · ", group.Select(pair =>
-                $"{nameOf(pair.Key)}{FormatContribution(contributionOf(pair.Key, pair.Value))}"));
+            : string.Join(" · ", group.Select(pair => (pair.Key, points: contributionOf(pair.Key, pair.Value))).Where(item => item.points >= 0.05f)
+                .Select(item => $"{nameOf(item.Key)}{FormatContribution(item.points)}"));
         string supportText = FormatGroup(support);
         string opposeText = FormatGroup(oppose);
         if (string.IsNullOrEmpty(supportText) && string.IsNullOrEmpty(opposeText)) return "";

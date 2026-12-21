@@ -26,7 +26,10 @@ public static class TaxErosionSystem
     // 这一笔税在征收前流失的比例：隐田逃户、胥吏舞弊
     public static (float hidden, float fraud) Evasion(Empire empire, TreasuryCategory category)
     {
-        if (empire?.data == null || !IsTax(category) || !MaladySystem.Applies(empire)) return (0f, 0f);
+        if (empire?.data == null || !IsTax(category)) return (0f, 0f);
+        // 阶级平日的闹法(地主隐田、商人罢市、官吏怠政……见 ClassMovementSystem)，与积弊无关也算
+        float classes = ClassMovementSystem.TaxLoss(empire.CoreKingdom, category);
+        if (!MaladySystem.Applies(empire)) return (classes, 0f);
         float annexation = MaladySystem.Severity(empire, MaladySystem.Annexation);
         float levies = MaladySystem.Severity(empire, MaladySystem.Levies);
         float graft = MaladySystem.Severity(empire, MaladySystem.Graft);
@@ -45,7 +48,7 @@ public static class TaxErosionSystem
             hidden *= MaxLoss / total;
             fraud *= MaxLoss / total;
         }
-        return (hidden, fraud);
+        return (Mathf.Min(hidden + classes, Mathf.Max(hidden, MaxLoss - fraud)), fraud);
     }
 
     // 各省截留中央那份的比例

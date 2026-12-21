@@ -110,7 +110,7 @@ public static class IndustrializationSystem
     }
 
     // 工业化的阴暗面与赢家输家(InstitutionSystem 年度阶层怨气的近代那一项)：
-    //   · 工人：工业化走到一半最苦(工时长、贫民窟、失业)，劳动立法、工钱、福利发得出能抵掉；
+    //   · 工人：工业化走到一半最苦(工时长、贫民窟、失业)，改由时代潮算(见 ClassRules 的 industry 一波、ClassPowerSystem.Grievance)，这里不重复；
     //   · 农民：工厂吸走人口、地价翻番，乡里凋敝；
     //   · 贵族、地主：工业化越深越失势；
     //   · 资本家：怕工会坐大、怕统制经济；
@@ -122,13 +122,6 @@ public static class IndustrializationSystem
         float industry = Empire(empire);
         switch (socialClass)
         {
-            case SocialClass.Labour:
-            {
-                if (industry <= 0f) return 0f;
-                float misery = 4f * industry * (1f - industry) * 20f;
-                float relief = state.labour_law * 4f + state.wage_level * 3f + (state.welfare_funded ? state.welfare_level * 3f : 0f);
-                return Mathf.Max(0f, misery - relief);
-            }
             case SocialClass.Peasant:
                 return industry > 0.3f ? (industry - 0.3f) * 10f : 0f;
             case SocialClass.Noble:

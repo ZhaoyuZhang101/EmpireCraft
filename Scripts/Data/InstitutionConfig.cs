@@ -474,6 +474,8 @@ public static class InstitutionConfigNormalizer
             node.politics ??= new InstitutionPoliticsConfig();
             node.politics.support_classes ??= new Dictionary<SocialClass, float>();
             node.politics.oppose_classes ??= new Dictionary<SocialClass, float>();
+            // 没写到的阶级(资本家、旗人、野人……)照近亲补上利害(见 ClassRules.derived)
+            ClassPowerSystem.Fill(node.politics.support_classes, node.politics.oppose_classes);
             node.politics.support_factions ??= new Dictionary<FactionType, float>();
             node.politics.oppose_factions ??= new Dictionary<FactionType, float>();
             node.politics.sponsor_only ??= new List<FactionType>();

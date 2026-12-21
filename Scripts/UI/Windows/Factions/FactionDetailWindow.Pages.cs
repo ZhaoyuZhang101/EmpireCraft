@@ -191,14 +191,17 @@ public partial class FactionDetailWindow
         FactionClassSystem.EnsureEmpireProfiles(empire, empire.CoreKingdom?.GetRegime()?.GetPlayerFactions() ?? new List<FixedFaction>());
         Dictionary<SocialClass, float> population = InstitutionSystem.BuildClassShares(empire);
         float Support(SocialClass social) => _faction.ClassSupport.TryGetValue(social, out float value) ? value : 0f;
-        _faction.ClassPower = population.Sum(pair => pair.Value * Support(pair.Key));
+        // 出多少力看阶级的势力，不看人头(见 ClassPowerSystem)，与年结同一口径；这里只看不改
+        Dictionary<SocialClass, float> strength = ClassPowerSystem.Shares(InstitutionRealm.Of(empire), population);
+        float Given(SocialClass social) => (strength.TryGetValue(social, out float value) ? value : 0f) * Support(social);
+        float total = strength.Keys.Sum(Given);
         List<SocialClass> classes = Enum.GetValues(typeof(SocialClass)).Cast<SocialClass>().Where(social => population.TryGetValue(social, out float share) && share > 0f)
-            .OrderByDescending(social => population[social] * Support(social)).ToList();
+            .OrderByDescending(Given).ToList();
 
-        Pane sum = page.Card(0f, top, 290f, height, LM.Get("faction_card_class_summary"), "houses", $"{_faction.ClassPower:0.#}%", true);
-        var slices = classes.Select((social, index) => (power: population[social] * Support(social), social, color: ClassTone(index))).Where(item => item.power > 0.05f).ToList();
+        Pane sum = page.Card(0f, top, 290f, height, LM.Get("faction_card_class_summary"), "houses", $"{total:0.#}%", true);
+        var slices = classes.Select((social, index) => (power: Given(social), social, color: ClassTone(index))).Where(item => item.power > 0.05f).ToList();
         if (slices.Count > 0)
-            sum.Pie(slices.Select(item => (item.power, item.color, item.power >= _faction.ClassPower * 0.14f ? ShellArt.Icon(IssueArt.Icon(item.social)) : null)).ToList(), (sum.W - 220f) / 2f, 0f, 52);
+            sum.Pie(slices.Select(item => (item.power, item.color, item.power >= total * 0.14f ? ShellArt.Icon(IssueArt.Icon(item.social)) : null)).ToList(), (sum.W - 220f) / 2f, 0f, 52);
         sum.Hit(0f, 0f, sum.W, 220f, null, LM.Get("faction_rail_class_power"), LM.Get("faction_class_model_hint"));
         Rows(sum, "faction_class_sum", slices.Select(item => new Row
         {
@@ -230,7 +233,7 @@ public partial class FactionDetailWindow
             row.Bar(at[3], (tall - 10f) / 2f, 78f, 10f, (favor / 100f, favor >= 60f ? ShellColors.For : favor <= 40f ? ShellColors.Against : ShellColors.RingOn));
             row.Text($"{favor:0}", at[3] + 84f, 0f, 36f, tall, ShellColors.Text, 14f);
             row.Text($"{support:0.#}%", at[4], 0f, 100f, tall, ShellColors.Text, 15f);
-            row.Text($"{share * support / 100f:0.#}%", at[5], 0f, list.W - at[5] - 6f, tall, ShellColors.Cyan);
+            row.Text($"{Given(social):0.#}%", at[5], 0f, list.W - at[5] - 6f, tall, ShellColors.Cyan);
             // 悬停看近来恩怨与本派哪些诉求在拉拢它
             List<string> courting = (_faction.TemporaryFactionTypesRecord ?? new List<TemporaryFactionType>())
                 .Select(claim => (claim, effect: FactionClassSystem.GetClaimClassEffect(claim, social))).Where(item => item.effect > 0f).OrderByDescending(item => item.effect).Take(3)

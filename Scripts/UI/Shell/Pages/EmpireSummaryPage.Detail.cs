@@ -14,67 +14,24 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.UI.Shell.Pages;
 
-// 总览的「民情」(积弊、草原形势、阶层归附)与「细目」(各项读数、复合帝国的文化特点)
+// 总览的「民情」(各阶级那座台，另有积弊、草原形势)与「细目」(各项读数、复合帝国的文化特点)
 public sealed partial class EmpireSummaryPage
 {
-    private static readonly int[] ClassTones = { 0x8A6238, 0x3D5590, 0x9C3328, 0xC07038, 0x4C7A55, 0x6D4A7C, 0x626A74, 0x8A7434, 0x4A7F86, 0xB08A3E };
-
     private static readonly Dictionary<string, string> MaladyIcons = new()
     {
         ["graft"] = "money_bag", ["annexation"] = "farmland", ["bloat"] = "hu", ["military"] = "helmet", ["factionalism"] = "party_affairs", ["levies"] = "ingots"
     };
 
+    private ClassBoard _classes;
+
+    // 民情：各阶级那座台(见 ClassBoard)，朝政弊病与草原形势放在右边第二签
     private void DrawPeopleTab(Pane page, float top)
     {
-        float height = page.H - top;
         var side = new PageBits.Stack();
         AddMalady(side);
         AddSteppe(side);
-        float left = side.Count > 0 ? 500f : page.W;
-        DrawClasses(page.Card(0f, top, left, height, LM.Get("empire_class_alignment"), "people", LM.Get("empire_class_alignment_hint")));
-        side.Draw(page, left + 8f, top, page.W - left - 8f, height, "empire_people_side");
-    }
-
-    // ───────── 阶层 ─────────
-    private void DrawClasses(Pane card)
-    {
-        List<FixedFaction> factions = Factions().Where(faction => !faction.Ban).ToList();
-        Dictionary<SocialClass, float> shares = InstitutionSystem.BuildClassShares(_empire);
-        // 占比四舍五入后为 0% 的阶层不显示
-        List<SocialClass> classes = Enum.GetValues(typeof(SocialClass)).Cast<SocialClass>()
-            .Where(kind => shares.TryGetValue(kind, out float share) && share * 100f >= 0.5f).OrderByDescending(kind => shares[kind]).ToList();
-        if (classes.Count == 0)
-        {
-            card.Empty("people", LM.Get("faction_group_empty"));
-            return;
-        }
-        Color32 Tone(int i) => ShellColors.Hex(ClassTones[i % ClassTones.Length]);
-        float side = card.Pie(classes.Select((kind, i) => (shares[kind], Tone(i), (Sprite)null)).ToList(), (card.W - 212f) / 2f, 0f, 50, 22, ShellArt.Icon("people"));
-        const float row = 46f;
-        float top = side + 10f;
-        Pane list = card.Scroll(0f, top, card.W, card.H - top, classes.Count * row, "empire_classes");
-        for (int i = 0; i < classes.Count; i++)
-        {
-            SocialClass kind = classes[i];
-            FixedFaction preferred = factions.OrderByDescending(faction => faction.ClassSupport.TryGetValue(kind, out float support) ? support : 0f).FirstOrDefault();
-            float allegiance = preferred != null && preferred.ClassSupport.TryGetValue(kind, out float value) ? value : 0f;
-            Pane line = list.Cell(0f, i * row, list.W, row - 5f);
-            line.Fill(2f, 2f, 4f, row - 9f, Tone(i));
-            line.Text(kind.ToTranslate(), 14f, 0f, 110f, row - 5f);
-            line.Text($"{shares[kind]:P0}", 126f, 0f, 50f, row - 5f, ShellColors.Gold, 16f, TextAnchor.MiddleRight);
-            if (preferred == null || allegiance <= 0f)
-            {
-                line.Text(LM.Get("empire_class_unaligned"), 192f, 0f, line.W - 200f, row - 5f, ShellColors.Muted, 15f);
-                continue;
-            }
-            line.Picture(ShellArt.Emblem(preferred, _realm), 190f, 6f, 28f, 28f);
-            line.Text(preferred.Name, 224f, 0f, 90f, row - 5f, ShellColors.Text, 15f);
-            line.Bar(320f, 15f, Mathf.Max(20f, line.W - 320f - 56f), 10f, (allegiance / 100f, allegiance >= 50f ? ShellColors.For : ShellColors.Neutral));
-            line.Text($"{allegiance:0}%", line.W - 52f, 0f, 46f, row - 5f, ShellColors.Text, 15f, TextAnchor.MiddleRight);
-            line.Hit(186f, 0f, line.W - 186f, row - 5f, () => UIHelper.OpenFactionDetail(preferred, _realm), preferred.Name,
-                string.Join("\n", factions.Select(faction => (faction, support: faction.ClassSupport.TryGetValue(kind, out float support) ? support : 0f))
-                    .Where(item => item.support >= 0.5f).OrderByDescending(item => item.support).Select(item => $"{item.faction.Name}  {item.support:0}%")));
-        }
+        _classes ??= new ClassBoard(_redraw);
+        _classes.Draw(page, top, _empire, Factions(), LM.Get(MaladySystem.Applies(_empire) ? "class_side_malady" : "class_side_steppe"), side);
     }
 
     // ───────── 朝政积弊 ─────────

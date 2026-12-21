@@ -26,7 +26,8 @@ public static class FactionClassSystem
         faction.ClassFavorSources ??= new Dictionary<SocialClass, string>();
         foreach (SocialClass socialClass in Enum.GetValues(typeof(SocialClass)).Cast<SocialClass>())
         {
-            if (!faction.ClassAffinities.ContainsKey(socialClass))
+            // 旧档里后来才有的阶级(资本家、旗人……)记成 0：照本派的定位补；政党、朋党的由理念定(见 IdeologyAxes)
+            if (!faction.ClassAffinities.TryGetValue(socialClass, out float known) || known == 0f && !faction.IsParty && !faction.IsClique)
                 faction.ClassAffinities[socialClass] = GetDefaultAffinity(faction.Type, socialClass);
             if (!faction.ClassFavor.ContainsKey(socialClass)) faction.ClassFavor[socialClass] = 50f;
             if (!faction.ClassSupport.ContainsKey(socialClass)) faction.ClassSupport[socialClass] = 0f;
@@ -48,7 +49,6 @@ public static class FactionClassSystem
     {
         List<FixedFaction> factions = configuredFactions?.Where(faction => faction != null).ToList() ?? new();
         if (realm == null || factions.Count == 0) return;
-        populationShares ??= InstitutionSystem.BuildClassShares(realm);
         EnsureRealmProfiles(realm, factions, populationShares);
         List<FixedFaction> active = factions.Where(faction => !faction.Ban).ToList();
         if (active.Count == 0) return;
@@ -61,9 +61,8 @@ public static class FactionClassSystem
                 float favor = faction.ClassFavor[socialClass];
                 favor += (50f - favor) * AnnualFavorDecay;
                 faction.ClassFavor[socialClass] = Clamp(favor, 0f, 100f);
-                // 先天定位决定长期基本盘，近期好感决定同一阶层在相近派系间向谁移动。
-                scores[faction] = Math.Max(1f, 50f + faction.ClassAffinities[socialClass] * 0.45f +
-                                                 (faction.ClassFavor[socialClass] - 50f) * 0.8f);
+                // 先天定位决定长期基本盘，近期好感决定同一阶层在相近派系间向谁移动(见 Appeal)。
+                scores[faction] = Appeal(faction, socialClass);
             }
             float scoreTotal = scores.Values.Sum();
             float currentTotal = active.Sum(faction => faction.ClassSupport[socialClass]);
@@ -83,8 +82,12 @@ public static class FactionClassSystem
                     faction.ClassSupport[socialClass] = faction.ClassSupport[socialClass] / normalizedTotal * 100f;
         }
 
-        RecalculateClassPower(factions, populationShares);
+        RecalculateClassPower(realm, factions, populationShares);
     }
+
+    // 号召力按指数拉开：以前是直线，亲疏差一百也只差一倍，各派的阶层基础几乎一样(实档 13.0~16.1)
+    private static float Appeal(FixedFaction faction, SocialClass socialClass) =>
+        (float)ClassRules.Config.Appeal(faction.ClassAffinities[socialClass], faction.ClassFavor[socialClass]);
 
     public static void EnsureEmpireProfiles(Empire empire, IEnumerable<FixedFaction> configuredFactions) =>
         EnsureRealmProfiles(InstitutionRealm.Of(empire), configuredFactions);
@@ -101,21 +104,22 @@ public static class FactionClassSystem
         {
             if (active.Sum(faction => faction.ClassSupport[socialClass]) > 0.1f) continue;
             Dictionary<FixedFaction, float> scores = active.ToDictionary(faction => faction,
-                faction => Math.Max(1f, 50f + faction.ClassAffinities[socialClass] * 0.45f +
-                                         (faction.ClassFavor[socialClass] - 50f) * 0.8f));
+                faction => Appeal(faction, socialClass));
             float total = scores.Values.Sum();
             foreach (FixedFaction faction in active)
                 faction.ClassSupport[socialClass] = scores[faction] / total * 100f;
         }
-        RecalculateClassPower(factions, populationShares ?? InstitutionSystem.BuildClassShares(realm));
+        RecalculateClassPower(realm, factions, populationShares);
     }
 
-    private static void RecalculateClassPower(IEnumerable<FixedFaction> factions,
+    // 派系的阶层势力：各阶级的势力(不是人头，见 ClassPowerSystem)乘这一派在其中的支持
+    private static void RecalculateClassPower(InstitutionRealm realm, IEnumerable<FixedFaction> factions,
         Dictionary<SocialClass, float> populationShares)
     {
+        Dictionary<SocialClass, float> power = ClassPowerSystem.Shares(realm, populationShares);
         foreach (FixedFaction faction in factions)
         {
-            faction.ClassPower = faction.Ban ? 0f : populationShares.Sum(pair =>
+            faction.ClassPower = faction.Ban ? 0f : power.Sum(pair =>
                 pair.Value * faction.ClassSupport[pair.Key]);
         }
     }
@@ -124,9 +128,7 @@ public static class FactionClassSystem
     {
         if (empire == null || faction == null) return 0f;
         EnsureProfile(faction);
-        Dictionary<SocialClass, float> shares = InstitutionSystem.BuildClassShares(empire);
-        float population = shares.TryGetValue(socialClass, out float share) ? share : 0f;
-        return population * faction.ClassSupport[socialClass];
+        return ClassRules.Get(ClassPowerSystem.Shares(InstitutionRealm.Of(empire)), socialClass) * faction.ClassSupport[socialClass];
     }
 
     public static void ModifyFavor(FixedFaction faction, SocialClass socialClass, float amount, string source)
@@ -171,8 +173,22 @@ public static class FactionClassSystem
         if (faction == null) return;
         string source = $"claim:{claim}";
         foreach (KeyValuePair<SocialClass, float> pair in GetClaimClassEffects(claim))
+        {
             ModifyFavor(faction, pair.Key, pair.Value, source);
+            // 办成了：得利的消气，吃亏的记恨。自己已经加减过怨气的诉求不重复
+            if (!SettlesGrievance.Contains(claim)) ClaimPolicySystem.AddGrievance(empire, pair.Key, -pair.Value * ClassRules.Config.claim_grievance);
+        }
     }
+
+    private static readonly HashSet<TemporaryFactionType> SettlesGrievance = new()
+    {
+        TemporaryFactionType.劳动立法, TemporaryFactionType.承认工会, TemporaryFactionType.取缔工会, TemporaryFactionType.国有化, TemporaryFactionType.私有化,
+        TemporaryFactionType.反托拉斯, TemporaryFactionType.削减福利, TemporaryFactionType.严查科场, TemporaryFactionType.修筑城防, TemporaryFactionType.兴修水利,
+        TemporaryFactionType.和亲, TemporaryFactionType.增设官署, TemporaryFactionType.大赦天下, TemporaryFactionType.封禅, TemporaryFactionType.屯田实边,
+        TemporaryFactionType.开放互市, TemporaryFactionType.招募新军, TemporaryFactionType.整军经武, TemporaryFactionType.特开恩科, TemporaryFactionType.盐铁专营,
+        TemporaryFactionType.营建宫室, TemporaryFactionType.裁省用度, TemporaryFactionType.赈济灾荒, TemporaryFactionType.通商减税, TemporaryFactionType.重农抑商,
+        TemporaryFactionType.重定律令
+    };
 
     public static float GetClaimClassEffect(TemporaryFactionType claim, SocialClass socialClass)
     {
@@ -209,7 +225,17 @@ public static class FactionClassSystem
         _ => "faction_class_group_common"
     };
 
+    private static readonly Dictionary<TemporaryFactionType, Dictionary<SocialClass, float>> ClaimEffects = new();
+
+    // 诉求对各阶级的利害；没写到的照近亲推(见 ClassRules.derived)
     private static Dictionary<SocialClass, float> GetClaimClassEffects(TemporaryFactionType claim)
+    {
+        if (!ClaimEffects.TryGetValue(claim, out Dictionary<SocialClass, float> effects))
+            ClaimEffects[claim] = effects = ClassPowerSystem.Filled(WrittenClaimEffects(claim));
+        return effects;
+    }
+
+    private static Dictionary<SocialClass, float> WrittenClaimEffects(TemporaryFactionType claim)
     {
         return claim switch
         {
@@ -218,19 +244,19 @@ public static class FactionClassSystem
             TemporaryFactionType.提高赋税 => Effects((SocialClass.Officer, 10), (SocialClass.Army, 6),
                 (SocialClass.Peasant, -14), (SocialClass.Merchant, -8)),
             // 现代议题(2026-11-24)
-            TemporaryFactionType.劳动立法 => Effects((SocialClass.Labour, 16), (SocialClass.Peasant, 4), (SocialClass.Citizen, 4), (SocialClass.Merchant, -12)),
-            TemporaryFactionType.承认工会 => Effects((SocialClass.Labour, 14), (SocialClass.Citizen, 3), (SocialClass.Merchant, -10)),
-            TemporaryFactionType.取缔工会 => Effects((SocialClass.Merchant, 10), (SocialClass.Officer, 3), (SocialClass.Labour, -16)),
+            TemporaryFactionType.劳动立法 => Effects((SocialClass.Labour, 16), (SocialClass.Peasant, 4), (SocialClass.Citizen, 4), (SocialClass.Merchant, -12), (SocialClass.Capitalist, -18)),
+            TemporaryFactionType.承认工会 => Effects((SocialClass.Labour, 14), (SocialClass.Citizen, 3), (SocialClass.Merchant, -10), (SocialClass.Capitalist, -14)),
+            TemporaryFactionType.取缔工会 => Effects((SocialClass.Merchant, 10), (SocialClass.Capitalist, 14), (SocialClass.Officer, 3), (SocialClass.Labour, -16)),
             TemporaryFactionType.削减福利 => Effects((SocialClass.Merchant, 10), (SocialClass.Landlord, 6), (SocialClass.Labour, -14), (SocialClass.Peasant, -10)),
-            TemporaryFactionType.国有化 => Effects((SocialClass.Labour, 10), (SocialClass.Officer, 8), (SocialClass.Merchant, -18), (SocialClass.Landlord, -6)),
-            TemporaryFactionType.私有化 => Effects((SocialClass.Merchant, 16), (SocialClass.Citizen, 3), (SocialClass.Labour, -10), (SocialClass.Officer, -6)),
+            TemporaryFactionType.国有化 => Effects((SocialClass.Labour, 10), (SocialClass.Officer, 8), (SocialClass.Merchant, -18), (SocialClass.Capitalist, -24), (SocialClass.Landlord, -6)),
+            TemporaryFactionType.私有化 => Effects((SocialClass.Merchant, 16), (SocialClass.Capitalist, 20), (SocialClass.Citizen, 3), (SocialClass.Labour, -10), (SocialClass.Officer, -6)),
             TemporaryFactionType.关税壁垒 => Effects((SocialClass.Labour, 6), (SocialClass.Peasant, 4), (SocialClass.Merchant, -4), (SocialClass.Citizen, -4)),
             TemporaryFactionType.自由贸易 => Effects((SocialClass.Merchant, 10), (SocialClass.Citizen, 6), (SocialClass.Labour, -5), (SocialClass.Peasant, -4)),
             TemporaryFactionType.救市纾困 => Effects((SocialClass.Labour, 14), (SocialClass.Citizen, 8), (SocialClass.Peasant, 4), (SocialClass.Merchant, 4)),
-            TemporaryFactionType.反托拉斯 => Effects((SocialClass.Citizen, 10), (SocialClass.Labour, 8), (SocialClass.Merchant, -6)),
+            TemporaryFactionType.反托拉斯 => Effects((SocialClass.Citizen, 10), (SocialClass.Labour, 8), (SocialClass.Merchant, 2), (SocialClass.Capitalist, -18)),
             TemporaryFactionType.普及教育 => Effects((SocialClass.Citizen, 12), (SocialClass.Labour, 6), (SocialClass.Peasant, 6), (SocialClass.Officer, 4), (SocialClass.Noble, -4)),
             TemporaryFactionType.提高福利 => Effects((SocialClass.Labour, 16), (SocialClass.Peasant, 12),
-                (SocialClass.Merchant, -6), (SocialClass.Noble, -5)),
+                (SocialClass.Merchant, -6), (SocialClass.Capitalist, -9), (SocialClass.Noble, -5)),
             TemporaryFactionType.拓展金融霸权 => Effects((SocialClass.Merchant, 16),
                 (SocialClass.Officer, 5), (SocialClass.Peasant, -6)),
             TemporaryFactionType.缩减金融霸权 => Effects((SocialClass.Peasant, 9),
@@ -391,7 +417,8 @@ public static class FactionClassSystem
             FactionType.宦官 => Affinities((SocialClass.Army, 15), (SocialClass.Officer, -40), (SocialClass.Noble, -30)),
             _ => new Dictionary<SocialClass, float>()
         };
-        return profile.TryGetValue(socialClass, out float affinity) ? affinity : 0f;
+        // 没写到的照近亲推(资本家照商人、旗人照贵族与军人……见 ClassRules.derived)
+        return ClassRules.Config.Derive(profile, socialClass);
     }
 
     private static Dictionary<SocialClass, float> Affinities(

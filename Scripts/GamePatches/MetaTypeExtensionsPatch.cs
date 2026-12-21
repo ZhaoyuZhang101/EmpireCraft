@@ -113,6 +113,9 @@ public class MetaTypeExtensionsPatch:GamePatch
             case MetaTypeExtension.AiRealm:
                 __result = "ai_realm";
                 return false;
+            case MetaTypeExtension.Class:
+                __result = "class";
+                return false;
             default:
                 Debug.LogError((object) ("MetaTypeExtensions.AsString missing option for : " + pType.ToString()));
                 __result = pType.ToString().ToLower();

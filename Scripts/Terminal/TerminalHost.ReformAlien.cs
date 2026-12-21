@@ -231,7 +231,7 @@ public static partial class TerminalHost
             case "shun":
                 InstitutionSystem.Shun(culture, id, false);
                 ReformBook.Data.missions.RemoveAll(item => item.realm == seat.Realm.id && item.node == id);
-                if (realm.IsEmpire) Aggrieve(realm.State, SocialClass.Noble, -rules.shun_relief);
+                if (realm.IsEmpire) ClassSoothing.Aggrieve(realm.State, SocialClass.Noble, -rules.shun_relief);
                 break;
             case "adopt":
                 if (!InstitutionSystem.StartReform(realm, id))

@@ -1196,6 +1196,7 @@ public static class CityPopulationSystem
         shares[SocialClass.Army] = 0f;
         // 奴隶主：按本城奴隶多少(见 SlaverySystem)
         shares[SocialClass.SlaveOwner] = SlaverySystem.OwnerShare(city);
+        ClassPowerSystem.Swell(kingdom, shares); // 时代潮让相应的阶级人多几成
         float others = 0f;
         foreach (float share in shares.Values) others += share;
         shares[SocialClass.Peasant] = Mathf.Max(0.1f, 1f - others);

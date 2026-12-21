@@ -1984,8 +1984,8 @@ public static class UIHelper
         Dictionary<SocialClass, float> classShares)
     {
         if (classes == null || classes.Count == 0) return "";
-        return string.Join(",", classes.Select(pair =>
-            $"{LM.Get($"class_{pair.Key}")}{InstitutionWindow.FormatContribution(InstitutionSystem.GetClassContribution(empire, pair.Key, pair.Value, classShares))}"));
+        return string.Join(",", classes.Select(pair => (pair.Key, points: InstitutionSystem.GetClassContribution(empire, pair.Key, pair.Value, classShares)))
+            .Where(item => item.points >= 0.05f).Select(item => $"{LM.Get($"class_{item.Key}")}{InstitutionWindow.FormatContribution(item.points)}"));
     }
 
     // 别的窗口(添加派系、派系详情)改了派系：帝国主页的派系格局跟着重画

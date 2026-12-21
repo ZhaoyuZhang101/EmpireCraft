@@ -15,7 +15,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 public sealed class ClaimAgendaContext
 {
     public Empire Empire;
-    public Dictionary<SocialClass, float> ClassShares;
+    // 人口占几成；势力占几成(见 ClassPowerSystem)
+    public Dictionary<SocialClass, float> ClassShares, ClassPower;
     public IReadOnlyDictionary<SocialClass, float> Grievances;
     public Dictionary<PartyIdeology, int> IdeologyCounts;
     public int Population;
@@ -48,6 +49,7 @@ public static class ClaimAgendaSystem
         {
             Empire = empire,
             ClassShares = InstitutionSystem.BuildClassShares(empire),
+            ClassPower = ClassPowerSystem.Shares(InstitutionRealm.Of(empire)),
             Grievances = InstitutionSystem.GetClassGrievances(empire),
             IdeologyCounts = counts,
             PartyOpening = PartyOpeningRules.Measure(counts, IdeologyFamilies.StateIdeology(empire)),
@@ -73,7 +75,8 @@ public static class ClaimAgendaSystem
 
         float classSupport = 0f;
         float classOpposition = 0f;
-        foreach (KeyValuePair<SocialClass, float> pair in context.ClassShares)
+        // 赞成、反对都看势力，不看人头(见 ClassPowerSystem)
+        foreach (KeyValuePair<SocialClass, float> pair in context.ClassPower)
         {
             float effect = FactionClassSystem.GetClaimClassEffect(claim.type, pair.Key);
             if (effect > 0f) classSupport += pair.Value * effect * 4f;
@@ -159,6 +162,9 @@ public static class ClaimAgendaSystem
         // 与文化制度树、科技时代挂钩的前提(见 ClaimRules)；推动类决议显示要推动的制度
         if (view.CanPropose && !ClaimRules.IsAllowed(empire, claim.type, out string ruleBlocker))
             view.Blocker = ruleBlocker;
+        // 动人根本利益的(劳动立法、土地改革……)：被动的阶级拦得住就提不上朝(见 ClassMovementSystem.ClaimBlocker)
+        if (view.CanPropose && !claim.IsStarted() && ClassMovementSystem.ClaimBlocker(empire, claim.type) is SocialClass opposed)
+            view.Blocker = string.Format(LM.Get("class_claim_blocked"), opposed.ToTranslate());
         if (string.IsNullOrEmpty(view.TechnologyName))
         {
             InstitutionNodeConfig pushTarget = ClaimRules.FindPushTarget(empire, claim.type);

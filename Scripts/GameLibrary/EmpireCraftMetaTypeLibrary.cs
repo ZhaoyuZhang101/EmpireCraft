@@ -34,6 +34,7 @@ public static class EmpireCraftMetaTypeLibrary
       AddFiefMeta();
       AddGentryMeta();
       AddAiRealmMeta();
+      AddClassMeta();
       // 原版的同盟图层改成邦交图层(见 Layer/RelationMap.cs)
       EmpireCraft.Scripts.Layer.RelationMap.Configure(AssetManager.meta_type_library.get("alliance"));
       AssetManager.meta_type_library.linkAssets();
@@ -52,6 +53,7 @@ public static class EmpireCraftMetaTypeLibrary
     public static MetaTypeAsset fief;
     public static MetaTypeAsset gentry;
     public static MetaTypeAsset aiRealm;
+    public static MetaTypeAsset socialClass;
 
     // 天下图层：按天下给城上色(见 Layer/TianxiaMap.cs)
     public static void AddTianxiaMeta()
@@ -287,6 +289,14 @@ public static class EmpireCraftMetaTypeLibrary
         MetaTypeAsset asset = AddRadianceMeta("ai_realm", "ui/icons/godpowers/ai_realm_layer", MetaTypeExtension.AiRealm, "AiRealm");
         EmpireCraft.Scripts.Layer.AiRealmMap.Configure(asset);
         aiRealm = AssetManager.meta_type_library.add(asset);
+    }
+
+    // 阶级图层：一国一色，谁当家 / 谁最怨(见 Layer/ClassMap.cs)
+    public static void AddClassMeta()
+    {
+        MetaTypeAsset asset = AddRadianceMeta("class", "ui/icons/godpowers/class_layer", MetaTypeExtension.Class, "Class");
+        EmpireCraft.Scripts.Layer.ClassMap.Configure(asset);
+        socialClass = AssetManager.meta_type_library.add(asset);
     }
 
     public static void AddGovernanceMeta()

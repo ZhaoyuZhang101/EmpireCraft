@@ -93,10 +93,13 @@ public static class MonarchyLegitimacy
                 if (local != 0) items.Add((local > 0 ? "mandate_local_order" : "mandate_local_disorder", local));
             }
             // 社会危机：阶层怨气超过六成开始损及正统，阶层起义进行中再 -5
-            float grievance = institutions.class_grievances?.Values.DefaultIfEmpty(0f).Max() ?? 0f;
+            float grievance = ClassRules.Config.Peak(institutions.class_grievances);
             int social = grievance > 60f ? -Mathf.Min(10, Mathf.RoundToInt((grievance - 60f) / 4f)) : 0;
             if (institutions.social_rebellion_war_id > 0) social -= 5;
             if (social != 0) items.Add(("mandate_social_crisis", social));
+            // 读书人上书议政(见 ClassMovementSystem)
+            int petition = ClassMovementSystem.LegitimacyPenalty(empire);
+            if (petition != 0) items.Add(("mandate_class_petition", petition));
             // 欠饷欠俸：累计拖欠超过半年开支
             if (institutions.arrears_months >= 6f)
                 items.Add(("mandate_arrears", -Mathf.Min(8, Mathf.RoundToInt(institutions.arrears_months / 3f))));

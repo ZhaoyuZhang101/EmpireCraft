@@ -13,7 +13,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 积弊满额之后，民怨只升不降。降低途径：改革、反腐。作用：直接影响叛乱规模。"
 // 本模组的民怨不是一个数，由三样分担：
 //   · 苛政(HarshRuleSystem，每年重算的快照：重税、贪腐、兼并、兵役、徭役、大兴土木、暴君、好大喜功、积弊……)；
-//   · 各阶层怨气(InstitutionSystem.UpdateSocialUnrest，只有帝国逐年结算)；
+//   · 各阶层怨气(InstitutionSystem.UpdateSocialUnrest，独立王国见 UpdateKingdomUnrest)；
 //   · 积弊(DynasticCycleSystem、MaladySystem，已折进苛政)。
 // 这里只把它们合成一个读数给叛乱规模、灾荒等系统用，不存档、不反写：
 //   民怨 = max(所在政权的苛政, 平民阶层怨气按人口加权的平均)
@@ -58,7 +58,7 @@ public static class PopularGrievance
     public static int Tier(float index) =>
         index >= 80f ? Boiling : index >= 60f ? Seething : index >= 30f ? Murmuring : Calm;
 
-    // 平民阶层怨气：按人口加权的平均(阶层怨气只有帝国逐年结算；独立王国一般为 0)
+    // 平民阶层怨气：按人口加权的平均
     public static float CommonerGrievance(Empire empire)
     {
         if (empire?.data == null || empire.isRekt()) return 0f;

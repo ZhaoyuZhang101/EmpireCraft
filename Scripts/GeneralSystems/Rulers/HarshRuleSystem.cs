@@ -75,7 +75,7 @@ public static class HarshRuleSystem
             CorruptionSystem.GetRate(empire));
         AddDynasticBurden(empire, items);
         // 阶层怨气过半后也会上街(现代游行)：最多 +25
-        float grievance = InstitutionSystem.GetClassGrievances(empire).Values.DefaultIfEmpty(0f).Max();
+        float grievance = ClassRules.Config.Peak(InstitutionSystem.GetClassGrievances(empire));
         int classPressure = Mathf.RoundToInt(Mathf.Clamp((grievance - 50f) * 0.5f, 0f, 25f));
         if (classPressure > 0) items.Add(("harsh_class", classPressure));
         return items.OrderByDescending(item => item.value).ToList();
@@ -324,6 +324,8 @@ public static class HarshRuleSystem
         if (collapsed && burden < UprisingBurden) causeKey = "harsh_cause_legitimacy_collapse";
         // 这片疆土的中央：帝国的核心，或这一国自己
         Kingdom centre = empire?.CoreKingdom ?? lone;
+        // 庶民使得出来的力够不着头上的压制，反不起来(见 ClassMovementSystem)；积弊满额、正统崩坏时朝廷已经压不住，不看
+        if (!unbound && !ClassMovementSystem.CommonersCanRise(centre, burden)) return;
         int waves = !crisis ? 1 : empire != null
             ? DynasticCycleRules.UprisingWaves(DynasticCycleSystem.GetPressure(empire), burden,
                 DynasticCycleSystem.SaturatedYears(empire), PopularGrievance.Index(centre))

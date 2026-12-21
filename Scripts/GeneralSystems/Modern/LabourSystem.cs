@@ -17,7 +17,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 工潮：声势过三成五，劳工怨气大、萧条或物价飞涨时每年有机会闹起罢工潮(工厂减产一成五)；
 //     声势过六成五且怨气极深即总罢工(减产四成，也是革命形势的一颗火星，见 RevolutionSystem.FindSpark)；
 //   · 收场(次年见分晓；国情窗口里可以当年就亲自定)：让步——涨一档工钱(至多三档，满了改立一档劳动法)，劳工怨气大减、
-//     商人不满；弹压——工会声势大跌、劳工怨气更深、革命形势陡增，总罢工时有机会酿成血案；自由派当局不插手，
+//     商人、资本家不满(资本家势力大、朝中有人时拦得住，让不成就拖着，见 ClassMovementSystem.Blocker)；弹压——工会声势大跌、劳工怨气更深、革命形势陡增，总罢工时有机会酿成血案；自由派当局不插手，
 //     劳资自己谈，一半谈成一半拖散；
 //   · 工钱与劳动法是长久的：劳工怨气低、内需旺(消费品好卖)，工厂产值每档少一点。
 // 诉求"劳动立法""承认工会""取缔工会"改的也是这里的状态。数值都是模组自己的规则。
@@ -144,10 +144,31 @@ public static class LabourSystem
         if (state.union_status == Banned) return Repress;
         PartyIdeology ideology = IdeologyFamilies.StateIdeology(empire);
         if (IdeologyFamilies.IsLeft(ideology) || ideology is PartyIdeology.SocialLiberalism or PartyIdeology.Centrism or
-                PartyIdeology.ReligiousDemocracy) return Concede;
+                PartyIdeology.ReligiousDemocracy) return Allowed(empire, state);
         if (IdeologyFamilies.IsAuthoritarian(ideology) || ideology == PartyIdeology.Conservatism) return Repress;
         // 自由派当局不插手：劳资自己谈
-        return UnityEngine.Random.value < 0.5f ? Concede : Fade;
+        return UnityEngine.Random.value < 0.5f ? Allowed(empire, state) : Fade;
+    }
+
+    // 涨工钱、立劳动法动的是资本家与商人的利益：工人的力压不过他们就让不成，拖着
+    private const float WageHarmCapital = 8f, LawHarmCapital = 14f, HarmMerchant = 6f;
+
+    private static string Allowed(Empire empire, ConstitutionalEconomyState state)
+    {
+        (string ask, Dictionary<SocialClass, float> harms) = NextAsk(empire);
+        if (ClassMovementSystem.Blocker(empire, SocialClass.Labour, harms) is not SocialClass blocker) return Concede;
+        ClassMovementSystem.NoteBlocked(empire, SocialClass.Labour, blocker, ask);
+        return Fade;
+    }
+
+    // 工人下一步求什么(先工钱后工时，文字键 class_ask_*)、伤着谁
+    public static (string ask, Dictionary<SocialClass, float> harms) NextAsk(Empire empire)
+    {
+        bool wage = (empire?.data?.constitutional_economy?.wage_level ?? 0) < MaxWage;
+        return (wage ? "wage" : "hours", new Dictionary<SocialClass, float>
+        {
+            [SocialClass.Capitalist] = wage ? WageHarmCapital : LawHarmCapital, [SocialClass.Merchant] = HarmMerchant
+        });
     }
 
     private static void Resolve(Empire empire, ConstitutionalEconomyState state, string kind, bool byPlayer)
@@ -162,7 +183,8 @@ public static class LabourSystem
                 if (wage) state.wage_level++;
                 else if (state.labour_law < MaxLabourLaw) state.labour_law++;
                 ClaimPolicySystem.AddGrievance(empire, SocialClass.Labour, -15f);
-                ClaimPolicySystem.AddGrievance(empire, SocialClass.Merchant, 6f);
+                ClaimPolicySystem.AddGrievance(empire, SocialClass.Merchant, HarmMerchant);
+                ClaimPolicySystem.AddGrievance(empire, SocialClass.Capitalist, wage ? WageHarmCapital : LawHarmCapital);
                 state.union_strength = Mathf.Min(100f, state.union_strength + 5f);
                 PartyFinanceSystem.Adjust(empire, "approval_strike", 2f);
                 text = string.Format(LM.Get(wage ? "labour_strike_conceded_wage_history" : "labour_strike_conceded_law_history"), name);
@@ -222,6 +244,7 @@ public static class LabourSystem
         state.union_status = status;
         ClaimPolicySystem.AddGrievance(empire, SocialClass.Labour, legalized ? -8f : 10f);
         ClaimPolicySystem.AddGrievance(empire, SocialClass.Merchant, legalized ? 5f : -5f);
+        ClaimPolicySystem.AddGrievance(empire, SocialClass.Capitalist, legalized ? 10f : -10f);
         if (status == Banned) state.union_strength = Mathf.Max(0f, state.union_strength - 20f);
     }
 
@@ -231,7 +254,8 @@ public static class LabourSystem
         if (state == null || state.labour_law >= MaxLabourLaw) return false;
         state.labour_law++;
         ClaimPolicySystem.AddGrievance(empire, SocialClass.Labour, -10f);
-        ClaimPolicySystem.AddGrievance(empire, SocialClass.Merchant, 6f);
+        ClaimPolicySystem.AddGrievance(empire, SocialClass.Merchant, HarmMerchant);
+        ClaimPolicySystem.AddGrievance(empire, SocialClass.Capitalist, LawHarmCapital);
         return true;
     }
 
@@ -266,6 +290,7 @@ public static class LabourSystem
                    (state.union_status <= Banned ? 6f : state.union_status >= Legal ? -3f : 0f);
         if (socialClass == SocialClass.Merchant)
             return 2f * state.wage_level + 2f * state.labour_law + (state.union_status >= Legal ? 3f : 0f);
+        if (socialClass == SocialClass.Capitalist) return 2f * state.wage_level + 4f * state.labour_law;
         return 0f;
     }
 

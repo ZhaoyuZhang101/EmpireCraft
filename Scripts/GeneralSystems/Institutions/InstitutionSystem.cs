@@ -1902,6 +1902,11 @@ public static partial class InstitutionSystem
 
     #region 政治平衡
 
+    // 一种文化已施行的制度
+    public static IEnumerable<InstitutionNodeConfig> EnactedNodes(string culture) =>
+        (GetOrCreateCultureState(culture)?.enacted_node_ids ?? new List<string>())
+        .Select(InstitutionDefinitionRegistry.Get).Where(node => node?.politics != null);
+
     // 帝国的阶级构成。全人口遍历很贵，所以抽成一次调用、多节点复用。
     public static Dictionary<SocialClass, float> BuildClassShares(Empire empire) =>
         BuildClassShares(empire?.kingdoms_hashset);
@@ -1949,9 +1954,22 @@ public static partial class InstitutionSystem
         return state?.class_grievances ?? new Dictionary<SocialClass, float>();
     }
 
-    public static string GetSocialGrievanceCause(Empire empire, SocialClass socialClass)
+    public static string GetSocialGrievanceCause(Empire empire, SocialClass socialClass) => GetSocialGrievanceCause(EnsureEmpireState(empire), socialClass);
+
+    // 界面上的短说法：制度的写制度名，日子难过的写缘由(四字上下)；说不上来的返回空
+    public static string ShortGrievanceCause(InstitutionRealm realm, SocialClass socialClass)
     {
-        InstitutionEmpireState state = EnsureEmpireState(empire);
+        if (realm?.State?.class_grievance_causes == null || !realm.State.class_grievance_causes.TryGetValue(socialClass, out string cause) ||
+            string.IsNullOrEmpty(cause)) return "";
+        if (cause.StartsWith("material:", StringComparison.Ordinal)) return LM.Get("tref_cause_" + cause.Substring("material:".Length));
+        if (cause.StartsWith("regression:", StringComparison.Ordinal)) return LM.Get("tref_cause_regression");
+        if (cause == "constitution") return LM.Get("tref_cause_constitution");
+        InstitutionNodeConfig node = InstitutionDefinitionRegistry.Get(cause);
+        return node == null ? "" : GetNodeName(node, realm.Culture);
+    }
+
+    public static string GetSocialGrievanceCause(InstitutionEmpireState state, SocialClass socialClass)
+    {
         if (state == null || !state.class_grievance_causes.TryGetValue(socialClass, out string cause) ||
             string.IsNullOrWhiteSpace(cause))
             return LM.Get("institution_social_cause_general");
@@ -2041,18 +2059,16 @@ public static partial class InstitutionSystem
         InstitutionSocialUnrestConfig config = InstitutionDefinitionRegistry.Global.social_unrest;
         InstitutionEmpireState state = EnsureEmpireState(empire);
         if (config?.enabled != true || state == null) return;
-        CultureInstitutionState cultureState = GetOrCreateCultureState(GetPrimaryCulture(empire));
-        List<InstitutionNodeConfig> enacted = (cultureState?.enacted_node_ids ?? new List<string>())
-            .Select(InstitutionDefinitionRegistry.Get).Where(node => node != null).ToList();
-        Dictionary<SocialClass, float> classShares = BuildClassShares(empire);
-        // 制度适应期：施行越久，反对阶层越习惯，每项制度造成的怨气压力每 40 年减半
-        Dictionary<string, float> adaptation = GetOppositionAdaptation(cultureState, enacted);
+        InstitutionRealm realm = InstitutionRealm.Of(empire);
+        // 各阶级的势力、头上的压制(见 ClassPowerSystem)：怨气里时代潮那一份要用，先结
+        Dictionary<SocialClass, float> classShares = ClassPowerSystem.WithSoldiers(realm, BuildClassShares(empire));
         // 生活压力与纾解(重税、饥荒、无地、贫困；轻税、善治)，见 SocialCrisisSystem
         SocialCrisisSystem.Snapshot living = SocialCrisisSystem.Capture(empire);
         state.social_suppression = living.Suppression;
         state.avg_city_stability = living.Stability;
         state.arrears_months = living.ArrearsMonths;
         MonarchyLegitimacy.Invalidate(empire);
+        ClassPowerSystem.Settle(realm, classShares);
         // 徭役(见 CorveeSystem)：农民、国人、野人的怨气目标值按每城摊到的工役加，最多 +10
         float corvee = CorveeSystem.PeasantPressure(empire);
         // 危局(王朝积弊 ≥ 60，见 DynasticCycleSystem)：用户 2026-10-26"积弊满额之后，民怨只升不降"，按对照方案改为
@@ -2064,6 +2080,62 @@ public static partial class InstitutionSystem
                                                  DynasticCycleRules.CrisisPressure) * CrisisFloorPerStrain
             : 0f;
 
+        SettleGrievances(realm, classShares, living, corvee, crisis, crisisFloor, 1f);
+        // 各阶级平日的闹法、联合与朝廷的应对(见 ClassMovementSystem)
+        ClassMovementSystem.Settle(realm, 1f);
+        if (state.social_rebellion_war_id > 0)
+        {
+            War activeWar = World.world?.wars?.get(state.social_rebellion_war_id);
+            if (activeWar != null && !activeWar.hasEnded()) { state.social_quiet_reason = "at_war"; return; }
+            state.social_rebellion_war_id = -1L;
+        }
+        if (state.last_social_rebellion_timestamp >= 0 &&
+            Date.getYearsSince(state.last_social_rebellion_timestamp) < config.rebellion_cooldown_years)
+        {
+            state.social_quiet_reason = "cooldown";
+            return;
+        }
+        // 各阶层组织动员逐年积累/消退；镇压只压动员
+        foreach (SocialClass socialClass in Enum.GetValues(typeof(SocialClass)).Cast<SocialClass>())
+            SocialCrisisSystem.UpdateMobilization(state, socialClass,
+                state.class_grievances.TryGetValue(socialClass, out float classGrievance) ? classGrievance : 0f,
+                empire.Legitimacy, state.social_suppression);
+        // 谁反得起来(见 ClassMovementSystem.Riser)：怨气、组织都够，自己够强、挣得开头上的压制，连同入伙的压得过朝廷。
+        // 弱的阶级怨气再大也带不了头
+        SocialClass? riser = ClassMovementSystem.Riser(realm, config.rebellion_threshold, out string quiet);
+        state.social_quiet_reason = quiet;
+        if (riser is not SocialClass head) return;
+        if (!TryStartSocialRebellion(empire, head, state.class_grievances[head]) && string.IsNullOrEmpty(state.social_quiet_reason))
+            state.social_quiet_reason = "no_city";
+        else if (state.social_rebellion_war_id > 0) state.class_mobilization[head] = 20f;
+    }
+
+    // 理念节点给的是哪一种理念("ideology:Fascism")；不是理念节点的返回空
+    private static string IdeologyOf(InstitutionNodeConfig node) =>
+        node.features?.Keys.FirstOrDefault(feature => feature.StartsWith("ideology:", StringComparison.Ordinal));
+
+    // 这一国真在行的制度：理念研究出来只是有这一说，当权的那一种才牵动各阶层(共和国的工人不为没当权的法西斯主义生怨)
+    public static List<InstitutionNodeConfig> InForce(InstitutionRealm realm, IEnumerable<InstitutionNodeConfig> enacted = null)
+    {
+        List<InstitutionNodeConfig> nodes = (enacted ?? EnactedNodes(realm.Culture)).ToList();
+        if (nodes.All(node => IdeologyOf(node) == null)) return nodes;
+        string ruling = "ideology:" + (realm.IsEmpire ? IdeologyFamilies.PolicyIdeology(realm.Empire) : IdeologyFamilies.StateIdeology(realm.Core));
+        nodes.RemoveAll(node => IdeologyOf(node) is { } ideology && ideology != ruling);
+        return nodes;
+    }
+
+    // 各阶层怨气逐年向目标靠：制度损益、生活压力与纾解、时代给的苦与落差(见 ClassPowerSystem.Grievance)，近代另有各系统的加减。
+    // 帝国、独立王国同一套
+    private static void SettleGrievances(InstitutionRealm realm, Dictionary<SocialClass, float> classShares,
+        SocialCrisisSystem.Snapshot living, float corvee, bool crisis, float crisisFloor, float years)
+    {
+        InstitutionSocialUnrestConfig config = InstitutionDefinitionRegistry.Global.social_unrest;
+        InstitutionEmpireState state = realm.State;
+        Empire empire = realm.Empire;
+        List<InstitutionNodeConfig> enacted = EnactedNodes(realm.Culture).ToList();
+        List<InstitutionNodeConfig> inForce = InForce(realm, enacted);
+        // 制度适应期：施行越久，反对阶层越习惯，每项制度造成的怨气压力每 40 年减半
+        Dictionary<string, float> adaptation = GetOppositionAdaptation(GetOrCreateCultureState(realm.Culture), enacted);
         foreach (SocialClass socialClass in Enum.GetValues(typeof(SocialClass)).Cast<SocialClass>())
         {
             if (!classShares.TryGetValue(socialClass, out float classShare) || classShare <= 0f)
@@ -2076,7 +2148,7 @@ public static partial class InstitutionSystem
             float support = 0f;
             float strongestPressure = 0f;
             string strongestCause = "";
-            foreach (InstitutionNodeConfig node in enacted)
+            foreach (InstitutionNodeConfig node in inForce)
             {
                 if (node.politics.oppose_classes.TryGetValue(socialClass, out float opposeWeight))
                 {
@@ -2101,6 +2173,17 @@ public static partial class InstitutionSystem
                 strongestPressure = float.MaxValue;
                 strongestCause = material.Cause;
             }
+            // 时代潮的苦、势力大了朝中没人、眼看失势、危局里大户离心
+            (float struggle, string struggleCause) = ClassPowerSystem.Grievance(realm, socialClass);
+            if (struggle > 0f)
+            {
+                target = InstitutionRules.Clamp100(target + struggle);
+                if (struggle > institutionalPressure && struggle > material.Pressure && struggleCause != "")
+                {
+                    strongestPressure = float.MaxValue;
+                    strongestCause = "material:" + struggleCause;
+                }
+            }
             if (corvee > 0f && socialClass.IsPeasantry())
             {
                 target = InstitutionRules.Clamp100(target + corvee);
@@ -2110,12 +2193,12 @@ public static partial class InstitutionSystem
                     strongestCause = "material:corvee";
                 }
             }
-            if (empire.data?.constitutional_economy?.welfare_funded == true &&
+            if (empire?.data?.constitutional_economy?.welfare_funded == true &&
                 (socialClass == SocialClass.Labour || socialClass.IsPeasantry()))
                 target = InstitutionRules.Clamp100(target -
                     8f * empire.data.constitutional_economy.welfare_level);
             // 工业时代以后：市面兴衰、工钱与劳动法、产业归属与教育、财阀垄断(见各系统的 GrievanceShift)
-            if (empire.data?.constitutional_economy != null)
+            if (empire?.data?.constitutional_economy != null)
             {
                 float modern = EconomicCycleSystem.GrievanceShift(empire, socialClass) + LabourSystem.GrievanceShift(empire, socialClass) +
                                ModernPolicySystem.GrievanceShift(empire, socialClass) + ConglomerateSystem.GrievanceShift(empire, socialClass) +
@@ -2133,7 +2216,8 @@ public static partial class InstitutionSystem
                 if (modern != 0f) target = InstitutionRules.Clamp100(target + modern);
             }
             float current = state.class_grievances[socialClass];
-            float adjustment = config.annual_adjustment_rate;
+            float adjustment = years == 1f ? config.annual_adjustment_rate
+                : 1f - (float)Math.Pow(1f - Math.Min(0.95f, config.annual_adjustment_rate), Math.Max(0f, years));
             if (crisis)
             {
                 if (PopularGrievance.IsCommoner(socialClass) && crisisFloor > target)
@@ -2156,39 +2240,6 @@ public static partial class InstitutionSystem
             else if (target <= 0.5f && state.class_grievances[socialClass] <= 1f)
                 state.class_grievance_causes[socialClass] = "";
         }
-
-        if (state.social_rebellion_war_id > 0)
-        {
-            War activeWar = World.world?.wars?.get(state.social_rebellion_war_id);
-            if (activeWar != null && !activeWar.hasEnded()) { state.social_quiet_reason = "at_war"; return; }
-            state.social_rebellion_war_id = -1L;
-        }
-        if (state.last_social_rebellion_timestamp >= 0 &&
-            Date.getYearsSince(state.last_social_rebellion_timestamp) < config.rebellion_cooldown_years)
-        {
-            state.social_quiet_reason = "cooldown";
-            return;
-        }
-        // 各阶层组织动员逐年积累/消退；镇压只压动员
-        foreach (SocialClass socialClass in Enum.GetValues(typeof(SocialClass)).Cast<SocialClass>())
-            SocialCrisisSystem.UpdateMobilization(state, socialClass,
-                state.class_grievances.TryGetValue(socialClass, out float classGrievance) ? classGrievance : 0f,
-                empire.Legitimacy, state.social_suppression);
-        // 国人不起兵割据，怨气大了在国都暴动、逐君(见 GuoyeSystem)
-        KeyValuePair<SocialClass, float> mostAngry = state.class_grievances
-            .Where(pair => pair.Key != SocialClass.Guoren && classShares.TryGetValue(pair.Key, out float share) && share >= 0.03f)
-            .OrderByDescending(pair => pair.Value).FirstOrDefault();
-        state.social_quiet_reason = "";
-        if (mostAngry.Value < config.rebellion_threshold) return;
-        float mobilization = SocialCrisisSystem.GetMobilization(empire, mostAngry.Key);
-        if (mobilization < SocialCrisisSystem.MobilizationThreshold)
-        {
-            state.social_quiet_reason = state.social_suppression >= 10f ? "suppressed" : "mobilizing";
-            return;
-        }
-        if (!TryStartSocialRebellion(empire, mostAngry.Key, mostAngry.Value) && string.IsNullOrEmpty(state.social_quiet_reason))
-            state.social_quiet_reason = "no_city";
-        else if (state.social_rebellion_war_id > 0) state.class_mobilization[mostAngry.Key] = 20f;
     }
 
     private const float OppositionAdaptationHalfLifeYears = 40f;
@@ -2232,8 +2283,6 @@ public static partial class InstitutionSystem
             EnsureEmpireState(empire).social_quiet_reason = "grace";
             return false;
         }
-        Dictionary<SocialClass, float> shares = BuildClassShares(empire);
-        if (!shares.TryGetValue(socialClass, out float empireShare) || empireShare < 0.03f) return false;
         // 分封制帝国在施行分封类制度之前，诸国基本自治，阶层起义只在天子直辖的核心王国里爆发，
         // 不会蔓延到其他国家
         bool coreOnly = FeudalConquestService.AppliesTo(empire) &&
@@ -2286,6 +2335,7 @@ public static partial class InstitutionSystem
             if (splitSeat != null) RebellionStartupService.RollbackCitySplit(splitSeat, splitOrigin, rebel);
             return false;
         }
+        InstitutionEmpireState state = EnsureEmpireState(empire);
         string className = LM.Get($"class_{socialClass}");
         rebel.data.name = string.Format(LM.Get("institution_social_rebel_kingdom_name"), className);
         War war = World.world.diplomacy.startWar(rebel, empire.CoreKingdom, WarTypeLibrary.rebellion);
@@ -2304,6 +2354,8 @@ public static partial class InstitutionSystem
         warData.institution_social_rebellion_class = socialClass;
         warData.institution_social_rebellion_cause = cause;
         warData.institution_social_rebellion_grievance = grievance;
+        List<SocialClass> allies = ClassMovementSystem.Followers(empire, socialClass);
+        warData.institution_social_rebellion_allies = allies;
         RebellionSystem.Record(rebel, war, rebellionCause);
         if (socialClass == SocialClass.Peasant)
         {
@@ -2312,7 +2364,6 @@ public static partial class InstitutionSystem
             LandEconomySystem.MarkPeasantSocialRebellion(war, rebel, empire.CoreKingdom, originCity,
                 landlessRatio, cause);
         }
-        InstitutionEmpireState state = EnsureEmpireState(empire);
         state.social_rebellion_war_id = war.id;
         state.last_social_rebellion_timestamp = World.world.getCurWorldTime();
 
@@ -2321,9 +2372,19 @@ public static partial class InstitutionSystem
         empire.RecordHistory(directContent: history, actorId: rebel.RulerPerson().Id, kingdomId: rebel.id);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(history, empire.CoreKingdom);
 
+        if (allies.Count > 0)
+        {
+            string joined = string.Format(LM.Get("class_rising_allies_history"), className, ClassMovementSystem.Names(allies));
+            empire.RecordHistory(directContent: joined, actorId: rebel.RulerPerson().Id, kingdomId: rebel.id);
+            EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(joined, empire.CoreKingdom);
+        }
+
         FiscalDiagnostics.Count("阶层起义");
         RebellionStartupService.RaiseUprisingMilitia(rebel, grievance / 100f);
         int defected = DefectCoreSoldiers(empire, rebel, socialClass, grievance);
+        // 入伙的阶级也有人倒戈，少一半
+        foreach (SocialClass ally in allies)
+            defected += DefectCoreSoldiers(empire, rebel, ally, 0.5f * ClassRules.Get(state.class_grievances, ally));
         if (defected > 0)
         {
             string defection = string.Format(LM.Get("institution_social_rebellion_defection_history"), defected,
@@ -2406,6 +2467,9 @@ public static partial class InstitutionSystem
         float current = state.class_grievances.TryGetValue(socialClass, out float grievance) ? grievance : 0f;
         state.class_grievances[socialClass] = rebelsWon ? 18f : centralWon ? current * 0.35f : current * 0.55f;
         if (rebelsWon) empire.AddMandate(-15);
+        // 赢了得势、压人的失势；输了一时抬不起头(见 ClassMovementSystem.Settled)
+        if (rebelsWon || centralWon)
+            ClassMovementSystem.Settled(state.classes, socialClass, warData.institution_social_rebellion_allies, rebelsWon);
 
         string className = LM.Get($"class_{socialClass}");
         string key = rebelsWon
@@ -2432,11 +2496,9 @@ public static partial class InstitutionSystem
     {
         var result = new InstitutionPoliticalBalance();
         if (realm == null || node?.politics == null) return result;
-        classShares ??= BuildClassShares(realm);
-        foreach (KeyValuePair<SocialClass, float> pair in classShares)
+        // 看势力不看人头(见 ClassPowerSystem)：贵族、官僚人少分量重
+        foreach (KeyValuePair<SocialClass, float> pair in ClassPowerSystem.Shares(realm, classShares))
         {
-            // 阶级项乘 300 而不是 100：人口里贵族、官僚这类关键阶级的占比通常只有个位数百分点，
-            // 按 100 折算的话阶级构成在总分里几乎看不出来，全被派系占比盖住了。
             if (node.politics.support_classes.TryGetValue(pair.Key, out float support))
                 result.Support += pair.Value * support * 300f;
             if (node.politics.oppose_classes.TryGetValue(pair.Key, out float oppose))
@@ -2484,10 +2546,7 @@ public static partial class InstitutionSystem
     public static float GetClassContribution(InstitutionRealm realm, SocialClass socialClass, float weight,
         Dictionary<SocialClass, float> classShares = null)
     {
-        if (realm == null) return 0f;
-        classShares ??= BuildClassShares(realm);
-        float share = classShares.TryGetValue(socialClass, out float value) ? value : 0f;
-        return share * weight * 300f;
+        return realm == null ? 0f : ClassRules.Get(ClassPowerSystem.Shares(realm, classShares), socialClass) * weight * 300f;
     }
 
     // 同一类别可以有好几个派系(朋党：宽政派、节用派都算绥靖)，要逐个加总，与 CalculatePoliticalBalance 一致。

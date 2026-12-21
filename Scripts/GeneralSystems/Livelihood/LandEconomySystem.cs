@@ -345,6 +345,9 @@ public static class LandEconomySystem
         if (!warData.peasant_land_rebellion) return;
         Kingdom rebel = war.getMainAttacker() ?? World.world?.kingdoms?.get(warData.peasant_land_rebellion_kingdom_id);
         bool won = winner == WarWinner.Attackers && rebel != null && !rebel.isRekt();
+        // 打赢打输，农民与压他的人此后的声势不一样(见 ClassMovementSystem.Settled)。全国性的阶层起义已在 ResolveSocialRebellion 结过
+        if ((won || winner == WarWinner.Defenders) && warData.institution_social_rebellion_empire_id < 0)
+            ClassMovementSystem.PeasantWarEnded(rebel, World.world?.kingdoms?.get(warData.peasant_land_rebellion_origin_kingdom_id), won);
         if (won)
         {
             OpenPrivateLandMarket(rebel, redistribute: true, revolutionary: true);
@@ -932,6 +935,8 @@ public static class LandEconomySystem
         RisenRealms.CanRise(city.kingdom) &&
         CityStabilitySystem.CanRise(city) &&
         ratio >= EffectiveRebellionThreshold(city) &&
+        // 头上的地主、贵族、官府压得住就反不起来(见 ClassMovementSystem)
+        ClassMovementSystem.CommonersCanRise(city.kingdom, Mathf.Max(HarshRuleSystem.GetRealmBurden(city.kingdom), ratio * 200f)) &&
         (!city.kingdom.getWars().Any() || DynasticCycleSystem.InCrisis(city.kingdom.GetEmpire()) || RealmStrain.InCrisis(city.kingdom));
 
     private static bool TryStartPeasantLandRebellion(City city, float ratio)
@@ -988,6 +993,8 @@ public static class LandEconomySystem
     {
         if (city == null || city.isRekt() || city.kingdom == null || city.kingdom.isRekt() || city == city.kingdom.capital ||
             !RisenRealms.CanRise(city.kingdom) || !CityStabilitySystem.CanRise(city)) return null;
+        // 饿到这份上，差不多人人都肯跟着走，只有头上压得极重才反不起来
+        if (!ClassMovementSystem.CommonersCanRise(city.kingdom, 70f + 5f * years)) return null;
         if (!ModernStability.PassRebellionGate(city.kingdom)) return null;
         CityExtension.CityExtraData data = EnsureData(city);
         int cooldown = disaster ? DisasterRebellionCooldownYears : RebellionCooldownYears;

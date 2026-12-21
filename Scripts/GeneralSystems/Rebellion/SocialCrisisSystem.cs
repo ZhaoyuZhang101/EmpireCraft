@@ -42,13 +42,19 @@ public static class SocialCrisisSystem
     }
 
     // 每年每个帝国算一次全境快照(抽样不超过 SampleCities 座城)
-    public static Snapshot Capture(Empire empire)
+    public static Snapshot Capture(Empire empire) =>
+        Capture(empire?.CoreKingdom, empire?.kingdoms_list, empire == null ? RulerQualitySystem.Grade.Average : RulerQualitySystem.Of(empire));
+
+    // 独立王国：只看本国
+    public static Snapshot Capture(Kingdom kingdom) =>
+        Capture(kingdom, new[] { kingdom }, kingdom == null ? RulerQualitySystem.Grade.Average : RulerQualitySystem.Of(kingdom));
+
+    private static Snapshot Capture(Kingdom core, IEnumerable<Kingdom> realms, RulerQualitySystem.Grade ruler)
     {
         var snapshot = new Snapshot();
-        Kingdom core = empire?.CoreKingdom;
         if (core == null || core.isRekt()) return snapshot;
         snapshot.Tax = Mathf.Clamp(((float)core.GetTaxRate() - 0.25f) * 100f, -10f, 50f);
-        snapshot.Tyranny = RulerQualitySystem.Of(empire) switch
+        snapshot.Tyranny = ruler switch
         {
             RulerQualitySystem.Grade.Tyrant => 30f,
             RulerQualitySystem.Grade.Fatuous or RulerQualitySystem.Grade.Dissolute => 12f,
@@ -56,7 +62,7 @@ public static class SocialCrisisSystem
         };
         snapshot.Landless = Mathf.Min(1f, LandEconomySystem.GetRealmLandlessRatio(core));
         var cities = new List<City>();
-        foreach (Kingdom kingdom in empire.kingdoms_list)
+        foreach (Kingdom kingdom in realms)
             if (kingdom?.cities != null)
                 foreach (City city in kingdom.cities)
                     if (city != null && !city.isRekt()) cities.Add(city);
@@ -128,7 +134,8 @@ public static class SocialCrisisSystem
         state.class_mobilization ??= new Dictionary<SocialClass, float>();
         state.class_mobilization.TryGetValue(socialClass, out float mobilization);
         float legitimacyFactor = legitimacy < 0 ? 1f : 1.5f - Mathf.Clamp(legitimacy, 0, 100) / 100f;
-        float change = grievance >= 50f ? (grievance - 50f) * 0.6f * legitimacyFactor : -15f;
+        // 闹了多年没人理的，组织得更快(见 ClassMovementSystem)
+        float change = grievance >= 50f ? (grievance - 50f) * 0.6f * legitimacyFactor * ClassMovementSystem.MobiliseFactor(state, socialClass) : -15f;
         // 驻军镇压(每城最多约 20 + 恐惧)：只压动员
         change -= suppression * 0.5f;
         mobilization = Mathf.Clamp(mobilization + change, 0f, 100f);

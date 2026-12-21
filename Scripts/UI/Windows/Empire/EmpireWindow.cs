@@ -356,8 +356,15 @@ namespace EmpireCraft.Scripts.UI.Windows
             public int overview;
         }
 
-        // 返回时总览停在原来那一签
-        private int _pendingOverview;
+        // 打开时总览停在哪一签：返回的停在原来那一签，阶级图层点过来的看民情
+        private static int _pendingOverview;
+
+        public static void OpenPeople(Empire empire)
+        {
+            if (empire?.CoreKingdom == null || empire.isRekt()) return;
+            _pendingOverview = Shell.Pages.EmpireSummaryPage.People;
+            Open(empire, Overview);
+        }
 
         public object CaptureBackState() => new BackState { empire = _empire, tab = _page, overview = _summary?.Tab ?? 0 };
 

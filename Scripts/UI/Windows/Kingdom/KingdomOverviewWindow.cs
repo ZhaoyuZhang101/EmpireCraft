@@ -44,7 +44,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
 
     private Kingdom _kingdom;
     private string _page = Summary;
-    // 总览的小页(0 概要、1 实力、2 民生)
+    // 总览的小页(0 概要、1 实力、2 民生、3 民情)
     private int _tab;
     // 律法页看律法还是量刑天平(用户 2026-11-10 选"律法页加天平分页")
     private List<War> _wars = new();
@@ -64,12 +64,15 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
     private AnnalsPage _annals;
     private AiRulerPage _ai;
     private AudiencePage _audience;
+    private ClassBoard _classes;
 
     public Kingdom ShellRealm => Alive(_kingdom) ? _kingdom : null;
 
     public static void Open(Kingdom kingdom) => Open(kingdom, null);
 
-    public static void Open(Kingdom kingdom, string page)
+    public static void Open(Kingdom kingdom, string page) => Open(kingdom, page, 0);
+
+    private static void Open(Kingdom kingdom, string page, int tab)
     {
         if (kingdom?.data == null || kingdom.isRekt()) return;
         if (page != null && Moved(kingdom, page) is { } elsewhere)
@@ -79,11 +82,14 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         }
         _pending = kingdom.id;
         _pendingPage = page;
-        _pendingTab = 0;
+        _pendingTab = tab;
         SelectedMetas.selected_kingdom = kingdom;
         SelectedObjects.setNanoObject(kingdom);
         ScrollWindow.showWindow(nameof(KingdomOverviewWindow));
     }
+
+    // 直接打开民情页(阶级图层点过来)
+    public static void OpenPeople(Kingdom kingdom) => Open(kingdom, null, Mood);
 
     public static void OpenMilitary(Kingdom kingdom, IEnumerable<long> focusCorps = null, long focusCity = -1L)
     {
@@ -213,8 +219,12 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         OpenPage(Summary);
     }
 
-    private (string text, bool on, UnityAction action)[] Tabs() => new[] { "realm_tab_brief", "kov_strength", "realm_tab_people" }.Select((key, i) =>
-        (LM.Get(key), i == _tab, (UnityAction)(() => OpenTab(i)))).ToArray();
+    private const int Mood = 3;
+
+    // 民情(阶级那座台)只给自己做主的王国：在帝国里的看帝国那一份，附庸不跟着年结
+    private (string text, bool on, UnityAction action)[] Tabs() => new[] { ("realm_tab_brief", 0), ("kov_strength", 1), ("empire_overview_tab_people", Mood), ("realm_tab_people", 2) }
+        .Where(tab => tab.Item2 != Mood || InstitutionRealm.IsSovereignKingdom(_kingdom))
+        .Select(tab => (LM.Get(tab.Item1), tab.Item2 == _tab, (UnityAction)(() => OpenTab(tab.Item2)))).ToArray();
 
     // ───────── 翻页 ─────────
     private void OpenPage(string page)
@@ -264,7 +274,9 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
                     _military.Draw(_shell, kingdom, new[] { kingdom }, _focusCorps, _focusCity);
                     break;
                 default:
+                    if (_tab == Mood && !InstitutionRealm.IsSovereignKingdom(kingdom)) _tab = 0;
                     if (_tab == 1) RealmStrengthPage.Draw(_shell, kingdom, _wars, Tabs());
+                    else if (_tab == Mood) (_classes ??= new ClassBoard(() => OpenPage(Summary))).Draw(_shell, kingdom, Tabs());
                     else if (_tab == 2) RealmStrengthPage.DrawPeople(_shell, kingdom, Tabs(), () => OpenPage(Summary));
                     else _summary.Draw(_shell, kingdom, _wars, Standing(kingdom), Tabs());
                     break;

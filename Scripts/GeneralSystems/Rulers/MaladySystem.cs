@@ -235,7 +235,9 @@ public static class MaladySystem
     }
 
     // 武备废弛：兵籍虚冒、军户逃亡，可征之兵(兵源)打折(见 CorpsSystem.Mobilize、CityPopulationSystem.WarPotential)
-    public static float LevyFactor(Kingdom kingdom) => 1f - LevyPenalty * Severity(EmpireOf(kingdom), Military);
+    // 贵族按兵不出、军士闹饷另打一折(见 ClassMovementSystem.LevyFactor)
+    public static float LevyFactor(Kingdom kingdom) =>
+        (1f - LevyPenalty * Severity(EmpireOf(kingdom), Military)) * ClassMovementSystem.LevyFactor(kingdom);
 
     // 武备废弛：操练荒疏，组织度上限压低、休整恢复变慢(见 CorpsSystem.Recover)
     public static float OrgCeiling(Kingdom kingdom) => 100f - OrgCapPenalty * Severity(EmpireOf(kingdom), Military);

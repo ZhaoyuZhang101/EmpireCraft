@@ -779,6 +779,32 @@ public static class EmpireCraftNamePlateLibrary
         AssetManager.nameplates_library.map_modes_nameplates[assetGentry.map_mode] = assetGentry;
         AssetManager.nameplates_library.dict["Gentry"] = assetGentry;
 
+        // 阶级图层：每国国都上一枚，挂当家(或最怨)那个阶级的图标与名字，颜色就是图例(见 ClassMap)
+        NameplateAsset assetClass = new NameplateAsset
+        {
+            id = "plate_class",
+            path_sprite = "ui/nameplates/nameplate_kingdom",
+            map_mode = MetaTypeExtension.Class,
+            padding_left = 8,
+            padding_right = 8,
+            padding_top = -2,
+            action_main = (manager, asset) =>
+            {
+                if (!IsNameplateReady) return;
+                TerritoryLabelRenderer.HideAll();
+                int mode = EmpireCraftMetaTypeLibrary.socialClass?.getZoneOptionState() ?? 0, shown = 0;
+                foreach ((City city, SocialClass social, EmpireCraft.Scripts.Layer.ClassMap.Reading reading) in EmpireCraft.Scripts.Layer.ClassMap.Plates(mode))
+                {
+                    if (!isWithinCamera(city.city_center)) continue;
+                    if (shown++ >= asset.max_nameplate_count) break;
+                    ShowTextForCity(manager.prepareNext(asset, city), city, social.ToTranslate(), reading.Band(mode).getColor(),
+                        SpriteTextureLoader.getSprite(EmpireCraft.Scripts.Layer.ClassMap.IconPath(social)), city.kingdom.cities.Count);
+                }
+            }
+        };
+        AssetManager.nameplates_library.map_modes_nameplates[assetClass.map_mode] = assetClass;
+        AssetManager.nameplates_library.dict["Class"] = assetClass;
+
         // 邦交图层(原版同盟图层改的，见 Layer.RelationMap)：按阵营时一家一枚牌子挂在为首之国，按关系时各国一枚、名字前一个字标关系；
         // 牌子带国旗，底色同地块
         NameplateAsset assetRelation = new NameplateAsset

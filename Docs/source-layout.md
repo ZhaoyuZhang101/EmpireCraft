@@ -38,6 +38,7 @@
 | `Court` | 朝堂、清议、朋党、官阶、科举、腐败 |
 | `EmpireLaw` | 律法、量刑、罪案 |
 | `Factions` | 派系与诉求 |
+| `Classes` | 阶级势力、时代潮、平日的闹法与联合、安抚(数在根目录 `ClassRules.json`) |
 | `Decisions` | 决议与大政 |
 | `Empires` | 立国称帝、天下、法理、统一、分治、南渡、多京、霸府时局(`HegemonCourt.*`，规则在根目录 `HegemonRules.json`)、区域霸业(`UnificationSystem.Hegemony`，规则在根目录 `RegionHegemonyRules.json`) |
 | `Vassals` | 附庸、分封、羁縻、朝贡，高寒高原之国的称臣受封(规则在根目录 `PlateauRules.json`) |

@@ -126,6 +126,7 @@ public static partial class InstitutionSystem
         state.last_update_timestamp = now;
 
         Dictionary<SocialClass, float> shares = BuildClassShares(realm);
+        UpdateKingdomUnrest(realm, shares, elapsedYears);
         TickKingdomCourt(realm, shares, elapsedYears);
         SyncSharedEffects(realm);
         SyncGrantedTraits(realm);
@@ -139,6 +140,24 @@ public static partial class InstitutionSystem
         }
         if (state.active_reform != null) AdvanceReform(realm, shares, elapsedYears);
         else TryStartAiReform(realm, shares);
+    }
+
+    // 独立王国的阶级与怨气(以前阶层怨气只有帝国结算)：势力、时代、平日的闹法与朝廷应对都照帝国，
+    // 只是不走全国性的阶层起义——王国的民变仍由苛政、无地、饥荒那几条路出，看它自己的积弊(见 RealmStrain)
+    private static void UpdateKingdomUnrest(InstitutionRealm realm, Dictionary<SocialClass, float> shares, float years)
+    {
+        InstitutionEmpireState state = realm.State;
+        if (InstitutionDefinitionRegistry.Global.social_unrest?.enabled != true || state == null) return;
+        SocialCrisisSystem.Snapshot living = SocialCrisisSystem.Capture(realm.Kingdom);
+        state.social_suppression = living.Suppression;
+        state.avg_city_stability = living.Stability;
+        state.arrears_months = living.ArrearsMonths;
+        Dictionary<SocialClass, float> people = ClassPowerSystem.WithSoldiers(realm, shares);
+        ClassPowerSystem.Settle(realm, people);
+        SettleGrievances(realm, people, living, 0f, RealmStrain.InCrisis(realm.Kingdom), 0f, years);
+        foreach (SocialClass social in ClassRules.All)
+            SocialCrisisSystem.UpdateMobilization(state, social, ClassRules.Get(state.class_grievances, social), -1, state.social_suppression);
+        ClassMovementSystem.Settle(realm, years);
     }
 
     // 简化朝堂的年度结算：阶层支持演变、派系占比对上本国政体的派系；全零时按阶层势力播种，

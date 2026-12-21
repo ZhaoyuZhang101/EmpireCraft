@@ -107,6 +107,8 @@ public static class WarExtension
         public SocialClass institution_social_rebellion_class = SocialClass.Peasant;
         public string institution_social_rebellion_cause = "";
         public float institution_social_rebellion_grievance;
+        // 跟着带头阶级一同起事的
+        public global::System.Collections.Generic.List<SocialClass> institution_social_rebellion_allies;
         public long republic_revolution_empire_id = -1L;
         public string republic_revolution_party_id = "";
         public string republic_revolution_party_name = "";

@@ -512,15 +512,7 @@ public static partial class TerminalHost
     };
 
     // 怨从哪来：制度的写制度名，日子难过的写缘由
-    private static string GrievanceCause(InstitutionRealm realm, SocialClass social)
-    {
-        if (!realm.State.class_grievance_causes.TryGetValue(social, out string cause) || string.IsNullOrEmpty(cause)) return "";
-        if (cause.StartsWith("material:", StringComparison.Ordinal)) return LM.Get("tref_cause_" + cause.Substring(9));
-        if (cause.StartsWith("regression:", StringComparison.Ordinal)) return LM.Get("tref_cause_regression");
-        if (cause == "constitution") return LM.Get("tref_cause_constitution");
-        InstitutionNodeConfig node = InstitutionDefinitionRegistry.Get(cause);
-        return node == null ? "" : InstitutionSystem.GetNodeName(node, realm.Culture);
-    }
+    private static string GrievanceCause(InstitutionRealm realm, SocialClass social) => InstitutionSystem.ShortGrievanceCause(realm, social);
 
     private static JObject FolkJson(Seat seat, string pick)
     {
@@ -531,7 +523,7 @@ public static partial class TerminalHost
         var json = new JObject { ["off"] = bar == null ? null : LM.Get(bar), ["mark"] = InstitutionDefinitionRegistry.Global.social_unrest.rebellion_threshold };
         if (!realm.IsEmpire)
         {
-            // 独立小国不分阶层记怨(阶层怨气只有帝国逐年结算)，看各城民心
+            // 独立小国看各城民心
             json["towns"] = new JArray(core.getCities().Where(city => city != null && !city.isRekt()).Select(city => (city, loyalty: city.getLoyalty())).OrderBy(item => item.loyalty).Take(12)
                 .Select(item => new JObject { ["n"] = item.city.GetCityName(), ["v"] = item.loyalty }));
             json["burden"] = Mathf.RoundToInt(PopularGrievance.Index(core));
@@ -592,18 +584,9 @@ public static partial class TerminalHost
             return;
         }
         Spend(seat.Realm, TerminalReformRules.Price(act.cost, CityCount(seat.Realm)), TreasuryCategory.Welfare);
-        Aggrieve(state, social, act.grievance);
-        foreach (KeyValuePair<string, float> pair in act.others)
-            if (Enum.TryParse(pair.Key, out SocialClass other) && other != social) Aggrieve(state, other, pair.Value);
-        if (act.mobilization != 0f && state.class_mobilization != null && state.class_mobilization.TryGetValue(social, out float gathered))
-            state.class_mobilization[social] = Mathf.Clamp(gathered + act.mobilization, 0f, 100f);
+        ClassSoothing.Apply(state, act, social);
         ReformBook.Wait(seat.Realm, $"s_{act.id}_{social}", MonthNow() + act.wait_months);
         DipNote(seat, DipF("tref_r_s_" + id, social.ToTranslate()), true);
-    }
-
-    private static void Aggrieve(InstitutionEmpireState state, SocialClass social, float delta)
-    {
-        if (state.class_grievances.TryGetValue(social, out float value)) state.class_grievances[social] = InstitutionRules.Clamp100(value + delta);
     }
 
     // ───────── 发令 ─────────

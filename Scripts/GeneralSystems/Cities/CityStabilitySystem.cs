@@ -202,7 +202,7 @@ public static class CityStabilitySystem
         bool famine = CityPopulationSystem.AbstractPopulationEnabled
             ? CityPopulationSystem.GetGrowthFactors(city).Famine
             : households > 0 && city.getTotalFood() < households * 0.5f;
-        float grievance = empire == null ? 0f : InstitutionSystem.GetClassGrievances(empire).Values.DefaultIfEmpty(0f).Max();
+        float grievance = empire == null ? 0f : ClassRules.Config.Peak(InstitutionSystem.GetClassGrievances(empire));
         var state = city.GetOrCreate().stability;
         return new CityStabilityInput(city.CountLivingPopulation(), households, loyalty, legitimacy, corruption,
             sentiment, landless, grievance, famine, WorldLawLibrary.world_law_civ_army.isEnabled(),

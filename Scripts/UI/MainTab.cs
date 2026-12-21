@@ -546,12 +546,14 @@ internal static class MainTab
         foreach ((string id, string _, string icon) in PlateauPowers.Brushes)
             AddButton(PLATEAU_GROUP, Power(id, "ui/icons/" + icon, setTip: true));
 
-        // ---- 民生：财富图层(红到绿：最穷到最富)、商品市场图层，人口增减与繁荣笔刷 ----
+        // ---- 民生：财富图层(红到绿：最穷到最富)、商品市场图层、阶级图层，人口增减与繁荣笔刷 ----
         // ---- 矿藏：矿产图层，各矿藏笔刷与清除矿藏(见 CityResourcePowers) ----
         AddButton(LIVELIHOOD_GROUP, FixFunctions.CreateLayerButton(MetaTypeExtension.Wealth,
             SpriteTextureLoader.getSprite("ui/icons/godpowers/wealth_layer"), maxOption: 3));
         AddButton(LIVELIHOOD_GROUP, FixFunctions.CreateLayerButton(MetaTypeExtension.Market,
             SpriteTextureLoader.getSprite("ui/icons/godpowers/market_layer"), maxOption: 3));
+        AddButton(LIVELIHOOD_GROUP, FixFunctions.CreateLayerButton(MetaTypeExtension.Class,
+            SpriteTextureLoader.getSprite("ui/icons/godpowers/class_layer"), maxOption: 2));
         AddButton(RESOURCE_BRUSH_GROUP, FixFunctions.CreateLayerButton(MetaTypeExtension.Mineral,
             SpriteTextureLoader.getSprite("ui/icons/resources/iconRes_coal")));
         foreach ((string powerId, string icon) in CityResourcePowers.Init())

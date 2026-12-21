@@ -336,6 +336,12 @@ public static class TreasurySystem
             amount -= hidden + fraud;
             if (amount <= 0) return;
         }
+        else if (TaxErosionSystem.IsTax(category))
+        {
+            // 独立王国没有积弊那一套，只扣阶级平日闹掉的(见 ClassMovementSystem)
+            amount -= Math.Min(amount, TaxErosionSystem.Round(amount * (double)ClassMovementSystem.TaxLoss(city.kingdom, category)));
+            if (amount <= 0) return;
+        }
         city.AddMoney(amount, category);
         // 城市征收环节的漏损只扣本期款项，并明确记为腐败支出。经手的是城主(纯净地图下是城官职上的纯数据人，见 CityLeaders)
         PersonView collector = city.LeaderPerson();

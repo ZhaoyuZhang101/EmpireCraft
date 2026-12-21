@@ -106,6 +106,8 @@ public sealed class InstitutionEmpireState
     public float avg_city_stability = -1f;
     public float arrears_months;
     public string social_quiet_reason = "";
+    // 各阶级的势力与动静(见 ClassPowerSystem、ClassMovementSystem)；旧档没有，第一次年结时补上
+    public ClassStruggleState classes;
     public double last_update_timestamp = -1d;
     public double last_ai_reform_attempt_timestamp = -1d;
     public double last_reform_completed_timestamp = -1d;
@@ -157,6 +159,7 @@ public static class InstitutionStateNormalizer
         state.class_grievance_causes ??= new Dictionary<SocialClass, string>();
         state.class_mobilization ??= new Dictionary<SocialClass, float>();
         state.social_quiet_reason ??= "";
+        ClassStruggleState.Normalize(state.classes);
         foreach (SocialClass socialClass in global::System.Enum.GetValues(typeof(SocialClass)))
         {
             if (!state.class_grievances.ContainsKey(socialClass)) state.class_grievances[socialClass] = 0f;

@@ -41,6 +41,9 @@ public class KingdomOverviewPatch : GamePatch
     {
         if (pFromNameplate && pNewNanoObject is City city && World.world?.getCachedMapMetaAsset()?.map_mode == MetaTypeExtension.Gentry)
             return !EmpireCraft.Scripts.Layer.GentryMap.Open(city);
+        // 阶级图层的铭牌：打开这一国的民情页(见 ClassMap.Open)
+        if (pFromNameplate && pNewNanoObject is City seat && World.world?.getCachedMapMetaAsset()?.map_mode == MetaTypeExtension.Class)
+            return !EmpireCraft.Scripts.Layer.ClassMap.Open(seat.kingdom);
         // 邦交图层的铭牌：换视角或打开这一家(见 RelationMap.ClickPlate)
         if (pFromNameplate && pNewNanoObject is Kingdom plate && EmpireCraft.Scripts.Layer.RelationMap.Active)
             return !EmpireCraft.Scripts.Layer.RelationMap.ClickPlate(plate);

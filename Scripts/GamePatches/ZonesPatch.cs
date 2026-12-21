@@ -150,6 +150,11 @@ public class ZonesPatch:GamePatch
             __result = MetaTypeExtension.AiRealm;
             return false;
         }
+        if (EmpireCraftMetaTypeLibrary.socialClass?.isActive(pCheckOnlyOption) == true)
+        {
+            __result = MetaTypeExtension.Class;
+            return false;
+        }
         __result = MetaType.City;
         return false;
     }

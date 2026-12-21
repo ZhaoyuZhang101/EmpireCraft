@@ -604,6 +604,19 @@ def obj_gentry(img):
     over(img, shade(rrect([106, 126, 150, 144], 3), RED, bevel=2, flat=True))
 
 
+def obj_class(img):
+    """阶级图层：三级高低不一的砖台，台上各站一人(大头短身，小尺寸也认得出)——中间最高的戴金冠、左边乌纱青袍、右边草笠褐衣。"""
+    for x0, y0, body, robe in ((8, 168, STEEL, JADE), (90, 118, BRASS, RED), (172, 204, WOOD, PARCH)):
+        over(img, shade(rrect([x0, y0, x0 + 76, 246], 3), body, bevel=9, gloss=0.5, grain=0.25))
+        cx = x0 + 38
+        over(img, shade(poly([(cx - 30, y0), (cx - 22, y0 - 40), (cx + 22, y0 - 40), (cx + 30, y0)]), robe, bevel=8))
+        over(img, shade(ellipse([cx - 25, y0 - 84, cx + 25, y0 - 34]), PARCH, bevel=8))
+    over(img, shade(poly([(98, 52), (98, 14), (113, 30), (128, 6), (143, 30), (158, 14), (158, 52)]), GOLD, bevel=6, gloss=1.0))
+    over(img, shade(rrect([18, 78, 74, 106], 8), LACQ, bevel=6))
+    over(img, shade(rrect([0, 92, 92, 102], 4), LACQ, bevel=4))
+    over(img, shade(poly([(168, 142), (210, 100), (252, 142)]), GOLD, bevel=7, grain=0.3))
+
+
 def obj_sentencing(img):
     """量刑天平(律法页的天平分页)：乌木底座、铁立柱、旧铜横梁向左倾，两只铜盘以链悬挂；
     左盘压一枚朱红官印(罪责)，右盘搁一卷骨白文书(情面)。揭发罪行的计谋用的是端平的 obj_scales"""
@@ -1397,6 +1410,7 @@ GODPOWERS = {
     "market_layer": (obj_market, None),
     "governance_layer": (obj_governance, None),
     "gentry_layer": (obj_gentry, None),
+    "class_layer": (obj_class, None),
     "zhou_conference": (obj_banners, "plus"),
     "zhou_bestow": (obj_ding, "up"),
     "zhou_advance": (obj_calendar, "arrow"),

@@ -38,9 +38,10 @@ internal static class RadianceLayers
         city != null && !city.isRekt() && city.data != null && !AncientWarfareCompatibility.OwnsObject(city) &&
         city.kingdom != null && !city.kingdom.wild;
 
-    // smooth：接进平滑国界(见 LegendLayers)；邦交、AI 势力图层按国取归属，另有自己的接法
+    // smooth：接进平滑国界(见 LegendLayers)；邦交、AI 势力、阶级图层按国取归属，另有自己的接法。
+    // byCity：第二种显示模式是不是按城市边界(阶级图层的第二种是换一样东西看，照旧只描交界)
     public static void Configure(MetaTypeAsset asset, global::System.Func<City, (string key, RadianceMapColor color)> bucketOf,
-        string tooltipType, bool smooth = true)
+        string tooltipType, bool smooth = true, bool byCity = true)
     {
         asset.draw_zones = (MetaZoneDrawAction)(meta =>
         {
@@ -55,7 +56,7 @@ internal static class RadianceLayers
             bool Border(TileZone neighbour, City city, string key)
             {
                 City other = neighbour?.city;
-                return mode != 0 ? other != city : Key(other) != key;
+                return byCity && mode != 0 ? other != city : Key(other) != key;
             }
             foreach (City city in World.world.cities)
             {

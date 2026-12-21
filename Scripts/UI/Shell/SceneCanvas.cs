@@ -277,7 +277,8 @@ public sealed class SceneCanvas
     }
 
     // 画好了贴到页面上；返回同样大小的一块，人和牌子往上摆(坐标仍是参考稿像素)
-    public Pane Place(Pane page, float x, float y, float width, float height)
+    // framed：外面描不描黑边(叠在别的画布上的那层不描)
+    public Pane Place(Pane page, float x, float y, float width, float height, bool framed = true)
     {
         var flipped = new Color32[_cells.Length];
         for (int row = 0; row < H; row++) Array.Copy(_cells, row * W, flipped, (H - 1 - row) * W, W);
@@ -290,7 +291,7 @@ public sealed class SceneCanvas
         stage.Picture(art, 0f, 0f, width, height, keepAspect: false);
         // 子件总压在本块自己的填色上面，所以另开一层给页面摆东西，填色才不会被底图盖住
         Pane over = stage.Sub(0f, 0f, width, height, "Over");
-        over.Outline(0f, 0f, width, height, ShellColors.CardEdge);
+        if (framed) over.Outline(0f, 0f, width, height, ShellColors.CardEdge);
         return over;
     }
 }

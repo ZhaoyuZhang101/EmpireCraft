@@ -129,7 +129,7 @@ public static class ProvincialCollapseSystem
         float legitimacy = Mathf.Clamp01((50f - empire.Legitimacy) / 40f);
         float strain = excludeStrain ? 0f : Mathf.Clamp01((DynasticCycleSystem.GetPressure(empire) - 40f) / 40f);
         float fiscal = EmpireBankruptcySystem.IsBankrupt(empire) ? 0.6f : 0f;
-        float grievance = Mathf.Clamp01((InstitutionSystem.GetClassGrievances(empire).Values.DefaultIfEmpty(0f).Max() - 60f) / 40f);
+        float grievance = Mathf.Clamp01((ClassRules.Config.Peak(InstitutionSystem.GetClassGrievances(empire)) - 60f) / 40f);
         // 权臣、外戚篡位登基，十年内人心未附
         float usurped = empire.HasEmperorPerson() && empire.data.minister_usurper_id == empire.EmperorPerson.Id &&
                         empire.data.newEmperor_timestamp >= 0d && Date.getYearsSince(empire.data.newEmperor_timestamp) < 10

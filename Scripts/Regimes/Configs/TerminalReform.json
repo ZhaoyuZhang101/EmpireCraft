@@ -14,9 +14,9 @@
     { "id": "free", "icon": "broken_chain", "classes": ["Slave"], "grievance": -18, "others": { "SlaveOwner": 12 }, "wait_months": 24 },
     { "id": "pay", "icon": "ingots", "classes": ["Army", "Banner"], "cost": 22, "grievance": -20, "wait_months": 24 },
     { "id": "honour", "icon": "gentry", "classes": ["Noble", "Landlord", "SlaveOwner"], "grievance": -16, "others": { "Peasant": 6, "Officer": 4 }, "wait_months": 24 },
-    { "id": "waive", "icon": "market", "classes": ["Merchant", "Citizen"], "cost": 18, "grievance": -18, "wait_months": 24 },
-    { "id": "hours", "icon": "calendar", "classes": ["Labour"], "grievance": -18, "others": { "Merchant": 10 }, "wait_months": 24 },
-    { "id": "promote", "icon": "hu", "classes": ["Officer"], "cost": 16, "grievance": -16, "wait_months": 24 },
+    { "id": "waive", "icon": "market", "classes": ["Merchant", "Citizen", "Capitalist"], "cost": 18, "grievance": -18, "wait_months": 24 },
+    { "id": "hours", "icon": "calendar", "classes": ["Labour"], "grievance": -18, "others": { "Merchant": 10, "Capitalist": 14 }, "wait_months": 24 },
+    { "id": "promote", "icon": "hu", "classes": ["Officer", "Intellectual"], "cost": 16, "grievance": -16, "wait_months": 24 },
     { "id": "guard", "icon": "swords", "grievance": 8, "mobilization": -45, "wait_months": 12 }
   ],
   "invite_cost": 12,

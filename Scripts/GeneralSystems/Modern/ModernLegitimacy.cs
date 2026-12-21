@@ -115,6 +115,8 @@ public static class ModernLegitimacy
         // 恶性通胀、两年内废过债、厌战深(见 MonetarySystem、PostwarSystem)
         MonetarySystem.LegitimacyItems(empire, items);
         PostwarSystem.LegitimacyItems(empire, items);
+        int petition = ClassMovementSystem.LegitimacyPenalty(empire);
+        if (petition != 0) items.Add(("mandate_class_petition", petition));
         int street = HarshRuleSystem.LegitimacyPenalty(empire);
         if (street != 0) items.Add(("legitimacy_street_unrest", street));
         if (HarshRuleSystem.RecentlyRepressed(empire)) items.Add(("legitimacy_repression", Repression));
