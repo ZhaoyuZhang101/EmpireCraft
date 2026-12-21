@@ -1081,7 +1081,7 @@ public static partial class CorpsSystem
             Disband(kingdom, empty);
         bool war = IsAtWar(kingdom);
         bool unpaid = Unpaid(kingdom);
-        // 渡海先遣军(见 Detach)：仗打完、或回到驻地待命，并回原军；原军没了就自成一军
+        // 渡海先遣军(见 Detach)：仗打完、或回到驻地待命，并回原军；原军没了就自成一军。边镇来入援的(见 SuppressionSystem)走到本镇跟前就并
         foreach (CorpsData part in list.Where(corps => corps.parent_id >= 0).ToList())
         {
             CorpsData parent = list.FirstOrDefault(corps => corps.id == part.parent_id && corps.parent_id < 0);
@@ -1093,7 +1093,7 @@ public static partial class CorpsSystem
             }
             // 先锋营打着仗不并回(见 EnsureVanguard)，仗打完同先遣军一样并回原军
             if (part.vanguard && war) continue;
-            bool back = part.task == "reserve" && !part.embarked && Zone(part) is TileZone at && at == Home(part)?.getTile()?.zone;
+            bool back = part.task == "reserve" && !part.embarked && Zone(part) is TileZone at && (at == Home(part)?.getTile()?.zone || part.relief && ZoneDistance(at, Zone(parent)) <= SuppressionRules.Config.muster_zones);
             if (back || !war && part.task is not ("attack" or "defend")) Rejoin(kingdom, parent, part);
         }
         FormationSystem.EnsureAll(kingdom, list);

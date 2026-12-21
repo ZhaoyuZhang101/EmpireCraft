@@ -205,7 +205,7 @@ public static partial class FrontSystem
                 // 本来就往这里来的不论远近
                 if (corps.sector_city_id == city.id && corps.task == (hostile ? "attack" : "defend")) distance = Mathf.Min(distance, reach) - reach;
                 if (distance > reach || distance >= nearest || !FormationSystem.WithinReach(corps, city) ||
-                    hostile && MusterSystem.Mustering(kingdom, city.kingdom) || !CorpsSystem.SameLand(at, site) || !Walkable(kingdom, corps, site)) continue;
+                    hostile && MusterSystem.Mustering(kingdom, city.kingdom) || SuppressionSystem.BarsBattle(kingdom, corps, city, site, hostile) || !CorpsSystem.SameLand(at, site) || !Walkable(kingdom, corps, site)) continue;
                 best = battle;
                 bestCity = city;
                 attacking = hostile;

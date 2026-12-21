@@ -108,6 +108,7 @@
         }
       },
       "features": {
+        "field_army": 1,
         "army_standing": 1,
         "army_mobilization": 0.2
       }
@@ -817,6 +818,7 @@
     {
       "id": "huaxia_military_garrison", "requires_techs": ["standing_army"],
       "features": {
+        "field_army": 1,
         "army_prefecture": 1,
         "army_mobilization": 0.12
       },
@@ -866,6 +868,97 @@
           "faction": "攘夷"
         }
       ]
+    },
+    {
+      "id": "huaxia_border_garrison",
+      "requires_techs": [
+        "standing_army"
+      ],
+      "features": {
+        "border_posts": 1
+      },
+      "name_key": "institution_huaxia_border_garrison",
+      "description_key": "institution_huaxia_border_garrison_desc",
+      "branch": "military",
+      "advancement": 5,
+      "requires": [
+        "huaxia_merit_ranks"
+      ],
+      "research": {
+        "mandate_required": 50
+      },
+      "reform": {
+        "base_progress_per_year": 8.0,
+        "minimum_years": 8,
+        "force_radicalism": 18.0
+      },
+      "resistance": {
+        "base_radicalism": 8.0,
+        "rebellion_threshold": 76.0
+      },
+      "politics": {
+        "support_classes": {
+          "Army": 1.0,
+          "Peasant": 0.3
+        },
+        "oppose_classes": {
+          "Noble": 0.4
+        },
+        "support_factions": {
+          "攘夷": 1.2
+        },
+        "oppose_factions": {
+          "绥靖": 0.6
+        }
+      },
+      "effects_on_complete": []
+    },
+    {
+      "id": "huaxia_border_relief",
+      "requires_techs": [
+        "standing_army",
+        "postal_roads"
+      ],
+      "features": {
+        "border_relief": 1
+      },
+      "name_key": "institution_huaxia_border_relief",
+      "description_key": "institution_huaxia_border_relief_desc",
+      "branch": "military",
+      "advancement": 6,
+      "requires": [
+        "huaxia_border_garrison"
+      ],
+      "research": {
+        "mandate_required": 60
+      },
+      "reform": {
+        "base_progress_per_year": 7.0,
+        "minimum_years": 8,
+        "force_radicalism": 18.0
+      },
+      "resistance": {
+        "base_radicalism": 8.0,
+        "rebellion_threshold": 76.0
+      },
+      "politics": {
+        "support_classes": {
+          "Army": 0.8,
+          "Noble": 0.3
+        },
+        "oppose_classes": {
+          "Peasant": 0.5
+        },
+        "support_factions": {
+          "尊王": 1.0,
+          "攘夷": 0.4
+        },
+        "oppose_factions": {
+          "诸侯": 0.8,
+          "僭主": 0.6
+        }
+      },
+      "effects_on_complete": []
     },
     {
       "id": "huaxia_prefecture_county_bureaucracy", "requires_techs": ["bureaucracy", "postal_roads"],
@@ -918,6 +1011,7 @@
       ],
       "regime": "LvLing",
       "features": {
+        "local_reinforcement": 1,
         "state_granary": 1,
         "vassal_authority": 100,
         "claim_reform:转天朝制度": 1,
@@ -1136,6 +1230,7 @@
     {
       "id": "huaxia_warlord_succession", "requires_techs": ["standing_army"],
       "features": {
+        "border_posts": 1,
         "army_regional": 1
       },
       "name_key": "institution_huaxia_warlord_succession",
@@ -1612,6 +1707,7 @@
     {
       "id": "huaxia_recruited_army", "requires_techs": ["standing_army"],
       "features": {
+        "field_army": 1,
         "army_standing": 1,
         "army_mobilization": 0.13
       },

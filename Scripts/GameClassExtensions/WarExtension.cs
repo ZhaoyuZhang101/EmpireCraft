@@ -81,6 +81,8 @@ public static class WarExtension
         // 叛乱初起的集结期(月，-1 = 还没掷定)与是否已记"集结完毕"(见 MusterSystem)
         public int muster_months = -1;
         public bool muster_done;
+        // 平叛分级调兵到了哪一步(见 SuppressionSystem)；不是叛乱、陆路走不到的为空
+        public EmpireCraft.Scripts.Data.SuppressionState suppression;
         // 制度改革叛乱快照。战争结束时即使政体/派系已经改变，仍能还原叛乱原因。
         // 不奉诏战争：抗命的封国、它自立的嗣君、天子改立的人选。
         public long investiture_vassal_kingdom_id = -1L;

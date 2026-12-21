@@ -34,6 +34,8 @@
 | --- | --- | --- |
 | 草原警报 | 邻近草原的压力过 20 渐响，到 40(起兵门槛)响满：那一边边患加重、平时多征兵；中央往成员国最吃紧的边城增兵，至多两支；打着别国时先扣下这一两支再上前线，草原已经打进来或存亡之际不扣 | `NomadRaidSystem.Menace`、`FrontSystem.BorderThreat`、`Reinforce`、`BorderPostSystem.AlarmPool`、`HoldBack` |
 | 常驻 | 边患重的边城各定一支军，一国至多四镇、占一半的军；打着仗只动闲军、只防草原。边患连着平了五年、城丢了、军少到留不下一支机动的才撤；并军、裁军先动别的军。草原吃紧时跟别国打仗也不抽走，存亡之际除外 | `BorderPostSystem.Monthly`、`Stays` |
+| 立镇之制 | 制度树里有 `border_posts` 的文化才立镇(华夏"边镇屯戍")；近代国家不立 | `SuppressionSystem.Unlocked` |
+| 平叛 | 内地叛乱不点边军的名；坐大了(都城告急而附近的兵不到叛军两倍；兵力到朝廷三成五；兵力过一成二且占城一成半、或中央军打了一年半没平)才从至多三镇各分四成人马入援，要有 `border_relief`；本镇仍在，仗打完并回 | `SuppressionSystem.CallPosts` |
 | 屯田 | 五年垦成，军饷省一半、口粮自给六成；人不在镇上不算 | `PayFactor`、`RationFactor` |
 | 坐大 | 统领跋扈逐年涨，明君在位涨不起来：先截屯田所出，40 起朝廷会调离(可能抗命起兵)，70 起不奉调，85 起自己会反，邻城有机会跟着走 | `BorderPostSystem.Review`、`ThroneSuspicion.Secede` |
 

@@ -433,6 +433,7 @@
         "standing_army"
       ],
       "features": {
+        "field_army": 1,
         "army_mobilization": 0.2
       },
       "politics": {
@@ -613,6 +614,8 @@
         }
       ],
       "features": {
+        "local_reinforcement": 1,
+        "border_posts": 1,
         "state_granary": 1,
         "vassal_authority": 100,
         "provincial_administration": 1

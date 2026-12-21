@@ -23,7 +23,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     军队可以开往任何战线；中央吃紧(一级以上)时诏令听命于中央、随中央参战的成员出征；
 //   · 后方增援(用户 2026-12-16 选，起因是三国剧本魏国十五州各守各的，前线的州丢城、后方的州不动)：
 //     不等京师自己吃紧，哪个听命的成员在中央也参战的仗里连着吃紧 RearAidMonths 个月，中央就诏令离它最近、自己没吃紧的成员出征，
-//     每月每处至多 RearAidPerMonth 个，直到缓过来。奉诏的先去补各州守不满的城(见 FrontSystem.Unmet)，再上战线。
+//     每月每处至多 RearAidPerMonth 个，直到缓过来。奉诏的先去补各州守不满的城(见 FrontSystem.Unmet)，再上战线；
+//   · 平叛不走上面两条诏令：谁去由 SuppressionSystem 分级点名。
 public static class WarScopeSystem
 {
     private const float NearDistance = 75f;
@@ -431,7 +432,8 @@ public static class WarScopeSystem
         HashSet<long> distant = EmirateSystem.DistantProvinces(empire);
         foreach (War war in core.getWars().ToList())
         {
-            if (Alive(war) == null || !war.hasKingdom(member)) continue;
+            // 平叛另有章法，不诏令全体出征(见 SuppressionSystem)
+            if (Alive(war) == null || !war.hasKingdom(member) || SuppressionSystem.Handles(war)) continue;
             bool attacking = war.isAttacker(core);
             if (attacking != war.isAttacker(member)) continue;
             City front = member.capital;
@@ -510,7 +512,7 @@ public static class WarScopeSystem
         HashSet<long> distant = EmirateSystem.DistantProvinces(empire);
         foreach (War war in core.getWars().ToList())
         {
-            if (Alive(war) == null) continue;
+            if (Alive(war) == null || SuppressionSystem.Handles(war)) continue;
             bool attacking = war.isAttacker(core);
             foreach (Kingdom member in empire.kingdoms_list.ToList())
             {

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using UnityEngine;
@@ -20,6 +21,35 @@ public static partial class FrontSystem
 
     // 组织度低于它的算在休整
     private const float RestBelow = 60f;
+
+    // 两国敌友，同一帧里记着：重排兵牌时一支军要问好几遍，每问一遍都要翻一遍各场战争，全图却只有几十对国
+    // (用户 2026-12-22 大战时归组一回近十毫秒)。只给画图用，结算照旧当场问
+    private static readonly Dictionary<(long, long), bool> Foes = new(), Mates = new();
+    private static int _stanceFrame = -1;
+
+    private static void SyncStances()
+    {
+        if (_stanceFrame == Time.frameCount) return;
+        _stanceFrame = Time.frameCount;
+        Foes.Clear();
+        Mates.Clear();
+    }
+
+    private static bool IsFoe(Kingdom a, Kingdom b)
+    {
+        if (a?.data == null || b?.data == null) return false;
+        SyncStances();
+        if (!Foes.TryGetValue((a.id, b.id), out bool foe)) Foes[(a.id, b.id)] = foe = Hostile(a, b);
+        return foe;
+    }
+
+    private static bool IsMate(Kingdom a, Kingdom b)
+    {
+        if (a?.data == null || b?.data == null) return false;
+        SyncStances();
+        if (!Mates.TryGetValue((a.id, b.id), out bool mate)) Mates[(a.id, b.id)] = mate = Friendly(a, b);
+        return mate;
+    }
 
     // 这支军眼下在做什么：驻守、休整、补兵、行军、守着、溃退、渡海、等着开打、赶去守城、开往前线、守城接战、进攻接战
     public static Pose PoseOf(Kingdom kingdom, CorpsData corps)
@@ -46,7 +76,7 @@ public static partial class FrontSystem
         if (city?.data == null || city.isRekt()) return false;
         if (PushOf(city, out _)) return true;
         return Battles.TryGetValue(city.id, out BattleView battle) && WarMonthsSince(battle.time) <= 1 && StillFighting(battle) &&
-               (corps.task == "defend" || World.world.kingdoms.get(battle.attacker_id) is { } attacker && Friendly(attacker, kingdom));
+               (corps.task == "defend" || World.world.kingdoms.get(battle.attacker_id) is { } attacker && IsMate(attacker, kingdom));
     }
 
     public struct ArrowView
@@ -107,7 +137,7 @@ public static partial class FrontSystem
         }
         City city = corps.sector_city_id >= 0 ? World.world.cities.get(corps.sector_city_id) : null;
         if (city?.data == null || city.isRekt()) return view;
-        bool pushing = PushOf(city, out PushView push) && (push.Side == kingdom || Friendly(kingdom, push.Side));
+        bool pushing = PushOf(city, out PushView push) && (push.Side == kingdom || IsMate(kingdom, push.Side));
         if (corps.task == "defend")
         {
             // 守着的不画；正把丢了的地夺回来的、还在路上的才画
@@ -124,7 +154,7 @@ public static partial class FrontSystem
         view.Kind = ArrowKind.Attack;
         // 到了城下、还没接战(等后面的军到齐)的照路上算
         view.Fill = !arrived || !fighting ? CorpsSystem.MarchShare(corps) : pushing ? push.Progress : battle.taken > 0 && !SmoothActive ? 1f : 0f;
-        view.Foe = Hostile(kingdom, city.kingdom) ? city.kingdom : Controller(view.Target);
+        view.Foe = IsFoe(kingdom, city.kingdom) ? city.kingdom : Controller(view.Target);
         if (corps.embarked) view.From = CorpsSystem.ZoneById(corps.landing_zone_id) ?? goal;
         return view;
     }
@@ -135,7 +165,7 @@ public static partial class FrontSystem
         if (city?.zones == null || !city.HasOccupiedZones()) return 0;
         int count = 0;
         foreach (TileZone zone in city.zones)
-            if (zone != null && Hostile(city.kingdom, Controller(zone))) count++;
+            if (zone != null && IsFoe(city.kingdom, Controller(zone))) count++;
         return count;
     }
 
@@ -148,20 +178,20 @@ public static partial class FrontSystem
         float taken = OccupiedZones(city);
         if (PushOf(city, out PushView push)) taken += push.Retake ? -push.Progress : push.Progress;
         float share = Mathf.Clamp01(taken / total);
-        return battle != null && Friendly(World.world.kingdoms.get(battle.attacker_id), city.kingdom) ? 1f - share : share;
+        return battle != null && IsMate(World.world.kingdoms.get(battle.attacker_id), city.kingdom) ? 1f - share : share;
     }
 
     // 这支军正替攻方打着这一仗：它盯着的那座城有会战，它是攻方一边的
     public static bool Presses(Kingdom kingdom, CorpsData corps) =>
         corps != null && corps.sector_city_id >= 0 && corps.strength >= 1f && corps.task is "attack" or "defend" &&
-        Battles.TryGetValue(corps.sector_city_id, out BattleView battle) && World.world.kingdoms.get(battle.attacker_id) is { } attacker && Friendly(attacker, kingdom);
+        Battles.TryGetValue(corps.sector_city_id, out BattleView battle) && World.world.kingdoms.get(battle.attacker_id) is { } attacker && IsMate(attacker, kingdom);
 
     // 会战记着一个多月，打完的牌子早些撤：城已到手(或已收复干净)的、攻方上个月就退了的。pressed 是攻方还有军在打(见 Presses)
     public static bool BattleOver(City city, BattleView battle, bool pressed)
     {
         if (city?.data == null || city.isRekt()) return true;
         if (PushOf(city, out _)) return false;
-        if (Friendly(World.world.kingdoms.get(battle.attacker_id), city.kingdom)) return OccupiedZones(city) == 0;
+        if (IsMate(World.world.kingdoms.get(battle.attacker_id), city.kingdom)) return OccupiedZones(city) == 0;
         return !pressed && Date.getMonthsSince(battle.time) >= 1;
     }
 

@@ -207,6 +207,7 @@ public sealed class CorpsArrows : CorpsArrowLayer
 
     protected override void OnPopulateMesh(VertexHelper helper)
     {
+        using var timing = FrameProfiler.Measure("军团箭头·箭身");
         helper.Clear();
         Vector2 moved = Moved;
         float size = _shownZoom;
@@ -263,6 +264,7 @@ public sealed class CorpsArrowStream : CorpsArrowLayer
 
     protected override void OnPopulateMesh(VertexHelper helper)
     {
+        using var timing = FrameProfiler.Measure("军团箭头·流动");
         helper.Clear();
         if (Source == null) return;
         Vector2 moved = Source.Moved;
@@ -346,8 +348,18 @@ public sealed class CorpsArrowStream : CorpsArrowLayer
     private void Chevron(VertexHelper helper, float at, float half, float deep, float thick, float grow, Color32 ink)
     {
         Vector2 way = Way(at), side = new Vector2(-way.y, way.x) * (half + grow), tip = At(at) + way * (grow * 0.9f), foot = tip - way * deep, stroke = way * (thick + grow);
-        Quad(helper, tip, foot + side, foot + side - stroke, tip - stroke, ink);
-        Quad(helper, tip, foot - side, foot - side - stroke, tip - stroke, ink);
+        // 两笔共用尖上的两个点
+        int start = helper.currentVertCount;
+        Put(helper, tip, ink);
+        Put(helper, tip - stroke, ink);
+        Put(helper, foot + side, ink);
+        Put(helper, foot + side - stroke, ink);
+        Put(helper, foot - side, ink);
+        Put(helper, foot - side - stroke, ink);
+        helper.AddTriangle(start, start + 2, start + 3);
+        helper.AddTriangle(start, start + 3, start + 1);
+        helper.AddTriangle(start, start + 4, start + 5);
+        helper.AddTriangle(start, start + 5, start + 1);
     }
 
     // 地上一个扁圆

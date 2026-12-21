@@ -356,7 +356,7 @@
     },
     {
       "id": "youmu_decimal_army", "requires_techs": ["military_register", "taxation"],
-      "features": {"army_regional": 1, "army_mobilization": 0.15},
+      "features": {"local_reinforcement": 1, "field_army": 1, "army_regional": 1, "army_mobilization": 0.15},
       "name_key": "institution_youmu_decimal_army",
       "description_key": "institution_youmu_decimal_army_desc",
       "branch": "military",
@@ -780,7 +780,7 @@
           "int_value": 10
         }
       ],
-      "features": { "state_granary": 1,
+      "features": { "border_posts": 1, "state_granary": 1,
         "vassal_authority": 100,
         "provincial_administration": 1
       }

@@ -64,7 +64,7 @@ public static partial class FrontSystem
     private const float BreachedDefenderBonus = 1.1f, BreachedEntrench = 0.5f, BreachedMilitia = 0.7f;
     private const float CasualtyRate = 0.16f;
     internal const float RetreatOrg = 10f;
-    private const float ReadyOrg = 25f;
+    internal const float ReadyOrg = 25f;
     // 守城分兵(见 Assign ①)：守军照来敌的几成留；团练是来敌的几倍就不专门分军；缺口不到下一支军的几成就不再添；
     // 一支军是来敌的几倍就以攻代守；反击至多打离那座城几块地的一段
     private const float DefendShare = 0.8f, MilitiaCover = 1.5f, SmallGap = 0.25f, CounterOvermatch = 2f, CounterReach = 8f;
@@ -674,6 +674,8 @@ public static partial class FrontSystem
         foreach (KeyValuePair<long, List<(Kingdom attacker, float strength)>> pair in pressure)
             if (World.world.cities.get(pair.Key)?.kingdom is Kingdom owner && pair.Value.Any(entry => Hostile(owner, entry.attacker)))
                 threatened.Add(owner);
+        // 叛乱该谁去平：先点好名，附编、分派都照它(见 SuppressionSystem)
+        SuppressionSystem.MonthTick(pressure);
         CorpsAttachment.Plan(threatened);
         MonthLandingSectors.Clear();
         _frontsNext.Clear();
@@ -844,6 +846,8 @@ public static partial class FrontSystem
             // 被围的军退不出去(见 EncirclementSystem)
             if (corps.org <= RetreatOrg && corps.task != "retreat" && !insurgent && corps.pocket_months <= 0) Retreat(kingdom, corps);
         }
+        // 平叛的大军还在集结：开往集结地，这个月不参加分派(见 SuppressionSystem)
+        list = SuppressionSystem.Rally(list);
         // 就近动员(见 WarScopeSystem)：驻地在动员范围里的军、已经在打的军、义军才上前线；
         // 出征(决议或奉诏)与举国总动员时全军可以开往任何战线；其余留守驻地
         bool unbounded = WarScopeSystem.Unbounded(kingdom);
@@ -851,7 +855,7 @@ public static partial class FrontSystem
         // 奉着手令的军(见 CorpsDirectOrders)是君主点名调的，不看动员范围
         bool Eligible(CorpsData corps) => unbounded && !FormationSystem.LocalCommand(corps) || corps.militia ||
                                           corps.task is "attack" or "defend" || WarScopeSystem.InScope(CorpsSystem.Home(corps)) ||
-                                          CorpsDirectOrders.Has(corps);
+                                          CorpsDirectOrders.Has(corps) || SuppressionSystem.Called(corps);
         var ready = list.Where(corps => (insurgent || corps.task != "retreat" && corps.org >= ReadyOrg) && corps.strength >= 1f &&
                                         corps.pocket_months <= 0 && Eligible(corps)).ToList();
         // 边镇：草原还吃紧的不抽去别处，统领跋扈的抽不动；镇城、邻城受攻照常上阵(见 BorderPostSystem.Stays)
@@ -1030,7 +1034,7 @@ public static partial class FrontSystem
             bool vital = city == hold || city.isCapitalCity();
             foreach (CorpsData corps in ready.Where(corps => !assigned.Contains(corps) && !orderedAttack.ContainsKey(corps) &&
                                                              !counterOf.ContainsKey(corps) && Walkable(kingdom, corps, anchor) &&
-                                                             (vital || !Committed(corps)) &&
+                                                             (vital || !Committed(corps)) && !SuppressionSystem.BarsDefense(corps, city, anchor) &&
                                                              (!surprised || corps.task == "defend" && corps.sector_city_id == city.id ||
                                                               CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor) <= MusterSystem.LocalZones))
                          .OrderBy(corps => corps.task == "defend" && corps.sector_city_id == city.id ? -1f
@@ -1073,6 +1077,7 @@ public static partial class FrontSystem
                                                              !counterOf.ContainsKey(corps) && !corps.militia && !corps.embarked &&
                                                              !FormationSystem.LocalCommand(corps) && FormationSystem.WithinReach(corps, city) &&
                                                              !PalaceArmySystem.Refuses(corps) && CorpsSystem.SameLand(CorpsSystem.Zone(corps), anchor) &&
+                                                             !SuppressionSystem.BarsDefense(corps, city, anchor) &&
                                                              Walkable(kingdom, corps, anchor))
                          .OrderBy(corps => corps.task == "defend" && corps.sector_city_id == city.data.id ? -1f
                              : CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor)).ToList())
@@ -1153,7 +1158,7 @@ public static partial class FrontSystem
             // 走陆路去的(陆上战线、已在那片陆地上的登陆战线)隔着本方过不去、绕不过去的无人区的不去(见 Walkable)
             bool Boardable(Sector sector)
             {
-                if (!FormationSystem.WithinReach(corps, sector.City)) return false;
+                if (!FormationSystem.WithinReach(corps, sector.City) || SuppressionSystem.Bars(kingdom, corps, sector.City.kingdom)) return false;
                 // 隔着海、刚试过渡不过去的：战线在海外属地那头挨着的也一样
                 if (!corps.embarked && !orderedAttack.ContainsKey(whole) && CorpsSystem.NoPassage(kingdom, sector.City) &&
                     !CorpsSystem.SameLand(CorpsSystem.Zone(corps), sector.City.getTile()?.zone)) return false;
@@ -1161,7 +1166,7 @@ public static partial class FrontSystem
                     return Walkable(kingdom, corps, sector.Targets.Count > 0 ? sector.Targets[0] : sector.City.getTile()?.zone);
                 return corps.embarked || FormationSystem.MayEmbark(corps) && Shippable(corps, shipping) > 0f && EmbarkPoint(kingdom, corps) != null;
             }
-            if (keep != null && (!Boardable(keep) || focus != null && keep != focus)) keep = null;
+            if (keep != null && (!Boardable(keep) || focus != null && keep != focus || SuppressionSystem.Crowded(corps, keep.City))) keep = null;
             // 奉手令去打某城的：那一段去得了就去那一段
             orderedAttack.TryGetValue(whole, out Sector ordered);
             if (ordered != null && !Boardable(ordered)) ordered = null;
@@ -1293,10 +1298,12 @@ public static partial class FrontSystem
         float weather = sector.Targets.Count == 0 ? 0f : WarWeather.Harshness(TerrainSystem.Of(sector.Targets[0])) * SeasonAvoid;
         // AI 执政的方略里先打的那国：先攻它
         float aimed = AiRulerBook.Aims(kingdom, sector.City.kingdom) ? AiRulerBook.Rules.aim_score : 0f;
-        return Mathf.Min(odds, 3f) + capital + spread + recapture + pocket + aimed - weather - distance * 0.03f;
+        // 平叛分路：去打这座城的已经够了，先挑别座(见 SuppressionSystem)
+        float crowded = SuppressionSystem.Crowded(corps, sector.City) ? CrowdedAvoid : 0f;
+        return Mathf.Min(odds, 3f) + capital + spread + recapture + pocket + aimed - weather - crowded - distance * 0.03f;
     }
 
-    private const float SeasonAvoid = 0.4f;
+    private const float SeasonAvoid = 0.4f, CrowdedAvoid = 4f;
 
     // 抄后路(见 EncirclementSystem)：敌军所在地块的四周先拿；ResolveCity 每处交战开头记下守军所在的地块
     private static readonly HashSet<int> FlankZones = new();

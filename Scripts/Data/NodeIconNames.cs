@@ -19,7 +19,7 @@ public static class NodeIconNames
         ("sultanate", "crown"), ("restoration", "sun"), ("regency", "hall_seat"), ("bakufu", "helmet"), ("sankin", "banners"), ("provincial_tax", "ingots"),
         ("provincial", "city"), ("ritsuryo", "bamboo"), ("kingship", "crown"), ("royal", "crown"), ("cabinet", "minister"), ("senate", "hall_stone"),
         ("committee", "party_affairs"), ("common_program", "edict"), ("security", "keys"), ("intelligence", "lock"), ("great_song", "phoenix"),
-        ("private_wars", "shield"), ("merit_ranks", "swords"), ("garrison", "helmet"), ("recruit", "banners"), ("conscription", "people"),
+        ("private_wars", "shield"), ("merit_ranks", "swords"), ("border_garrison", "tower"), ("border_relief", "banners"), ("garrison", "helmet"), ("recruit", "banners"), ("conscription", "people"),
         ("warlord", "wall"), ("new_army", "rifle_shells"), ("drilling", "banners"), ("gunpowder", "rifle_shells"), ("firearms", "rifle_shells"),
         ("mamluk", "sword"), ("samurai", "sword"), ("knight", "helmet"), ("military_revolution", "rifle_shells"), ("legion", "shield"), ("decimal", "list"),
         ("banners", "banners"), ("horse_archer", "swords"), ("keshig", "shield"), ("guard", "shield"), ("army", "military"), ("fubo", "sailboat"),

@@ -80,6 +80,10 @@
         "aosong_senate"
       ],
       "features": {
+        "local_reinforcement": 1,
+        "field_army": 1,
+        "border_posts": 1,
+        "border_relief": 1,
         "army_standing": 1
       },
       "reform": {

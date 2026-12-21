@@ -479,6 +479,7 @@ public static partial class CorpsMapRenderer
         Lines.Clear();
         Markers.Clear();
         _litFrame = null;
+        _litCounter = null;
         _shift = Vector2.zero;
         _arrangedAt = float.NegativeInfinity;
         ClearHover();
@@ -590,8 +591,11 @@ public static partial class CorpsMapRenderer
     //   · 镜头只能平移，所有牌子挪的距离一样，整层一起挪(_shift)；
     //   · 途中的军、航行的舰队逐帧照常走(见 Follow)；
     //   · 悬停照常判断(见 UpdateHover)。
-    // 镜头缩放、平移超过 ArrangeShift 像素(重排时镜头外多留了这么多)、改分辨率、换世界、正定位着一支军的，当帧就重排
+    // 镜头缩放、平移超过 ArrangeShift 像素(重排时镜头外多留了这么多)、改分辨率、换世界、正定位着一支军的，当帧就重排。
+    // 帧数低到 0.25 秒只有一两帧时，两回之间至少隔 ArrangeFrames 帧，免得越卡越是帧帧重排(用户 2026-12-22 大战只有七八帧)
     private const float ArrangeSeconds = 0.25f, ArrangeShift = 80f;
+    private const int ArrangeFrames = 4;
+    private static int _arrangedFrame;
     private static float _arrangedAt = float.NegativeInfinity, _arrangedSize, _arrangedScale;
     private static int _arrangedWidth, _arrangedHeight;
     private static Vector2 _arrangedOrigin, _shift;
@@ -733,7 +737,8 @@ public static partial class CorpsMapRenderer
 
     private static bool NeedsArrange(Camera camera)
     {
-        if (Time.unscaledTime - _arrangedAt >= ArrangeSeconds || Time.unscaledTime < _arrangedAt ||
+        if (float.IsNegativeInfinity(_arrangedAt) || Time.unscaledTime < _arrangedAt ||
+            Time.unscaledTime - _arrangedAt >= ArrangeSeconds && Time.frameCount - _arrangedFrame >= ArrangeFrames ||
             _locatedCorps >= 0 && Time.unscaledTime < _locateUntil + ArrangeSeconds ||
             !ReferenceEquals(_glideWorld, World.world) || camera.orthographicSize != _arrangedSize || _canvas.scaleFactor != _arrangedScale ||
             Screen.width != _arrangedWidth || Screen.height != _arrangedHeight) return true;
@@ -753,7 +758,9 @@ public static partial class CorpsMapRenderer
         ShiftRoot(Vector2.zero);
         // 各块的框、大小这一轮都重摆，悬停改过的不用还原
         _litFrame = null;
+        _litCounter = null;
         _arrangedAt = Time.unscaledTime;
+        _arrangedFrame = Time.frameCount;
         _zoomed = camera.orthographicSize != _arrangedSize;
         _arrangedSize = camera.orthographicSize;
         _arrangedScale = _canvas.scaleFactor;
@@ -1117,8 +1124,7 @@ public static partial class CorpsMapRenderer
                     locatedRoot = counter.Root;
                     if (Mathf.Repeat(Time.unscaledTime, 0.6f) < 0.4f)
                     {
-                        SetFrame(counter.Frame, Cut("plate_gold"));
-                        Show(counter.Ring, Cut("ring_gold"));
+                        counter.Gild(true);
                     }
                 }
                 // 印立在军所在的地方，同一地块的第二国、第三国往右错开(途中的不错开)
@@ -1425,20 +1431,16 @@ public static partial class CorpsMapRenderer
     private static Sprite _litNormal;
     private static RectTransform _litRoot;
 
-    // 兵牌的环也一起换金
-    private static Image _litRing;
-    private static Sprite _litRingNormal;
+    // 兵牌的框与环一起换金(见 Counter.Gild)；原先是不是金的(定位闪着)
+    private static Counter _litCounter;
+    private static bool _litGilded;
 
-    private static void Light(Image frame, RectTransform root, Sprite lit, Image ring = null)
+    private static void Light(Image frame, RectTransform root, Sprite lit)
     {
         _litFrame = frame;
         _litNormal = frame.sprite;
         _litRoot = root;
         SetFrame(frame, lit);
-        _litRing = ring;
-        if (ring == null) return;
-        _litRingNormal = ring.sprite;
-        Show(ring, Cut("ring_gold"));
     }
 
     private static void UpdateHover(Vector3 pixelScale)
@@ -1448,8 +1450,12 @@ public static partial class CorpsMapRenderer
             SetFrame(_litFrame, _litNormal);
             _litRoot.localScale = pixelScale;
             _litFrame = null;
-            if (_litRing != null) Show(_litRing, _litRingNormal);
-            _litRing = null;
+        }
+        if (_litCounter != null)
+        {
+            _litCounter.Gild(_litGilded);
+            _litCounter.Root.localScale = pixelScale;
+            _litCounter = null;
         }
         int kind = HoverNone, index = -1;
         PlateView view = null;
@@ -1498,7 +1504,9 @@ public static partial class CorpsMapRenderer
         {
             Counter counter = view.Counter;
             root = counter.Root;
-            Light(counter.Frame, root, Cut("plate_gold"), counter.Ring);
+            _litCounter = counter;
+            _litGilded = counter.Gilded;
+            counter.Gild(true);
         }
         else
         {

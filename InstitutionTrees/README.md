@@ -62,6 +62,8 @@
 | `caravan_trade` | 陆路商路：与异族邻国相安时每年得市易之利(多两成半，见 FrontierRelations；用户 2026-10-21 选"阿拉伯财政降一档"，以前五成) |
 | `religious_tolerance` / `poll_tax` | 宗教政策：宽容(异教之城稳定少 3)、收人头税(稳定少 6，异教之城按国家税率纳人头税、走常规赋税，宗教叛乱机会减半)；都没有为不宽容(稳定少 10、会有宗教叛乱，见 ReligiousTension) |
 | `theocratic_state` | 神权国家 |
+| `local_reinforcement` / `field_army` | 平叛：别的成员国驻军也来增援 / 中央军集结成一股再出征(见 SuppressionSystem) |
+| `border_posts` / `border_relief` | 立边镇、边军常驻屯田 / 叛乱坐大时边镇分兵入援(见 BorderPostSystem、SuppressionSystem) |
 | `claim_reform:<诉求名>` | 派系诉求（如 `开科取士`、`转天朝制度`）推动的改革目标 |
 
 政体配置的官职条件也可以用 `empire_feature:<特性>[|最低值]`。

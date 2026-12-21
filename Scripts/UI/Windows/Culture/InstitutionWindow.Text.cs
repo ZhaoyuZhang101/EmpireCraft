@@ -64,6 +64,12 @@ public partial class InstitutionWindow
             lines.Add(string.Format(LM.Get("institution_grants_trait"),
                 string.Join(LM.Get("list_separator"), grantedTraitLines)).ColorString("#D9934A"));
 
+        // 平叛、边镇的调兵之法(见 SuppressionSystem)
+        List<string> dispatch = EmpireCraft.Scripts.GeneralSystems.SuppressionSystem.Features.Where(view.Node.features.ContainsKey)
+            .Select(feature => LM.Get("institution_feature_" + feature)).ToList();
+        if (dispatch.Count > 0)
+            lines.Add(string.Format(LM.Get("institution_unlocks_army"), string.Join(LM.Get("list_separator"), dispatch)).ColorString("#D9934A"));
+
         if (view.Node.politics.oppose_classes.Count > 0)
             lines.Add(string.Format(LM.Get("institution_long_term_harms"),
                 string.Join(LM.Get("list_separator"), view.Node.politics.oppose_classes.Keys.Select(socialClass =>

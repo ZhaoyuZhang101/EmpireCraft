@@ -35,7 +35,7 @@ public static class CorpsAttachment
 
     private static bool Movable(Kingdom kingdom, CorpsData corps) =>
         !corps.militia && !corps.manual && !corps.vanguard && corps.order_id < 0 && corps.parent_id < 0 && !corps.embarked &&
-        !BorderPostSystem.Posted(corps) && corps.pocket_months <= 0 && corps.strength >= 1f && !CorpsDirectOrders.Has(corps) && !PalaceArmySystem.Refuses(corps);
+        !BorderPostSystem.Posted(corps) && !SuppressionSystem.InArmy(corps) && corps.pocket_months <= 0 && corps.strength >= 1f && !CorpsDirectOrders.Has(corps) && !PalaceArmySystem.Refuses(corps);
 
     private static bool Follows(Kingdom kingdom, Kingdom host) =>
         CommandAreaSystem.SameArea(kingdom, host) ||
@@ -58,6 +58,8 @@ public static class CorpsAttachment
                 list.Add(entry);
             }
             foreach (var pair in byRealm) PlanRealm(pair.Value, threatened);
+            // 平叛的大军并成一股，同一国的也并(见 SuppressionSystem)
+            SuppressionSystem.Bind(id => ById.TryGetValue(id, out var entry) ? entry.corps : null);
         }
         catch (Exception exception)
         {
@@ -99,7 +101,7 @@ public static class CorpsAttachment
             foreach (var host in list)
             {
                 if (host.kingdom == kingdom || host.corps == corps || host.corps.attached_to >= 0 || host.corps.strength <= corps.strength ||
-                    host.corps.task == "retreat" || !Movable(host.kingdom, host.corps) || FrontSystem.AtWar(host.kingdom) != war) continue;
+                    host.corps.task == "retreat" || !Movable(host.kingdom, host.corps) || SuppressionSystem.Apart(corps, host.corps) || FrontSystem.AtWar(host.kingdom) != war) continue;
                 TileZone there = CorpsSystem.Zone(host.corps);
                 if (there == null) continue;
                 float distance = CorpsSystem.ZoneDistance(at, there);

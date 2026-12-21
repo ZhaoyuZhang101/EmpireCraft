@@ -9,6 +9,16 @@ public abstract class ScreenArrowGraphic : MaskableGraphic
 {
     protected const int Steps = 24;
     protected readonly Vector2[] Path = new Vector2[Steps + 1];
+    // 从箭尾到各点沿线多远(见 At)
+    private readonly float[] _walked = new float[Steps + 1];
+    // 屏幕坐标换成这层的坐标：一张网格几千个顶点，逐个问 Transform 要两三毫秒，重建时取一次矩阵
+    private Matrix4x4 _toLocal = Matrix4x4.identity;
+
+    protected override void UpdateGeometry()
+    {
+        _toLocal = transform.worldToLocalMatrix;
+        base.UpdateGeometry();
+    }
 
     // 屏幕上的弯线：起头让开 from、末尾让开 until，弯向左手边 bend 倍长(至多 most 像素)
     protected void Lay(Vector2 a, Vector2 b, float from, float until, float head, float bend = 0.12f, float most = 60f)
@@ -23,27 +33,25 @@ public abstract class ScreenArrowGraphic : MaskableGraphic
         {
             float t = i / (float)Steps;
             Path[i] = (1f - t) * (1f - t) * start + 2f * (1f - t) * t * middle + t * t * end;
+            _walked[i] = i == 0 ? 0f : _walked[i - 1] + (Path[i] - Path[i - 1]).magnitude;
         }
     }
 
-    protected float Length()
-    {
-        float total = 0f;
-        for (int i = 1; i <= Steps; i++) total += (Path[i] - Path[i - 1]).magnitude;
-        return total;
-    }
+    protected float Length() => _walked[Steps];
 
     // 沿弯线走多远处的点
     protected Vector2 At(float distance)
     {
         if (distance <= 0f) return Path[0];
-        for (int i = 1; i <= Steps; i++)
+        if (distance >= _walked[Steps]) return Path[Steps];
+        int low = 0, high = Steps;
+        while (high - low > 1)
         {
-            float piece = (Path[i] - Path[i - 1]).magnitude;
-            if (distance <= piece) return Vector2.Lerp(Path[i - 1], Path[i], piece <= 0f ? 1f : distance / piece);
-            distance -= piece;
+            int middle = (low + high) >> 1;
+            if (_walked[middle] < distance) low = middle; else high = middle;
         }
-        return Path[Steps];
+        float piece = _walked[high] - _walked[low];
+        return Vector2.Lerp(Path[low], Path[high], piece <= 0f ? 1f : (distance - _walked[low]) / piece);
     }
 
     protected void Strip(VertexHelper helper, Vector2 a, Vector2 b, float half, Color32 ink)
@@ -70,7 +78,7 @@ public abstract class ScreenArrowGraphic : MaskableGraphic
     protected void Put(VertexHelper helper, Vector2 screen, Color32 ink)
     {
         UIVertex vertex = UIVertex.simpleVert;
-        vertex.position = transform.InverseTransformPoint(screen);
+        vertex.position = _toLocal.MultiplyPoint3x4(screen);
         vertex.color = ink;
         helper.AddVert(vertex);
     }

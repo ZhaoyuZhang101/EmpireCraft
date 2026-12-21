@@ -22,7 +22,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 屯田：在镇年久，军饷、口粮逐年自给(见 PayFactor、RationFactor)；
 //   · 坐大：统领久镇一方，跋扈逐年涨，君上压得住就涨不起来。跋扈的截下屯田所出，再深就不奉调；朝廷要调离，
 //     肯听的走，不肯的据镇起兵；跋扈到顶、朝廷兵少，自己也会反。
-// 只管定居的古代国家：草原、部落、起义军、近代国家没有边镇。
+// 只管定居的古代国家：草原、部落、起义军、近代国家没有边镇。立镇要制度树里有边镇之制(用户 2026-12-22 "可以考虑用制度树来解锁")；
+// 国内叛乱坐大时从镇里分出几成人马入援，本镇留大头(见 SuppressionSystem.CallPosts)。
 public static class BorderPostSystem
 {
     private const string Tag = "[EmpireCraft][边镇]";
@@ -208,9 +209,11 @@ public static class BorderPostSystem
         bool any = false;
         foreach (CorpsData corps in all) any |= Posted(corps);
         if (!any && all.Count < 2) return;
-        if (!Applies(kingdom))
+        // 有边镇之制才立(见 SuppressionSystem.Posts，制度树里解锁)
+        bool settled = Applies(kingdom);
+        if (!settled || !SuppressionSystem.Unlocked(kingdom, SuppressionSystem.Posts))
         {
-            foreach (CorpsData corps in all) Lift(kingdom, corps, "不再是定居的古代国家");
+            foreach (CorpsData corps in all) Lift(kingdom, corps, settled ? "没有边镇之制" : "不再是定居的古代国家");
             return;
         }
         IReadOnlyDictionary<City, float> threats = FrontSystem.StationThreats(kingdom);

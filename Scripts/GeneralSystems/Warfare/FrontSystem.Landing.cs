@@ -124,11 +124,13 @@ public static partial class FrontSystem
         EmbarkPoints.Clear();
         List<Sector> landings = sectors.Where(sector => sector.Landing).ToList();
         if (landings.Count == 0) return;
-        List<CorpsData> free = ready.Where(corps => !assigned.Contains(corps) && !PalaceArmySystem.Refuses(corps)).ToList();
-        float allowance = free.Sum(corps => corps.strength) * LandingShare / landings.Count;
+        List<CorpsData> all = ready.Where(corps => !assigned.Contains(corps) && !PalaceArmySystem.Refuses(corps)).ToList();
+        float allowance = all.Sum(corps => corps.strength) * LandingShare / landings.Count;
         foreach (Sector sector in landings)
         {
             long cityId = sector.City.id;
+            // 没点名去平这伙叛军的不去(见 SuppressionSystem)
+            List<CorpsData> free = all.Where(corps => !SuppressionSystem.Bars(kingdom, corps, sector.City.kingdom)).ToList();
             // 上了岸、走陆路去的(下面陆上攻势照旧派)也算这一路的兵
             float ashore = free.Where(corps => !assigned.Contains(corps) && corps.task == "attack" && corps.sector_city_id == cityId &&
                                                Ashore(corps, sector)).Sum(corps => corps.strength);

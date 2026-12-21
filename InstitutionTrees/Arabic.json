@@ -270,7 +270,7 @@
       ]
     },
     {
-      "id": "arabic_caliphal_diwan", "requires_techs": ["bureaucracy", "postal_roads"],
+      "id": "arabic_caliphal_diwan", "features": {"local_reinforcement": 1}, "requires_techs": ["bureaucracy", "postal_roads"],
       "name_key": "institution_arabic_caliphal_diwan",
       "description_key": "institution_arabic_caliphal_diwan_desc",
       "branch": "administration",
@@ -384,7 +384,7 @@
     },
     {
       "id": "arabic_mamluk_corps", "requires_techs": ["standing_army"],
-      "features": {"army_standing": 1, "army_mobilization": 0.13},
+      "features": {"field_army": 1, "border_relief": 1, "army_standing": 1, "army_mobilization": 0.13},
       "name_key": "institution_arabic_mamluk_corps",
       "description_key": "institution_arabic_mamluk_corps_desc",
       "branch": "military",
@@ -483,7 +483,7 @@
       ]
     },
     {
-      "id": "arabic_iqta_military_fiscal", "requires_techs": ["taxation", "military_register"],
+      "id": "arabic_iqta_military_fiscal", "features": {"border_posts": 1}, "requires_techs": ["taxation", "military_register"],
       "name_key": "institution_arabic_iqta_military_fiscal",
       "description_key": "institution_arabic_iqta_military_fiscal_desc",
       "branch": "finance",
@@ -655,7 +655,7 @@
           "int_value": -8
         }
       ],
-      "features": { "state_granary": 1,
+      "features": { "local_reinforcement": 1, "state_granary": 1,
         "constitution_basis_administration": 1,
         "vassal_authority": 100,
         "sultanate": 1

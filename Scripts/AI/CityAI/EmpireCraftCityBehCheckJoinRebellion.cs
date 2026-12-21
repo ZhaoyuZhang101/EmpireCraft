@@ -5,6 +5,7 @@ using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.GeneralSystems;
+using NeoModLoader.services;
 
 namespace EmpireCraft.Scripts.AI.CityAI;
 
@@ -21,6 +22,8 @@ public class EmpireCraftCityBehCheckJoinRebellion: GameAICityBase
         if (pCity.isNeutral()) return BehResult.Stop;
         if (pCity.isCapitalCity()&&pCity.kingdom.IsEmpire()) return BehResult.Continue;
         if (!RisenRealms.CanRise(pCity.kingdom) || !CityStabilitySystem.CanRise(pCity)) return BehResult.Continue;
+        // 刚打下来的城有兵守着，头几个月不又投过去：以前人心没变、又挨着叛军，官军收复的当月就不战而投，叛乱越平越平不完
+        if (SuppressionSystem.Pacified(pCity)) return BehResult.Continue;
         int loyalty = pCity.getLoyalty();
         if (loyalty > 38) return BehResult.Continue;
         CityValueSnapshot cityValue = pCity.GetCityStrategicValue();
@@ -43,6 +46,7 @@ public class EmpireCraftCityBehCheckJoinRebellion: GameAICityBase
         if (target == null) return BehResult.Continue;
         var targetKingdom = target.kingdom;
         if (targetKingdom.countCities()>=targetKingdom.getMaxCities()*2) return BehResult.Continue;
+        LogService.LogInfo($"[EmpireCraft][投叛] {pCity.GetCityName()} 弃 {initKingdom.GetKingdomName()} 投 {targetKingdom.GetKingdomName()}(忠诚{loyalty})");
         pCity.joinAnotherKingdom(target.kingdom);
         return  BehResult.Continue;
     }

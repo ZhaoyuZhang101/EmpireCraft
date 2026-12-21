@@ -4,6 +4,7 @@ using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GeneralSystems;
 using UnityEngine;
 using UnityEngine.UI;
+using Part = EmpireCraft.Scripts.UI.Components.CorpsSealMesh.Part;
 using Pose = EmpireCraft.Scripts.GeneralSystems.FrontSystem.Pose;
 
 namespace EmpireCraft.Scripts.UI.Components;
@@ -14,7 +15,8 @@ namespace EmpireCraft.Scripts.UI.Components;
 //   · 铭带：印后面伸出来的一条，写兵力与支数，下面兵力条(绿)、组织度条(青)。要往右去的铭带放到左边，印总在前头；
 //   · 动作：照这支军眼下在做的事画(见 FrontSystem.PoseOf)——驻守飘军旗，补兵有新兵走进来，休整点营火，行军摆旗落尘一步一颠，
 //     接战双剑相击，守城立城垛，溃退拖着败旗，渡海坐船。几支并成一块时：有一成以上在交战的先画交战的，否则取兵最多的那一样。
-// 帧都在一张大图里(Tools/IconForge/corps_seal_forge.py，切图表 CorpsSealSheet)，几十块兵牌合成一两批画；每秒换 12 帧，各块错开节拍
+// 帧都在一张大图里(Tools/IconForge/corps_seal_forge.py，切图表 CorpsSealSheet)，一块牌子除了字合成一张网格(见 CorpsSealMesh)；
+// 每秒换 12 帧，各块错开节拍，这一拍没换样子的不重建
 public static partial class CorpsMapRenderer
 {
     // 印的边长(原图 28 像素)，一个原图像素多大；铭带的高
@@ -65,9 +67,12 @@ public static partial class CorpsMapRenderer
 
     private sealed class Counter
     {
-        public RectTransform Root, Behind, Body, Front;
-        public Image Frame, Track, Strength, Org;
-        public Image Cloth, Back, Field, Ring, Emblem, Ahead, Glint;
+        public RectTransform Root;
+        public CorpsSealMesh Mesh;
+        // 先后就是谁压着谁
+        public readonly Part Cloth = new(), Back = new(), Frame = new() { Sliced = true }, Track = new() { Color = InkColor },
+            Strength = new() { Color = StrengthColor }, Org = new() { Color = OrgColor },
+            Field = new(), Ring = new(), Emblem = new(), Glint = new(), Ahead = new();
         public Text Label;
         public float LabelWidth;
         // 上一回摆的：牌宽、两根条长、铭带在哪边(没变就不重摆)
@@ -78,12 +83,57 @@ public static partial class CorpsMapRenderer
         public Sprite[] ClothReel, BackReel, AheadReel, GlintReel;
         public Gait Gait;
         public int Beat;
-        // 淡入淡出时各层一起(见 PlateView)
-        public Graphic[] Layers;
+        // 平时的框与环；悬停、定位时换成金的
+        public Sprite Plate, Hoop;
+        public bool Gilded { get; private set; }
+        // 改过、网格还没重建
+        public bool Stale;
 
+        public void Turn(Part part, Sprite sprite)
+        {
+            if (ReferenceEquals(part.Sprite, sprite)) return;
+            part.Sprite = sprite;
+            Stale = true;
+        }
+
+        public void Tint(Part part, Color color)
+        {
+            if (part.Color == color) return;
+            part.Color = color;
+            Stale = true;
+        }
+
+        public void Lay(Part part, float left, float low, float right, float high) =>
+            Put(part, new Vector2(left + right, low + high) * 0.5f, new Vector2(right - left, high - low));
+
+        public void Put(Part part, Vector2 center, Vector2 size)
+        {
+            if (part.Center == center && part.Size == size) return;
+            part.Center = center;
+            part.Size = size;
+            Stale = true;
+        }
+
+        public void Gild(bool on)
+        {
+            Gilded = on;
+            Turn(Frame, on ? Cut("plate_gold") : Plate);
+            Turn(Ring, on ? Cut("ring_gold") : Hoop);
+            Flush();
+        }
+
+        public void Flush()
+        {
+            if (!Stale) return;
+            Stale = false;
+            Mesh.SetVerticesDirty();
+        }
+
+        // 淡入淡出：不重建网格
         public void SetAlpha(float alpha)
         {
-            foreach (Graphic layer in Layers) layer.canvasRenderer.SetAlpha(alpha);
+            Mesh.canvasRenderer.SetAlpha(alpha);
+            Label.canvasRenderer.SetAlpha(alpha);
         }
     }
 
@@ -162,44 +212,21 @@ public static partial class CorpsMapRenderer
         return rect;
     }
 
-    // 正中对着印心的一层：帧是 56 像素的大框(印占正中一半)，印面、环、器物是 28 像素
-    private static Image NewLayer(RectTransform box, string name, float pixels)
-    {
-        Image image = NewImage(box, name, Color.white);
-        image.rectTransform.anchorMin = image.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-        image.rectTransform.sizeDelta = new Vector2(pixels, pixels) * SealPixel;
-        return image;
-    }
-
     // 新做一块兵牌(用完的收进 Spare 再用，见 PlateView)
     private static Counter NewCounter()
     {
         var go = new GameObject("CorpsCounter", typeof(RectTransform));
         go.transform.SetParent(_root, false);
         var counter = new Counter { Root = go.GetComponent<RectTransform>() };
-        counter.Behind = NewBox(go.transform, "Behind");
-        counter.Cloth = NewLayer(counter.Behind, "Cloth", 56f);
-        counter.Back = NewLayer(counter.Behind, "Back", 56f);
-        counter.Frame = NewFrame(go.transform, Cut("plate_bronze"));
-        counter.Track = NewImage(go.transform, "Track", InkColor);
-        counter.Strength = NewImage(go.transform, "Strength", StrengthColor);
-        counter.Org = NewImage(go.transform, "Org", OrgColor);
-        // 底色块也取自大图，和别的层合成一批
-        counter.Track.sprite = counter.Strength.sprite = counter.Org.sprite = Cut("white");
-        counter.Label = NewText(go.transform, 10);
-        counter.Body = NewBox(go.transform, "Seal");
-        counter.Field = NewLayer(counter.Body, "Field", 28f);
-        counter.Ring = NewLayer(counter.Body, "Ring", 28f);
-        counter.Emblem = NewLayer(counter.Body, "Emblem", 28f);
-        counter.Glint = NewLayer(counter.Body, "Glint", 28f);
-        counter.Front = NewBox(go.transform, "Front");
-        counter.Ahead = NewLayer(counter.Front, "Ahead", 56f);
-        counter.Field.sprite = Cut("field");
-        counter.Layers = new Graphic[]
+        // 底色块也取自大图，和别的层同一张
+        counter.Track.Sprite = counter.Strength.Sprite = counter.Org.Sprite = Cut("white");
+        counter.Field.Sprite = Cut("field");
+        counter.Mesh = CorpsSealMesh.Create(go.transform, counter.Field.Sprite.texture, new[]
         {
-            counter.Cloth, counter.Back, counter.Frame, counter.Track, counter.Strength, counter.Org, counter.Label,
+            counter.Cloth, counter.Back, counter.Frame, counter.Track, counter.Strength, counter.Org,
             counter.Field, counter.Ring, counter.Emblem, counter.Glint, counter.Ahead
-        };
+        });
+        counter.Label = NewText(go.transform, 10);
         return counter;
     }
 
@@ -211,10 +238,15 @@ public static partial class CorpsMapRenderer
         Look look = Looks[pose];
         tone ??= look.Tone;
         Color color = KingdomColor(kingdom);
-        if (counter.PlateColor != color) counter.Field.color = counter.Cloth.color = counter.PlateColor = color;
-        SetFrame(counter.Frame, Cut("plate_" + (plate ?? tone)));
-        Show(counter.Ring, Cut("ring_" + tone));
-        Show(counter.Emblem, emblem);
+        if (counter.PlateColor != color)
+        {
+            counter.PlateColor = color;
+            counter.Tint(counter.Field, color);
+            counter.Tint(counter.Cloth, color);
+        }
+        counter.Plate = Cut("plate_" + (plate ?? tone));
+        counter.Hoop = Cut("ring_" + tone);
+        counter.Turn(counter.Emblem, emblem);
         counter.ClothReel = Reel(look.Cloth);
         counter.BackReel = Reel(look.Back);
         counter.AheadReel = Reel(look.Front);
@@ -239,38 +271,43 @@ public static partial class CorpsMapRenderer
             counter.StrengthBar = counter.OrgBar = -1f;
             counter.Root.sizeDelta = new Vector2(width, SealSide);
             float seal = plateLeft ? width - SealHalf : SealHalf;
-            counter.Behind.anchoredPosition = counter.Body.anchoredPosition = counter.Front.anchoredPosition = new Vector2(seal, SealHalf);
-            Place(counter.Frame.rectTransform, Vector2.zero, Vector2.zero, new Vector2(plateLeft ? 0f : seal, low),
-                new Vector2(plateLeft ? seal : width, low + PlateHeight));
+            Vector2 middle = new(seal, SealHalf), wide = new Vector2(56f, 56f) * SealPixel;
+            // 旗、尘的帧是 56 像素的大框(印占正中一半)
+            counter.Put(counter.Cloth, middle, wide);
+            counter.Put(counter.Back, middle, wide);
+            counter.Put(counter.Ahead, middle, wide);
+            counter.Lay(counter.Frame, plateLeft ? 0f : seal, low, plateLeft ? seal : width, low + PlateHeight);
             Place(counter.Label.rectTransform, Vector2.zero, Vector2.zero, new Vector2(barFrom, low + 7f),
                 new Vector2(width, low + PlateHeight - 0.5f));
-            Place(counter.Track.rectTransform, Vector2.zero, Vector2.zero, new Vector2(barFrom, barAt), new Vector2(barFrom + bar, barAt + 4.5f));
+            counter.Lay(counter.Track, barFrom, barAt, barFrom + bar, barAt + 4.5f);
         }
         float facing = heading < 0 ? -1f : 1f;
         if (counter.Face != facing)
         {
             counter.Face = facing;
-            counter.Behind.localScale = counter.Front.localScale = counter.Emblem.rectTransform.localScale = new Vector3(facing, 1f, 1f);
+            counter.Cloth.Flip = counter.Back.Flip = counter.Ahead.Flip = counter.Emblem.Flip = facing < 0f;
+            counter.Stale = true;
         }
         // 条长取到半个像素
         float strengthBar = Mathf.Round(bar * strength * 2f) * 0.5f, orgBar = Mathf.Round(bar * org * 2f) * 0.5f;
         if (counter.StrengthBar != strengthBar)
         {
             counter.StrengthBar = strengthBar;
-            Place(counter.Strength.rectTransform, Vector2.zero, Vector2.zero, new Vector2(barFrom, barAt + 2.5f), new Vector2(barFrom + strengthBar, barAt + 4.5f));
+            counter.Lay(counter.Strength, barFrom, barAt + 2.5f, barFrom + strengthBar, barAt + 4.5f);
         }
         if (counter.OrgBar != orgBar)
         {
             counter.OrgBar = orgBar;
-            Place(counter.Org.rectTransform, Vector2.zero, Vector2.zero, new Vector2(barFrom, barAt), new Vector2(barFrom + orgBar, barAt + 2f));
+            counter.Lay(counter.Org, barFrom, barAt, barFrom + orgBar, barAt + 2f);
         }
         bool tired = org < 0.3f;
         if (counter.OrgLow != tired)
         {
             counter.OrgLow = tired;
-            counter.Org.color = tired ? OrgLowColor : OrgColor;
+            counter.Tint(counter.Org, tired ? OrgLowColor : OrgColor);
         }
         Animate(counter, _sealTick);
+        counter.Gild(false);
         return plateLeft ? (width - SealHalf, SealHalf) : (SealHalf, width - SealHalf);
     }
 
@@ -298,15 +335,21 @@ public static partial class CorpsMapRenderer
     private static void Animate(Counter counter, int tick)
     {
         int frame = Mathf.Abs(tick + counter.Beat);
-        Play(counter.Cloth, counter.ClothReel, frame);
-        Play(counter.Back, counter.BackReel, frame);
-        Play(counter.Ahead, counter.AheadReel, frame);
-        Play(counter.Glint, counter.GlintReel, frame);
+        counter.Turn(counter.Cloth, FrameOf(counter.ClothReel, frame));
+        counter.Turn(counter.Back, FrameOf(counter.BackReel, frame));
+        counter.Turn(counter.Ahead, FrameOf(counter.AheadReel, frame));
+        counter.Turn(counter.Glint, FrameOf(counter.GlintReel, frame));
         Vector2 sway = Sway(counter.Gait, frame) * SealPixel;
         sway.x *= counter.Face;
-        var body = new Vector2(counter.PlateLeft ? counter.Width - SealHalf : SealHalf, SealHalf) + sway;
-        if (counter.Body.anchoredPosition != body) counter.Body.anchoredPosition = body;
+        Vector2 body = new Vector2(counter.PlateLeft ? counter.Width - SealHalf : SealHalf, SealHalf) + sway, side = new(SealSide, SealSide);
+        counter.Put(counter.Field, body, side);
+        counter.Put(counter.Ring, body, side);
+        counter.Put(counter.Emblem, body, side);
+        counter.Put(counter.Glint, body, side);
+        counter.Flush();
     }
+
+    private static Sprite FrameOf(Sprite[] reel, int frame) => reel == null || reel.Length == 0 ? null : reel[frame % reel.Length];
 
     private static void Play(Image image, Sprite[] reel, int frame)
     {
