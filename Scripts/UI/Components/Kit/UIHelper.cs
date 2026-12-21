@@ -216,6 +216,10 @@ public static class UIHelper
         }
     }
 
+    // 载完真有一帧图可画(载到一半抛错、种族没有这一帧时是空的)
+    private static bool Drawn(UnitAvatarLoader loader) =>
+        loader?._actor_image != null && loader._actor_image.sprite != null && loader._actor_image.sprite.rect.height > 0f;
+
     private static void FitAvatar(UnitAvatarLoader loader)
     {
         if (loader == null) return;
@@ -284,13 +288,27 @@ public static class UIHelper
             clickFrame.Button.OnHoverOut(Tooltip.hideTooltip);
         }
         bool avatarLoaded = true, storedDrawn = false;
-        if (actor != null)
+        // 纯净地图下朝堂上的人多半借着一具隐藏的实体办事(见 CourtBodies)：实体从没画到地图上，按它载的头像常常是空的
+        // (用户 2026-12-19 截图：朝廷栏皇帝、储君、权臣，族谱里历代君主都只剩空框，旁边没有实体的家人倒画得出)。
+        // 人物表里记着长相的照记的画，同没有实体的人一个画法
+        EmpireCraft.Scripts.Data.Person look = actor != null && EmpireCraft.Scripts.GeneralSystems.PureMapMode.Enabled
+            ? EmpireCraft.Scripts.GeneralSystems.People.Of(actor) : null;
+        if (actor != null && look != null && PersonAvatar.Load(unitLoader, look) && Drawn(unitLoader))
         {
             unitLoader._actor_image.gameObject.SetActive(true);
-            avatarLoaded = LoadAvatar(unitLoader, actor);
             FitAvatar(unitLoader);
         }
-        else if (stored != null && PersonAvatar.Load(unitLoader, stored))
+        else if (actor != null)
+        {
+            unitLoader._actor_image.gameObject.SetActive(true);
+            avatarLoaded = LoadAvatar(unitLoader, actor) && Drawn(unitLoader);
+            FitAvatar(unitLoader);
+        }
+        else if (stored != null && PersonAvatar.Load(unitLoader, stored) && Drawn(unitLoader) ||
+                 // 人物表里没有、记的长相画不出的：凭族谱身份拼一份长相画(不再留空框)
+                 (actor_id > 0 || pIdentity != null) &&
+                 PersonAvatar.Load(unitLoader, stored = PersonAvatar.Synth(actor_id, pIdentity, pIsAlive && pIdentity?.is_alive != false)) &&
+                 Drawn(unitLoader))
         {
             storedDrawn = true;
             unitLoader._actor_image.gameObject.SetActive(true);
@@ -303,8 +321,9 @@ public static class UIHelper
             unitLoader._actor_image.gameObject.SetActive(false);
         }
         // 虚拟族人(无小人模式：在世但没有实体单位)人物表里没记长相的用通用小人图标；头像实在载不出来的同样用它
+        // 有人却什么都没画出来的(实体载不出、人物表与族谱都拼不出)也用它，不留空框
         bool virtualPerson = pIsAlive && !storedDrawn &&
-                             (!avatarLoaded || actor == null && pIdentity is { is_virtual: true, is_alive: true });
+                             (!avatarLoaded || actor == null && (actor_id > 0 || pIdentity is { is_alive: true }));
         if (!pIsAlive && !storedDrawn || virtualPerson)
         {
             unitLoader._actor_image.sprite = SpriteTextureLoader.getSprite(virtualPerson ? "ui/virtualPersonIcon" : "ui/deadIcon");

@@ -1,5 +1,6 @@
 using System;
 using EmpireCraft.Scripts.Data;
+using EmpireCraft.Scripts.System;
 using UnityEngine;
 
 namespace EmpireCraft.Scripts.UI.Components;
@@ -45,6 +46,28 @@ public static class PersonAvatar
             }
             return false;
         }
+    }
+
+    // 人物表里没有这个人(或记的长相画不出来)时凭族谱身份临时拼一份长相：种族按族谱记的，没记的按所在城、本族祖籍城的国，
+    // 都没有当人族；脸按编号散列(同一个人每回一样)。只用来画头像，不进人物表
+    public static Person Synth(long actorId, PersonalClanIdentity identity, bool alive)
+    {
+        string species = identity?.species;
+        if (string.IsNullOrEmpty(species) || AssetManager.actor_library.get(species) == null)
+        {
+            City city = null;
+            if (identity != null && identity.virtual_city_id > 0) city = World.world?.cities?.get(identity.virtual_city_id);
+            SpecificClan clan = identity?._specificClan;
+            if (city == null && clan != null && clan.ancestral_city_id > 0) city = World.world?.cities?.get(clan.ancestral_city_id);
+            species = city?.kingdom?.getSpecies();
+        }
+        if (string.IsNullOrEmpty(species) || AssetManager.actor_library.get(species) == null) species = "human";
+        long id = actorId > 0 ? actorId : identity?.id ?? 1L;
+        return new Person
+        {
+            id = id, seed = id, species = species, sex = identity?.sex ?? ActorSex.Male, identity = identity?.id ?? -1L,
+            death = alive ? -1d : 0d
+        };
     }
 
     // 成年没有：按生年算到今天(故人算到卒年)；不知道生年的当成年人
