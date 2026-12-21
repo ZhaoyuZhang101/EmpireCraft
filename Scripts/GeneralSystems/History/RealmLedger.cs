@@ -135,7 +135,7 @@ public static class RealmLedger
     {
         if (World.world?.kingdoms == null || ModClass.IS_CLEAR) return;
         double now = World.world.getCurWorldTime();
-        if (_last >= 0d && now >= _last && now - _last < Date.getMonthTime()) return;
+        if (_last >= 0d && now >= _last && now - _last < HelperFunc.WorldPace.MonthSeconds) return;
         bool first = _last < 0d && _data.realms.Count == 0;
         _last = now;
         List<Kingdom> alive = World.world.kingdoms.list.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom.isCiv()).ToList();
@@ -207,7 +207,7 @@ public static class RealmLedger
         }
         Refresh(entry, kingdom);
         // 全名、旗要现拼，错开月份一年对一次
-        if ((kingdom.id + (long)(now / Date.getMonthTime())) % 12 == 0) Dress(entry, kingdom);
+        if ((kingdom.id + (long)(now / HelperFunc.WorldPace.MonthSeconds)) % 12 == 0) Dress(entry, kingdom);
     }
 
     private static void Dress(RealmEntry entry, Kingdom kingdom)

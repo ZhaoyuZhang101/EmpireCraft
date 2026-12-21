@@ -70,7 +70,7 @@ public static class CrisisSystem
         return null;
     }
 
-    public static int MonthsLeft(CrisisData crisis) => crisis == null ? 0 : Mathf.Max(0, Mathf.CeilToInt((float)((crisis.due - ModernDiplomacySystem.Now) / Date.getMonthTime())));
+    public static int MonthsLeft(CrisisData crisis) => crisis == null ? 0 : Mathf.Max(0, Mathf.CeilToInt((float)((crisis.due - ModernDiplomacySystem.Now) / WorldPace.MonthSeconds)));
 
     private static Empire A(CrisisData crisis) => ModernDiplomacySystem.Living(crisis.a);
     private static Empire B(CrisisData crisis) => ModernDiplomacySystem.Living(crisis.b);

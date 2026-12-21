@@ -26,7 +26,8 @@ public static class PeaceTermRules
     public const double StrengthShare = 0.25d;
     // 钱折户：几年的户均年入顶一户
     public const double MoneyYearsPerHousehold = 10d;
-    // 疲敝：最短战期之前不记；之后每多打一年、每欠饷一月、缺粮(按缺口比例)、兵败如山倒，各折本国全境价值的几成；合计封顶
+    // 疲敝：最短战期之前不记；之后每多打一年、每欠饷一月、缺粮(按缺口比例)、兵败如山倒，各折本国全境价值的几成；合计封顶。
+    // 多打一年的那份至多按对方全境算(见 WarScope)
     public const double WearPerYear = 0.04d, WearPerUnpaidMonth = 0.02d, WearFood = 0.15d, WearCollapse = 0.15d, WearCap = 0.6d;
     // 死战：割都城、或割走一半以上的城，出的一方另记全境价值的几成
     public const double DesperateShare = 0.5d;
@@ -228,6 +229,9 @@ public static class PeaceTermRules
         public int Total => years + unpaid + food + collapse + occupation;
     }
 
+    // 一场仗有多大：本国全境与对方全境取小
+    public static int WarScope(int own, int foe) => foe <= 0 ? own : Math.Min(own, foe);
+
     public static Wear WearOf(War war, bool attackers)
     {
         var result = new Wear();
@@ -239,6 +243,9 @@ public static class PeaceTermRules
         result.yearCount = (int)WarSituation.WarYears(war);
         result.unpaidMonths = Math.Max(0, data.corps_unpaid_months);
         result.foodShort = data.war_food_need > 0f && data.war_food_short > 0f ? Math.Min(1f, data.war_food_short / data.war_food_need) : 0f;
+        // 拖久了的疲敝按这场仗的大小算，至多按对方全境算：五十座城的大国打一座城的小国，以前一年就记两座城的疲敝，
+        // 拖到第四五年比对方全部家当还贵，明明强得多也自己认输、赔款收兵(用户 2026-12-21"打起来了也并的特别慢")
+        int scope = foe?.data == null || foe.isRekt() ? value : WarScope(value, RealmValue(foe));
         double years = Math.Max(0, result.yearCount - (WarPeaceRules.MinWarYears - 1)) * WearPerYear;
         double unpaid = result.unpaidMonths * WearPerUnpaidMonth;
         double food = result.foodShort * WearFood;
@@ -246,7 +253,7 @@ public static class PeaceTermRules
         double sum = years + unpaid + food + collapse;
         // 合计封顶，各项按比例缩
         double scale = sum > WearCap ? WearCap / sum : 1d;
-        result.years = (int)Math.Round(value * years * scale);
+        result.years = (int)Math.Round(scope * years * scale);
         result.unpaid = (int)Math.Round(value * unpaid * scale);
         result.food = (int)Math.Round(value * food * scale);
         result.collapse = (int)Math.Round(value * collapse * scale);

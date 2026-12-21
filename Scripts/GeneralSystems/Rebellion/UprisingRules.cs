@@ -22,6 +22,15 @@ public sealed class UprisingRules
     public float merge_tiles = 90f;
     // 民变军满几年、至多几座城算久不成事：散了，或归附近旁的大股；每个帝国每年至多收拾几股
     public int fade_years = 3, petty_cities = 2, tidy_most = 6;
+    // 起义起家的国家归入帝国(或自己称帝)后，起事满几年境内才又会爆起义(见 RisenRealms)
+    public int quiet_years = 60;
+    // 没归入帝国的国家各记各的积弊(见 RealmStrain)，没攒到危机线不爆民间起义；这是涨得快慢(王朝积弊全速时的几倍)、立国头几年不涨
+    public float realm_strain_pace = 2f;
+    public int realm_strain_grace_years = 10;
+    // 起义起家、停了战还只有一两座城(petty_cities)的独立小国，起事满几年算不成气候，每年有机会举国并入接壤的强国
+    // (见 SmallStateSubmissionSystem)：强国至少几城、占它陆上边界几成、国力是它几倍；每年的机会；一家强国一年至多收几个
+    public int settle_years = 5, lord_cities = 4, settle_most = 2;
+    public float lord_share = 0.15f, lord_power = 3f, settle_chance = 0.2f;
 
     public float BurdenShare(bool garrison, bool strong) => !garrison ? 1f : strong ? garrison_burden : weak_burden;
 
@@ -30,6 +39,14 @@ public sealed class UprisingRules
     public float SuppressChance(bool garrison, bool strong) => !garrison ? 0f : strong ? suppress_strong : suppress_weak;
 
     public bool Fades(int cities, int years) => cities > 0 && cities <= petty_cities && years >= fade_years;
+
+    // 境内爆不爆民间起义：归了帝国的照帝国的规矩，只是起义起家的头 quiet_years 年不爆；没归入帝国的看本国积弊过没过危机线
+    public bool Quiet(bool rose, bool inEmpire, int years, bool strained) => inEmpire ? rose && years < quiet_years : !strained;
+
+    public bool Settles(int cities, int years) => cities > 0 && cities <= petty_cities && years >= settle_years;
+
+    public bool Takes(int lordCities, float share, double lordPower, double ownPower) =>
+        lordCities >= lord_cities && share >= lord_share && lordPower >= ownPower * lord_power;
 
     public bool Near(float distance) => distance <= merge_tiles;
 

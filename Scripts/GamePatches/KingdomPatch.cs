@@ -297,7 +297,7 @@ public class KingdomPatch : GamePatch
         {
             // 原版判断要不要开战时按古代口径折户(见 NoCommonersPatch.WarNeedPopulation)
             __result = NoCommonersPatch.InWarNeedScope
-                ? NoCommonersPatch.WarNeedPopulation(__instance)
+                ? NoCommonersPatch.WarNeedScaled(__instance)
                 : CityPopulationSystem.Households(__instance);
             return false;
         }

@@ -194,6 +194,7 @@ public static partial class CorpsSystem
             if (_lastMonth >= 0d) DisbandAllOnDisable();
             return;
         }
+        FrameMilliseconds = Mathf.Lerp(FrameMilliseconds, Mathf.Min(FrameCeiling, Time.unscaledDeltaTime * 1000f), 0.1f);
         UI.Components.CorpsMapRenderer.EnsureHost();
         double now = World.world.getCurWorldTime();
         if (now < _lastMonth) ResetMonthCycle();
@@ -209,12 +210,14 @@ public static partial class CorpsSystem
             _monthStartFrame = frame;
             // 上一轮拖过了月界：太平的国隔 CalmStretchMonths 个月结一回；赶得上了逐轮放回每月
             _calmStretch = SimulationFrameBudget.ServerMilliseconds.HasValue || first ? 1
-                : months > 1 ? CalmStretchMonths : Math.Max(1, _calmStretch - 1);
+                : months > CalmStretchMonths ? LongCalmStretchMonths : months > 1 ? CalmStretchMonths : Math.Max(1, _calmStretch - 1);
             BeginMonthCycle(now, first);
         }
         // 战线段多核算用的地形层(打仗时每帧滚动重建一点，见 FrontSystem.Parallel)
         FrontSystem.ParallelTick();
         if (_monthPhase != MonthPhase.Idle) AdvanceMonth();
+        // 这一轮拖过了月头的，各城的仗不等它(见 WarMonths)
+        if (!_monthFirst) FrontSystem.BattleTick(now);
         // 平滑国界下的逐格占领(见 FrontSystem.Smooth)
         using (FrameProfiler.Measure("战线·逐格推进")) FrontSystem.SmoothTick();
         // 路网与航线(行军、航行据此寻路；自己按真实时间限频，见 RoadNetwork)
@@ -266,14 +269,17 @@ public static partial class CorpsSystem
     private static double _stepMs = 0.5d;
     private static float _framesPerMonth = 30f;
     private static int _monthStartFrame = -1;
+    // 最近一帧多少毫秒(滑动平均)；一两下长停顿(存档、回收)不算数
+    private const float FrameCeiling = 200f;
+    internal static float FrameMilliseconds { get; private set; } = 25f;
 
     private static double MonthSlice()
     {
         if (SimulationFrameBudget.ServerMilliseconds.HasValue) return ServerMonthSliceLimit;
         double limit = GameMonthSliceLimit;
         // 拖过月界几个月了(小数)
-        double late = (World.world.getCurWorldTime() - _lastMonth) / Math.Max(0.001d, Date.getMonthTime()) - 1d;
-        if (late >= 0d) return limit + (LateMonthSliceLimit - limit) * Math.Min(1d, late);
+        double late = (World.world.getCurWorldTime() - _lastMonth) / Math.Max(0.001d, WorldPace.MonthSeconds) - 1d;
+        if (late >= 0d) return Math.Max(limit + (LateMonthSliceLimit - limit) * Math.Min(1d, late), WarMonths.LateSlice(late, FrameMilliseconds));
         int remaining = _monthPhase switch
         {
             MonthPhase.Kingdoms => MonthQueue.Count + (World.world?.kingdoms?.Count ?? 0) + 3,
@@ -302,7 +308,7 @@ public static partial class CorpsSystem
         double now = World.world.getCurWorldTime();
         if (now < _lastMonth) return elapsed;
         // 保留到月界的时间。卡在月界时仍然逐帧结算，Idle 后世界自然继续走。
-        return (float)Math.Min(elapsed, Math.Max(0d, _lastMonth + Date.getMonthTime() - now));
+        return (float)Math.Min(elapsed, Math.Max(0d, _lastMonth + WorldPace.MonthSeconds - now));
     }
 
     private static void ResetMonthCycle()
@@ -459,7 +465,8 @@ public static partial class CorpsSystem
 
     // 太平的国(没在打仗、没在备战集结，军都在驻地待命、没有手令)：月结赶不上时(见 Update)隔几个月结一回，量照欠的月数补。
     // 日志 12-15：两百来国一轮要四十多帧，一个月只有二十来帧，所以帧帧顶着限额跑；其中一半是太平国
-    private const int CalmStretchMonths = 3;
+    // 落后三个月以上的，太平国再放宽一倍，腾出工夫先结打仗的国
+    private const int CalmStretchMonths = 3, LongCalmStretchMonths = 6;
     private static int _calmStretch = 1;
     private static readonly HashSet<long> Rested = new();
 
@@ -497,7 +504,7 @@ public static partial class CorpsSystem
             span = Mathf.Clamp(since, 1, MaxCatchUpMonths);
             // 记到结清的那个月为止，不足一个月的零头留给下回：月结拖过月界时(见 MonthSlice)两回隔一个多月，
             // 记成"现在"就每回都丢掉那截零头，军饷、补员越结越少
-            if (since >= 1 && since <= MaxCatchUpMonths) at = Math.Min(now, last.at + since * (double)Date.getMonthTime());
+            if (since >= 1 && since <= MaxCatchUpMonths) at = Math.Min(now, last.at + since * (double)WorldPace.MonthSeconds);
         }
         LastMonthTick[kingdom.id] = (at, war);
         return span;

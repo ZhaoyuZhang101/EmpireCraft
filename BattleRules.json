@@ -11,5 +11,6 @@
   "committed_zones": 16,
   "win_org": 35,
   "general_per_warfare": 0.012,
-  "general_max": 0.25
+  "general_max": 0.25,
+  "small_war_fill": 0.35
 }

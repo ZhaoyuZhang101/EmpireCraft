@@ -24,7 +24,7 @@ public static partial class FrontSystem
     {
         if (data == null || data.siege_at < 0d || World.world == null) return false;
         double now = World.world.getCurWorldTime();
-        return now >= data.siege_at && Date.getMonthsSince(data.siege_at) < SiegeRules.Config.lift_months;
+        return now >= data.siege_at && WarMonthsSince(data.siege_at) < SiegeRules.Config.lift_months;
     }
 
     // 被围的城收得上几成庄稼：只剩自己还占着的地

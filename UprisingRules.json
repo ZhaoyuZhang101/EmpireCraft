@@ -10,5 +10,14 @@
   "merge_tiles": 90,
   "fade_years": 3,
   "petty_cities": 2,
-  "tidy_most": 6
+  "tidy_most": 6,
+  "quiet_years": 60,
+  "realm_strain_pace": 2.0,
+  "realm_strain_grace_years": 10,
+  "settle_years": 5,
+  "lord_cities": 4,
+  "lord_share": 0.15,
+  "lord_power": 3,
+  "settle_chance": 0.2,
+  "settle_most": 2
 }

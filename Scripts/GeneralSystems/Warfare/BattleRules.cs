@@ -31,6 +31,8 @@ public sealed class BattleRules
     // 统领的才能：每点武略加多少战力、至多加多少
     public float general_per_warfare = 0.012f;
     public float general_max = 0.25f;
+    // 不到四城的小国，住满了几成才谋划对外开战(原版六成，见 NoCommonersPatch.WarNeedScaled)
+    public float small_war_fill = 0.35f;
 
     // 这一仗打成什么样：1 攻方胜、-1 守方胜、0 接着打。ratio 攻方占几成
     public int Verdict(float ratio, bool attackersStand, bool holdersStand, int months)

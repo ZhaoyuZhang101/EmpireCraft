@@ -127,7 +127,7 @@ public static class FormationDiagnostics
                     : kingdom.getPopulationPeople();
                 float possible = kingdom.getPopulationTotalPossible();
                 return $"原版判定不需要打仗(兵{warriors}、人口{people:0}/{possible:0}、城{kingdom.countCities()}；" +
-                       "兵太少，或不到四城且没住满六成)";
+                       $"兵太少，或不到四城且没住满{BattleRules.Config.small_war_fill:P0})";
             }
             // 选对象前先看打不打得起(WarTargetPatch 打不起就不给对象)，免得记成"找不到开战对象"
             if (CorpsSystem.CannotFundWar(kingdom)) return "打不起仗(欠饷，或国库不到安全储备四分之一且连月亏损)";

@@ -212,7 +212,7 @@ public static partial class TerminalHost
             ["id"] = motion.id.ToString(), ["name"] = TerminalIntel.Strip(WorldOrderSystem.MotionText(motion)), ["tip"] = LM.Get("motion_" + motion.kind + "_tip"),
             ["by"] = proposer == null ? TerminalIntel.Strip(motion.name_proposer ?? "") : StateName(proposer), ["yes"] = yes, ["no"] = no, ["idle"] = WorldOrderSystem.Count(motion, 0),
             ["line"] = Mathf.RoundToInt(WorldOrderSystem.Majority * 100f),
-            ["left"] = Mathf.Max(0, Mathf.CeilToInt((float)((motion.due - ModernDiplomacySystem.Now) / Date.getMonthTime()))),
+            ["left"] = Mathf.Max(0, Mathf.CeilToInt((float)((motion.due - ModernDiplomacySystem.Now) / HelperFunc.WorldPace.MonthSeconds))),
             ["veto"] = StateName(WorldOrderSystem.VetoBy(motion)), ["canVeto"] = WorldOrderSystem.CanVeto(motion.kind),
             ["mine"] = Vote(own), ["cost"] = cost, ["poor"] = own.CoreKingdom.GetMoney() < cost
         };

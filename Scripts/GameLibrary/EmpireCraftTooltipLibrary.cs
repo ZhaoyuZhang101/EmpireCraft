@@ -419,6 +419,9 @@ public static class EmpireCraftTooltipLibrary
 			pTooltip.addLineText("label_harsh_rule", $"{kingdomBurden:0}", burdenColor);
 			AddTooltipSources(pTooltip, HarshRuleSystem.Breakdown(kingdom).Take(3), burdenColor);
 		}
+		// 没归入帝国的国家自己的积弊(见 RealmStrain)
+		if (RealmStrain.Applies(kingdom))
+			pTooltip.addLineText("label_realm_strain", $"{RealmStrain.Of(kingdom):0}/100", RealmStrain.InCrisis(kingdom) ? "#FF6666" : "#B8C6CC");
 		// 地方政治：本省执政党与各党支持率
 		AddStabilityTooltip(pTooltip, kingdom);
 		Empire provinceEmpire = kingdom.GetEmpire();

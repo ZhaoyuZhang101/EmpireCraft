@@ -134,7 +134,7 @@ public static class AiRuler
         Collect();
         AiRulerAudience.Tick();
         if (AiRulerBook.Seats.Count == 0 || World.world?.kingdoms == null || BackgroundSave.Busy) return;
-        int month = (int)(World.world.getCurWorldTime() / Date.getMonthTime());
+        int month = (int)(World.world.getCurWorldTime() / HelperFunc.WorldPace.MonthSeconds);
         if (month != _month) Month(month);
         if (_due) Next();
     }
@@ -182,7 +182,7 @@ public static class AiRuler
     }
 
     private static bool Urgent(AiRulerSeat seat, double now) => seat.pending.Length > 0 && (seat.asked_at < 0d ||
-        now - seat.asked_at >= (seat.pending switch { "court" => Rules.court_gap_months, "charge" => Rules.lively.talk_gap_months, _ => Rules.extra_gap_months }) * Date.getMonthTime());
+        now - seat.asked_at >= (seat.pending switch { "court" => Rules.court_gap_months, "charge" => Rules.lively.talk_gap_months, _ => Rules.extra_gap_months }) * HelperFunc.WorldPace.MonthSeconds);
 
     // 换君主、丢都城、被宣战；奏议等批由朝议那头记(见 AiRulerBook.HoldsMemorial)
     private static void Watch(AiRulerSeat seat, Kingdom realm)
@@ -240,7 +240,7 @@ public static class AiRuler
         double now = World.world.getCurWorldTime();
         seat.asked_at = now;
         seat.next_at = cause is "year" or "start" ? now + Math.Max(1, seat.interval) * Year
-            : Math.Max(seat.next_at, now + Rules.extra_gap_months * Date.getMonthTime());
+            : Math.Max(seat.next_at, now + Rules.extra_gap_months * HelperFunc.WorldPace.MonthSeconds);
         seat.pending = seat.pending_name = "";
         ScribeProvider provider = ProviderOf(seat);
         AiRulerLife.Prepare(seat, realm);

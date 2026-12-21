@@ -127,7 +127,7 @@ public static class AiRulerOmens
         AiRulerOracle last = seat.oracles.LastOrDefault();
         if (last == null) return 0;
         if (last.answered_at < 0d && AiRuler.Thinking(seat)) return 1;
-        double months = (World.world.getCurWorldTime() - last.at) / Date.getMonthTime();
+        double months = (World.world.getCurWorldTime() - last.at) / HelperFunc.WorldPace.MonthSeconds;
         return Math.Max(0, (int)Math.Ceiling(Set.oracle_gap_months - months));
     }
 
@@ -205,7 +205,7 @@ public static class AiRulerOmens
         if (oracle.charge.Length > 0)
         {
             if (seat.pending.Length == 0) AiRuler.Pend(seat, "charge", oracle.charge);
-            bool soon = seat.last.TryGetValue("charge", out double last) && now - last < Set.talk_gap_months * Date.getMonthTime();
+            bool soon = seat.last.TryGetValue("charge", out double last) && now - last < Set.talk_gap_months * HelperFunc.WorldPace.MonthSeconds;
             if (!soon && !AiRuler.Thinking(seat))
             {
                 seat.last["charge"] = now;

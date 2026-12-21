@@ -181,7 +181,7 @@ public static partial class DecisionSystem
         {
             id = _nextId++, plot = plot.data.id, def = asset.id, initiator = person.Id, role = PrimaryRole(person, AllowedRoles(asset)),
             realm = author.kingdom?.data != null ? author.kingdom.data.id : -1L, home = author.city?.data != null ? author.city.data.id : -1L,
-            started = now, next = now + Date.getMonthTime(), effort = Math.Max(MinEffort, asset.progress_needed), forced = plot.data.forced
+            started = now, next = now + WorldPace.MonthSeconds, effort = Math.Max(MinEffort, asset.progress_needed), forced = plot.data.forced
         };
         Track(item);
         Fresh.Add(item);
@@ -328,7 +328,7 @@ public static partial class DecisionSystem
         {
             id = _nextId++, def = def.id, initiator = person.Id, role = ctx.Role,
             realm = ctx.Realm?.data != null ? ctx.Realm.data.id : -1L, home = ctx.City?.data != null ? ctx.City.data.id : -1L,
-            started = now, next = now + Date.getMonthTime(), effort = Math.Max(MinEffort, def.progress_needed), forced = forced
+            started = now, next = now + WorldPace.MonthSeconds, effort = Math.Max(MinEffort, def.progress_needed), forced = forced
         };
         ctx.Case = item;
         ctx.Write(item);
@@ -382,8 +382,8 @@ public static partial class DecisionSystem
                 continue;
             }
             steps++;
-            int months = DecisionPace.Months(now, item.next, Date.getMonthTime());
-            item.next = DecisionPace.Next(now, item.next, Date.getMonthTime(), months);
+            int months = DecisionPace.Months(now, item.next, WorldPace.MonthSeconds);
+            item.next = DecisionPace.Next(now, item.next, WorldPace.MonthSeconds, months);
             bool closed;
             DecisionCase outer = _stepping;
             _stepping = item;
@@ -684,7 +684,7 @@ public static partial class DecisionSystem
         if (_defInfosStale || DefInfos.Count != Initiable.Count) BuildDefInfos();
         RefreshLaws();
         double now = World.world.getCurWorldTime();
-        double month = Date.getMonthTime();
+        double month = WorldPace.MonthSeconds;
         var snapshots = new List<DecisionScale.Snapshot>();
         var dues = new List<double>();
         if (_plannedAt >= 0d && now > _plannedAt) _decidedPerMonth = DecisionPace.Rate(_decidedPerMonth, _decided, (now - _plannedAt) / month);
@@ -796,11 +796,11 @@ public static partial class DecisionSystem
     {
         if (ReadyList.Count == 0 && _deciding == null) return;
         double now = World.world.getCurWorldTime();
-        double stale = now - DecisionPace.StaleMonths * Date.getMonthTime();
+        double stale = now - DecisionPace.StaleMonths * WorldPace.MonthSeconds;
         // 按时限办：一个人的候选有十几项，每项都在主线程跑决议自己的条件(开战类还要搜目标)，一项一项验，时限到了记下验到哪儿，下一帧接着
         // (以前每帧不看时限至少办掉两个人、逾期时四分之一，候选又一口气验完，性能日志"决议·发起"每十秒就有一下五六十毫秒)。
         // 每帧至少验一项；逾期半个月以上、世界走得快时放宽；议不完时月初少收人(见 DecisionPace)，不会越积越多
-        bool overdue = _readyCursor < ReadyList.Count && ReadyList[_readyCursor].due < now - 0.5d * Date.getMonthTime();
+        bool overdue = _readyCursor < ReadyList.Count && ReadyList[_readyCursor].due < now - 0.5d * WorldPace.MonthSeconds;
         double limit = (overdue ? OverdueDispatchMs : DispatchMs) * Math.Min(MaxDispatchRush, WorldPace.Rush);
         long started = Stopwatch.GetTimestamp();
         bool Spent() => (Stopwatch.GetTimestamp() - started) * 1000d / Stopwatch.Frequency >= limit;
@@ -1028,7 +1028,7 @@ public static partial class DecisionSystem
         double now = World.world.getCurWorldTime();
         Actor body = person.Body;
         SchemeRole roles = RolesOf(person, _askRoles);
-        DecisionScale.Snapshot snapshot = Take(person, roles, realm, now, Date.getMonthTime(), new Dictionary<long, DecisionScale.Snapshot>(), BusyByRealm());
+        DecisionScale.Snapshot snapshot = Take(person, roles, realm, now, WorldPace.MonthSeconds, new Dictionary<long, DecisionScale.Snapshot>(), BusyByRealm());
         foreach (DecisionScale.Option option in DecisionScale.Weigh(snapshot, DefInfos, all: true))
         {
             PlotAsset def = Initiable[option.def];
@@ -1212,7 +1212,7 @@ public static partial class DecisionSystem
             {
                 id = _nextId++, plot = plot.data.id, def = def.id, initiator = person.Id, role = PrimaryRole(person, AllowedRoles(def)),
                 realm = author.kingdom?.data != null ? author.kingdom.data.id : -1L, home = author.city?.data != null ? author.city.data.id : -1L,
-                started = now, next = now + Randy.randomFloat(0f, Date.getMonthTime()), forced = plot.data.forced,
+                started = now, next = now + Randy.randomFloat(0f, WorldPace.MonthSeconds), forced = plot.data.forced,
                 effort = Math.Max(MinEffort, def.progress_needed), progress = Math.Max(0f, plot.data.progress_current)
             };
             Pull(item, plot);
@@ -1287,7 +1287,7 @@ public static partial class DecisionSystem
                 else busy++;
                 continue;
             }
-            if (item.next < now || item.next > now + Date.getMonthTime()) item.next = now + Randy.randomFloat(0f, Date.getMonthTime());
+            if (item.next < now || item.next > now + WorldPace.MonthSeconds) item.next = now + Randy.randomFloat(0f, WorldPace.MonthSeconds);
             Track(item);
             if (linked)
             {

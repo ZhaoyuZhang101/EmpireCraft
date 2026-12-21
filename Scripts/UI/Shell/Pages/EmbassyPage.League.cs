@@ -168,7 +168,7 @@ public sealed partial class EmbassyPage
             return;
         }
         bool pending = motion.outcome == WorldOrderSystem.Pending;
-        int months = Mathf.Max(0, Mathf.CeilToInt((float)((motion.due - ModernDiplomacySystem.Now) / Date.getMonthTime())));
+        int months = Mathf.Max(0, Mathf.CeilToInt((float)((motion.due - ModernDiplomacySystem.Now) / WorldPace.MonthSeconds)));
         bool several = pending && open.Count > 1;
         Pane card = page.Card(x, y, width, tall, WorldOrderSystem.MotionName(motion.kind), MotionIcon(motion.kind),
             several ? null : pending ? Months(months) : L("embassy_motion_" + motion.outcome), pending);

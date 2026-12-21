@@ -489,7 +489,7 @@ public static class NationWiki
     }
 
     // 一年的世界时长(原版一月 5 秒)
-    private static double YearTime => Date.getMonthTime() * 12d;
+    private static double YearTime => WorldPace.MonthSeconds * 12d;
 
     private static string Year(double time) => time >= 0d ? HistoryDateFormatter.GetYear(time) : "";
 

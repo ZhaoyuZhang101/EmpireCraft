@@ -378,7 +378,7 @@ public sealed partial class SchemePage
         cell.Hit(72f, 8f, width - 80f, 80f, null, NameOf(item.def), string.Join("\n", new[]
         {
             label, string.Format(LM.Get("decision_scale_progress"), item.progress, item.effort, pace,
-                (int)((World.world.getCurWorldTime() - item.started) / Date.getMonthTime()), DecisionSystem.LapseMonthsOf(item))
+                (int)((World.world.getCurWorldTime() - item.started) / HelperFunc.WorldPace.MonthSeconds), DecisionSystem.LapseMonthsOf(item))
         }.Where(line => !string.IsNullOrEmpty(line))));
         long id = item.id;
         cell.Button(LM.Get("scheme_cancel"), width - 76f, 92f, 68f, 28f, () =>

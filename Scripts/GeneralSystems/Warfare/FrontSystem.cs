@@ -107,6 +107,7 @@ public static partial class FrontSystem
 
     public static void ResetWorldState()
     {
+        _battleAt = _roundBefore = -1d;
         Battles.Clear();
         Unmet.Clear();
         AidGiven.Clear();
@@ -629,7 +630,9 @@ public static partial class FrontSystem
 
     public static void BeginMonth(double now)
     {
+        _roundBefore = _monthNow > 0d && _monthNow < now ? _monthNow : -1d;
         _monthNow = now;
+        _roundsThisYear++;
         SeaLandingDiagnostics.MonthTick();
         MusterSystem.MonthTick();
         FactionPurgeSystem.MonthTick();
@@ -649,7 +652,8 @@ public static partial class FrontSystem
             DefenseByCity.TryGetValue(city.id, out float value);
             DefenseByCity[city.id] = value + Effective(corps);
         }
-        ResetResolve();
+        // 上一轮收尾出过错的从头来；两轮之间先打起来的那个月(见 BattleTick)正结到一半的不动它
+        if (_ending) ResetResolve();
         PruneEngagements(now);
         IndexJoin();
         // 上月各城受到的攻势(哪国、多少兵力)：守方只按敌军的攻势分兵
@@ -728,45 +732,42 @@ public static partial class FrontSystem
         }
     }
 
-    // 月末结算分帧：以前全图的仗挤在一帧里结，仗一多那一帧就卡(日志 12-18 单帧 83 毫秒)。先排好队，一步结一座城，全结完返回 true
+    // 月末结算分帧：以前全图的仗挤在一帧里结，仗一多那一帧就卡(日志 12-18 单帧 83 毫秒)。先排好队，一步结一座城，全结完返回 true。
+    // 这一轮拖过了月头的，仗已经在 BattleTick 里先打了；正打到一半的接着结完，刚打过的这一轮不再打(见 WarMonths.InRound)
     private static readonly Queue<(long city, List<(Kingdom kingdom, CorpsData corps)> group)> Resolving = new();
-    private static bool _resolving;
+    // 正在结一个月的仗；这一轮月结正在收尾
+    private static bool _resolving, _ending;
     internal static int PendingBattles => Resolving.Count;
 
     public static bool EndMonthStep()
     {
-        double now = _monthNow;
-        if (!_resolving)
+        if (!_ending)
         {
             CorpsAttachment.Follow();
             DropSectors();
             SwapFronts();
-            EngagedNow.Clear();
-            using (FrameProfiler.Measure("战线·交战结算")) BeginResolve();
-            _resolving = true;
+            _ending = true;
+            if (!_resolving && WarMonths.InRound(_battleAt, _monthNow, World.world.getCurWorldTime(), out double at))
+                using (FrameProfiler.Measure("战线·交战结算")) BeginBattles(at);
             return false;
         }
-        if (Resolving.Count > 0)
+        if (_resolving)
         {
-            using (FrameProfiler.Measure("战线·交战结算")) ResolveNext(now, MonthLandingSectors);
+            if (Resolving.Count > 0)
+                using (FrameProfiler.Measure("战线·交战结算")) ResolveNext();
+            else CloseBattles();
             return false;
         }
-        _resolving = false;
-        EndMonthPushes();
-        Engaged.Clear();
-        Engaged.UnionWith(EngagedNow);
-        if (Engaged.Count > 0) TerritoryStamp++;
+        _ending = false;
         // 孤块归位：战线后方断了后路的占领区、被围住的残片各归其主，国界保持一条线(见 FrontLineCleanup)
         using (FrameProfiler.Measure("战线·孤块归位")) FrontLineCleanup.Monthly();
-        PruneBattles(now);
         MonthPressure.Clear();
-        MonthLandingSectors.Clear();
         return true;
     }
 
     private static void ResetResolve()
     {
-        _resolving = false;
+        _resolving = _ending = false;
         Resolving.Clear();
         EngagedNow.Clear();
     }
@@ -774,7 +775,7 @@ public static partial class FrontSystem
     // 过期的交战：一个多月没再打、时间倒退(读了更早的存档)、城已不在了、两边不打了
     private static void PruneBattles(double now)
     {
-        foreach (long id in Battles.Where(pair => now < pair.Value.time || Date.getMonthsSince(pair.Value.time) > 1 ||
+        foreach (long id in Battles.Where(pair => now < pair.Value.time || WarMonthsSince(pair.Value.time) > 1 ||
                                                   World.world.cities.get(pair.Key) is not City city || city.isRekt() ||
                                                   !StillFighting(pair.Value))
                      .Select(pair => pair.Key).ToList())
@@ -1819,7 +1820,7 @@ public static partial class FrontSystem
         foreach (var pair in bySector) Resolving.Enqueue((pair.Key, pair.Value));
     }
 
-    private static void ResolveNext(double now, Dictionary<long, bool> landingSectors)
+    private static void ResolveNext()
     {
         (long id, List<(Kingdom kingdom, CorpsData corps)> group) = Resolving.Dequeue();
         City city = World.world.cities.get(id);
@@ -1827,10 +1828,93 @@ public static partial class FrontSystem
         // 排队的几帧里解散的、换了东家的、改派走的不算
         group.RemoveAll(entry => entry.kingdom?.data == null || entry.kingdom.isRekt() || entry.corps.kingdom_id != entry.kingdom.id ||
                                  entry.corps.sector_city_id != id || entry.corps.embarked || CorpsSystem.Find(entry.kingdom, entry.corps.id) != entry.corps);
+        if (!_ending)
+        {
+            WithdrawBroken(group);
+            group.RemoveAll(entry => entry.corps.task == "retreat");
+        }
         if (group.Count == 0) return;
-        try { ResolveCity(city, group, now, landingSectors.ContainsKey(city.id)); }
+        // 跨海登陆的头一个月吃亏：两轮分派之间接着打的，已经在岸上站住脚(占到了地)就不算登陆
+        bool landing = MonthLandingSectors.ContainsKey(city.id) && (_ending || !city.HasOccupiedZones());
+        try { ResolveCity(city, group, _battleAt, landing); }
         catch (Exception exception) { LogService.LogWarning($"[EmpireCraft][战线] {city.data.name} 结算失败: {exception.Message}"); }
     }
+
+    #region 打仗按月单独走(见 WarMonths)
+
+    // 最近一个打仗的月份算在什么时候；上一轮分派是什么时候
+    private static double _battleAt = -1d, _roundBefore = -1d;
+    // 诊断：今年打了几个月、分派了几轮(见 FlushPushCounts)
+    private static int _battleMonthsThisYear, _roundsThisYear;
+
+    // at 离最近一个打仗的月份有几个月
+    internal static int WarMonthsSince(double at) => _battleAt < 0d ? Date.getMonthsSince(at) : WarMonths.Since(at, _battleAt);
+
+    // at(某一轮分派时记下的)离这一轮几个月：一轮拖得再久，上一轮派的也只算一个月前
+    private static int RoundMonthsSince(double at) => at >= _monthNow ? 0 : _roundBefore >= 0d && at >= _roundBefore ? 1 : Date.getMonthsSince(at);
+
+    // 每帧(CorpsSystem.Update)：这一轮征召、分派拖过了月头，仗不等它。赶得上的月结自己会结，这里什么也不做
+    public static void BattleTick(double now)
+    {
+        if (_ending) return;
+        if (!_resolving)
+        {
+            if (!WarMonths.Overdue(_battleAt, now)) return;
+            using (FrameProfiler.Measure("战线·交战结算"))
+            {
+                PruneEngagements(now);
+                BeginBattles(WarMonths.Next(_battleAt, now));
+            }
+            return;
+        }
+        double slice = WarMonths.BattleSliceOf(CorpsSystem.FrameMilliseconds);
+        var watch = global::System.Diagnostics.Stopwatch.StartNew();
+        using (FrameProfiler.Measure("战线·交战结算"))
+            do
+            {
+                if (Resolving.Count == 0)
+                {
+                    CloseBattles();
+                    return;
+                }
+                ResolveNext();
+            }
+            while (watch.Elapsed.TotalMilliseconds < slice);
+    }
+
+    // 开打一个月：排好队，一步结一座城
+    private static void BeginBattles(double at)
+    {
+        _battleAt = at;
+        _battleMonthsThisYear++;
+        EngagedNow.Clear();
+        BeginResolve();
+        _resolving = true;
+    }
+
+    private static void CloseBattles()
+    {
+        _resolving = false;
+        EndMonthPushes();
+        Engaged.Clear();
+        Engaged.UnionWith(EngagedNow);
+        if (Engaged.Count > 0) TerritoryStamp++;
+        PruneBattles(World.world.getCurWorldTime());
+    }
+
+    // 撑不住的先退下去(平时由月初的分派做，见 Assign；两轮分派之间由这里做)
+    private static void WithdrawBroken(List<(Kingdom kingdom, CorpsData corps)> group)
+    {
+        foreach ((Kingdom kingdom, CorpsData corps) in group)
+        {
+            if (corps.org > RetreatOrg || corps.task == "retreat" || corps.pocket_months > 0 ||
+                CorpsSystem.Insurgent(kingdom) || CorpsAttachment.Attached(corps)) continue;
+            Leave(corps.id);
+            Retreat(kingdom, corps);
+        }
+    }
+
+    #endregion
 
     // 集结完再打(群友 2026-11-22 "集结完毕方可进攻""大国军队还在赶路呢")：以前各军走到战线两块地以内就各自开打，
     // 大国的军从各地陆续赶到，先到的一支撞上守方集结好的大军，一支一支送。现在攻方派到这一段的军(连在路上的)
@@ -1855,13 +1939,13 @@ public static partial class FrontSystem
             MassSince.Remove(key);
             return false;
         }
-        if (!MassSince.TryGetValue(key, out double since) || now < since)
+        if (!MassSince.TryGetValue(key, out double since) || _battleAt < since)
         {
-            MassSince[key] = now;
+            MassSince[key] = _battleAt;
             return true;
         }
         // 等够了就打，记录留着(后面的军到齐了才清)，免得下个月又从头等
-        return Date.getMonthsSince(since) < BattleRules.Config.mass_months;
+        return WarMonths.Since(since, _battleAt) < BattleRules.Config.mass_months;
     }
 
     // 严加防范(群友"听闻邻国大军集结，严加防范，沿边境修筑防御工事")：察觉对方集结而预先动员的(见 CityPopulationSystem.Alert)，
@@ -1899,7 +1983,7 @@ public static partial class FrontSystem
                 return;
             }
             int retaken = Retake(city, lead, 1, retakers.Select(entry => entry.corps), free: true);
-            if (retaken > 0) Record(city, lead, owner, 1f, retakers.Sum(entry => entry.corps.strength), 0f, retaken, now);
+            if (retaken > 0) Record(city, lead, owner, 1f, retakers.Sum(entry => entry.corps.strength), 0f, retaken, World.world.getCurWorldTime());
             if (retaken > 0 && Battles.TryGetValue(city.id, out BattleView retook)) retook.attack_corps = retakers.Count;
             return;
         }
@@ -1987,6 +2071,9 @@ public static partial class FrontSystem
         else Undefended.Remove(city.id);
         // 下一块就是城池：守方有城防；攻方强攻还是围困每月定。守军占着上风时出城来战，不讲城防
         TileZone aim = AdvanceTarget(city, attacker, spearheads, battle != null);
+        // 城外的地都丢了，只剩城池(一块地的小城一开头就是)：守军还站着也照城下的规矩打——守方有城防，攻方强攻或围困。
+        // 以前守军在就一律"留最后一块"，挑不出这一块，城下的强攻、围困都轮不上，非得等守军退走的下个月才攻得进
+        if (aim == null && battle != null) aim = AdvanceTarget(city, attacker, spearheads, false);
         bool core = aim != null && CityDistricts.SameDistrict(city, aim, city.getTile()?.zone), storm = false, invest = false;
         float field = ratio;
         if (core)
@@ -2097,7 +2184,7 @@ public static partial class FrontSystem
         else if (SmoothActive) SmoothHold(city);
         // 城在这一仗里易手：记破城之功(见 WarMerit)
         if (city.kingdom != owner && city.kingdom != null) WarMerit.OnCityTaken(city, city.kingdom, owner);
-        Record(city, attacker, owner, ratio, attackStrength, holdStrength + militia, taken, now, terrain, walled, breach, landing,
+        Record(city, attacker, owner, ratio, attackStrength, holdStrength + militia, taken, World.world.getCurWorldTime(), terrain, walled, breach, landing,
             battleZone);
         if (Battles.TryGetValue(city.id, out BattleView view))
         {

@@ -98,7 +98,7 @@ public static class AiRulerReach
         int councils = AiRulerBook.Rules.Freedom(seat.freedom).councils;
         if (councils <= 1 || seat.asked_at < 0d) return false;
         double now = World.world.getCurWorldTime(), gap = Math.Max(1, seat.interval) * Year / councils;
-        return now - seat.asked_at >= Math.Max(gap, Set.midyear_months * Date.getMonthTime()) && seat.next_at - now > Set.midyear_months * Date.getMonthTime() * 0.5d;
+        return now - seat.asked_at >= Math.Max(gap, Set.midyear_months * HelperFunc.WorldPace.MonthSeconds) && seat.next_at - now > Set.midyear_months * HelperFunc.WorldPace.MonthSeconds * 0.5d;
     }
 }
 #endif

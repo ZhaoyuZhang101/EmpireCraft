@@ -9,6 +9,11 @@ namespace EmpireCraft.Scripts.HelperFunc;
 // 独立核心自己按世界流速给时间(见 SimulationFrameBudget.ServerMilliseconds)，恒为 1
 public static class WorldPace
 {
+    // 一个月、一年多少世界秒。要月长一律用这个：原版 Date.getMonthTime() 是"这个月过了多少秒"(0~5，月初归零)，不是月长。
+    // 以前三十几处拿它当月长：议事每月初排名单，那一刻正好是零点几，算出来一个月议不完几个人，每月只收八个，
+    // 一国的君主十年八年才轮到想一回开战(用户 2026-12-21 "打仗也打不起来")；军饷按月补收也多算
+    public const float MonthSeconds = 5f, YearSeconds = 60f;
+
     public const double NormalStep = 0.4d, MaxRush = 5d;
     // 一帧跳过这么多世界秒的不算走，是读档、换世界
     private const double JumpSeconds = 60d;
@@ -41,7 +46,7 @@ public static class WorldPace
     public static double Blend(double step, double walked) => step <= 0d ? walked : step + (walked - step) * Smooth;
 
     // count 件每 months 个月要过一遍，这一帧该过几件
-    public static int DuePerFrame(int count, double months) => Due(count, Step, months * Date.getMonthTime());
+    public static int DuePerFrame(int count, double months) => Due(count, Step, months * WorldPace.MonthSeconds);
 
     public static int Due(int count, double step, double everySeconds) =>
         count <= 0 || step <= 0d || everySeconds <= 0d ? 0 : Math.Min(count, (int)Math.Ceiling(count * step / everySeconds));

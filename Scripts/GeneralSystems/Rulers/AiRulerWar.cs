@@ -47,7 +47,7 @@ public static class AiRulerWar
     // ───────── 求和 ─────────
     // 刚被拒过：过一阵、或又丢了城(局势变了)才再求
     public static string PeaceWhy(AiRulerSeat seat, Kingdom self, Kingdom target) =>
-        Rules.Barred(seat.last, target.id, World.world.getCurWorldTime(), Date.getMonthTime(), WarSituation.SideCities(self)) ? "ai_ruler_why_refused_lately" : null;
+        Rules.Barred(seat.last, target.id, World.world.getCurWorldTime(), HelperFunc.WorldPace.MonthSeconds, WarSituation.SideCities(self)) ? "ai_ruler_why_refused_lately" : null;
 
     public static void Refused(AiRulerSeat seat, Kingdom self, Kingdom target) =>
         AiRulerWarRules.Refused(seat.last, target.id, World.world.getCurWorldTime(), WarSituation.SideCities(self));

@@ -100,7 +100,7 @@ public static class ModernDiplomacySystem
     }
 
     internal static double Now => World.world?.getCurWorldTime() ?? 0d;
-    internal static double Months(int months) => months * Date.getMonthTime();
+    internal static double Months(int months) => months * WorldPace.MonthSeconds;
     internal static string Name(Empire empire) => empire?.GetEmpireFullName() ?? "";
 
     // ───────── 旧怨 ─────────

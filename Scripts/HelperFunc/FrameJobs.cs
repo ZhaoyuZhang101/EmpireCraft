@@ -99,7 +99,7 @@ public static class FrameJobs
             _forcedMsFrame = frame;
             _forcedMs = 0d;
         }
-        return OverdueBy(WorldNow - state.WorldAt, MaxSkipMonths[level] * Date.getMonthTime(), _forcedMs,
+        return OverdueBy(WorldNow - state.WorldAt, MaxSkipMonths[level] * WorldPace.MonthSeconds, _forcedMs,
             ForcedFrameMilliseconds * WorldPace.Rush);
     }
 

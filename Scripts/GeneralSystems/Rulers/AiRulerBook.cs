@@ -423,7 +423,7 @@ public static class AiRulerBook
         if (_seats.Count == 0 || !Reserves(empire?.CoreKingdom, "court")) return false;
         AiRulerSeat seat = Of(empire.CoreKingdom);
         if (seat.affair_seen == affair.since || CourtSystem.DeciderPerson(empire).role != "emperor") return false;
-        double month = Date.getMonthTime(), wait = seat.asked_at < 0d ? 0d : Rules.court_gap_months - (World.world.getCurWorldTime() - seat.asked_at) / month;
+        double month = HelperFunc.WorldPace.MonthSeconds, wait = seat.asked_at < 0d ? 0d : Rules.court_gap_months - (World.world.getCurWorldTime() - seat.asked_at) / month;
         if (wait >= QingyiSystem.AffairMonths - Date.getMonthsSince(affair.since)) return false;
         if (seat.pending.Length == 0)
         {

@@ -135,6 +135,9 @@ public static partial class FrontSystem
     {
         int year = Date.getCurrentYear();
         if (_pushDiagYear == year) return;
+        if (_pushDiagYear != int.MinValue && _roundsThisYear > 0)
+            LogService.LogInfo($"[EmpireCraft][战线诊断] {_pushDiagYear} 年分派 {_roundsThisYear} 轮，仗打了 {_battleMonthsThisYear} 个月");
+        _roundsThisYear = _battleMonthsThisYear = 0;
         if (_pushDiagYear != int.MinValue && (PushEndCounts.Count > 0 || _pushHandOvers > 0))
         {
             string counts = string.Join(NeoModLoader.General.LM.Get("list_separator"), PushEndCounts.OrderByDescending(pair => pair.Value)

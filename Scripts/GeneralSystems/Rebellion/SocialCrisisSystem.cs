@@ -174,7 +174,7 @@ public static class SocialCrisisSystem
         float bestCount = 1f;
         foreach (Kingdom kingdom in kingdoms)
         {
-            if (kingdom?.cities == null || kingdom.isRekt() || !RebellionSystem.CanAttempt(kingdom)) continue;
+            if (kingdom?.cities == null || kingdom.isRekt() || !RisenRealms.CanRise(kingdom)) continue;
             foreach (City city in kingdom.cities)
             {
                 if (city == null || city.isRekt() || city == kingdom.capital || !CityStabilitySystem.CanRise(city)) continue;

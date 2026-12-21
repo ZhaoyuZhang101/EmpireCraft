@@ -929,10 +929,10 @@ public static class LandEconomySystem
 
     internal static bool CanStartPeasantLandUprising(City city, float ratio) => city != null && !city.isRekt() &&
         city.kingdom != null && !city.kingdom.isRekt() && city != city.kingdom.capital &&
-        RebellionSystem.CanAttempt(city.kingdom) &&
+        RisenRealms.CanRise(city.kingdom) &&
         CityStabilitySystem.CanRise(city) &&
         ratio >= EffectiveRebellionThreshold(city) &&
-        (!city.kingdom.getWars().Any() || DynasticCycleSystem.InCrisis(city.kingdom.GetEmpire()));
+        (!city.kingdom.getWars().Any() || DynasticCycleSystem.InCrisis(city.kingdom.GetEmpire()) || RealmStrain.InCrisis(city.kingdom));
 
     private static bool TryStartPeasantLandRebellion(City city, float ratio)
     {
@@ -987,12 +987,18 @@ public static class LandEconomySystem
     public static Kingdom StartFamineRebellion(City city, int years, bool disaster)
     {
         if (city == null || city.isRekt() || city.kingdom == null || city.kingdom.isRekt() || city == city.kingdom.capital ||
-            !RebellionSystem.CanAttempt(city.kingdom) || !CityStabilitySystem.CanRise(city)) return null;
+            !RisenRealms.CanRise(city.kingdom) || !CityStabilitySystem.CanRise(city)) return null;
         if (!ModernStability.PassRebellionGate(city.kingdom)) return null;
         CityExtension.CityExtraData data = EnsureData(city);
         int cooldown = disaster ? DisasterRebellionCooldownYears : RebellionCooldownYears;
         if (data.last_land_rebellion_timestamp >= 0d &&
             Date.getYearsSince(data.last_land_rebellion_timestamp) < cooldown) return null;
+        // 附近已有民变军的投过去，不另立一国(见 LateUprisings)。返回投奔的那一支
+        if (LateUprisings.TryMerge(city.kingdom.GetEmpire(), city, (0.2f + 0.05f * years) * 100f))
+        {
+            data.last_land_rebellion_timestamp = World.world.getCurWorldTime();
+            return city.kingdom;
+        }
         PersonView leader = PersonView.Of(city.units?.Where(actor => IsLivingResident(actor) && IsAgrarianCommoner(actor) &&
                                                   actor.CanFoundCivKingdom())
             .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault());
@@ -1043,7 +1049,7 @@ public static class LandEconomySystem
         if (city?.data == null || city.isRekt() || rebel == null || rebel.isRekt()) return false;
         Kingdom origin = city.kingdom;
         if (origin == null || origin.isRekt() || origin == rebel || city == origin.capital ||
-            !RebellionSystem.CanAttempt(origin) || !CityStabilitySystem.CanRise(city)) return false;
+            !RisenRealms.CanRise(origin) || !CityStabilitySystem.CanRise(city)) return false;
         KingdomExtension.KingdomExtraData rebelData = rebel.GetOrCreate();
         if (!rebelData.is_famine_rebellion || rebelData.peasant_land_rebellion_war_id <= 0) return false;
         War war = World.world?.wars?.get(rebelData.peasant_land_rebellion_war_id);
@@ -1065,7 +1071,7 @@ public static class LandEconomySystem
     private static bool TryJoinAdjacentPeasantRebellion(City city, float ratio)
     {
         if (city == null || city.neighbours_cities == null ||
-            !RebellionSystem.CanAttempt(city.kingdom) || !CityStabilitySystem.CanRise(city)) return false;
+            !RisenRealms.CanRise(city.kingdom) || !CityStabilitySystem.CanRise(city)) return false;
         bool landless = ratio >= ContagionLandlessThreshold;
         // 饥民军也拉连荒的邻城入伙(见 FamineUnrestSystem 的合流)：本城连荒、不是都城、本国今年卷入饥民起义的城还没到上限
         bool hungry = !landless && city.GetOrCreate().famine_years >= 1 && city != city.kingdom.capital &&

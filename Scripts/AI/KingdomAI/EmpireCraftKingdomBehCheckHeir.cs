@@ -536,7 +536,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         List<PersonView> children = HeirCandidatePeople(kingdom);
         PersonalClanIdentity parent = children.Count > 0 ? null : PredecessorOf(kingdom);
         if (parent == null) return children;
-        int month = (int)(World.world.getCurWorldTime() / Date.getMonthTime());
+        int month = (int)(World.world.getCurWorldTime() / WorldPace.MonthSeconds);
         CollateralHeirs kept = Collaterals.GetOrCreateValue(kingdom);
         if (kept.People == null || kept.Parent != parent.id || kept.Month != month)
         {

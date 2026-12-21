@@ -929,7 +929,7 @@ public static partial class TechnologySystem
         float points = GetState(culture).last_yearly_points;
         if (points <= 0f) return float.MaxValue;
         double now = World.world?.getCurWorldTime() ?? 0d;
-        if (_paceLeader <= 0f || Math.Abs(now - _paceAt) >= Date.getMonthTime())
+        if (_paceLeader <= 0f || Math.Abs(now - _paceAt) >= HelperFunc.WorldPace.MonthSeconds)
         {
             _paceAt = now;
             _paceLeader = _states.Values.Max(state => state.last_yearly_points);

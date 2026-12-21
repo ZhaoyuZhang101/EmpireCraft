@@ -283,7 +283,7 @@ public static class ReligiousTension
         // 开局头几年不举事：城的稳定度还没养起来，剧本第一年就教门四起、都城旁边开打(一年 60 秒)
         if (World.world == null || World.world.getCurWorldTime() < StartGraceYears * 60d) return false;
         Kingdom origin = city?.kingdom;
-        if (origin?.data == null || city == origin.capital || !RebellionSystem.CanAttempt(origin) || !CityStabilitySystem.CanRise(city) ||
+        if (origin?.data == null || city == origin.capital || !RisenRealms.CanRise(origin) || !CityStabilitySystem.CanRise(city) ||
             CityStabilitySystem.Effective(city) >= CityStabilityRules.RebellionThreshold || !ModernStability.PassRebellionGate(origin))
             return false;
         double last = city.GetOrCreate().last_harsh_uprising;

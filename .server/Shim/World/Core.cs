@@ -277,7 +277,8 @@ public static partial class Date
 
     public static int getYearsSince(double pFrom) => (int)((Now - pFrom) / SecondsPerYear);
     public static int getMonthsSince(double pFrom) => (int)((Now - pFrom) / SecondsPerMonth);
-    public static float getMonthTime() => (float)SecondsPerMonth;
+    // 照原版：这个月已经过了多少秒(0~5)，不是月长。以前这里写成固定 5，模组误当月长用的地方在核心里一直测不出来
+    public static float getMonthTime() => (float)(Now - getMonthsSince(0d) * SecondsPerMonth);
     public static int getYear(double pTime) => (int)(pTime / SecondsPerYear) + 1;
     public static int getMonth(double pTimestamp) => (int)(pTimestamp % SecondsPerYear / SecondsPerMonth) + 1;
     public static int getCurrentYear() => getYear(Now);

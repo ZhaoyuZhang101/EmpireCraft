@@ -125,7 +125,7 @@ public static class AudiencePacts
     {
         if (_active.Length == 0 || World.world?.kingdoms == null) return;
         double now = Now;
-        if (_lastScan >= 0d && now >= _lastScan && now - _lastScan < Date.getMonthTime()) return;
+        if (_lastScan >= 0d && now >= _lastScan && now - _lastScan < WorldPace.MonthSeconds) return;
         _lastScan = now;
         foreach (AudiencePact pact in _active) Watch(pact, now);
         if (!_active.Any(pact => !pact.Active)) return;

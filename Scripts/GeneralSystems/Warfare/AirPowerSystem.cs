@@ -131,7 +131,7 @@ public static class AirPowerSystem
         if (target == null) return;
         float intensity = Mathf.Clamp01(power / FullBombers) * effect;
         float cut = BombBase * effect + BombPerIntensity * intensity;
-        Bombed[target.id] = (now + 12d * Date.getMonthTime(), Mathf.Max(cut, Bombed.TryGetValue(target.id, out var old) ? old.cut : 0f));
+        Bombed[target.id] = (now + 12d * HelperFunc.WorldPace.MonthSeconds, Mathf.Max(cut, Bombed.TryGetValue(target.id, out var old) ? old.cut : 0f));
         if (target.kingdom?.GetEmpire() is { } victim)
         {
             ClaimPolicySystem.AddGrievance(victim, SocialClass.Labour, 3f * intensity);

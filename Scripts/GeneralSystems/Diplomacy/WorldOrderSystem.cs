@@ -697,7 +697,7 @@ public static partial class WorldOrderSystem
 
     #region 冷战
 
-    private static double Years(int years) => years * 12d * Date.getMonthTime();
+    private static double Years(int years) => years * 12d * WorldPace.MonthSeconds;
 
     private static BlocData Faces(ColdWarData war, BlocData bloc) => war.a == bloc.id ? Bloc(war.b) : war.b == bloc.id ? Bloc(war.a) : null;
 

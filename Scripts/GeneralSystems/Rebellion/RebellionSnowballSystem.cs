@@ -66,7 +66,7 @@ public static class RebellionSnowballSystem
         List<City> frontier = rebelCities
             .SelectMany(city => (IEnumerable<City>)city.neighbours_cities ?? Enumerable.Empty<City>())
             .Where(city => city != null && !city.isRekt() && city.kingdom != null && city.kingdom.GetEmpire() == empire &&
-                           city != core.capital && RebellionSystem.CanAttempt(city.kingdom) &&
+                           city != core.capital && RisenRealms.CanRise(city.kingdom) &&
                            // 霸府时局里诸镇各守各的地、各养各的兵，朝廷正统垮了与他们无关(下面的官兵倒戈同)
                            !HegemonCourt.IsLord(city.kingdom) &&
                            (unbound || CityStabilitySystem.CanRise(city)))

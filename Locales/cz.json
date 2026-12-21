@@ -11551,6 +11551,8 @@
   "harsh_dynastic_strain": "积弊民怨",
   "label_dynasty_age": "本朝国祚（年）",
   "label_dynastic_strain": "王朝积弊",
+  "label_realm_strain": "积弊",
+  "realm_strain_crisis_history": "{0}积弊日深，民怨四起，国势转入末世。",
   "dynastic_crisis_history": "{0}积弊日深，民怨与地方离心加剧，王朝进入衰亡危机。",
   "dynastic_saturated_history": "{0}积弊已至极点，积重难返，任何整顿都无力回天，民变此起彼伏。",
   "collapse_warlord_history": "{0}民变连年不平，君权下放、地方坐大，军阀并起，天下陷入割据混战。",

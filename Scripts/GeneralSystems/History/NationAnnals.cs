@@ -72,7 +72,7 @@ public sealed class NationAnnals
     public int Peak => Cities.Count == 0 ? 0 : Cities.Max(point => point.cities);
     public int Dynasties => Reigns.Select(reign => reign.Dynasty).Distinct().Count();
 
-    private static double YearTime => Date.getMonthTime() * 12d;
+    private static double YearTime => WorldPace.MonthSeconds * 12d;
 
     // ───────── 取一国的 ─────────
     public static NationAnnals Of(Kingdom kingdom)
@@ -467,7 +467,7 @@ public sealed class NationAnnals
     private static string MonthOf(double time)
     {
         if (time < 0d) return "";
-        int month = (int)(time % YearTime / Date.getMonthTime()) + 1;
+        int month = (int)(time % YearTime / WorldPace.MonthSeconds) + 1;
         return string.Format(LM.Get("annals_month"), Math.Max(1, Math.Min(12, month)));
     }
 

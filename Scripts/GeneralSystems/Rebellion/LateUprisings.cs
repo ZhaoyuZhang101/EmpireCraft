@@ -14,7 +14,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 藩镇拥兵自保：轮到军府境内起事，按强弱有机会当场镇压或招安，不立新政权；
 //   · 合流：附近已有民变军的，新起的城投过去，不每城另立一个小政权(王仙芝、黄巢那样的大股横穿诸镇)；
 //   · 久不成事就散：满几年还只一两座城的民变军，近旁有大股就归附，没有就溃散，城回原主。
-// 只认本帝国苛政、地权起事的民变军(缘由记在 last_rebellion_cause)，别的叛乱不管。只在主线程调用
+// 只认民间起义立的民变军(苛政、地权、饥荒、教门，缘由记在 last_rebellion_cause)，别的叛乱不管。只在主线程调用。
+// 2026-12-21 起饥民、教门也照合流、溃散的规矩，没有帝国的独立国也一样(以前只管帝国里的苛政、地权，乱世里一城一支各立一国)
 public static class LateUprisings
 {
     private static UprisingRules Rules => UprisingRules.Config;
@@ -53,20 +54,24 @@ public static class LateUprisings
         return true;
     }
 
-    // 本帝国眼下的民变军(苛政、地权起事，正与本帝国的成员交战)
-    private static List<Kingdom> Rebels(Empire empire)
+    // 原主是不是这一边的：有帝国的看同帝国，没有的就是本国
+    private static bool Ours(Kingdom lord, Empire empire, Kingdom realm) => empire != null ? lord.GetEmpire() == empire : lord == realm;
+
+    // 这一边(empire，或没有帝国的 realm)眼下的民变军(民间起义立的，正与这一边交战)
+    private static List<Kingdom> Rebels(Empire empire, Kingdom realm)
     {
         var result = new List<Kingdom>();
-        if (empire == null || World.world?.wars == null) return result;
+        if (empire == null && realm == null || World.world?.wars == null) return result;
         foreach (War war in World.world.wars)
         {
             if (war == null || war.hasEnded()) continue;
             Kingdom rebel = war.getMainAttacker(), lord = war.getMainDefender();
-            if (rebel?.data == null || rebel.isRekt() || lord?.data == null || lord.GetEmpire() != empire || rebel.GetEmpire() == empire ||
+            if (rebel?.data == null || rebel.isRekt() || lord?.data == null || !Ours(lord, empire, realm) || Ours(rebel, empire, realm) ||
                 result.Contains(rebel) || (rebel.cities?.Count ?? 0) == 0) continue;
             var cause = rebel.GetOrCreate().last_rebellion_cause;
-            if (cause == null || cause.origin_empire_id != empire.id ||
-                cause.reason_key is not ("rebellion_reason_harsh_rule" or "rebellion_reason_land")) continue;
+            if (cause == null || empire != null && cause.origin_empire_id != empire.id ||
+                cause.reason_key is not ("rebellion_reason_harsh_rule" or "rebellion_reason_land" or "rebellion_reason_famine" or
+                    "rebellion_reason_sect")) continue;
             result.Add(rebel);
         }
         return result;
@@ -87,12 +92,19 @@ public static class LateUprisings
 
     private static bool AtWar(Kingdom a, Kingdom b) => a.isInWarWith(b) || b.isInWarWith(a);
 
-    // 合流：附近有民变军就投过去(要与这城的原主开战)。答 true 是投成了
+    // 史书：有帝国的记进帝国，没有的记进本国
+    private static void Note(Empire empire, Kingdom realm, string text, Kingdom subject)
+    {
+        if (empire != null) EventRecorder.Record(empire, text, subject.RulerPerson(), subject);
+        else EventRecorder.Record(realm, text, subject.RulerPerson());
+    }
+
+    // 合流：附近有民变军就投过去(要与这城的原主开战)。empire 为空是独立国的城。答 true 是投成了
     public static bool TryMerge(Empire empire, City city, float burden)
     {
         Kingdom origin = city?.kingdom;
-        if (empire == null || origin == null) return false;
-        Kingdom host = Rebels(empire).Where(rebel => rebel != origin && Near(rebel, city))
+        if (origin == null) return false;
+        Kingdom host = Rebels(empire, origin).Where(rebel => rebel != origin && Near(rebel, city))
             .OrderByDescending(rebel => rebel.cities.Count).FirstOrDefault();
         if (host == null) return false;
         if (!AtWar(host, origin))
@@ -107,14 +119,18 @@ public static class LateUprisings
         if (city.kingdom != host) return false;
         city.GetOrCreate().last_harsh_uprising = World.world.getCurWorldTime();
         RebellionStartupService.RaiseUprisingMilitia(host, burden / 100f, new[] { city });
-        EventRecorder.Record(empire, string.Format(LM.Get("late_uprising_merged"), name, host.GetKingdomName()), host.RulerPerson(), host);
+        Note(empire, origin, string.Format(LM.Get("late_uprising_merged"), name, host.GetKingdomName()), host);
         return true;
     }
 
-    // 每年(HarshRuleSystem.Update 末尾)：久不成事的小股归附近旁大股，或溃散、城回原主
-    public static void Tidy(Empire empire)
+    // 每年(HarshRuleSystem.Update 末尾；独立国在 HarshRuleSystem.UpdateKingdom)：久不成事的小股归附近旁大股，或溃散、城回原主
+    public static void Tidy(Empire empire) => Tidy(empire, empire?.CoreKingdom);
+
+    public static void Tidy(Kingdom realm) => Tidy(null, realm);
+
+    private static void Tidy(Empire empire, Kingdom realm)
     {
-        List<Kingdom> rebels = Rebels(empire);
+        List<Kingdom> rebels = Rebels(empire, realm);
         if (rebels.Count == 0) return;
         int done = 0;
         foreach (Kingdom rebel in rebels.OrderBy(rebel => rebel.cities.Count).ToList())
@@ -132,16 +148,16 @@ public static class LateUprisings
             if (host != null)
             {
                 foreach (City city in cities) city.joinAnotherKingdom(host, pCaptured: true, pRebellion: true);
-                EventRecorder.Record(empire, string.Format(LM.Get("late_uprising_joined"), name, host.GetKingdomName()), host.RulerPerson(), host);
+                Note(empire, realm, string.Format(LM.Get("late_uprising_joined"), name, host.GetKingdomName()), host);
                 done++;
                 continue;
             }
-            // 散了：城回与它交战的那一家(本帝国的成员)
+            // 散了：城回与它交战的那一家(本帝国的成员，或这个独立国)
             Kingdom lord = rebel.getWars().Where(war => war != null && !war.hasEnded() && war.getMainAttacker() == rebel)
-                .Select(war => war.getMainDefender()).FirstOrDefault(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom.GetEmpire() == empire);
+                .Select(war => war.getMainDefender()).FirstOrDefault(kingdom => kingdom?.data != null && !kingdom.isRekt() && Ours(kingdom, empire, realm));
             if (lord == null) continue;
             foreach (City city in cities) city.joinAnotherKingdom(lord, pCaptured: true, pRebellion: false);
-            EventRecorder.Record(empire, string.Format(LM.Get("late_uprising_faded"), name, lord.GetKingdomName()), lord.RulerPerson(), lord);
+            Note(empire, realm, string.Format(LM.Get("late_uprising_faded"), name, lord.GetKingdomName()), lord);
             done++;
         }
     }

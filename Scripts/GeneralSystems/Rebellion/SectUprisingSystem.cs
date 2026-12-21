@@ -18,6 +18,8 @@ public static class SectUprisingSystem
     private const float Chance = 0.03f;
     private const float HarshThreshold = 40f;
     private const int SectNames = 8;
+    // 投奔民变军时武装义军的烈度(0~100，与举教起事的 0.5 相当)
+    private const float MergeFervor = 50f;
 
     private static Kingdom Realm(Kingdom kingdom) => kingdom?.GetEmpire()?.CoreKingdom ?? kingdom;
 
@@ -65,7 +67,8 @@ public static class SectUprisingSystem
             if (risen.Contains(realm) || FaithAffairs.KeepsSects(realm) || InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(realm)) != "Huaxia" ||
                 !Distressed(city, kingdom) || !ReligiousTension.CanRevolt(city) || UnityEngine.Random.value >= Chance) continue;
             string sect = LM.Get("sect_name_" + UnityEngine.Random.Range(1, SectNames + 1));
-            if (!Rise(city, sect)) continue;
+            // 附近已有民变军的投过去，不另立一国(见 LateUprisings)
+            if (!LateUprisings.TryMerge(kingdom.GetEmpire(), city, MergeFervor) && !Rise(city, sect)) continue;
             risen.Add(realm);
             break;
         }
@@ -91,7 +94,7 @@ public static class SectUprisingSystem
     {
         Kingdom kingdom = city?.kingdom;
         if (city?.data == null || city.isRekt() || kingdom?.data == null || kingdom.wild) return false;
-        return InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(Realm(kingdom))) == "Huaxia" && Distressed(city, kingdom) &&
+        return InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(Realm(kingdom))) == "Huaxia" && !RisenRealms.Quiet(kingdom) && Distressed(city, kingdom) &&
                CityStabilitySystem.Effective(city) < CityStabilityRules.RebellionThreshold;
     }
 
@@ -99,7 +102,7 @@ public static class SectUprisingSystem
     private static bool Distressed(City city, Kingdom kingdom)
     {
         Empire empire = kingdom.GetEmpire();
-        if (empire != null && DynasticCycleSystem.InCrisis(empire)) return true;
+        if (empire != null ? DynasticCycleSystem.InCrisis(empire) : RealmStrain.InCrisis(kingdom)) return true;
         if (FamineUnrestSystem.InFamine(city)) return true;
         float burden = empire != null ? HarshRuleSystem.GetBurden(empire) : HarshRuleSystem.GetBurden(kingdom);
         return burden >= HarshThreshold;

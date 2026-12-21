@@ -347,7 +347,7 @@ public class NoCommonersPatch : GamePatch
     // 小国开战门槛(用户 2026-10-14 要求放宽)：原版要本国士兵超过 10 人(diplomacy_years_war_min_warriors)；
     // 无小人模式按战时能动员的军团数算(见 WarPotential)，新开局一城之国都城只有 5 个军团，要等人口涨到三千多才过得了，
     // 几十年不打仗。原版一百来人的村子就有十几个兵、能开战，这里改成都城能出兵(5 个军团起)就够；
-    // 原版其余条件照旧(已在打仗不开新仗、不到四城要住满六成)
+    // 原版其余条件照旧(已在打仗不开新仗)；不到四城要住满六成的那条另有放宽，见 WarNeedScaled
     private const int AbstractMinWarriors = 4;
 
     // 原版"不到四城要住满六成"：原尺度下人口按户、上限按住房位数比。进入现代后一个住房位住 1000 人(古代 100 人)，
@@ -369,6 +369,13 @@ public class NoCommonersPatch : GamePatch
         }
         return total;
     }
+
+    // 乱世里饥荒、兵灾把人口打下来，住房还是从前那么多，一两城的小国一直住不满六成，几十年不许开战，
+    // 满地小国谁也并不了谁(用户 2026-12-21"打仗也打不起来")：六成放宽到 small_war_fill
+    private const float VanillaWarFill = 0.6f;
+
+    public static int WarNeedScaled(Kingdom kingdom) =>
+        Mathf.CeilToInt(WarNeedPopulation(kingdom) * Math.Max(1f, VanillaWarFill / Math.Max(0.05f, GeneralSystems.BattleRules.Config.small_war_fill)));
 
     public static void BeforeIsWarNeeded(out int __state)
     {

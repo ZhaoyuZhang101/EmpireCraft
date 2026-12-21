@@ -13,7 +13,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 苛政与民怨。每年按赋税、腐败、国库亏空、战争征兵、饥荒、土地兼并、言论管制、
 // 徭役与大兴土木、好大喜功之君(见 CorveeSystem)算出"苛政"(0~100)，
-// 帝国按整个帝国结算，没有加入帝国的独立王国按本国结算。与阶层怨气合成的民怨指数见 PopularGrievance。
+// 帝国按整个帝国结算，没有加入帝国的独立王国按本国结算(积弊也各记各的，见 RealmStrain)。与阶层怨气合成的民怨指数见 PopularGrievance。
 // 前现代与现代国家的后果不同：
 //
 //   前现代(以及独立王国)——官逼民反：
@@ -89,10 +89,21 @@ public static class HarshRuleSystem
     }
 
     // 独立王国的苛政构成(国库为负算欠饷)
-    public static List<(string key, int value)> Breakdown(Kingdom kingdom) =>
-        kingdom == null || kingdom.isRekt()
-            ? new List<(string key, int value)>()
-            : Breakdown(kingdom, new List<Kingdom> { kingdom }, kingdom.GetMoney() < 0, false);
+    public static List<(string key, int value)> Breakdown(Kingdom kingdom)
+    {
+        if (kingdom == null || kingdom.isRekt()) return new List<(string key, int value)>();
+        List<(string key, int value)> items = Breakdown(kingdom, new List<Kingdom> { kingdom }, kingdom.GetMoney() < 0, false);
+        AddRealmStrain(kingdom, items);
+        return items.OrderByDescending(item => item.value).ToList();
+    }
+
+    // 本国的积弊也招民怨(见 RealmStrain)，折法同王朝积弊
+    private static void AddRealmStrain(Kingdom kingdom, List<(string key, int value)> items)
+    {
+        items.RemoveAll(item => item.key == DynasticCycleSystem.HarshSource);
+        int strain = DynasticCycleRules.HarshBurden(RealmStrain.Of(kingdom));
+        if (strain > 0) items.Add((DynasticCycleSystem.HarshSource, strain));
+    }
 
     private static List<(string key, int value)> Breakdown(Kingdom core, List<Kingdom> realms, bool bankrupt,
         bool censorship, double? corruptionRate = null)
@@ -213,9 +224,13 @@ public static class HarshRuleSystem
         while (ScanQueue.Count > 0 && budget.ElapsedMilliseconds < ScanBudgetMs)
         {
             Kingdom kingdom = ScanQueue.Dequeue();
-            if (kingdom?.data == null || kingdom.isRekt() || !kingdom.isCiv() || kingdom.IsEmpire() ||
-                kingdom.IsInEmpire() || EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom))
+            if (kingdom?.data == null || kingdom.isRekt() || !kingdom.isCiv() ||
+                EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom)) continue;
+            if (kingdom.IsEmpire() || kingdom.IsInEmpire())
+            {
+                RealmStrain.Forget(kingdom);
                 continue;
+            }
             try
             {
                 UpdateKingdom(kingdom);
@@ -231,10 +246,16 @@ public static class HarshRuleSystem
     {
         KingdomExtension.KingdomExtraData data = kingdom.GetOrCreate();
         List<(string key, int value)> breakdown = Breakdown(kingdom);
+        RealmStrain.Update(kingdom, Mathf.Clamp(breakdown.Where(item => item.key != DynasticCycleSystem.HarshSource)
+            .Sum(item => item.value), 0f, 100f));
+        AddRealmStrain(kingdom, breakdown);
+        breakdown = breakdown.OrderByDescending(item => item.value).ToList();
         data.harsh_burden = Mathf.Clamp(breakdown.Sum(item => item.value), 0f, 100f);
         data.harsh_main_cause = breakdown.Count > 0 ? breakdown[0].key : "";
         TryUprising(new List<Kingdom> { kingdom }, data.harsh_burden, data.harsh_main_cause, null,
             ModernStability.IsModern(kingdom));
+        // 独立国的小股民变一样归附或溃散(见 LateUprisings)
+        LateUprisings.Tidy(kingdom);
     }
 
     private static void ResetStreet(ConstitutionalEconomyState state)
@@ -276,12 +297,16 @@ public static class HarshRuleSystem
         // 王朝积弊满额(用户 2026-10-26)：每年必有民变尝试，不看苛政门槛与机会；一次起事的城数随满额年数增多、民怨鼎沸再加
         // (见 DynasticCycleRules.UprisingWaves)。满额时不再看城的忠诚与稳定度(见 DynasticCycleRules.MayRise)，冷却与京城不起事照旧。
         // 正统崩坏(用户 2026-11-05，见 DynasticCycleRules.CollapseLegitimacy)同样不看这两项，只是每年按正统掷一次机会
-        bool saturated = !modern && empire != null && DynasticCycleSystem.IsSaturated(empire);
+        // 没归入帝国的国家看本国的积弊(见 RealmStrain)：没到危机线的不爆
+        Kingdom lone = empire == null && !modern ? realms?.FirstOrDefault() : null;
+        if (lone != null && !RisenRealms.CanRise(lone)) return;
+        bool saturated = !modern && (empire != null ? DynasticCycleSystem.IsSaturated(empire) : RealmStrain.IsSaturated(lone));
         bool collapsed = !modern && empire != null && !saturated && DynasticCycleSystem.LegitimacyCollapsed(empire);
         bool unbound = saturated || collapsed;
         if (!unbound && burden < UprisingBurden) return;
         // 王朝积弊入危机，或朝政积弊六条平均七十以上(见 MaladySystem.InCrisis)：打仗时民变照样爆发
-        bool crisis = unbound || !modern && (DynasticCycleSystem.InCrisis(empire) || MaladySystem.InCrisis(empire));
+        bool crisis = unbound || !modern && (empire == null ? RealmStrain.InCrisis(lone)
+            : DynasticCycleSystem.InCrisis(empire) || MaladySystem.InCrisis(empire));
         if (crisis && State(empire) is ConstitutionalEconomyState state)
         {
             double now = World.world.getCurWorldTime();
@@ -297,14 +322,18 @@ public static class HarshRuleSystem
         }
         // 苛政不重、只是正统崩坏的，史书写朝纲崩坏，不写苛政的主因
         if (collapsed && burden < UprisingBurden) causeKey = "harsh_cause_legitimacy_collapse";
-        int waves = crisis ? DynasticCycleRules.UprisingWaves(DynasticCycleSystem.GetPressure(empire), burden,
-            DynasticCycleSystem.SaturatedYears(empire), PopularGrievance.Index(empire?.CoreKingdom)) : 1;
+        // 这片疆土的中央：帝国的核心，或这一国自己
+        Kingdom centre = empire?.CoreKingdom ?? lone;
+        int waves = !crisis ? 1 : empire != null
+            ? DynasticCycleRules.UprisingWaves(DynasticCycleSystem.GetPressure(empire), burden,
+                DynasticCycleSystem.SaturatedYears(empire), PopularGrievance.Index(centre))
+            : DynasticCycleRules.UprisingWaves(RealmStrain.Of(lone), burden, RealmStrain.SaturatedYears(lone), PopularGrievance.Index(centre));
         List<City> cities = (realms ?? Enumerable.Empty<Kingdom>())
-            .Where(kingdom => RebellionSystem.CanAttempt(kingdom) && (crisis || !kingdom.getWars().Any()))
+            .Where(kingdom => RisenRealms.CanRise(kingdom) && (crisis || !kingdom.getWars().Any()))
             // 都城不起事；积弊满额、正统崩坏时成员国的都城照样起事(见 DynasticCycleRules.CapitalMayRise)，只护着中央的京城
             .SelectMany(kingdom => kingdom.cities.Where(c => c != null && !c.isRekt() &&
                                                              (c != kingdom.capital || DynasticCycleRules.CapitalMayRise(unbound,
-                                                                 kingdom == empire?.CoreKingdom, kingdom.cities.Count))))
+                                                                 kingdom == centre, kingdom.cities.Count))))
             .Where(c => DynasticCycleRules.MayRise(unbound, crisis, c.getLoyalty(), CityStabilitySystem.CanRise(c), CanRiseAgain(c)))
             // 偏向朝廷直辖与弱镇：军府的城忠诚另加一截再排(见 LateUprisings)
             .OrderBy(c => c.getLoyalty() + LateUprisings.Bias(c.kingdom, empire)).Take(waves).ToList();
@@ -314,9 +343,9 @@ public static class HarshRuleSystem
             // 第一批起事的原版/模组回调可能改动后一座城，逐城重验归属和首都保护。
             if (city == null || city.isRekt() || city.kingdom == null || city.kingdom.isRekt() ||
                 city == city.kingdom.capital && !DynasticCycleRules.CapitalMayRise(unbound,
-                    city.kingdom == empire?.CoreKingdom, city.kingdom.cities.Count) ||
+                    city.kingdom == centre, city.kingdom.cities.Count) ||
                 !CanRiseAgain(city) || (empire != null && city.kingdom.GetEmpire() != empire)) continue;
-            if (!RebellionSystem.CanAttempt(city.kingdom)) continue;
+            if (!RisenRealms.CanRise(city.kingdom)) continue;
             // 藩镇拥兵自保：军府境内的当场镇压或招安(见 LateUprisings)
             if (LateUprisings.Suppressed(empire, city)) continue;
             // 土地兼并严重的城市：民变打出均田的旗号，成为农民土地起义
@@ -331,7 +360,7 @@ public static class HarshRuleSystem
             if (StartUprising(empire, city, burden, causeKey)) risen++;
         }
         // 满额后的第一场民变：记下时间与本帝国原有的城数(律令制群雄割据的入口，见 ProvincialCollapseSystem)
-        if (saturated && risen > 0) DynasticCycleSystem.OnSaturatedUprising(empire);
+        if (saturated && risen > 0 && empire != null) DynasticCycleSystem.OnSaturatedUprising(empire);
     }
 
     private static bool CanRiseAgain(City city)

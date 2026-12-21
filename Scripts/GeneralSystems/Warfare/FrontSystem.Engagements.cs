@@ -140,7 +140,7 @@ public static partial class FrontSystem
         {
             City city = World.world.cities.get(battle.City);
             Kingdom owner = city?.data == null || city.isRekt() ? null : city.kingdom;
-            if (owner == null || owner.id != battle.Owner || now < battle.Fought || Date.getMonthsSince(battle.Fought) > 2)
+            if (owner == null || owner.id != battle.Owner || now < battle.Fought || WarMonthsSince(battle.Fought) > 2)
             {
                 Close(battle);
                 continue;
@@ -346,7 +346,7 @@ public static partial class FrontSystem
     private static bool Lingers(Kingdom kingdom, CorpsData corps)
     {
         if (corps.task != "defend" || !PostedAt.TryGetValue(corps.id, out double at) || _monthNow < at ||
-            Date.getMonthsSince(at) >= BattleRules.Config.post_months) return false;
+            RoundMonthsSince(at) >= BattleRules.Config.post_months) return false;
         City city = World.world.cities.get(corps.sector_city_id);
         return city?.data != null && !city.isRekt() && Friendly(kingdom, city.kingdom) && CorpsSystem.ZoneById(corps.target_zone_id) is { } zone &&
                Friendly(kingdom, Controller(zone));
@@ -358,13 +358,13 @@ public static partial class FrontSystem
     // 这一路攻势刚开头，没打满 post_months 个月
     private static bool Committed(CorpsData corps) =>
         corps.task == "attack" && AttackSince.TryGetValue(corps.id, out double at) && _monthNow >= at &&
-        Date.getMonthsSince(at) < BattleRules.Config.post_months;
+        RoundMonthsSince(at) < BattleRules.Config.post_months;
 
     // 刚打完、没处可攻的军就地待命(还记着上回打仗的月份，满了 post_months 才回驻地)
     private static bool Waits(Kingdom kingdom, CorpsData corps)
     {
         if (corps.embarked || corps.task is not ("attack" or "reserve") || !PostedAt.TryGetValue(corps.id, out double at) || _monthNow < at ||
-            Date.getMonthsSince(at) >= BattleRules.Config.post_months) return false;
+            RoundMonthsSince(at) >= BattleRules.Config.post_months) return false;
         TileZone zone = CorpsSystem.Zone(corps);
         if (zone == null || SeaRegionSystem.IsSea(zone) || !Friendly(kingdom, Controller(zone))) return false;
         corps.task = "reserve";

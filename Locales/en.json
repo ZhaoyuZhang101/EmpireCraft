@@ -11557,6 +11557,8 @@
   "harsh_dynastic_strain": "Resentment from accumulated problems",
   "label_dynasty_age": "Current dynasty age (years)",
   "label_dynastic_strain": "Dynastic strain",
+  "label_realm_strain": "Accumulated strain",
+  "realm_strain_crisis_history": "Problems have piled up in {0}; resentment spreads and the realm enters its declining years.",
   "dynastic_crisis_history": "Accumulated problems in {0} deepen public resentment and local disaffection, bringing the dynasty into crisis.",
   "dynastic_saturated_history": "Accumulated problems in {0} have reached their peak; no reform can turn back the decline, and uprisings break out one after another.",
   "collapse_warlord_history": "Uprisings in {0} have gone unsuppressed for years; central authority devolves to the regions, warlords rise, and the realm descends into fragmented civil war.",

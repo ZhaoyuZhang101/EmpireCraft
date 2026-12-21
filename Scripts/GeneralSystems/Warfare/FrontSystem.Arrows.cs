@@ -45,7 +45,7 @@ public static partial class FrontSystem
         City city = corps.sector_city_id >= 0 ? World.world.cities.get(corps.sector_city_id) : null;
         if (city?.data == null || city.isRekt()) return false;
         if (PushOf(city, out _)) return true;
-        return Battles.TryGetValue(city.id, out BattleView battle) && Date.getMonthsSince(battle.time) <= 1 && StillFighting(battle) &&
+        return Battles.TryGetValue(city.id, out BattleView battle) && WarMonthsSince(battle.time) <= 1 && StillFighting(battle) &&
                (corps.task == "defend" || World.world.kingdoms.get(battle.attacker_id) is { } attacker && Friendly(attacker, kingdom));
     }
 

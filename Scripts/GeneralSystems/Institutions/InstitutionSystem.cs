@@ -2227,7 +2227,7 @@ public static partial class InstitutionSystem
 
     private static bool TryStartSocialRebellion(Empire empire, SocialClass socialClass, float grievance)
     {
-        if (!RebellionSystem.CanAttempt(empire?.CoreKingdom))
+        if (!RisenRealms.CanRise(empire?.CoreKingdom))
         {
             EnsureEmpireState(empire).social_quiet_reason = "grace";
             return false;
@@ -2240,7 +2240,7 @@ public static partial class InstitutionSystem
                         !FeudalConquestService.HasEnfeoffmentInstitution(empire);
         Kingdom rebel = coreOnly ? null : empire.kingdoms_list.Where(kingdom => kingdom != null && !kingdom.isRekt() &&
                                                               kingdom != empire.CoreKingdom &&
-                                                              RebellionSystem.CanAttempt(kingdom) &&
+                                                              RisenRealms.CanRise(kingdom) &&
                                                               CityStabilitySystem.CanRise(kingdom.capital) &&
                                                               !kingdom.IsFactionRebelling() &&
                                                               !kingdom.IsLocalRebelling() &&
@@ -2263,7 +2263,7 @@ public static partial class InstitutionSystem
             Actor leader = EmpirePopulation.Enumerate(sourceKingdoms)
                 .Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.hasCity() &&
                                 actor.city.kingdom != null && actor.city != actor.city.kingdom.capital &&
-                                RebellionSystem.CanAttempt(actor.city.kingdom) && CityStabilitySystem.CanRise(actor.city) &&
+                                RisenRealms.CanRise(actor.city.kingdom) && CityStabilitySystem.CanRise(actor.city) &&
                                 actor.GetOrCreate().socialClass == socialClass)
                 .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
             // 无小人模式里该阶层多半没有实体人物：从虚拟人口里推举(纯净地图下记一位新人入谱，不生成实体)

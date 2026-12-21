@@ -20,7 +20,7 @@ public class EmpireCraftCityBehCheckJoinRebellion: GameAICityBase
         if (pCity.isRekt()) return BehResult.Stop;
         if (pCity.isNeutral()) return BehResult.Stop;
         if (pCity.isCapitalCity()&&pCity.kingdom.IsEmpire()) return BehResult.Continue;
-        if (!RebellionSystem.CanAttempt(pCity.kingdom) || !CityStabilitySystem.CanRise(pCity)) return BehResult.Continue;
+        if (!RisenRealms.CanRise(pCity.kingdom) || !CityStabilitySystem.CanRise(pCity)) return BehResult.Continue;
         int loyalty = pCity.getLoyalty();
         if (loyalty > 38) return BehResult.Continue;
         CityValueSnapshot cityValue = pCity.GetCityStrategicValue();

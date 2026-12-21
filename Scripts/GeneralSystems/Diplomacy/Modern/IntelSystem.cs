@@ -40,7 +40,7 @@ public static class IntelSystem
     public static float Exposure(StationData station, int kind) => Mathf.Clamp(ModernRules.At(R.expose, kind) - (station.depth - Need(kind)) * 0.003f, 0.05f, 0.9f);
 
     public static int MonthsLeft(StationData station) => station == null || station.op < 0 ? 0
-        : Mathf.Max(0, Mathf.CeilToInt((float)((station.due - ModernDiplomacySystem.Now) / Date.getMonthTime())));
+        : Mathf.Max(0, Mathf.CeilToInt((float)((station.due - ModernDiplomacySystem.Now) / WorldPace.MonthSeconds)));
 
     #region 动作
 

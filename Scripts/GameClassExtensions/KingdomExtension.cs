@@ -644,6 +644,10 @@ public static class KingdomExtension
         // 独立王国的苛政(见 HarshRuleSystem；帝国成员按帝国结算)
         public float harsh_burden;
         public string harsh_main_cause = "";
+        // 独立王国的积弊(见 RealmStrain)：-1 还没结算过(旧档)；从哪年起算、上次结算、满额是什么时候、当时的君主是哪个宗族
+        public float realm_strain = -1f;
+        public double realm_strain_since = -1d, realm_strain_at = -1d, realm_strain_full_at = -1d;
+        public long realm_strain_house = -1L;
         // 独立王国的徭役与大兴土木(见 CorveeSystem；帝国成员记在帝国)：工役累计、其中的大工程、上次结算衰减的时间
         public float corvee_load;
         public float grand_works;

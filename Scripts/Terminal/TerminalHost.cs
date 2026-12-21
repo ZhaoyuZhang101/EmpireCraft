@@ -1366,7 +1366,7 @@ public static partial class TerminalHost
 
     // ───────── 状态 ─────────
     private static JArray WorldClock(float now) =>
-        new JArray(_clockWorld, now, World.world.getCurWorldTime() / Date.getMonthTime());
+        new JArray(_clockWorld, now, World.world.getCurWorldTime() / WorldPace.MonthSeconds);
 
     private static JObject BuildState(Seat seat, float now)
     {

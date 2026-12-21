@@ -251,6 +251,9 @@ public static partial class FrontSystem
 
     // 后台同时在算的份数；往队里看多远；等一份至多等几帧，再不来就当场逐国算
     private const int PipelineJobs = 4, PipelineLook = 48, PipelinePatience = 180;
+    // 一帧比这还长(毫秒)时一回多交几份、多备几份：每帧只来问几回，一回一份的话，上百国在打仗光等就要等二三十帧
+    private const float LongFrame = 50f;
+    private const int LongFrameJobs = 12, LongFrameTopUp = 3;
     // 一个月里外交变了至多重来几回：天下大乱时天天有人开战、议和，不能老是重来，一份也用不上
     private const int MaxDrops = 3;
     private static readonly Dictionary<string, SideJob> Pending = new();
@@ -308,10 +311,12 @@ public static partial class FrontSystem
         return corps != null && corps.Count > 0;
     }
 
-    // 每问一次至多多交一份：取敌友、列敌城在主线程，摊开来做
+    // 每问一次多交一份(帧长时多几份，见 LongFrame)：取敌友、列敌城在主线程，摊开来做
     private static void TopUp(IEnumerable<Kingdom> upcoming)
     {
-        if (upcoming == null || Pending.Count >= PipelineJobs) return;
+        bool slow = CorpsSystem.FrameMilliseconds > LongFrame;
+        int depth = slow ? LongFrameJobs : PipelineJobs, quota = slow ? LongFrameTopUp : 1;
+        if (upcoming == null || Pending.Count >= depth) return;
         int looked = 0;
         foreach (Kingdom next in upcoming)
         {
@@ -320,7 +325,7 @@ public static partial class FrontSystem
             string signature = SectorSignature(next);
             if (SectorCache.ContainsKey(signature) || PrefetchedLand.ContainsKey(signature) || Pending.ContainsKey(signature)) continue;
             Submit(next, signature);
-            return;
+            if (--quota <= 0 || Pending.Count >= depth) return;
         }
     }
 

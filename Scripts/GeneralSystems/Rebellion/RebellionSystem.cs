@@ -87,7 +87,7 @@ public static class RebellionSystem
     public static bool CanContinueCityPlot(City city, Kingdom kingdom, bool ruler, bool forced = false)
     {
         if (ruler || city == null || city.isRekt() || city.kingdom != kingdom ||
-            !CanAttempt(kingdom) || !CityStabilitySystem.CanRise(city) ||
+            !RisenRealms.CanRise(kingdom) || !CityStabilitySystem.CanRise(city) ||
             city == kingdom.capital && (kingdom.GetEmpire() == null || kingdom.IsEmpire()))
             return false;
         if (forced || !city.isHappy()) return true;
