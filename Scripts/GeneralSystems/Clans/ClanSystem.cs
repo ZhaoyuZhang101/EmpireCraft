@@ -1287,13 +1287,18 @@ public static class SpecificClanManager
         lock (_clansLock)
         {
             bool indexed = ClanIndexCurrent();
-            if (_specificClans.RemoveAll(c => c.id == id) == 0) return;
-            if (indexed)
+            List<SpecificClan> kin = DetachLineages(c => c.id == id);
+            int removed = _specificClans.RemoveAll(c => c.id == id);
+            if (removed > 0)
             {
-                _clanIndex.Remove(id);
-                _clanIndexCount = _specificClans.Count;
+                if (indexed)
+                {
+                    _clanIndex.Remove(id);
+                    _clanIndexCount = _specificClans.Count;
+                }
+                else _clanIndexCount = -1;
             }
-            else _clanIndexCount = -1;
+            ReattachLineages(kin);
         }
     }
 
@@ -1308,13 +1313,17 @@ public static class SpecificClanManager
         lock (_clansLock)
         {
             bool indexed = ClanIndexCurrent();
-            if (_specificClans.RemoveAll(c => c == null || ids.Contains(c.id)) == 0) return;
-            if (indexed)
+            List<SpecificClan> kin = DetachLineages(c => ids.Contains(c.id));
+            if (_specificClans.RemoveAll(c => c == null || ids.Contains(c.id)) > 0)
             {
-                foreach (long id in ids) _clanIndex.Remove(id);
-                _clanIndexCount = _specificClans.Count;
+                if (indexed)
+                {
+                    foreach (long id in ids) _clanIndex.Remove(id);
+                    _clanIndexCount = _specificClans.Count;
+                }
+                else _clanIndexCount = -1;
             }
-            else _clanIndexCount = -1;
+            ReattachLineages(kin);
         }
     }
     public static void removePerson(PersonalClanIdentity pci)
@@ -1418,13 +1427,71 @@ public static class SpecificClanManager
     // 同一世系的所有宗族(始祖宗族和它分出的各支，含本宗)
     public static List<SpecificClan> LineageClans(SpecificClan clan)
     {
-        var result = new List<SpecificClan>();
-        if (clan == null) return result;
-        SpecificClan root = clan.GetRootClan();
-        foreach (SpecificClan other in _specificClans.ToList())
-            if (other != null && (other == clan || other.GetRootClan() == root)) result.Add(other);
-        if (!result.Contains(clan)) result.Add(clan);
-        return result;
+        if (clan == null) return new List<SpecificClan>();
+        lock (_clansLock)
+        {
+            SyncLineages();
+            SpecificClan root = clan.GetRootClan();
+            var result = _lineages.TryGetValue(root, out List<SpecificClan> members)
+                ? new List<SpecificClan>(members) : new List<SpecificClan>();
+            if (CacheAudit.Sampled(16))
+                CacheAudit.Compare("世系索引", result.SequenceEqual(_specificClans.Where(other =>
+                    other != null && (other == clan || other.GetRootClan() == root))));
+            if (!result.Contains(clan)) result.Add(clan);
+            return result;
+        }
+    }
+
+    // 世系索引：始祖宗族 → 同一世系的各支(先后同宗族列表)。以前找一次本家要把所有宗族各问一遍始祖，
+    // 后期四万个宗族的档一次五十到三百多毫秒，而选官、立储、选将、谋位都要找。一支从哪支分出来的立下就不改，
+    // 只有增删要跟：新立的都加在末尾，补进去就行；删的几处见 DetachLineages
+    private static readonly Dictionary<SpecificClan, List<SpecificClan>> _lineages = new();
+    private static int _lineageCount = -1;
+    private static List<SpecificClan> _lineageSource;
+
+    private static void SyncLineages()
+    {
+        if (_lineageCount < 0 || !ReferenceEquals(_lineageSource, _specificClans) || _lineageCount > _specificClans.Count)
+        {
+            _lineages.Clear();
+            _lineageSource = _specificClans;
+            _lineageCount = 0;
+        }
+        for (; _lineageCount < _specificClans.Count; _lineageCount++)
+            if (_specificClans[_lineageCount] is SpecificClan clan) AttachLineage(clan);
+    }
+
+    private static void AttachLineage(SpecificClan clan)
+    {
+        SpecificClan root = clan.parent_clan_id < 0 ? clan : clan.GetRootClan();
+        if (!_lineages.TryGetValue(root, out List<SpecificClan> members)) _lineages[root] = members = new List<SpecificClan>(1);
+        members.Add(clan);
+    }
+
+    // 要删这些宗族(还在列表里时调)：先把它们所在的世系整个取下，返回剩下的各支；删完交 ReattachLineages 另认始祖
+    // (删的是始祖、中间一支时，下面的支脉从此各成一家)。索引还没建、换了列表的返回空，下回用时整本重编
+    private static List<SpecificClan> DetachLineages(Func<SpecificClan, bool> doomed)
+    {
+        if (_lineageCount < 0 || !ReferenceEquals(_lineageSource, _specificClans)) return null;
+        SyncLineages();
+        var left = new List<SpecificClan>();
+        foreach (SpecificClan clan in _specificClans)
+        {
+            if (clan == null || !doomed(clan)) continue;
+            SpecificClan root = clan.GetRootClan();
+            if (!_lineages.TryGetValue(root, out List<SpecificClan> members)) continue;
+            _lineages.Remove(root);
+            foreach (SpecificClan member in members)
+                if (!doomed(member)) left.Add(member);
+        }
+        return left;
+    }
+
+    private static void ReattachLineages(List<SpecificClan> left)
+    {
+        _lineageCount = left == null ? -1 : _specificClans.Count;
+        if (left != null)
+            foreach (SpecificClan clan in left) AttachLineage(clan);
     }
 
     public static bool SameLineage(SpecificClan a, SpecificClan b)
@@ -1490,8 +1557,11 @@ public static class SpecificClanManager
             // 只删头一个同 id 的(与以前一样)；可能还有同 id 的留着，索引作废、下回查时整本重编
             int at = _specificClans.FindIndex(other => other != null && other.id == sc.id);
             if (at < 0) return;
+            SpecificClan gone = _specificClans[at];
+            List<SpecificClan> kin = DetachLineages(c => c == gone);
             _specificClans.RemoveAt(at);
             _clanIndexCount = -1;
+            ReattachLineages(kin);
         }
     }
 }

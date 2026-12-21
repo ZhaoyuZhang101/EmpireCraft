@@ -52,6 +52,10 @@ public class CityPatch : GamePatch
     // value = 第一个检测到的、与该城市所属国家交战的帝国士兵所属 Kingdom
     private static readonly Dictionary<City, Kingdom> _imperialAttackerByCity = new();
 
+    // 境内有外国士兵的城(不管是不是交战、是不是帝国的兵，都比上面那张表宽)：这一帧里不在这张表上的城，归降一概不用查
+    private static readonly HashSet<City> _citiesWithForeignTroops = new();
+    private static int _foreignTroopsFrame = -1;
+
     // 防止 finishCapture -> 城市状态变化 -> update 重入导致重复归降。
     private static readonly HashSet<City> _imperialArrivalSurrenderGuard = new();
     // 入城即降没能让城市易主时（接收国解析失败等），该城在冷却期内不再重试，
@@ -1463,12 +1467,12 @@ public class CityPatch : GamePatch
         // 该城立即归降。
         // 每座城每帧都跑：分段累计计时，每 10 秒在日志里报一次平均每帧耗时(见 FrameProfiler)
         // 这几项按年、按月更新就够，不用每座城每帧都查：
-        //   入城归降每座城每 10 帧查一次；土地经济、占领扩散、城市就业每帧只轮到约 3 座城
+        //   入城归降每座城每 10 帧查一次，境内没有外国士兵的直接略过；土地经济、占领扩散、城市就业每帧只轮到约 3 座城
         //   (100 多座城大约两秒轮一遍；游戏开得再快，这几项的总开销也不会跟着翻倍)
         // 帧号按虚拟帧号算(见 SimTicks)：原版模拟几帧并一遍时把这几帧轮到的城一并查掉
         int frame = EmpireCraft.Scripts.HelperFunc.SimTicks.Frame, span = EmpireCraft.Scripts.HelperFunc.SimTicks.Span;
         long cityKey = __instance.data?.id ?? 0L;
-        if (Due(cityKey, frame, span, SurrenderCheckEvery))
+        if (Due(cityKey, frame, span, SurrenderCheckEvery) && ForeignTroopsIn(__instance))
             using (FrameProfiler.Measure("城市钩子·入城归降")) TryImmediateSurrenderOnImperialArmyArrival(__instance);
         int cycle = Math.Max(1, (World.world?.cities?.Count ?? 1) / SlowHookCitiesPerFrame);
         if (Due(cityKey, frame, span, cycle))
@@ -1482,7 +1486,10 @@ public class CityPatch : GamePatch
         if (CityPopulationSystem.LeaderCheckDue(__instance))
             using (FrameProfiler.Measure("城市钩子·城主补位")) CityPopulationSystem.EnsureLeader(__instance, spread: true);
         if (_worldScanFrame != frame)
+        {
+            using (FrameProfiler.Measure("城市钩子·兵力峰值")) SamplePeakWarriors();
             using (FrameProfiler.Measure("城市钩子·年度扫描")) RunWorldYearlyScans();
+        }
 
         /*
         if (__instance.hasTitle())
@@ -1503,6 +1510,57 @@ public class CityPatch : GamePatch
     /// 劫掠战争不转移城市，因此不能由这里触发自动归降。
     /// </summary>
     private const int ImperialArrivalSurrenderPeakWarriors = 10;
+
+    // 境内有没有外国士兵：每帧头一回问时把士兵过一遍，只看脚下是谁家的城，不问战争
+    private static bool ForeignTroopsIn(City city)
+    {
+        int frame = Time.frameCount;
+        if (_foreignTroopsFrame != frame)
+        {
+            _foreignTroopsFrame = frame;
+            _citiesWithForeignTroops.Clear();
+            if (World.world?.units != null)
+                using (FrameProfiler.Measure("城市钩子·找入境外军"))
+                    foreach (Actor actor in World.world.units)
+                    {
+                        if (actor == null || !actor.isWarrior() || !actor.isAlive() || actor.isRekt()) continue;
+                        City entered = actor.current_tile?.zone?.city;
+                        if (entered != null && entered.kingdom != actor.kingdom) _citiesWithForeignTroops.Add(entered);
+                    }
+        }
+        return _citiesWithForeignTroops.Contains(city);
+    }
+
+    // 各国兵力的历来最高(判"曾经有过军队后崩溃"，另供战线崩溃、收拾残局比对)：有仗打的国每月记一回，各国错开。
+    // 以前跟着入城归降逐城查，每国每个世界秒把全国的兵额重算一遍；兵额按月才变。
+    // 军团开着时只有归降看它、过了那道门槛就够用，过了的半年记一回(不开军团时战线崩溃拿它当满编，照旧每月)
+    private const double PeakSampleSeconds = 5d;
+    private const double PeakSettledSeconds = 30d;
+    private static readonly Dictionary<Kingdom, double> _peakSampleAt = new();
+
+    private static void SamplePeakWarriors()
+    {
+        if (World.world?.kingdoms == null) return;
+        double now = World.world.getCurWorldTime();
+        if (_peakSampleAt.Count > 1024) _peakSampleAt.Clear();
+        foreach (Kingdom kingdom in World.world.kingdoms)
+        {
+            if (kingdom?.data == null || kingdom.isRekt()) continue;
+            bool known = _peakSampleAt.TryGetValue(kingdom, out double at);
+            if (known && now < at && at - now <= PeakSettledSeconds) continue;
+            if (kingdom.cities.Count == 0 || EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(kingdom)) continue;
+            KingdomExtension.KingdomExtraData data = kingdom.GetOrCreate();
+            bool seasoned = data.peak_warriors >= ImperialArrivalSurrenderPeakWarriors;
+            double every = seasoned && CorpsSystem.Enabled ? PeakSettledSeconds : PeakSampleSeconds;
+            _peakSampleAt[kingdom] = now + (known ? every : every * ((kingdom.data.id & 15) + 1) / 16d);
+            // 读档后头一回：记过的只排期，不挤在一帧里全算
+            if (!known && seasoned) continue;
+            Kingdom core = FrontSystem.Realm(kingdom);
+            if (!HasEnemies(kingdom) && (core == null || !HasEnemies(core))) continue;
+            int strength = SurrenderStrength(kingdom, kingdom.GetEmpire());
+            if (strength > data.peak_warriors) data.peak_warriors = strength;
+        }
+    }
 
     // 存档后清理：去掉已消亡城市的重试冷却记录
     public static void PruneDeadCityCaches()

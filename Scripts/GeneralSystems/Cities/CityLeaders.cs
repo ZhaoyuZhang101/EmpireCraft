@@ -165,6 +165,7 @@ public static class CityLeaders
         if (holder.Exists && Stale(office, holder))
         {
             office.actor_id = -1L;
+            CityPopulationSystem.LeaderLeft(city);
             return;
         }
         Actor body = World.world?.units?.get(office.actor_id);
@@ -174,6 +175,7 @@ public static class CityLeaders
             if (body.isKing() || body.GetOffice() != office)
             {
                 office.actor_id = -1L;
+                CityPopulationSystem.LeaderLeft(city);
                 return;
             }
             OfficeIdentity identity = body.HasOfficeIdentity() ? body.GetIdentity() : null;

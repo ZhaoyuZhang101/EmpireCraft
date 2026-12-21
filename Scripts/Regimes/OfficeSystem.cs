@@ -771,6 +771,7 @@ public class OfficeObject
             actor.RemoveIdentity();
         }
         actor_id = -1L;
+        if (is_local && meta_object is City vacated) CityPopulationSystem.LeaderLeft(vacated);
     }
     public int GetOnTime()
     {
@@ -851,7 +852,7 @@ public class OfficeObject
 
 
         actor_id = -1L;
-
+        if (is_local && meta_object is City vacated) CityPopulationSystem.LeaderLeft(vacated);
     }
 }
 

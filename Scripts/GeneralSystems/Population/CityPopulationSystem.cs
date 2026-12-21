@@ -2862,6 +2862,9 @@ public static class CityPopulationSystem
     // 选过一遍官还是没补上的(城里出不了人、起不出名……)：隔一个月再选。整套选官一次几百微秒，
     // 补不上的城以前每秒重选一遍(明清剧本几十座城，核心里城主补位九成多的开销是这样落空的)
     private const double LeaderFailedRetrySeconds = 5d;
+    // 查过确有城主的城，隔三个月到半年才再看一眼(兜底，各城错开)：离任、身故时官职出缺会来报(见 LeaderLeft)，
+    // 城市 AI 查城主时也会当场补，不用每月把所有的城按人认一遍
+    private const double LeaderSettledSeconds = 30d;
     private static readonly Dictionary<City, double> LeaderRetryAt = new();
     // 例行补位一帧里选官至多花多少毫秒(至少补一座)：剧本一开局几百座城同时空缺，
     // 整套选官一次约三毫秒，以前挤在头几遍城市更新里(12-15 日志 654 座约两秒)
@@ -2874,8 +2877,17 @@ public static class CityPopulationSystem
     {
         if (city == null || World.world == null) return false;
         double now = World.world.getCurWorldTime();
-        if (LeaderRetryAt.TryGetValue(city, out double retry) && now >= 0d && now < retry) return false;
+        if (LeaderRetryAt.TryGetValue(city, out double retry) && now >= 0d && now < retry &&
+            (retry - now <= LeaderRetrySeconds || CityLeaders.DataMode(city))) return false;
         return CityLeaders.DataMode(city) || !city.hasLeader();
+    }
+
+    // 城主离任、身故(城官职出缺，见 OfficeObject.Release)：排到一个月内补位，各城错开；本来就排在一个月内的不动
+    public static void LeaderLeft(City city)
+    {
+        if (city?.data == null || World.world == null || !LeaderRetryAt.TryGetValue(city, out double at)) return;
+        double now = World.world.getCurWorldTime();
+        if (at - now > LeaderRetrySeconds) LeaderRetryAt[city] = now + LeaderRetrySeconds * ((city.data.id & 15) + 1) / 16d;
     }
 
     private static bool LeaderShareSpent()
@@ -2978,8 +2990,8 @@ public static class CityPopulationSystem
         if (World.world == null || !Config.game_loaded || SmoothLoader.isLoading()) return;
         double now = World.world.getCurWorldTime();
         // 每帧每城都调：纯净地图下"有没有城主"要按人认(官职表、扩展数据、人物表、族谱十来次查找，不像原版一个字段)，
-        // 放在限频后面，一座城一秒查一次(空缺照样一秒内补上)
-        if (LeaderRetryAt.TryGetValue(city, out double retry) && now >= 0d && now < retry) return;
+        // 放在限频后面。排得比一个月远的是"查过有城主"的例行复查，不拦当场来要城主的(逐遍来问的先过 LeaderCheckDue)
+        if (LeaderRetryAt.TryGetValue(city, out double retry) && now >= 0d && now < retry && retry - now <= LeaderRetrySeconds) return;
         // 这一帧的份额用完了：不记限频，下一帧接着问
         if (spread && data && LeaderShareSpent()) return;
         // 头一回按城号错开，各城不挤在同一帧
@@ -2987,7 +2999,11 @@ public static class CityPopulationSystem
             : LeaderRetrySeconds * ((city.data.id & 15) + 1) / 16d);
         if (data)
         {
-            if (city.HasLeaderPerson()) return;
+            if (city.HasLeaderPerson())
+            {
+                LeaderRetryAt[city] = now + LeaderSettledSeconds * (16 + (city.data.id & 15)) / 31d;
+                return;
+            }
             // 真正的空城(人口不足一人)不补城主：等移民，免得弃城迁空后又调人进来
             if (GetTotal(city) < 1f) return;
             try

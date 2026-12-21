@@ -43,6 +43,13 @@ public static class OfficeSelector
         return wanted == null || person.Sex == wanted;
     }
 
+    // 合不合本国择官偏好，规矩同上：一次选官要把名册从头问到尾，偏好(看政体、文化)只算一回
+    private static Func<PersonView, bool> Preference(Kingdom kingdom)
+    {
+        ActorSex? wanted = PreferredSex(kingdom);
+        return person => person.Exists && (wanted == null || person.Sex == wanted);
+    }
+
     // 本国任官偏好的性别(不分为空)
     private static ActorSex? PreferredSex(Kingdom kingdom)
     {
@@ -175,19 +182,20 @@ public static class OfficeSelector
     private static void SelectPerson(OfficeObject office, Kingdom kingdom, LeaderSelectMethod method, Regime regime)
     {
         PersonView pick = default;
+        Func<PersonView, bool> prefers = Preference(kingdom);
         switch (method)
         {
             case LeaderSelectMethod.Exam:
-                using (global::FrameProfiler.Measure("选官·世家")) pick = GentrySystem.CandidatePerson(kingdom, person => Fits(person, office, kingdom) &&
-                                                                     IsPreferredOfficeCandidate(person, kingdom));
+                using (global::FrameProfiler.Measure("选官·世家"))
+                    pick = GentrySystem.CandidatePerson(kingdom, person => Fits(person, office, kingdom) && prefers(person));
                 if (!pick.Exists) using (global::FrameProfiler.Measure("选官·科举实体")) pick = PersonView.Of(TryGetExamOfficer(office, kingdom));
                 if (!pick.Exists) using (global::FrameProfiler.Measure("选官·科举数据")) pick = DataExamOfficer(office, kingdom);
                 if (!pick.Exists) using (global::FrameProfiler.Measure("选官·宗族")) pick = ClanPerson(office, kingdom);
                 if (!pick.Exists) using (global::FrameProfiler.Measure("选官·职业")) pick = ProfessionPerson(office, kingdom);
                 break;
             case LeaderSelectMethod.Succession:
-                using (global::FrameProfiler.Measure("选官·世家")) pick = GentrySystem.CandidatePerson(kingdom, person => Fits(person, office, kingdom) &&
-                                                                     IsPreferredOfficeCandidate(person, kingdom));
+                using (global::FrameProfiler.Measure("选官·世家"))
+                    pick = GentrySystem.CandidatePerson(kingdom, person => Fits(person, office, kingdom) && prefers(person));
                 if (!pick.Exists) using (global::FrameProfiler.Measure("选官·宗族")) pick = ClanPerson(office, kingdom);
                 if (!pick.Exists) using (global::FrameProfiler.Measure("选官·职业")) pick = ProfessionPerson(office, kingdom);
                 break;
@@ -348,10 +356,11 @@ public static class OfficeSelector
                           FamousTalentSystem.IsFamous(person));
 
     // 能补这个官位的人：在世、成年、不是君主城主、不在任；地图上的照实体判(同原来各挑法)，没有实体的按族谱判，
-    // 早该寿终、族谱还没结到的不补(选出来的君主、日后出面立国的城主都从这里来，见 RealisticAgeSystem.Overdue)
+    // 早该寿终、族谱还没结到的不补(选出来的君主、日后出面立国的城主都从这里来，见 RealisticAgeSystem.Overdue)。
+    // 名册上多半是在任的，在不在任一查便知，放在最前头
     private static bool Fits(PersonView person, OfficeObject office, Kingdom kingdom)
     {
-        if (!person.Alive || !person.Adult || person.IsKing || person.IsCityLeader || person.InOffice) return false;
+        if (!person.Alive || person.InOffice || !person.Adult || person.IsKing || person.IsCityLeader) return false;
         if (person.Body != null)
             return person.Body.isUnitFitToRule() && person.Body.CanServeOffice(kingdom) && !person.Body.IsSkeleton() &&
                    office.Accepts(person.Body);
@@ -374,7 +383,7 @@ public static class OfficeSelector
 
     // 没有实体的候补里挑最合适的一位：先后同 BestPerson，按排好的名册从高往低找(见 OfficeCandidateRoster.Best)
     private static PersonView BestData(IEnumerable<Kingdom> scope, Func<PersonView, bool> fits, Kingdom kingdom) =>
-        OfficeCandidateRoster.Best(scope, fits, person => IsPreferredOfficeCandidate(person, kingdom),
+        OfficeCandidateRoster.Best(scope, fits, Preference(kingdom),
             () => EthnicRankSystem.FavorsUpper(kingdom), person => IsUpper(kingdom, person));
 
     // 科举从哪些国挑(同 TryGetExamOfficer)：本地选的看官职所在的城、国；在帝国里看全帝国；不然看本国
@@ -398,7 +407,8 @@ public static class OfficeSelector
         var seen = new HashSet<long> { kingdom.GetHeirPerson().Identity?.id ?? -1L };
         void Consider(PersonalClanIdentity identity, List<PersonView> list)
         {
-            if (identity == null || identity.is_concubine || !seen.Add(identity.id)) return;
+            // 未成年的先跳过(收的都是没有实体的人，成不成年只看族谱)：不必为满门幼童逐个查人物表、所在城
+            if (identity == null || identity.is_concubine || !seen.Add(identity.id) || identity.age < KinRoster.AdultAge) return;
             PersonView person = PersonView.Of(identity);
             if (person.Virtual && person.Kingdom == kingdom && Fits(person, office, kingdom)) list.Add(person);
         }
@@ -415,8 +425,9 @@ public static class OfficeSelector
             foreach (SpecificClan clan in VirtualGenealogySystem.MagnatesOf(city))
                 foreach (PersonalClanIdentity identity in clan.LivingPeople.ToList())
                     Consider(identity, other);
-        if (royal.Any(person => IsPreferredOfficeCandidate(person, kingdom))) return BestPerson(royal, kingdom);
-        if (other.Any(person => IsPreferredOfficeCandidate(person, kingdom))) return BestPerson(other, kingdom);
+        Func<PersonView, bool> prefers = Preference(kingdom);
+        if (royal.Any(prefers)) return BestPerson(royal, kingdom);
+        if (other.Any(prefers)) return BestPerson(other, kingdom);
         pick = BestPerson(royal, kingdom);
         return pick.Exists ? pick : BestPerson(other, kingdom);
     }
@@ -433,7 +444,7 @@ public static class OfficeSelector
     private static PersonView BestPerson(List<PersonView> pool, Kingdom kingdom)
     {
         if (pool == null || pool.Count == 0) return default;
-        List<PersonView> candidates = pool.Where(person => IsPreferredOfficeCandidate(person, kingdom)).ToList();
+        List<PersonView> candidates = pool.Where(Preference(kingdom)).ToList();
         if (candidates.Count == 0) candidates = pool;
         if (EthnicRankSystem.FavorsUpper(kingdom))
         {

@@ -2540,6 +2540,7 @@ public static class CityExtension
     {
         OfficeManager.Remove(c.GetOfficeID());
         c.GetOrCreate().office_id = off.OfficeID;
+        if (off.actor_id <= 0) CityPopulationSystem.LeaderLeft(c);
     }
 
     public static OfficeObject GetOffice(this City c)

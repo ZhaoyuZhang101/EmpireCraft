@@ -378,7 +378,7 @@ public static partial class GentrySystem
         {
             if (identity.is_concubine) continue;
             PersonView person = PersonView.Of(identity);
-            if (!person.Alive || !person.Adult || person.IsKing || person.IsCityLeader || person.InOffice) continue;
+            if (!person.Alive || person.InOffice || !person.Adult || person.IsKing || person.IsCityLeader) continue;
             Kingdom home = person.Kingdom;
             if (!InRealm(home)) continue;
             // 外地的族人先按官位门槛筛(门槛按官位所在的国判，不看人在哪)，合格的头一位留作后备

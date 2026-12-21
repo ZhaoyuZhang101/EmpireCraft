@@ -129,7 +129,7 @@ public class NoCommonersPatch : GamePatch
             return true;
         }
         // 复用限频补位；生成失败时仍然保留城市，不在原版每帧的空城检查里反复刷人。
-        if (CityPopulationSystem.GetBackgroundTotal(__instance) >= 1f)
+        if (CityPopulationSystem.LeaderCheckDue(__instance) && CityPopulationSystem.GetBackgroundTotal(__instance) >= 1f)
             CityPopulationSystem.EnsureLeader(__instance);
         return false;
     }
