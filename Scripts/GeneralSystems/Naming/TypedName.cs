@@ -29,6 +29,18 @@ public static class TypedName
         return surname.Length == 0 ? ("", typed) : (surname, typed.Substring(surname.Length));
     }
 
+    // 改名框里打的对照眼下显示的姓名，没变的那一段回空串(不动)。written：名字上眼下写着的姓(可能是氏、带性别后缀；没写姓的为空)；
+    // tail：王号的序数("二世")，这种名字没有姓，去掉序数整个是名
+    public static (string surname, string given) Edit(string typed, string written, string tail, bool givenFirst, ICollection<string> known)
+    {
+        typed = typed?.Trim(Gaps) ?? "";
+        if (!string.IsNullOrEmpty(tail))
+            return ("", typed.EndsWith(tail, StringComparison.Ordinal) ? typed.Substring(0, typed.Length - tail.Length).Trim(Gaps) : typed);
+        if (string.IsNullOrEmpty(written) && typed.IndexOfAny(Gaps) < 0) return ("", typed);
+        (string surname, string given) = Split(typed, written, givenFirst, known);
+        return (surname == written ? "" : surname, given);
+    }
+
     // 宗族名里的姓："李""李氏""李 氏"都是李
     public static string Surname(string typed, string suffix)
     {

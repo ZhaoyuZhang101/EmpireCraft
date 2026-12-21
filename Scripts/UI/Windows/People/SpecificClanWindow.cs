@@ -187,7 +187,8 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
         {
             Centered = true, Portrait = true, Person = _view, Faction = ShellPeople.Faction(_view, Realm),
             Nation = _realm != null ? ShellArt.Nation(_realm) : ShellArt.DefaultNation, Name = person.name, Line = line,
-            Title = person.name, Facts = Caption(person) + "\n" + Life(person), Open = () => Go(Page.Profile), Foot = foot
+            Title = person.name, Facts = Caption(person) + "\n" + Life(person), Open = () => Go(Page.Profile), Foot = foot,
+            Rename = text => RenamePerson(person, text)
         }, _page.ToString(), new List<RailNavItem>
         {
             Nav("minister", "clanw_nav_profile", Page.Profile),
@@ -267,6 +268,14 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
         if (_sc == null || surname.Length == 0 || surname == _sc.name) return;
         SurnameInheritanceSystem.RenameClan(_sc, surname);
         LogService.LogInfo("[EmpireCraft][宗族] 改族名: " + surname);
+        this.Later(Refresh);
+    }
+
+    // 改这个人的姓名(没有实体的也能改)
+    private void RenamePerson(PersonalClanIdentity person, string text)
+    {
+        string before = person.name;
+        if (PersonRename.Apply(PersonView.Of(person), text)) LogService.LogInfo($"[EmpireCraft][人物] 改名: {before} → {person.name}");
         this.Later(Refresh);
     }
 

@@ -147,7 +147,12 @@ public partial class CityOverviewWindow : ShellWindow<CityOverviewWindow>, IShel
         Shell.DrawRail(new RealmShell.RailHead
         {
             Centered = true, Icon = ShellArt.Icon("city"), Nation = ShellArt.Nation(kingdom), Name = city.GetCityName(), Line = Standing(city),
-            Title = LM.Get("cityw_locate"), Open = () => Locate(city), Foot = foot
+            Title = LM.Get("cityw_locate"), Open = () => Locate(city), Foot = foot,
+            Rename = text =>
+            {
+                Rename(city, text);
+                this.Later(Refresh);
+            }
         }, _page, new[]
         {
             Page(Overview, "city"), Page(People, "people"), Page(Fiscal, "cash_coins"), Page(Industry, "factory"), Page(Land, "farmland"),

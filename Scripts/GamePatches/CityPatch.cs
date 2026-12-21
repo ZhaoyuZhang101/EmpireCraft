@@ -134,6 +134,13 @@ public class CityPatch : GamePatch
             prefix: new HarmonyMethod(GetType(), nameof(BeforeInspire)),
             finalizer: new HarmonyMethod(GetType(), nameof(AfterInspire))
         );
+#if !EC_SERVER
+        // 「独立」神力落地：原版要城有实体城主，纯净地图下城主是纯数据人，按人认(见 LandInspiration)
+        new Harmony(nameof(LandInspiration)).Patch(
+            AccessTools.Method(typeof(DropsLibrary), nameof(DropsLibrary.action_inspiration)),
+            prefix: new HarmonyMethod(GetType(), nameof(LandInspiration))
+        );
+#endif
 
         new Harmony(nameof(addZone)).Patch(
             AccessTools.Method(typeof(City), nameof(City.addZone)),
@@ -1246,6 +1253,18 @@ public class CityPatch : GamePatch
             LogService.LogWarning($"[EmpireCraft] 城市 {city.data.name}({city.id}) 指向的王国不存在，已归入 {fallback?.name}");
         }
     }
+
+#if !EC_SERVER
+    // 原版掉落「独立」要 City.hasLeader()，纯净地图下城主不设 City.leader，撒下去一直没反应：这样的城改走 KingdomFounding.SecedeByGod。
+    // 有小人的模式、古战接管的城照原版
+    public static bool LandInspiration(WorldTile pTile)
+    {
+        City city = pTile?.zone_city;
+        if (!EmpireCraft.Scripts.GeneralSystems.CityLeaders.DataMode(city)) return true;
+        if (!World.world.cities.isLocked()) EmpireCraft.Scripts.GeneralSystems.KingdomFounding.SecedeByGod(city);
+        return false;
+    }
+#endif
 
     public static void BeforeInspire() => EmpireCraft.Scripts.GeneralSystems.SecessionGate.EnterGod();
 

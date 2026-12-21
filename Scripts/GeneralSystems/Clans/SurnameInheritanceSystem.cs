@@ -98,7 +98,7 @@ public static class SurnameInheritanceSystem
         int repaired = 0;
         foreach (PersonalClanIdentity person in people.Where(person => person != null).OrderBy(person => person.id))
         {
-            if (!person.is_main || person.father <= 0 || person.matrilineal_birth) continue;
+            if (!person.is_main || person.father <= 0 || person.matrilineal_birth || person.custom_surname) continue;
             SpecificClan clan = person._specificClan;
             if (clan == null || !clan.Patrilineal()) continue;
             PersonalClanIdentity father = SpecificClanManager.getPerson(person.father);
@@ -203,7 +203,7 @@ public static class SurnameInheritanceSystem
     // 这个人该姓宗族的姓却没姓(族谱记的姓、全名、人物名字上的姓有一处不对)：改过来(活着的；史书里的旧名不动)。返回是否改了
     public static bool EnforceClanSurname(PersonalClanIdentity person)
     {
-        if (person == null || !person.is_alive || !person.is_main || person.is_concubine) return false;
+        if (person == null || !person.is_alive || !person.is_main || person.is_concubine || person.custom_surname) return false;
         if (JapanCourt.IsHouse(person._specificClan)) return false;
         string surname = ClanSurname(person._specificClan);
         if (surname == null) return false;

@@ -82,6 +82,25 @@ public static class KingdomFounding
         return leader;
     }
 
+    // 「独立」神力(原版掉落 inspiration → City.useInspire)的按人写法：条件照原版(不是首都、原国不止这一城)，城主这个人出面，
+    // 没有城主的由本城人出面；立成了由原国讨伐。算神力，不许自立的闸放行
+    public static Kingdom SecedeByGod(City seat)
+    {
+        Kingdom origin = seat?.kingdom;
+        if (origin?.data == null || seat.isRekt() || seat.isNeutral() || seat.isCapitalCity() || origin.countCities() <= 1) return null;
+        SecessionGate.EnterGod();
+        try
+        {
+            Kingdom rebel = Found(seat, Leader(seat), rebellion: true);
+            if (rebel != null) World.world.diplomacy.startWar(origin, rebel, WarTypeLibrary.inspire, pLog: false);
+            return rebel;
+        }
+        finally
+        {
+            SecessionGate.ExitGod();
+        }
+    }
+
     // 另立一国交在位之君兼领(西方封建"一法理一国"，见 PersonalUnionService.InheritTitlesAsUnion)：他本人出面立国、
     // 只在新国君位上挂名(共主兼领，不离旧君位、人不搬家)，本城城主照旧。以前先由城主或新人即位、随即撤下换他兼领，
     // 每块法理多一位即位又退位的过渡之君、一座丢了城主的城。闸照问(受命的调用方包 Sanctioned)

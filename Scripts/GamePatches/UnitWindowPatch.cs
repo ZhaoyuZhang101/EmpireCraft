@@ -49,26 +49,8 @@ public class UnitWindowPatch: GamePatch
     public static bool applyInputName(UnitWindow __instance, string pInput)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(SelectedUnit._unit_main)) return true;
-        if (!string.IsNullOrEmpty(pInput) && __instance.actor != null && __instance.actor.data != null)
-        {
-            // 没改过的不动，免得关窗口时把本来没有姓的名字拆了
-            if (pInput.Trim() == __instance.actor.data.name?.Trim()) return false;
-            __instance.actor.initializeActorName();
-            Name name = __instance.actor.GetModName();
-            ICollection<string> known = global::System.Array.Empty<string>();
-            if (!name.is_invert && !string.IsNullOrEmpty(name.cultureName) && OnomasticsRule.ALL_CULTURE_RULE.ContainsKey(name.cultureName))
-                known = PartySystem.GetCultureWordPool(name.cultureName, "FamilyNames");
-            (string familyName, string firstName) = TypedName.Split(pInput, name.familyName, name.is_invert, known);
-            if (familyName != "")
-            {
-                __instance.actor.SetFamilyName(familyName);
-            }
-            if (firstName != "")
-            {
-                __instance.actor.SetFirstName(firstName);
-            }
-            name.SetName(__instance.actor);
-        }
+        // 没改过的不动，免得关窗口时把本来没有姓的名字拆了(见 PersonRename)
+        if (__instance.actor?.data != null) PersonRename.Apply(PersonView.Of(__instance.actor), pInput);
         return false;
     }
 

@@ -1617,6 +1617,10 @@ public class PersonalClanIdentity
     // Personal name parts survive virtualisation; familyName below is a household label.
     public string given_name { get; set; } = "";
     public string surname { get; set; } = "";
+    // 手改过名字、连姓也改了(见 PersonRename)：起名修复、按本族统一姓氏时不改回去
+    public bool custom_name, custom_surname;
+    public bool ShouldSerializecustom_name() => custom_name;
+    public bool ShouldSerializecustom_surname() => custom_surname;
     public string birthplace { get; set; } = "";
     // 落成实体时生成在哪座城(并入时所在的城)
     public long virtual_city_id { get; set; } = -1L;

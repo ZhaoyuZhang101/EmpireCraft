@@ -204,12 +204,16 @@ public sealed class ShellFrame : MonoBehaviour
         }
         string line = TagLine(name);
         bool two = line.Length > 0;
+        if (_head?.Rename != null) width -= 40f;
         _title = _tag.Text(name, left, two ? 7f : 0f, width - left, two ? 26f : TallHeader, ShellColors.Cream, 20f);
         if (two) _tag.Text(line, left, 32f, width - left, 18f, ShellColors.Alpha(ShellColors.Cream, 0.75f), 14f);
         if (_head == null) return;
         string about = _head.Title ?? _head.Name;
         if (_head.Open != null && left > 0f) _tag.Hit(0f, 0f, left - 4f, TallHeader, _head.Open, about, _head.Facts);
         if (!string.IsNullOrEmpty(_head.Facts)) _tag.Hit(_head.Open != null ? left : 0f, 0f, width - (_head.Open != null ? left : 0f), TallHeader, null, about, _head.Facts);
+        if (_head.Rename == null) return;
+        _tag.Icon("brush", width + 6f, (TallHeader - 28f) / 2f);
+        _tag.Hit(width, 0f, 40f, TallHeader, RealmShell.NameEditor(_tag, _title, _head, left, two ? 1f : 10f, width - left, 32f), LM.Get("company_rename"));
     }
 
     // 第二行小字：抬头的名字(君主、文化名……) · 抬头的小字(年号、几国几城)

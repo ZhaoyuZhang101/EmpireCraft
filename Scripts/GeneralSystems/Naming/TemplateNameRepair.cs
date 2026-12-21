@@ -229,6 +229,7 @@ public static class TemplateNameRepair
             if (dangling) name.firstName = TrimDangling(name.firstName);
             bool first = IsRaw(name.firstName) || dangling && name.firstName.Length == 0, family = IsRaw(name.familyName);
             if (!dangling && !first && !family && !IsRaw(actor.data.name)) continue;
+            if (actor.data.custom_name || actor.GetPersonalIdentity()?.custom_name == true) continue;
             Culture culture = actor.culture ?? CultureService.GetNativeCultureObject(CultureService.GetActorCulture(actor));
             if (first)
             {
@@ -262,7 +263,7 @@ public static class TemplateNameRepair
             if (specific == null) continue;
             foreach (PersonalClanIdentity person in specific.SnapshotPeople())
             {
-                if (person == null) continue;
+                if (person == null || person.custom_name) continue;
                 bool dangling = Dangling(person.given_name);
                 if (dangling)
                 {

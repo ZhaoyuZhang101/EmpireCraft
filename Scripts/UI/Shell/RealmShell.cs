@@ -104,6 +104,8 @@ public sealed partial class RealmShell
         public Sprite Icon, Rival;
         public FixedFaction Faction;
         public UnityAction Open;
+        // 抬头的名字能改：点名字或角上的笔，就地换成输入框，改了才叫它(窗口改完下一帧重画)
+        public UnityAction<string> Rename;
         // 左栏最底下的去处(图、字、点了去哪、悬停)：所属国家、换一个、关闭……
         public List<(Sprite icon, string text, UnityAction action, string tip)> Foot;
     }
@@ -125,11 +127,37 @@ public sealed partial class RealmShell
         else if (head.Icon != null) card.Picture(head.Icon, (width - picture) / 2f, 10f, picture, picture);
         else card.Picture(head.Flag, 15f, 10f, 120f, picture);
         float top = 10f + picture + 8f;
-        card.Text(head.Name, 6f, top, width - 12f, 24f, head.Vacant ? ShellColors.Orange : ShellColors.Gold, 18f, TextAnchor.MiddleCenter);
+        PixelLabel name = card.Text(head.Name, 6f, top, width - 12f, 24f, head.Vacant ? ShellColors.Orange : ShellColors.Gold, 18f, TextAnchor.MiddleCenter);
         card.Text(head.Line, 6f, top + 24f, width - 12f, lineHeight, ShellColors.Muted, 14f, TextAnchor.MiddleCenter, lineHeight > 20f);
         if (head.Open != null || !string.IsNullOrEmpty(head.Title)) card.Hit(6f, 6f, width - 12f, height - 12f, head.Open, head.Title ?? head.Name, head.Facts);
+        if (head.Rename != null)
+        {
+            UnityAction edit = NameEditor(card, name, head, 5f, top - 3f, width - 10f, 30f);
+            card.Icon("brush", width - 29f, 6f, 24f);
+            card.Hit(width - 34f, 2f, 32f, 32f, edit, LMText("company_rename"));
+            card.Hit(6f, top, width - 12f, 24f, edit, head.Name, LMText("company_rename"));
+        }
         return height;
     }
+
+    // 名字就地换成输入框；没改的下一帧收起来，露出原来的名字(输入框在自己的回调里不能当场拆)
+    internal static UnityAction NameEditor(Pane card, PixelLabel label, RailHead head, float x, float y, float width, float height) => () =>
+    {
+        if (!label.gameObject.activeSelf) return;
+        label.gameObject.SetActive(false);
+        UnityEngine.UI.InputField field = null;
+        field = card.Input(x, y, width, height, head.Name, null, typed =>
+        {
+            typed = typed?.Trim();
+            if (!string.IsNullOrEmpty(typed) && typed != head.Name?.Trim()) head.Rename(typed);
+            else field.Later(() =>
+            {
+                field.transform.parent.gameObject.SetActive(false);
+                label.gameObject.SetActive(true);
+            });
+        });
+        field.ActivateInputField();
+    };
 
     private static void DrawFoot(Pane rail, RailHead head, float top)
     {

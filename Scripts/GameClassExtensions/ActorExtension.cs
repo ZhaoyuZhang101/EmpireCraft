@@ -158,7 +158,8 @@ public class Name
                     SpecificClan sc = identity._specificClan;
                     if (sc != null)
                     {
-                        if (identity.id == sc.founder)
+                        // 手改了姓的始祖不带着全族改姓(改族名走宗族窗口)
+                        if (identity.id == sc.founder && !identity.custom_surname)
                         {
                             sc.name = real_family_name;
                         }
