@@ -25,7 +25,7 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
 {
     private const string ConfigGroup = "Default";
 
-    private enum Kind { Switch, Number }
+    private enum Kind { Switch, Number, Choice }
 
     private sealed class Setting
     {
@@ -35,6 +35,8 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
         public int DefaultValue, Min, Max, Step;
         // 单位格式键("{0} 年")，空 = 只写数字；Zero = 0 的说法键(不限、永不)
         public string Unit, Zero;
+        // 几选一：各选项的说法键，存的是第几个
+        public string[] Options;
         public bool Restart;
         // 归进"其他"的项不知道默认值，恢复默认时跳过
         public bool HasDefault = true;
@@ -58,6 +60,9 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
     private static Setting Number(string id, int value, int min, int max, int step, string unit = null, string zero = null) =>
         new() { Id = id, Kind = Kind.Number, DefaultValue = value, Min = min, Max = max, Step = step, Unit = unit, Zero = zero };
 
+    private static Setting Choose(string id, int value, params string[] options) =>
+        new() { Id = id, Kind = Kind.Choice, DefaultValue = value, Max = options.Length - 1, Options = options };
+
     // 取值范围与 ConfigActions 里各回调的夹取一致
     private static readonly Category[] Categories =
     {
@@ -73,6 +78,7 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
                         Switch("pure_map_toggle", true, restart: true),
                         Switch("smooth_borders_toggle", true),
                         Switch("map_desk_toggle", true),
+                        Choose("Interface_Layout_Text", 0, "interface_layout_auto", "interface_layout_portrait", "interface_layout_landscape"),
                         Switch("power_tab_single_toggle", true),
                         Switch("performance_stable_framerate_toggle", false),
                     }
@@ -469,7 +475,7 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
     // 图标照设置的内容挑；没列的用所在分类的
     private static readonly Dictionary<string, string> Icons = new()
     {
-        ["pure_map_toggle"] = "people", ["smooth_borders_toggle"] = "title", ["map_desk_toggle"] = "edict", ["performance_stable_framerate_toggle"] = "calendar",
+        ["pure_map_toggle"] = "people", ["smooth_borders_toggle"] = "title", ["map_desk_toggle"] = "edict", ["Interface_Layout_Text"] = "tablet", ["performance_stable_framerate_toggle"] = "calendar",
         ["performance_high_population_toggle"] = "houses", ["performance_adaptive_throughput_toggle"] = "locomotive",
         ["performance_hidden_visuals_toggle"] = "sun", ["performance_nameplate_overlap_toggle"] = "tablet", ["performance_diagnostics_toggle"] = "book",
         ["save_freeze_toggle_Text"] = "lock", ["realm_name_rules_toggle"] = "calligraphy", ["multi_capital_toggle"] = "palace",
@@ -492,8 +498,8 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
         Pane row = list.Cell(x, y, width, RowHeight);
         string name = LM.Get(setting.Id), detail = Detail(setting);
         row.Icon(Icons.TryGetValue(setting.Id, out string icon) ? icon : "list", 10f, (RowHeight - 28f) / 2f);
-        bool isSwitch = setting.Kind == Kind.Switch;
-        float control = isSwitch ? 60f : 186f, badge = setting.Restart ? Pane.TextWidth(LM.Get("mod_settings_restart"), 13f) + 8f : 0f;
+        bool isSwitch = setting.Kind == Kind.Switch, isChoice = setting.Kind == Kind.Choice;
+        float control = isSwitch ? 60f : isChoice ? setting.Options.Sum(key => Pane.TextWidth(LM.Get(key), 15f) + 31f) + 12f : 186f, badge = setting.Restart ? Pane.TextWidth(LM.Get("mod_settings_restart"), 13f) + 8f : 0f;
         float room = width - 48f - control - badge, wide = Mathf.Min(room, Pane.TextWidth(name) + 2f);
         row.Text(name, 48f, 0f, wide, RowHeight);
         if (badge > 0f) row.Text(LM.Get("mod_settings_restart"), 48f + wide + 8f, 0f, badge, RowHeight, ShellColors.Orange, 13f);
@@ -505,6 +511,12 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
             return;
         }
         int value = ValueOf(setting);
+        if (isChoice)
+        {
+            row.Choice(width - 10f, (RowHeight - 30f) / 2f, setting.Options.Select((key, i) =>
+                (LM.Get(key), i == value, (UnityEngine.Events.UnityAction)(() => SetNumber(setting, i)))).ToArray());
+            return;
+        }
         float top = (RowHeight - 26f) / 2f, at = width - control + 4f;
         row.Square(at, top, "−", value > setting.Min ? () => SetNumber(setting, value - setting.Step) : null);
         row.Input(at + 29f, top - 1f, 72f, 28f, value.ToString(), null, text =>

@@ -11,7 +11,8 @@ public interface IShellRealm
 }
 
 // 模组窗口统一的外壳：底框、国旗色菱格标题条、标题、返回/说明/关闭三个方钮，盖掉加载器窗口自带的框。
-// 挂在窗口的 Background 上，外壳比它往上多探出 21 单位(原来标题牌探出的那段)，所以 590×380 的窗口外壳是 590×401
+// 挂在窗口的 Background 上，外壳比它往上多探出 21 单位(原来标题牌探出的那段)，所以 590×380 的窗口外壳是 590×401。
+// 竖屏时(见 TallLayout)把 Background 改成铺满屏幕的一列，标题条换成竖屏的；转回横屏照原样恢复
 public sealed class ShellFrame : MonoBehaviour
 {
     public const float Lift = 21f;
@@ -29,6 +30,28 @@ public sealed class ShellFrame : MonoBehaviour
     private Kingdom _shownRealm;
     private bool _flagged;
 
+    // ───────── 竖屏 ─────────
+    // 标题条(安全区以下)多高、两头的方钮多大
+    public const float TallHeader = 56f;
+    private const float TallButton = 44f;
+
+    private struct Seat
+    {
+        public Vector2 AnchorMin, AnchorMax, Pivot, Position, Size;
+        public Vector3 Scale;
+    }
+
+    private bool _ready, _tall, _tagStale, _tagBack;
+    // 眼下的外壳、页面照哪一版尺寸画的(TallLayout.Version)
+    private int _layout;
+    private Seat _wide;
+    private Pane _bar, _tag;
+    private RealmShell.RailHead _head;
+    private Kingdom _tagRealm;
+
+    // 竖屏时正文能用的那块(设计像素)；有页签、底栏的由 RealmShell 收窄
+    public Rect Body { get; set; }
+
     // 屏上有没有外壳窗口：没有的时候换字体的补丁直接放行(见 ShellTextPatch)
     public static int Open { get; private set; }
 
@@ -38,8 +61,13 @@ public sealed class ShellFrame : MonoBehaviour
         background.gameObject.AddComponent<ShellFrame>();
     }
 
-    private void Awake()
+    private void Awake() => Prepare();
+
+    // 头一回打开时窗口的 OnEnable 先于这里的 Awake，画页面的要量尺寸，提前备好
+    private void Prepare()
     {
+        if (_ready) return;
+        _ready = true;
         _background = (RectTransform)transform;
         _window = GetComponentInParent<ScrollWindow>(true);
         _realm = GetComponentInParent<IShellRealm>(true);
@@ -66,6 +94,132 @@ public sealed class ShellFrame : MonoBehaviour
         if (target != null) target.localScale = Vector3.zero;
     }
 
+    // 背景板照眼下的版面摆好，外壳跟着换；画页面前必须先叫一次(RealmShell 代劳)
+    public void Fit()
+    {
+        Prepare();
+        bool tall = TallLayout.On;
+        if (tall)
+        {
+            if (!_tall)
+                _wide = new Seat
+                {
+                    AnchorMin = _background.anchorMin, AnchorMax = _background.anchorMax, Pivot = _background.pivot, Position = _background.anchoredPosition,
+                    Size = _background.sizeDelta, Scale = _background.localScale
+                };
+            SeatTall();
+        }
+        else if (_tall)
+        {
+            _background.anchorMin = _wide.AnchorMin;
+            _background.anchorMax = _wide.AnchorMax;
+            _background.pivot = _wide.Pivot;
+            _background.sizeDelta = _wide.Size;
+            _background.anchoredPosition = _wide.Position;
+            _background.localScale = _wide.Scale;
+        }
+        bool stale = _frame?.Rect == null || tall != _tall || tall && _layout != TallLayout.Version;
+        _tall = tall;
+        _layout = TallLayout.Version;
+        if (!stale) return;
+        if (tall) BuildTall();
+        else Build();
+    }
+
+    // 盖满画布正中一列。窗口根物体开窗时横着滑进来、停住后还偏下 6 单位，竖向的那点抵掉
+    private void SeatTall()
+    {
+        _background.anchorMin = _background.anchorMax = _background.pivot = new Vector2(0.5f, 0.5f);
+        _background.sizeDelta = new Vector2(TallLayout.W * Pane.K, TallLayout.H * Pane.K);
+        float scale = TallLayout.ScaleIn(CanvasMain.instance.canvas_windows);
+        if (!Mathf.Approximately(_background.localScale.x, scale)) _background.localScale = new Vector3(scale, scale, 1f);
+        var seat = new Vector3(0f, -_background.parent.localPosition.y, 0f);
+        if (_background.localPosition != seat) _background.localPosition = seat;
+    }
+
+    private void BuildTall()
+    {
+        if (_frame != null) Destroy(_frame.Object);
+        _tag = null;
+        _size = _background.rect.size;
+        float header = TallLayout.Top + TallHeader;
+        _frame = Pane.Create(transform, 0f, 0f, TallLayout.W, TallLayout.H, "ShellFrame");
+        _frame.Fill(0f, 0f, TallLayout.W, TallLayout.H, ShellColors.Body);
+        _frame.Paint.raycastTarget = true;
+        _frame.Object.AddComponent<LayoutElement>().ignoreLayout = true;
+        _frame.Rect.SetAsFirstSibling();
+        // 标题条铺到屏边：上、左、右三道边线留在屏外，只留底下那道金线
+        _header = _frame.Sub(-4f, -4f, TallLayout.W + 8f, header + 4f, "ShellHeader").Style(ShellStyle.Header).Paint;
+        _bar = _frame.Sub(0f, TallLayout.Top, TallLayout.W, TallHeader, "ShellBar");
+        float top = (TallHeader - TallButton) / 2f;
+        Square(_bar, TallLayout.W - TallButton - 6f, top, "×", () => ScrollWindow.hideAllEvent(), null, TallButton);
+        _back = Square(_bar, 6f, top, "‹", WindowHistory.clickBack, null, TallButton);
+        Body = new Rect(RealmShell.TallPad, header + RealmShell.TallPad, TallLayout.W - 2f * RealmShell.TallPad,
+            TallLayout.H - header - TallLayout.Bottom - 2f * RealmShell.TallPad);
+        _tagStale = true;
+    }
+
+    // 竖屏没有左栏：抬头(旗或人、名字下一行小字)挪到标题条里
+    public void SetHead(RealmShell.RailHead head)
+    {
+        _head = head;
+        _tagStale = true;
+    }
+
+    private void LateTall()
+    {
+        SeatTall();
+        Text title = _window != null ? _window.titleText : null;
+        if (title != null && title.enabled) title.enabled = false;
+        string name = title != null ? title.text : "";
+        Kingdom realm = _realm?.ShellRealm;
+        if (realm?.data == null) realm = null;
+        bool back = WindowHistory.canReturnWindowBack();
+        if (!_tagStale && _tag?.Rect != null && back == _tagBack && realm == _tagRealm && _title.Text == name) return;
+        _tagStale = false;
+        _tagBack = back;
+        _tagRealm = realm;
+        if (_back.activeSelf != back) _back.SetActive(back);
+        DrawTag(name, realm);
+    }
+
+    private void DrawTag(string name, Kingdom realm)
+    {
+        if (_tag?.Rect != null) Destroy(_tag.Object);
+        _header.Nation = realm == null && _head is { Nation: { a: > 0 } nation } ? nation : ShellArt.Nation(realm);
+        float from = _tagBack ? 58f : 10f, width = TallLayout.W - TallButton - 14f - from, left = 0f;
+        _tag = _bar.Sub(from, 0f, width, TallHeader, "ShellTag");
+        bool icon = _head is { Centered: true, Rival: null } && _head.Icon != null;
+        Sprite picture = icon ? _head.Icon : _head?.Flag;
+        if (picture == null && realm != null) picture = GeneralSystems.KingdomFlagSystem.FlagPicture(realm);
+        if (_head is { Centered: true, Portrait: true, Rival: null })
+        {
+            _tag.Avatar(_head.Person, 0f, 7f, 42f, _head.Faction);
+            left = 52f;
+        }
+        else if (picture != null)
+        {
+            _tag.Picture(picture, 0f, icon ? 9f : 11f, icon ? 38f : 46f, icon ? 38f : 34f);
+            left = icon ? 48f : 56f;
+        }
+        string line = TagLine(name);
+        bool two = line.Length > 0;
+        _title = _tag.Text(name, left, two ? 7f : 0f, width - left, two ? 26f : TallHeader, ShellColors.Cream, 20f);
+        if (two) _tag.Text(line, left, 32f, width - left, 18f, ShellColors.Alpha(ShellColors.Cream, 0.75f), 14f);
+        if (_head == null) return;
+        string about = _head.Title ?? _head.Name;
+        if (_head.Open != null && left > 0f) _tag.Hit(0f, 0f, left - 4f, TallHeader, _head.Open, about, _head.Facts);
+        if (!string.IsNullOrEmpty(_head.Facts)) _tag.Hit(_head.Open != null ? left : 0f, 0f, width - (_head.Open != null ? left : 0f), TallHeader, null, about, _head.Facts);
+    }
+
+    // 第二行小字：抬头的名字(君主、文化名……) · 抬头的小字(年号、几国几城)
+    private string TagLine(string title)
+    {
+        if (_head == null) return "";
+        string name = _head.Name == title ? null : _head.Name;
+        return string.IsNullOrEmpty(name) ? _head.Line ?? "" : string.IsNullOrEmpty(_head.Line) ? name : name + " · " + _head.Line;
+    }
+
     private void Build()
     {
         if (_frame != null) Destroy(_frame.Object);
@@ -87,16 +241,27 @@ public sealed class ShellFrame : MonoBehaviour
         _flagged = false;
     }
 
-    private static GameObject Square(Pane parent, float x, float y, string mark, UnityEngine.Events.UnityAction action, string tip)
+    private static GameObject Square(Pane parent, float x, float y, string mark, UnityEngine.Events.UnityAction action, string tip, float size = ButtonSize)
     {
-        Pane button = parent.Sub(x, y, ButtonSize, ButtonSize, "ShellButton").Style(ShellStyle.Slot);
-        button.Text(mark, 0f, 0f, ButtonSize, ButtonSize, ShellColors.Hex(0xE8D9AE), 18f, TextAnchor.MiddleCenter);
-        button.Hit(0f, 0f, ButtonSize, ButtonSize, action, LM.Get(tip));
+        Pane button = parent.Sub(x, y, size, size, "ShellButton").Style(ShellStyle.Slot);
+        button.Text(mark, 0f, 0f, size, size, ShellColors.Hex(0xE8D9AE), size > ButtonSize ? 24f : 18f, TextAnchor.MiddleCenter);
+        button.Hit(0f, 0f, size, size, action, tip == null ? null : LM.Get(tip));
         return button.Object;
     }
 
     private void LateUpdate()
     {
+        // 设置里换了版式、电脑上把游戏窗口拉成竖的：尺寸停住后整页照新版面重画
+        if ((_tall || TallLayout.On) && _layout != TallLayout.Version && TallLayout.Settled)
+        {
+            Fit();
+            GetComponentInParent<IShellRedraw>(true)?.RedrawShell();
+        }
+        if (_tall)
+        {
+            LateTall();
+            return;
+        }
         Rect rect = _background.rect;
         if (rect.width < 100f || rect.height < 60f) return;
         if (_frame == null || _frame.Rect == null || _size != rect.size) Build();

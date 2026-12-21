@@ -29,7 +29,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 //   · 总览(概要 / 实力 / 民生)、官署、内政、谋划、决议、律法、军事、法理、国史；
 //   · 政体、制度、外交、市场、公司、科技、国史条目仍是各自的窗口，目录里直接打开。
 // 帝国中央的官署、内政、决议这些在帝国窗口里，目录点了转过去；帝国治下之国的律法按帝国论处，也转过去
-public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, IBackRestorable, IShellRealm
+public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, IBackRestorable, IShellRealm, IShellRedraw
 {
     public const string Summary = "realm_summary", Court = "empire_page_bureau", Affairs = "affairs_page", Schemes = "scheme_page",
         Scales = "empire_decision_scale", Law = "kov_open_law", Military = "kingdom_military", Claims = "kcl_page", Annals = "annals_title", AiRule = "ai_ruler_page";
@@ -234,12 +234,22 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         Kingdom kingdom = _kingdom;
         ScrollWindow window = GetComponent<ScrollWindow>();
         if (window?.titleText != null) window.titleText.text = kingdom.GetKingdomFullName();
-        _page = page;
+        _page = page is Court or Affairs or Schemes or Scales or Law or Military or Claims or Annals or AiRule or AudiencePage.Id ? page : Summary;
         _wars = kingdom.getWars().Where(war => war != null && !war.isRekt() && !war.hasEnded())
             .OrderByDescending(war => war.main_attacker == kingdom || war.main_defender == kingdom).ThenByDescending(war => war.getAge()).ToList();
+        // 竖屏的页签、底栏占多高由目录定，所以先画目录再画页
         try
         {
-            switch (page)
+            _shell.DrawRail(kingdom, kingdom.GetKingdomFullName(), string.Join("\n", Facts(kingdom)), string.Format(LM.Get("annals_years"), kingdom.getAge()),
+                _page, Directory(kingdom, OpenPage));
+        }
+        catch (Exception exception)
+        {
+            LogService.LogError($"王国窗口左栏绘制失败({kingdom.data?.name}): {exception}");
+        }
+        try
+        {
+            switch (_page)
             {
                 case Court: _court.Draw(_shell, kingdom); break;
                 case Affairs: _affairs.Draw(_shell, kingdom); break;
@@ -254,7 +264,6 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
                     _military.Draw(_shell, kingdom, new[] { kingdom }, _focusCorps, _focusCity);
                     break;
                 default:
-                    _page = Summary;
                     if (_tab == 1) RealmStrengthPage.Draw(_shell, kingdom, _wars, Tabs());
                     else if (_tab == 2) RealmStrengthPage.DrawPeople(_shell, kingdom, Tabs(), () => OpenPage(Summary));
                     else _summary.Draw(_shell, kingdom, _wars, Standing(kingdom), Tabs());
@@ -265,16 +274,9 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         {
             LogService.LogError($"王国窗口「{_page}」页绘制失败({kingdom.data?.name}): {exception}");
         }
-        try
-        {
-            _shell.DrawRail(kingdom, kingdom.GetKingdomFullName(), string.Join("\n", Facts(kingdom)), string.Format(LM.Get("annals_years"), kingdom.getAge()),
-                _page, NavItems(kingdom));
-        }
-        catch (Exception exception)
-        {
-            LogService.LogError($"王国窗口左栏绘制失败({kingdom.data?.name}): {exception}");
-        }
     }
+
+    public void RedrawShell() => OpenPage(_page);
 
     // 国已亡时的空页
     private void Legacy(string title, (string text, bool on, UnityAction action)[] tabs, Action<AutoVertLayoutGroup> draw)
@@ -314,15 +316,16 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         yield return LegacyInstitutionSystem.Tooltip(kingdom, legacy);
     }
 
-    private IEnumerable<RailNavItem> NavItems(Kingdom kingdom)
+    // open 管本窗口的页怎么翻；竖屏时制度、科技、政体这几扇独立窗口也摆这一份(见 RealmNav)
+    public static IEnumerable<RailNavItem> Directory(Kingdom kingdom, Action<string> open)
     {
         RailNavItem Page(string id, string icon) => new()
         {
-            Id = id, Label = LM.Get(id), Icon = ShellArt.Icon(icon), Tip = RailNav.TipOf(id), Visible = true, Open = () => OpenPage(id)
+            Id = id, Label = LM.Get(id), Icon = ShellArt.Icon(icon), Tip = RailNav.TipOf(id), Visible = true, Open = () => open(id)
         };
-        RailNavItem Link(string id, string icon, UnityAction open, bool visible = true, string label = null) => new()
+        RailNavItem Link(string id, string icon, UnityAction go, bool visible = true, string label = null) => new()
         {
-            Id = id, Label = label ?? LM.Get(id), Icon = ShellArt.Icon(icon), Tip = RailNav.TipOf(id), Leaves = true, Open = open, Visible = visible
+            Id = id, Label = label ?? LM.Get(id), Icon = ShellArt.Icon(icon), Tip = RailNav.TipOf(id), Leaves = true, Open = go, Visible = visible
         };
         Empire empire = kingdom.GetEmpire();
         bool inEmpire = empire?.CoreKingdom != null && !empire.isRekt() && !empire.IsArchived();
@@ -335,14 +338,10 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
             Page(Affairs, "governance"),
             Page(Schemes, "brush"),
             Page(Scales, "sentencing"),
-            Link("kov_open_regime", "token", () =>
-            {
-                SelectedMetas.selected_kingdom = kingdom;
-                ScrollWindow.showWindow(nameof(RegimeWindow));
-            }),
+            Link("kov_open_regime", "token", () => RegimeWindow.Open(kingdom)),
             Page(Law, "edict"),
             Link("empire_page_institutions", "bamboo", () => InstitutionWindow.Open(kingdom)),
-            Page(Military, "military"),
+            PageBits.Alarmed(Page(Military, "military"), TallLayout.On ? PageBits.WarCount(kingdom) : 0),
             Page(Claims, "title"),
             Link("diplomacy_window", "hu", () => DiplomacyWindow.Open(kingdom)),
             Link("market_window", "market", () => MarketWindow.Open(kingdom)),

@@ -154,6 +154,14 @@ namespace EmpireCraft.Scripts.Data
             EmpireCraft.Scripts.UI.Components.MapDeskScene.Set(on);
 #endif
         }
+        // 界面版式：0 自动(屏幕竖着就用竖屏版面)、1 竖屏、2 横屏(见 TallLayout)；设置里没有这一项时自动
+        public static void InterfaceLayoutCallBack(string mode)
+        {
+#if !EC_SERVER
+            EmpireCraft.Scripts.UI.Shell.TallLayout.Mode = int.TryParse(mode, out int value) && value is 1 or 2
+                ? (EmpireCraft.Scripts.UI.Shell.TallMode)value : EmpireCraft.Scripts.UI.Shell.TallMode.Auto;
+#endif
+        }
         // 稳定帧率：锁每秒 30 帧、关垂直同步(见 StableFrameRate)
         public static void StableFrameRateCallBack(bool on)
         {

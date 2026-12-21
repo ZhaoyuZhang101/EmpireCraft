@@ -12,7 +12,7 @@ namespace EmpireCraft.Scripts.UI.Shell;
 // 整窗都用外壳画的独立窗口(公司、市场、宗族、名册……)：左栏目录 + 右边一页，点一下整页重画。
 // 子类写 OnOpen(读选中对象)、DrawRail(Shell.DrawRail)、DrawPage(Shell.OpenPage 给的 998×722)。
 // 返回时停在原来那页：子类的实例字段自动记下、还原(同 WideScrollWindow)，滚动位置由 Pane.Scroll 的 keep 记
-public abstract class ShellWindow<T> : AbstractWideWindow<T>, IBackRestorable where T : ShellWindow<T>
+public abstract class ShellWindow<T> : AbstractWideWindow<T>, IBackRestorable, IShellRedraw where T : ShellWindow<T>
 {
     private static List<FieldInfo> _stateFields;
     private Dictionary<FieldInfo, object> _restore;
@@ -61,6 +61,8 @@ public abstract class ShellWindow<T> : AbstractWideWindow<T>, IBackRestorable wh
     protected virtual void OnOpen() { }
     protected abstract void DrawRail();
     protected abstract void DrawPage(Pane page);
+
+    public void RedrawShell() => Refresh();
 
     public void Refresh()
     {

@@ -261,6 +261,12 @@ public sealed class Pane
     public static void Tip(GameObject target, string title, string body)
     {
         if (target == null || string.IsNullOrEmpty(title)) return;
+        // 手机没有悬停：竖屏时点开(能办事的按住)看
+        if (TallLayout.On)
+        {
+            TapTip.Attach(target, title, body);
+            return;
+        }
         // 键轮着用：同时在屏上的提示远不到这个数
         _tips = (_tips + 1) % 3000;
         UIHelper.AttachTextTooltip(target, "shell_" + _tips, title, body ?? "");
@@ -326,7 +332,8 @@ public sealed class Pane
         bool overflow = content > height + 1f;
         Pane body = view.Sub(0f, 0f, overflow ? width - 14f : width, Mathf.Max(content, height), "ScrollBody");
         if (!overflow) return body;
-        var scroll = view.Object.AddComponent<ScrollRect>();
+        // 竖屏时旧版面整页横拖，里面的滚动区只管竖着滚
+        ScrollRect scroll = TallLayout.On ? view.Object.AddComponent<NestedScroll>() : view.Object.AddComponent<ScrollRect>();
         scroll.horizontal = false;
         scroll.vertical = true;
         scroll.viewport = view.Rect;

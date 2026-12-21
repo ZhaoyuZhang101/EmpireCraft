@@ -26,6 +26,19 @@ public sealed class WideWindowScrollArea : MonoBehaviour
     private bool _initialized;
     private bool _hidden;
     private Vector2 _lastSize;
+    // 竖屏：滚动区占背景板的哪一块(设计像素，见 Shell/ShellFrame)；空 = 横屏宽窗
+    private Rect? _tall;
+
+    // 旧版面照横屏的宽度排、缩到这么大，左右拖着看
+    private const float TallScale = 0.8f;
+
+    // 正摆着时换了地方就当场重摆(目录画在正文后面的页，位置要等目录画完才定)
+    public void SetTall(Rect? area)
+    {
+        if (_tall == area) return;
+        _tall = area;
+        if (!_hidden && _background != null && _viewport != null && _scrollRect != null) ApplyLayout();
+    }
 
     public void Configure(float topMargin, float bottomMargin, float sideMargin)
     {
@@ -75,6 +88,11 @@ public sealed class WideWindowScrollArea : MonoBehaviour
         if (_hidden || _background == null || _scrollView == null || _viewport == null || _scrollRect == null) return;
         foreach (Scrollbar legacy in _legacyScrollbars)
             if (legacy != null && legacy.gameObject.activeSelf) legacy.gameObject.SetActive(false);
+        if (_tall.HasValue)
+        {
+            if (_lastSize != _background.rect.size || _content != null && !Mathf.Approximately(_content.localScale.x, TallScale)) ApplyLayout();
+            return;
+        }
         // 不再每帧扫描整个内容的 preferredHeight、重写所有 RectTransform。
         // 开窗动画改变外框尺寸时才更新，内容高度交给 ContentSizeFitter。
         RectTransform barRect = _scrollbar?.transform as RectTransform;
@@ -185,6 +203,11 @@ public sealed class WideWindowScrollArea : MonoBehaviour
         float scrollHeight = Mathf.Max(40f, height - _topMargin - _bottomMargin);
         float centerY = (_bottomMargin - _topMargin) * 0.5f;
         _lastSize = _background.rect.size;
+        if (_tall is { } area)
+        {
+            ApplyTall(area);
+            return;
+        }
 
         _scrollView.anchorMin = _scrollView.anchorMax = new Vector2(0.5f, 0.5f);
         _scrollView.pivot = new Vector2(0.5f, 0.5f);
@@ -207,6 +230,7 @@ public sealed class WideWindowScrollArea : MonoBehaviour
             _content.pivot = new Vector2(0.5f, 1f);
             _content.anchoredPosition = new Vector2(0f, _content.anchoredPosition.y);
             _content.sizeDelta = new Vector2(0f, contentHeight);
+            _content.localScale = Vector3.one;
             Image oldNarrowBackground = _content.GetComponent<Image>();
             if (oldNarrowBackground != null)
             {
@@ -234,5 +258,29 @@ public sealed class WideWindowScrollArea : MonoBehaviour
         _scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
         _scrollRect.horizontal = false;
         _scrollRect.vertical = true;
+    }
+
+    private void ApplyTall(Rect area)
+    {
+        const float unit = EmpireCraft.Scripts.UI.Shell.Pane.K;
+        _scrollView.anchorMin = _scrollView.anchorMax = _scrollView.pivot = new Vector2(0f, 1f);
+        _scrollView.anchoredPosition = new Vector2(area.x * unit, -area.y * unit);
+        _scrollView.sizeDelta = new Vector2(area.width * unit, area.height * unit);
+        _scrollView.localScale = Vector3.one;
+        _viewport.anchorMin = Vector2.zero;
+        _viewport.anchorMax = Vector2.one;
+        _viewport.offsetMin = _viewport.offsetMax = Vector2.zero;
+        if (_content != null)
+        {
+            _content.anchorMin = _content.anchorMax = _content.pivot = new Vector2(0f, 1f);
+            _content.sizeDelta = new Vector2(EmpireCraft.Scripts.UI.Shell.RealmShell.LegacyWidth + 6f, _content.rect.height);
+            _content.anchoredPosition = Vector2.zero;
+            _content.localScale = new Vector3(TallScale, TallScale, 1f);
+            _scrollRect.content = _content;
+        }
+        if (_scrollbar != null) _scrollbar.gameObject.SetActive(false);
+        _scrollRect.viewport = _viewport;
+        _scrollRect.verticalScrollbar = null;
+        _scrollRect.horizontal = _scrollRect.vertical = true;
     }
 }

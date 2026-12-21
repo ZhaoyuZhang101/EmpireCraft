@@ -13,7 +13,8 @@ namespace EmpireCraft.Scripts.UI.Shell;
 
 // 帝国窗口与王国窗口共用的骨架：左栏(国旗、君主、目录)与右边一页。
 // 新页按参考稿像素直接摆(OpenPage 给出整块画布，998×724)；还没重排的旧页照旧进滚动区(OpenLegacy)，宽 LegacyWidth
-public sealed class RealmShell
+// 竖屏(见 TallLayout)没有左栏：目录拆成标题条下的页签与最底下五类，见 RealmShell.Tall.cs
+public sealed partial class RealmShell
 {
     public const float RailWidth = 150f, BodyTop = 66f, BodyHeight = 722f, MainLeft = 170f, MainWidth = 998f;
     public const float LegacyWidth = 474f;
@@ -21,6 +22,7 @@ public sealed class RealmShell
 
     private readonly Transform _background;
     private readonly WideWindowScrollArea _scroll;
+    private ShellFrame _frame;
     private Pane _rail, _page;
 
     public RealmShell(Transform background)
@@ -41,6 +43,7 @@ public sealed class RealmShell
     {
         Drop(ref _rail);
         Drop(ref _page);
+        ForgetTall();
     }
 
     private static void Drop(ref Pane pane)
@@ -56,13 +59,17 @@ public sealed class RealmShell
     public Pane OpenPage()
     {
         Drop(ref _page);
+        _legacy = false;
         _scroll?.SetHidden(true);
+        if (Tall) return OpenWideInTall();
         return _page = Create(MainLeft, MainWidth, "ShellPage");
     }
 
     public void OpenLegacy()
     {
         Drop(ref _page);
+        _legacy = true;
+        _scroll?.SetTall(Tall ? _frame.Body : null);
         _scroll?.SetHidden(false);
     }
 
@@ -157,6 +164,11 @@ public sealed class RealmShell
     public void DrawRail(RailHead head, string current, IEnumerable<RailNavItem> items)
     {
         Drop(ref _rail);
+        if (Tall)
+        {
+            DrawTall(head, current, items);
+            return;
+        }
         _rail = Create(Pad, RailWidth, "ShellRail");
         Color32 nation = head.Nation;
 

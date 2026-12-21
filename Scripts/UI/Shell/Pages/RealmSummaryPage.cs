@@ -16,7 +16,7 @@ using UnityEngine.Events;
 namespace EmpireCraft.Scripts.UI.Shell.Pages;
 
 // 王国总览的「概要」，一屏看完：疆域图、国力六项、眼下要紧的事、朝中要人、与别国的往来(宗主、属国、盟友、敌国各排一行旗)
-public sealed class RealmSummaryPage
+public sealed partial class RealmSummaryPage
 {
     // 去本窗口的哪一页
     private readonly Action<string> _open;
@@ -29,6 +29,11 @@ public sealed class RealmSummaryPage
     public void Draw(RealmShell shell, Kingdom realm, List<War> wars, string standing, (string text, bool on, UnityAction action)[] tabs)
     {
         _realm = realm;
+        if (TallLayout.On)
+        {
+            DrawTall(shell.OpenTall(), wars, standing, tabs);
+            return;
+        }
         Pane page = shell.OpenPage();
         float top = RealmShell.Head(page, tabs,
             ("banners", standing, ShellColors.Gold, null),
@@ -52,17 +57,15 @@ public sealed class RealmSummaryPage
             });
     }
 
-    private void DrawPower(Pane page, float x, float y, float width, float height)
+    // 六个主要的数；点了去哪一页(空 = 点不动)
+    private (string icon, string name, string value, Color32 color, string more, Color32 moreColor, string page)[] Figures()
     {
-        double power = _realm.GetNationalPower();
-        int rank = 1 + World.world.kingdoms.list.Count(other => other != _realm && Alive(other) && !other.isNeutral() && other.GetNationalPower() > power);
-        Pane card = page.Card(x, y, width, height, LM.Get("kov_kpi_power"), "staff", string.Format(LM.Get("empire_rank_value"), rank));
         bool ledger = TreasurySystem.Enabled(_realm);
         long balance = ledger ? TreasurySystem.Report(_realm).operating_balance : 0L;
         double corruption = CorruptionSystem.GetRate(_realm);
-        var cells = new (string icon, string name, string value, Color32 color, string more, Color32 moreColor, string page)[]
+        return new (string icon, string name, string value, Color32 color, string more, Color32 moreColor, string page)[]
         {
-            ("crown", LM.Get("kov_kpi_power"), UIHelper.ShortCount(power), ShellColors.Gold, "", ShellColors.Muted, null),
+            ("crown", LM.Get("kov_kpi_power"), UIHelper.ShortCount(_realm.GetNationalPower()), ShellColors.Gold, "", ShellColors.Muted, null),
             ("people", LM.Get("kov_kpi_population"), UIHelper.ShortCount(_realm.getPopulationPeople()), ShellColors.Text, "", ShellColors.Muted, null),
             ("helmet", LM.Get("kov_kpi_army"), UIHelper.ShortCount(_realm.countTotalWarriors()), ShellColors.Text, "", ShellColors.Muted, KingdomOverviewWindow.Military),
             ("cash_coins", LM.Get("label_national_treasury"), MoneyDisplay.Format(ledger ? _realm.GetTreasuryBalance() : _realm.GetMoney()), ShellColors.Text,
@@ -70,6 +73,14 @@ public sealed class RealmSummaryPage
             ("wheat", LM.Get("granary"), UIHelper.ShortCount(GranarySystem.Stock(_realm)), ShellColors.Text, "", ShellColors.Muted, null),
             ("chain", LM.Get("empire_rail_corruption"), $"{corruption:P0}", corruption >= 0.5d ? ShellColors.Red : ShellColors.Text, "", ShellColors.Muted, null)
         };
+    }
+
+    private void DrawPower(Pane page, float x, float y, float width, float height)
+    {
+        double power = _realm.GetNationalPower();
+        int rank = 1 + World.world.kingdoms.list.Count(other => other != _realm && Alive(other) && !other.isNeutral() && other.GetNationalPower() > power);
+        Pane card = page.Card(x, y, width, height, LM.Get("kov_kpi_power"), "staff", string.Format(LM.Get("empire_rank_value"), rank));
+        var cells = Figures();
         float cell = (card.W - 6f) / 2f, tall = (card.H - 12f) / 3f;
         for (int i = 0; i < cells.Length; i++)
         {

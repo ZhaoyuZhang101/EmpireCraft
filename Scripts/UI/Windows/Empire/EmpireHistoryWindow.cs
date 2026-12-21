@@ -13,7 +13,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 
 // 国史窗口：已亡的帝国没有帝国窗口可开，国史页(AnnalsPage)单独开在这里；王国也从这里看。
 // 在世的帝国一律转到帝国窗口的「国史」页。各处要看一国的历史都走 Open
-public class EmpireHistoryWindow : AbstractWideWindow<EmpireHistoryWindow>, IBackRestorable, IShellRealm
+public class EmpireHistoryWindow : AbstractWideWindow<EmpireHistoryWindow>, IBackRestorable, IShellRealm, IShellRedraw
 {
     // 看的是哪一国：王国，或是已亡帝国的名录条目
     private sealed class Subject
@@ -126,14 +126,17 @@ public class EmpireHistoryWindow : AbstractWideWindow<EmpireHistoryWindow>, IBac
         NationAnnals annals = null;
         try
         {
-            _page.Draw(_shell, _subject, () => annals = _subject.Kingdom != null ? NationAnnals.Of(_subject.Kingdom) : NationAnnals.Of(_subject.Fallen));
+            // 先画目录：竖屏的页签占多高由它定
             DrawRail();
+            _page.Draw(_shell, _subject, () => annals = _subject.Kingdom != null ? NationAnnals.Of(_subject.Kingdom) : NationAnnals.Of(_subject.Fallen));
         }
         catch (global::System.Exception exception)
         {
             NeoModLoader.services.LogService.LogError($"国史窗口绘制失败({_subject.Kingdom?.name ?? _subject.Fallen?.name}): {exception}");
         }
     }
+
+    public void RedrawShell() => Draw();
 
     private void DrawRail()
     {

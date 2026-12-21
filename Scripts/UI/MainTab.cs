@@ -3,6 +3,7 @@ using System;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GameLibrary;
 using EmpireCraft.Scripts.GodPowers;
+using EmpireCraft.Scripts.UI.Shell;
 using EmpireCraft.Scripts.UI.Windows;
 using NCMS.Utils;
 using NeoModLoader.api;
@@ -87,6 +88,18 @@ internal static class MainTab
         Transform entry = CanvasMain.instance.canvas_ui.transform.Find(
             "CanvasBottom/BottomElements/BottomElementsMover/TabsButtons/Button_EmpireTab");
         if (entry != null) tab.powerButton = entry.GetComponent<Button>();
+        // 竖屏：点标签页就推上神力面板，再点收起(加载器自己的开关标签页先执行)
+        if (entry != null) tab.powerButton.onClick.AddListener(() =>
+        {
+            if (!TallLayout.On) return;
+            if (tab.isCurrentPowerTabSelected()) PowerDrawer.Open();
+            else PowerDrawer.Close();
+        });
+        // 面板收起以后从这里再打开；只有竖屏才摆出来
+        _drawerButton = HoverTip(PowerButtonCreator.CreateSimpleButton("power_drawer_button", PowerDrawer.Toggle, ShellArt.Icon("list")), "power_drawer_button");
+        Place(_drawerButton);
+        ShowDrawerButton(TallLayout.On);
+        TallCanvas.Ensure();
         foreach ((string id, string icon, string[] _) in _layout) Place(PowerCategories.Create(id, TabIcon(icon)));
         // 模组设置挨着开关，哪一类都看得到
         Place(WindowButton("mod_settings_button", nameof(ModSettingsWindow),
@@ -619,6 +632,53 @@ internal static class MainTab
         EmpireCraft.Scripts.UI.Shell.IconReel.Follow(button.icon, (RectTransform)button.transform, () => PowerButtonSelector.instance?.selectedButton == button);
     }
 
+    // ───────── 竖屏的神力面板(Shell/Tall/PowerDrawer)用 ─────────
+    private static PowerButton _drawerButton;
+    private static readonly Dictionary<PowerButton, string> _tipKeys = new();
+
+    public static void ShowDrawerButton(bool show)
+    {
+        if (_drawerButton == null || _drawerButton.gameObject.activeSelf == show) return;
+        _drawerButton.gameObject.SetActive(show);
+        PowerCategories.Arrange();
+    }
+
+    public static IEnumerable<string> DrawerCategories
+    {
+        get
+        {
+            foreach ((string id, string _, string[] _) in _layout) yield return id;
+        }
+    }
+
+    // 一类的按钮，次序同标签页上排的；平时藏着的调试按钮不列
+    public static IEnumerable<PowerButton> ButtonsOf(string category)
+    {
+        foreach ((string id, string _, string[] groups) in _layout)
+        {
+            if (id != category) continue;
+            foreach (string group in groups)
+                foreach (KeyValuePair<string, PowerButton> pair in _buttonsInOrder)
+                    if (pair.Key == group && pair.Value != null && !PowerCategories.Hidden(pair.Value.gameObject)) yield return pair.Value;
+        }
+    }
+
+    public static bool Owns(PowerButton button) => _buttonsInOrder.Exists(pair => pair.Value == button);
+
+    // 按钮的名字与说明，同悬停提示
+    public static (string title, string body) TipOf(PowerButton button)
+    {
+        string key = _tipKeys.TryGetValue(button, out string tip) ? tip : AssetManager.powers.get(button.name)?.getLocaleID() ?? button.name;
+        return (LM.Get(key), LM.Has(key + "_description") ? LM.Get(key + "_description") : "");
+    }
+
+    // 照原版点一下这个按钮：普通按钮的动作挂在点击事件上，其余归原版分派
+    public static void Press(PowerButton button)
+    {
+        if (button.type == PowerButtonType.Library) button.GetComponent<Button>().onClick.Invoke();
+        else button.clickButton();
+    }
+
     private static void Place(PowerButton button)
     {
         if (button == null) return;
@@ -651,6 +711,7 @@ internal static class MainTab
     private static PowerButton HoverTip(PowerButton button, string tipKey)
     {
         if (button == null) return null;
+        _tipKeys[button] = tipKey;
         button._button.OnHover(() =>
         {
             Tooltip.show(button, "normal", new TooltipData

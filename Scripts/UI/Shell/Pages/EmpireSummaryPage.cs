@@ -56,7 +56,6 @@ public sealed partial class EmpireSummaryPage
     {
         _realm = realm;
         _empire = realm.GetEmpire();
-        Pane page = shell.OpenPage();
         bool zhou = ZhouEraSystem.Applies(_empire);
         if (Tab == Zhou && !zhou) Tab = Brief;
         var tabs = new List<(string text, bool on, UnityAction action)>();
@@ -66,6 +65,12 @@ public sealed partial class EmpireSummaryPage
         List<War> wars = Wars(realm);
         int age = MonarchyLegitimacy.Applies(_empire) ? DynasticCycleSystem.GetAge(_empire) : realm.getAge();
         string ageNote = string.Format(LM.Get("empire_age_note"), age);
+        if (TallLayout.On && Tab is not (Court or People or Detail or Zhou or Government))
+        {
+            DrawTall(shell.OpenTall(), tabs.ToArray(), wars, Republic || Transmigrant ? ageNote : _empire.GetYearNameWithTime());
+            return;
+        }
+        Pane page = shell.OpenPage();
         string warNote = wars.Count > 0 ? string.Format(LM.Get("empire_rail_wars_value"), wars.Count) : LM.Get("empire_rail_peace");
         float top = RealmShell.Head(page, tabs.ToArray(),
             ("calendar", ageNote, ShellColors.Text, null),
@@ -103,17 +108,14 @@ public sealed partial class EmpireSummaryPage
         DrawState(page, 722f, below, page.W - 722f, lower);
     }
 
-    private void DrawPower(Pane page, float x, float y, float width, float height, List<Kingdom> members)
+    // 六个主要的数；点了去哪一页(空 = 点不动)
+    private (string icon, string name, string value, Color32 color, string more, Color32 moreColor, string page)[] Figures(List<Kingdom> members)
     {
-        double power = _empire.GetNationalPower();
-        int rank = 1 + ModClass.EMPIRE_MANAGER.list.Count(other => other != null && other != _empire && !other.isRekt() && !other.IsArchived() &&
-                                                                   other.GetNationalPower() > power);
-        Pane card = page.Card(x, y, width, height, LM.Get("kov_kpi_power"), "staff", string.Format(LM.Get("empire_rank_value"), rank));
         bool ledger = TreasurySystem.Enabled(_realm);
         long balance = ledger ? TreasurySystem.Report(_realm).operating_balance : 0L;
-        var cells = new (string icon, string name, string value, Color32 color, string more, Color32 moreColor, string page)[]
+        return new (string icon, string name, string value, Color32 color, string more, Color32 moreColor, string page)[]
         {
-            ("crown", LM.Get("kov_kpi_power"), UIHelper.ShortCount(power), ShellColors.Gold, "", ShellColors.Muted, null),
+            ("crown", LM.Get("kov_kpi_power"), UIHelper.ShortCount(_empire.GetNationalPower()), ShellColors.Gold, "", ShellColors.Muted, null),
             ("city", LM.Get("kov_kpi_cities"), members.Sum(kingdom => kingdom.countCities()).ToString(), ShellColors.Text, "", ShellColors.Muted, EmpireWindow.Members),
             ("people", LM.Get("kov_kpi_population"), UIHelper.ShortCount(_empire.CountPopulation()), ShellColors.Text, "", ShellColors.Muted, null),
             ("helmet", LM.Get("kov_kpi_army"), UIHelper.ShortCount(_empire.countWarriors()), ShellColors.Text, "", ShellColors.Muted, "empire_military"),
@@ -121,6 +123,15 @@ public sealed partial class EmpireSummaryPage
                 ledger ? PageBits.Signed(balance) : "", balance < 0L ? ShellColors.Red : ShellColors.Green, "empire_finance"),
             ("wheat", LM.Get("granary"), UIHelper.ShortCount(GranarySystem.Stock(_realm)), ShellColors.Text, "", ShellColors.Muted, "empire_finance")
         };
+    }
+
+    private void DrawPower(Pane page, float x, float y, float width, float height, List<Kingdom> members)
+    {
+        double power = _empire.GetNationalPower();
+        int rank = 1 + ModClass.EMPIRE_MANAGER.list.Count(other => other != null && other != _empire && !other.isRekt() && !other.IsArchived() &&
+                                                                   other.GetNationalPower() > power);
+        Pane card = page.Card(x, y, width, height, LM.Get("kov_kpi_power"), "staff", string.Format(LM.Get("empire_rank_value"), rank));
+        var cells = Figures(members);
         float cell = (card.W - 6f) / 2f, tall = (card.H - 12f) / 3f;
         for (int i = 0; i < cells.Length; i++)
         {
@@ -193,6 +204,18 @@ public sealed partial class EmpireSummaryPage
     }
 
     // ───────── 朝中要人 ─────────
+    // 元首怎么称呼：共和国照元首头衔，日本称天皇，其余皇帝、女皇
+    public static string HeadTitle(Empire empire, Kingdom realm)
+    {
+        if (RepublicSystem.IsRepublic(empire)) return RepublicSystem.GetHeadOfStateTitle(empire);
+        // 剧本定下的君主职位(英国国王、伊朗沙阿)
+        if (RepublicSystem.CustomHeadTitle(empire) is string custom) return custom;
+        if (realm.GetRegime()?.type is RegimeType.ClassicalRepublic or RegimeType.Transmigrant) return LM.Get(DynastyNaming.RankKey(realm.GetRegime().type, 0, realm));
+        // 日本一系的君主称天皇
+        if (InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(realm)) == "Japan") return LM.Get("bakufu_emperor");
+        return LM.Get(empire.EmperorPerson is { Exists: true, Male: false } ? "actor_emperor_G" : "actor_emperor_B");
+    }
+
     // 元首与身边要人(共和国是反对党领袖；君主国是储君、权臣或议会总理、皇后)；空缺的不列，元首与储君除外(empty 是空缺时写什么)
     private List<(PersonView person, string role, string status, string icon, string empty)> KeyPeople()
     {
@@ -203,14 +226,7 @@ public sealed partial class EmpireSummaryPage
         }
         RegimeType regime = _realm.GetRegime()?.type ?? RegimeType.Feudalism;
         string culture = CultureService.GetRealmCulture(_realm);
-        string ruler = Republic
-            ? RepublicSystem.GetHeadOfStateTitle(_empire)
-            // 剧本定下的君主职位(英国国王、伊朗沙阿)
-            : RepublicSystem.CustomHeadTitle(_empire) is string custom ? custom
-            : regime is RegimeType.ClassicalRepublic or RegimeType.Transmigrant ? LM.Get(DynastyNaming.RankKey(regime, 0, _realm))
-            // 日本一系的君主称天皇
-            : InstitutionSystem.GetCultureLine(culture) == "Japan" ? LM.Get("bakufu_emperor")
-            : LM.Get(_empire.EmperorPerson is { Exists: true, Male: false } ? "actor_emperor_G" : "actor_emperor_B");
+        string ruler = HeadTitle(_empire, _realm);
         // 幕府、摄关：征夷大将军、关白掌实权排在最上，天皇在他下面
         Actor shogun = !Republic && !Transmigrant && MilitaryRegency.UnderTenno(_empire) ? MilitaryRegency.Regent(_empire) : null;
         if (shogun != null) Add(PersonView.Of(shogun), LM.Get(MilitaryRegency.TitleKey(_empire)), "sword");
@@ -312,9 +328,9 @@ public sealed partial class EmpireSummaryPage
         }
     }
 
-    private void DrawState(Pane page, float x, float y, float width, float height)
+    // 国势的各条读数；次序固定：正统、民族情绪、苛政，第四条(有的话)是王朝积弊或独裁度
+    private List<(string icon, string label, float value, bool risk, string shown)> Readings()
     {
-        Pane card = page.Card(x, y, width, height, LM.Get("empire_rail_state"), "tablet", null);
         var rows = new List<(string icon, string label, float value, bool risk, string shown)>
         {
             ("imperial_seal", LM.Get(_empire.LegitimacyLabelKey), _empire.Legitimacy, false, null),
@@ -326,6 +342,13 @@ public sealed partial class EmpireSummaryPage
         rows.Add(("chain", LM.Get("empire_rail_corruption"), (float)CorruptionSystem.GetRate(_empire) * 100f, true, null));
         int warriors = _empire.countWarriors();
         rows.Add(("helmet", LM.Get("empire_rail_warriors"), warriors * 100f / Mathf.Max(1, _empire.countWarriorsMax()), false, UIHelper.ShortCount(warriors)));
+        return rows;
+    }
+
+    private void DrawState(Pane page, float x, float y, float width, float height)
+    {
+        Pane card = page.Card(x, y, width, height, LM.Get("empire_rail_state"), "tablet", null);
+        var rows = Readings();
         float step = card.H / rows.Count;
         for (int i = 0; i < rows.Count; i++)
         {

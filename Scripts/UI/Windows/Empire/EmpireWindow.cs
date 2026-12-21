@@ -27,7 +27,7 @@ using NeoModLoader.api.attributes;
 namespace EmpireCraft.Scripts.UI.Windows
 {
     // 宽窗口(480×380)：帝国窗口是内容最多的窗口，窄窗里财政、派系、行政区都要排长队
-    public partial class EmpireWindow : AbstractWideWindow<EmpireWindow>, IBackRestorable, Shell.IShellRealm
+    public partial class EmpireWindow : AbstractWideWindow<EmpireWindow>, IBackRestorable, Shell.IShellRealm, Shell.IShellRedraw
     {
         private AutoVertLayoutGroup _root;
         // The ruler card is 68 units high with a 72-unit frame. Keep the scroll content just
@@ -147,6 +147,8 @@ namespace EmpireCraft.Scripts.UI.Windows
         private void SyncNameInputText()
         {
             _empireNameInput?.transform.SetAsLastSibling();
+            // 竖屏的标题条窄，国号照写在标题上；改国号在横屏的标题条里
+            if (_empireNameInput != null) _empireNameInput.gameObject.SetActive(!Shell.TallLayout.On);
             if (_empireNameInput != null && !_empireNameInput.input.isFocused &&
                 _empireNameInput.input.text != _empire.GetEmpireFullName())
                 _empireNameInput.input.text = _empire.GetEmpireFullName();
@@ -189,7 +191,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 : transmigrant ? string.Format(LM.Get("republic_common_era_format"), Date.getYearsSince(0d) + 1)
                 : _empire.GetYearNameWithTime();
             _shell.DrawRail(core, _empire.GetEmpireFullName(), string.Join("\n", facts.Where(line => !string.IsNullOrWhiteSpace(line))),
-                year, _page, NavItems());
+                year, _page, Directory(_empire, OpenPage));
         }
 
         private void InitialTextInput()

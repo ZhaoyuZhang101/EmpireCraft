@@ -79,6 +79,18 @@ internal static class PowerCategories
 
     public static PowerButton SwitchOf(string id) => Find(id)?.Switch;
 
+    // ───────── 竖屏的神力面板(Shell/Tall/PowerDrawer)用 ─────────
+    // 眼下摆着的头一类
+    public static string Current => _categories.Find(category => category.On)?.Id;
+
+    public static bool Hidden(GameObject item) => _hidden.Contains(item);
+
+    // 换到这一类；已经摆着就不动
+    public static void Select(string id)
+    {
+        if (Find(id) is { On: false }) Toggle(id);
+    }
+
     private static Category Find(string id) => _categories.Find(category => category.Id == id);
 
     // 至少开一类；一次只摆一类时留最前面开着的那类
@@ -127,8 +139,10 @@ internal static class PowerCategories
         Arrange();
     }
 
-    private static void Arrange()
+    // 摆出来的按钮变了：整页重排
+    public static void Arrange()
     {
+        if (_tab == null) return;
         // 标签页没打开时按钮都算没启用，排不了(刚启动时连容器都还没认)：改掉它记的个数，下次打开原版自己重排
         if (_tab.parentObj == null || !_tab.gameObject.activeInHierarchy)
         {

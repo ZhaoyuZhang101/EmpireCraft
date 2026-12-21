@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.HelperFunc;
+using EmpireCraft.Scripts.UI.Components;
 using NeoModLoader.General;
 using UnityEngine;
 using UnityEngine.Events;
@@ -30,6 +31,17 @@ internal static class PageBits
     {
         int years = Date.getYearsSince(time);
         return years <= 0 ? LM.Get("court_log_this_year") : string.Format(LM.Get("court_log_years_ago"), years);
+    }
+
+    // 竖屏目录上标的数：正打着几场仗
+    public static int WarCount(Kingdom kingdom) => kingdom.getWars().Count(war => war?.data != null && war.isAlive() && !war.hasEnded());
+
+    // 目录里一项有要紧事：红底标数；0 不标
+    public static RailNavItem Alarmed(RailNavItem item, int count)
+    {
+        item.Alarm = count > 0;
+        item.Count = count > 0 ? count.ToString() : null;
+        return item;
     }
 
     // 图标小钮(26 见方)；action 为空是灰的，照样能悬停看缘由

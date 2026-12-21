@@ -900,11 +900,18 @@ public static class EmpireCraftMetaTypeLibrary
       if (target is Kingdom kingdom)
       {
         if (kingdom.isRekt() || kingdom.isNeutral()) return false;
+#if !EC_SERVER
+        // 竖屏先出国牌，再点一次才开窗口
+        if (EmpireCraft.Scripts.UI.Shell.NationPlate.Take(kingdom)) return true;
+#endif
         // 不属于帝国、也没被帝国覆盖的国家：打开国情窗口(实力、经济、科技、战事)，原版王国界面从那里再进
         KingdomOverviewWindow.Open(kingdom);
         return true;
       }
       if (!(target is Empire pEmpire) || pEmpire.isRekt() || pEmpire.IsArchived()) return false;
+#if !EC_SERVER
+      if (EmpireCraft.Scripts.UI.Shell.NationPlate.Take(pEmpire)) return true;
+#endif
       pEmpire.SelectAndInspect();
       return true;
     }

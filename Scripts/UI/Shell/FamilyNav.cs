@@ -39,6 +39,10 @@ public static class RealmNav
 
     private static IEnumerable<RailNavItem> Items(Kingdom kingdom, Empire empire)
     {
+        // 竖屏的底栏五类处处一样：照两扇国家窗口的整份目录，点了翻到那边去
+        if (TallLayout.On)
+            return empire != null ? EmpireWindow.Directory(empire, id => EmpireWindow.Open(empire, id))
+                : KingdomOverviewWindow.Directory(kingdom, id => KingdomOverviewWindow.Open(kingdom, id));
         RailNavItem Page(string id, string key, string icon) => new()
         {
             Id = id, Label = UIHelper.LocalizeOrRaw(key), Icon = ShellArt.Icon(icon), Tip = RailNav.TipOf(id),
@@ -52,11 +56,7 @@ public static class RealmNav
         {
             Id = id, Label = LM.Get(id), Icon = ShellArt.Icon(icon), Tip = RailNav.TipOf(id), Open = open, Visible = visible
         };
-        RailNavItem regime = Link(Regime, "token", () =>
-        {
-            SelectedMetas.selected_kingdom = kingdom;
-            ScrollWindow.showWindow(nameof(RegimeWindow));
-        });
+        RailNavItem regime = Link(Regime, "token", () => RegimeWindow.Open(kingdom));
         RailNavItem institutions = Link(Institutions, "bamboo", () =>
         {
             if (empire != null) InstitutionWindow.Open(empire);

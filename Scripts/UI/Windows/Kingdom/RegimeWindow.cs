@@ -31,6 +31,12 @@ public class RegimeWindow : ShellWindow<RegimeWindow>, IShellRealm
 
     public Kingdom ShellRealm => _kingdom?.data != null && !_kingdom.isRekt() ? _kingdom : null;
 
+    public static void Open(Kingdom kingdom)
+    {
+        SelectedMetas.selected_kingdom = kingdom;
+        ScrollWindow.showWindow(nameof(RegimeWindow));
+    }
+
     protected override void OnOpen()
     {
         _kingdom = SelectedMetas.selected_kingdom;
