@@ -1568,12 +1568,20 @@ public static partial class CorpsMapRenderer
         if (sailing != null)
             tooltip.addLineText(LM.Get("corps_tip_at_sea"), string.Format(LM.Get("corps_tip_at_sea_format"),
                 sailing.sea_step + 1, sailing.sea_route.Count), "#8FC3E8", pPercent: false, pLocalize: false);
-        // 还在路上的：走完几成、还要几个月(几支并在一块的取平均与最晚到的)
-        List<CorpsData> marching = list.Where(corps => corps.task != "reserve" && CorpsSystem.EtaMonths(corps) > 0).ToList();
-        if (marching.Count > 0)
-            tooltip.addLineText(LM.Get("corps_tip_march"), string.Format(LM.Get("corps_tip_march_format"),
-                    Mathf.RoundToInt(marching.Average(CorpsSystem.MarchShare) * 100f), marching.Max(CorpsSystem.EtaMonths)), "#E6DCA8",
-                pPercent: false, pLocalize: false, pLimitValue: 40);
+        // 还在路上的：单支写走完几成、还要几个月；几支并在一块的各走各的路，写几支在途、最快与最慢几个月到，
+        // 每支的月数在下面逐行写(群友 2026-12-22 "时间是按照最远的算的，我说怎么这么近还要这么久")
+        var etas = new Dictionary<CorpsData, int>();
+        foreach (CorpsData corps in list)
+            if (corps.task != "reserve" && CorpsSystem.EtaMonths(corps) is var eta && eta > 0) etas[corps] = eta;
+        if (etas.Count > 0)
+        {
+            int soonest = etas.Values.Min(), latest = etas.Values.Max();
+            tooltip.addLineText(LM.Get("corps_tip_march"), list.Count == 1
+                    ? string.Format(LM.Get("corps_tip_march_format"), Mathf.RoundToInt(CorpsSystem.MarchShare(list[0]) * 100f), latest)
+                    : string.Format(LM.Get("corps_tip_march_many"), etas.Count,
+                        soonest == latest ? latest.ToString() : string.Format(LM.Get("corps_tip_march_range"), soonest, latest)),
+                "#E6DCA8", pPercent: false, pLocalize: false, pLimitValue: 40);
+        }
         TileZone zone = CorpsSystem.ZoneById((int)_hoverA);
         City at = zone?.city;
         if (at?.data != null && !at.isRekt())
@@ -1618,18 +1626,27 @@ public static partial class CorpsMapRenderer
             return;
         }
 
+        // 逐支列出：在路上的写还要几个月，不在路上的写任务；左右放不下时少写几样(见 CorpsTooltipRows)，统领、去向点开看
         const int shown = 8;
         tooltip.addLineBreak();
         bool mixed = owners.Values.Distinct().Count() > 1;
-        foreach (CorpsData corps in list.Take(shown))
+        List<CorpsData> rows = list.Take(shown).ToList();
+        List<string> names = rows.Select(corps => mixed
+            ? CorpsTooltipRows.WithRealm(CorpsSystem.Name(corps), owners[corps].GetKingdomName())
+            : CorpsSystem.Name(corps)).ToList();
+        List<string[]> values = rows.Select(corps =>
         {
-            string name = CorpsSystem.Name(corps);
-            if (mixed) name = $"{owners[corps].GetKingdomName()} {name}";
-            string general = CorpsSystem.GeneralName(corps);
-            if (!string.IsNullOrEmpty(general)) name += " · " + general;
-            string value = $"{CorpsArmSystem.Name(CorpsArmSystem.Of(corps))} · {CorpsSystem.ShortStrength(corps.strength)} · " +
-                           $"{Mathf.RoundToInt(corps.org)} · " + LM.Get("corps_task_" + corps.task);
-            tooltip.addLineText(name, value, TaskHex(corps.task), pPercent: false, pLocalize: false, pLimitValue: 40);
+            string arm = CorpsArmSystem.Name(CorpsArmSystem.Of(corps)), men = CorpsSystem.ShortStrength(corps.strength);
+            string state = etas.TryGetValue(corps, out int eta) ? string.Format(LM.Get("corps_tip_eta"), eta) : LM.Get("corps_task_" + corps.task);
+            return new[] { $"{arm} · {men} · {Mathf.RoundToInt(corps.org)} · {state}", $"{arm} · {men} · {state}", $"{men} · {state}" };
+        }).ToList();
+        int level = CorpsTooltipRows.Level(names.Select(CorpsTooltipRows.Measure).ToList(),
+            values.Select(row => row.Select(CorpsTooltipRows.Measure).ToArray()).ToList());
+        for (int i = 0; i < rows.Count; i++)
+        {
+            string value = values[i][level];
+            float room = CorpsTooltipRows.Width - CorpsTooltipRows.Gap - CorpsTooltipRows.Measure(value);
+            tooltip.addLineText(CorpsTooltipRows.Trim(names[i], room), value, TaskHex(rows[i].task), pPercent: false, pLocalize: false, pLimitValue: 40);
         }
         tooltip.addBottomDescription((list.Count > shown
             ? string.Format(LM.Get("corps_tip_more"), list.Count - shown) + "\n"
