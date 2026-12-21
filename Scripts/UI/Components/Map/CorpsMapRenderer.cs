@@ -132,7 +132,10 @@ public static partial class CorpsMapRenderer
 
     private struct Hit
     {
-        public int Kind, Index;
+        public int Kind;
+        // 点亮哪一块：兵牌、舰队是哪块牌子，交战标记是第几个
+        public PlateView View;
+        public int Index;
         public long A, B;
         public Vector2 Center, Half;
     }
@@ -143,13 +146,12 @@ public static partial class CorpsMapRenderer
     private static Canvas _canvas;
     private static Font _font;
     private static Sprite _white;
-    private static readonly List<Counter> Counters = new();
     private static readonly List<Image> Lines = new();
     private static readonly List<Marker> Markers = new();
     private static readonly Dictionary<int, float> StackOffsets = new();
     private static readonly List<Hit> Hits = new();
 
-    // 悬停中的兵牌(A 地块 B 国)或交战标记(A 城)
+    // 悬停中的兵牌(A 领头那支军 B 国)或交战标记(A 城)
     private static int _hoverKind;
     private static long _hoverA = -1L, _hoverB = -1L;
     private static float _tipAt = float.NegativeInfinity;
@@ -168,20 +170,12 @@ public static partial class CorpsMapRenderer
     // 悬停兵牌时原版地图提示让路(见 CorpsPatch)
     public static bool Hovering => _hoverKind != HoverNone;
 
-    // 折叠的先后(兵力大的先放)：表复用，不每次重排新建
-    private static readonly List<CounterGroup> FoldOrder = new();
-    private static readonly Comparison<CounterGroup> ByStrength = (a, b) =>
-    {
-        int order = b.Strength.CompareTo(a.Strength);
-        return order != 0 ? order : a.SortIndex.CompareTo(b.SortIndex);
-    };
+    // 归并的先后、远看留哪几块都在这里记着(见 PlateBook)：陆军、舰队各一本
+    private static readonly PlateBook CorpsBook = new(), FleetBook = new();
+    private static readonly List<PlateItem> FoldOrder = new();
 
-    // 远看留哪几块(按兵力排)：表复用
-    private static readonly List<CounterGroup> FarKeep = new();
-
-    private sealed class CounterGroup
+    private sealed class CounterGroup : PlateItem
     {
-        public int SortIndex;
         public Kingdom Kingdom;
         public TileZone Zone;
         public Vector3 World;
@@ -192,16 +186,15 @@ public static partial class CorpsMapRenderer
         // 兵牌图标的兵种：兵力最大那支军的兵种(见 CorpsArmSystem)
         public CorpsArmSystem.Arm Arm;
         public float ArmStrength = -1f;
-        // 行军途中(还没滑到所在地块)：镜头近时不与别的兵牌折叠，不按地块错开
-        public bool Moving;
+        // 途中的(Moving，还没滑到所在地块)不按地块错开；同一块地各画一块时错开多远
+        public float Shift;
         // 途中的：领头那支军与它画的位置，两次重排之间逐帧照它挪(见 Follow)
         public CorpsData Lead;
         public Glider Course;
         public bool Marching;
         // 跟着统领、还在滑过去的：算到位(折叠、错开照旧)，但逐帧照样滑
         public bool Drifting;
-        public bool Located;
-        public readonly List<int> Zones = new();
+        public bool Located { get => Pinned; set => Pinned = value; }
         // 并进来的各国(第一个是兵力最大、颜色所用的那国)
         public readonly List<Kingdom> Realms = new();
         // 附编在这里的军各属哪国(见 CorpsAttachment)
@@ -215,7 +208,7 @@ public static partial class CorpsMapRenderer
         public long Face = -1L;
     }
 
-    private sealed class FleetGroup
+    private sealed class FleetGroup : PlateItem
     {
         public Kingdom Kingdom;
         public TileZone Zone;
@@ -233,8 +226,8 @@ public static partial class CorpsMapRenderer
     private static readonly List<FleetGroup> FoldedFleets = new();
     // 悬停舰队时：这块合并了几支舰队(键：领头舰队)
     private static readonly Dictionary<long, int> FoldedFleetCounts = new();
-    // 悬停兵牌时：这块并进来哪些国(键：代表地块 + 领头国)
-    private static readonly Dictionary<(long zone, long kingdom), List<Kingdom>> FoldedRealms = new();
+    // 各块兵牌(键：领头那支军)：悬停详情与点击用
+    private static readonly Dictionary<long, CounterGroup> Plated = new();
 
     // 一块地块在屏幕上不小于这么多像素时算"近"(只并互相压住的同国兵牌)，不大于后者时算"远"
     private const float NearZonePixels = 40f, FarZonePixels = 12f;
@@ -295,6 +288,9 @@ public static partial class CorpsMapRenderer
             _fleetGliders.Clear();
             _followingCorps.Clear();
             _lastWorldTime = -1d;
+            CorpsBook.Clear();
+            FleetBook.Clear();
+            DropViews();
         }
         // 按画面时钟(原版模拟几帧并一遍时世界时间一跳一跳，见 SimStepMergePatch.RenderWorldTime)
         double now = EmpireCraft.Scripts.GamePatches.SimStepMergePatch.RenderWorldTime();
@@ -356,16 +352,16 @@ public static partial class CorpsMapRenderer
         return calm != other ? calm ? 1 : -1 : b.Men.CompareTo(a.Men);
     };
 
-    // 这块兵牌往哪边去：-1 左、1 右、0 不往哪去(照最要紧的那支箭头)
-    private static int Toward(Camera camera, CounterGroup group)
+    // 这块兵牌往哪边去：-1 左、1 右、0 不往哪去(照最要紧的那支箭头)。停下的、差不多正上正下的照原来那边(was)，
+    // 铭带不来回换边
+    private static int Toward(Camera camera, CounterGroup group, int was)
     {
         group.Headings.RemoveAll(heading => heading.Target?.centerTile == null ||
                                             heading.Kind == FrontSystem.ArrowKind.March && heading.Men < group.Strength * MarchShown);
-        if (group.Headings.Count == 0) return 0;
+        if (group.Headings.Count == 0) return was;
         if (group.Headings.Count > 1) group.Headings.Sort(ByWeight);
         Vector2 way = camera.WorldToScreenPoint(group.Headings[0].Target.centerTile.posV) - group.Screen;
-        // 差不多正上正下的不分左右，免得来回翻
-        return Mathf.Abs(way.x) < Mathf.Abs(way.y) * 0.2f ? 0 : way.x > 0f ? 1 : -1;
+        return Mathf.Abs(way.x) < Mathf.Abs(way.y) * 0.2f ? was : way.x > 0f ? 1 : -1;
     }
 
     // 这块兵牌的箭头：spot 是印心，left、right 是印心两边各伸出多宽
@@ -388,7 +384,7 @@ public static partial class CorpsMapRenderer
         }
     }
 
-    private static void Add(CounterGroup group, Kingdom kingdom, CorpsData corps, TileZone zone)
+    private static void Add(CounterGroup group, Kingdom kingdom, CorpsData corps)
     {
         group.Poses[(int)FrontSystem.PoseOf(kingdom, corps)] += corps.strength;
         group.Count++;
@@ -403,7 +399,6 @@ public static partial class CorpsMapRenderer
         group.Org += corps.org;
         // 进攻优先显示，其次防守
         if (corps.task == "attack" || corps.task == "defend" && group.Task != "attack") group.Task = corps.task;
-        if (group.Moving && !group.Zones.Contains(zone.id)) group.Zones.Add(zone.id);
         group.MinSupply = Mathf.Min(group.MinSupply, corps.supply);
         if (corps.embarked) group.Embarked = true;
     }
@@ -446,8 +441,6 @@ public static partial class CorpsMapRenderer
         }
     }
 
-    // 折叠后每块兵牌包括哪些地块(键：代表地块 + 国)，悬停详情与点击用
-    private static readonly Dictionary<(long zone, long kingdom), List<int>> FoldedZones = new();
     private static readonly List<CounterGroup> Folded = new();
 
     // 棋子：义军为兵、军府为马、军区为车、中央禁军为后
@@ -480,10 +473,11 @@ public static partial class CorpsMapRenderer
         if (canvas == null) return;
         if (_root != null && _root.parent == canvas.transform) return;
         if (_root != null) UnityEngine.Object.Destroy(_root.gameObject);
-        Counters.Clear();
+        Views.Clear();
+        ViewOf.Clear();
+        Spare.Clear();
         Lines.Clear();
         Markers.Clear();
-        Followers.Clear();
         _litFrame = null;
         _shift = Vector2.zero;
         _arrangedAt = float.NegativeInfinity;
@@ -601,19 +595,141 @@ public static partial class CorpsMapRenderer
     private static float _arrangedAt = float.NegativeInfinity, _arrangedSize, _arrangedScale;
     private static int _arrangedWidth, _arrangedHeight;
     private static Vector2 _arrangedOrigin, _shift;
+    // 这回重排是不是因为镜头缩放
+    private static bool _zoomed;
     private static Vector3 _pixelScale = Vector3.one;
 
-    private struct Follower
+    // 地图上的一块牌子(兵牌、舰队)：认领头那支军，只要它还在就一直用同一块；换了领头的接着用。
+    // 冒出来的淡入(从哪块分出来的就从那块滑出来)，没了的淡出(并进哪块就滑过去)，位置一下变了的滑过去——
+    // 以前按兵力名次取牌子，谁多了几十人就换一块，没了、冒出来都是一下子的事
+    private sealed class PlateView
     {
+        public long Key;
+        public Counter Counter;
         public CounterGroup Corps;
         public FleetGroup Fleet;
-        public RectTransform Root;
-        public int Hit;
+        // 该画在哪(世界坐标)、眼下还差多远没滑到
+        public Vector3 At, Slip;
         // 牌子离所画位置多少屏幕像素(同一地块错开的)
         public Vector3 Offset;
+        public Vector2 Half;
+        public float Alpha;
+        public int Hit = -1, Facing;
+        // 谁压着谁：后来的在上
+        public int Layer;
+        // 这一回还在；正在淡出，滑进 Into
+        public bool Live, Leaving;
+        // 上一帧还在滑：停下的那一帧要摆正
+        public bool Eased;
+        public PlateView Into;
+
+        public bool Settled => !Leaving && Alpha >= 1f && Slip == Vector3.zero;
     }
 
-    private static readonly List<Follower> Followers = new();
+    // 淡入、淡出各多久(真实秒)；差的那段每秒消去多少(指数)；小于这么远(格)的不用滑，大于这么远的不滑、在新地方淡入
+    private const float FadeIn = 0.25f, FadeOut = 0.3f, SlipRate = 9f, SlipLeast = 1.5f, SlipMost = 64f;
+    private static readonly List<PlateView> Views = new(), Drawn = new();
+    private static readonly Dictionary<long, PlateView> ViewOf = new();
+    private static readonly Stack<Counter> Spare = new();
+    private static readonly HashSet<long> LiveKeys = new();
+    private static int _layers;
+
+    private static void DropViews()
+    {
+        foreach (PlateView view in Views) Release(view);
+        Views.Clear();
+        ViewOf.Clear();
+    }
+
+    private static void Release(PlateView view)
+    {
+        if (view.Counter.Root == null) return;
+        view.Counter.Root.gameObject.SetActive(false);
+        Spare.Push(view.Counter);
+    }
+
+    // 这一回 key 领头的牌子画在 at；from 是它上一回所在的牌子(没有为 -1，舰队的编号取反，不与军撞)
+    private static PlateView Take(long key, long from, Vector3 at)
+    {
+        if (!ViewOf.TryGetValue(key, out PlateView view))
+        {
+            ViewOf.TryGetValue(from, out PlateView host);
+            if (host != null && !LiveKeys.Contains(from))
+            {
+                // 原来领头的没了、让位了：接着用它那块
+                view = host;
+                ViewOf.Remove(from);
+            }
+            else
+            {
+                view = new PlateView { Counter = Spare.Count > 0 ? Spare.Pop() : NewCounter(), At = at, Layer = ++_layers };
+                view.Counter.Root.gameObject.SetActive(true);
+                view.Counter.Root.SetAsLastSibling();
+                if (host != null && (host.At + host.Slip - at).sqrMagnitude < SlipMost * SlipMost) view.Slip = host.At + host.Slip - at;
+                Views.Add(view);
+            }
+            view.Key = key;
+            ViewOf[key] = view;
+        }
+        Vector3 moved = at - view.At;
+        if (moved.sqrMagnitude > SlipMost * SlipMost)
+        {
+            view.Slip = Vector3.zero;
+            view.Alpha = 0f;
+        }
+        else if (moved.sqrMagnitude > SlipLeast * SlipLeast) view.Slip -= moved;
+        view.At = at;
+        view.Live = true;
+        view.Leaving = false;
+        view.Into = null;
+        return view;
+    }
+
+    // 这一回没画到的开始淡出：并进了别的牌子的滑过去
+    private static void Leave(Camera camera, Vector3 pixelScale)
+    {
+        foreach (PlateView view in Views)
+        {
+            if (view.Live) continue;
+            view.Counter.Root.localScale = pixelScale;
+            view.Counter.Root.position = camera.WorldToScreenPoint(view.At + view.Slip) + view.Offset;
+            if (view.Leaving) continue;
+            view.Leaving = true;
+            long host = view.Fleet != null ? ~FleetBook.HostOf(~view.Key) : CorpsBook.HostOf(view.Key);
+            if (ViewOf.TryGetValue(host, out PlateView into) && into != view && into.Live &&
+                (into.At - view.At).sqrMagnitude < SlipMost * SlipMost) view.Into = into;
+        }
+    }
+
+    // 滑动、淡入淡出走一帧
+    private static void Ease()
+    {
+        float step = Mathf.Min(Time.unscaledDeltaTime, 0.1f), left = Mathf.Exp(-SlipRate * step);
+        for (int i = Views.Count - 1; i >= 0; i--)
+        {
+            PlateView view = Views[i];
+            if (view.Settled) continue;
+            float alpha = view.Alpha;
+            if (view.Leaving)
+            {
+                view.Alpha -= step / FadeOut;
+                if (view.Alpha <= 0f)
+                {
+                    Release(view);
+                    Views.RemoveAt(i);
+                    if (ViewOf.TryGetValue(view.Key, out PlateView current) && current == view) ViewOf.Remove(view.Key);
+                    continue;
+                }
+                if (view.Into != null) view.Slip = Vector3.Lerp(view.Into.At + view.Into.Slip - view.At, view.Slip, left);
+            }
+            else
+            {
+                view.Alpha = Mathf.Min(1f, view.Alpha + step / FadeIn);
+                view.Slip = view.Slip.sqrMagnitude < 0.04f ? Vector3.zero : view.Slip * left;
+            }
+            if (view.Alpha != alpha) view.Counter.SetAlpha(view.Alpha);
+        }
+    }
 
     private static bool NeedsArrange(Camera camera)
     {
@@ -635,10 +751,10 @@ public static partial class CorpsMapRenderer
     private static void BeginArrange(Camera camera)
     {
         ShiftRoot(Vector2.zero);
-        Followers.Clear();
         // 各块的框、大小这一轮都重摆，悬停改过的不用还原
         _litFrame = null;
         _arrangedAt = Time.unscaledTime;
+        _zoomed = camera.orthographicSize != _arrangedSize;
         _arrangedSize = camera.orthographicSize;
         _arrangedScale = _canvas.scaleFactor;
         _arrangedWidth = Screen.width;
@@ -651,19 +767,23 @@ public static partial class CorpsMapRenderer
     {
         ShiftRoot((Vector2)camera.WorldToScreenPoint(Vector3.zero) - _arrangedOrigin);
         float elapsed = PeekWorldDelta();
-        foreach (Follower follower in Followers)
+        Ease();
+        foreach (PlateView view in Views)
         {
-            Vector3 world;
-            if (follower.Corps != null)
-                world = follower.Corps.Marching ? CorpsSystem.DrawPosition(follower.Corps.Lead) : Ahead(follower.Corps.Course, elapsed);
-            else
-                world = follower.Fleet.Underway ? NavySystem.DrawPosition(follower.Fleet.Lead, out _) : Ahead(follower.Fleet.Course, elapsed);
-            Vector3 screen = camera.WorldToScreenPoint(world) + follower.Offset;
-            follower.Root.position = screen;
-            Hit hit = Hits[follower.Hit];
+            bool moves = !view.Leaving && (view.Corps != null ? view.Corps.Moving || view.Corps.Drifting : view.Fleet.Sailing);
+            if (!moves && view.Settled && !view.Eased) continue;
+            view.Eased = !view.Settled;
+            if (moves)
+                view.At = view.Corps != null
+                    ? (view.Corps.Marching ? CorpsSystem.DrawPosition(view.Corps.Lead) : Ahead(view.Corps.Course, elapsed)) + new Vector3(0f, view.Corps.Shift)
+                    : view.Fleet.Underway ? NavySystem.DrawPosition(view.Fleet.Lead, out _) : Ahead(view.Fleet.Course, elapsed);
+            Vector3 screen = camera.WorldToScreenPoint(view.At + view.Slip) + view.Offset;
+            view.Counter.Root.position = screen;
+            if (view.Hit < 0) continue;
+            Hit hit = Hits[view.Hit];
             // 命中范围按重排那时的镜头记(见 UpdateHover)
             hit.Center = (Vector2)screen - _shift;
-            Hits[follower.Hit] = hit;
+            Hits[view.Hit] = hit;
         }
         UpdateHover(_pixelScale);
     }
@@ -673,7 +793,7 @@ public static partial class CorpsMapRenderer
 
     internal static void HostLateUpdate()
     {
-        int counters = 0, lines = 0, markers = 0;
+        int lines = 0, markers = 0;
         bool rendered = false;
         try
         {
@@ -696,9 +816,10 @@ public static partial class CorpsMapRenderer
                         ReportError("逐帧跟随", error);
                     }
                 BeginArrange(camera);
+                // 镜头一直在缩放时帧帧重排，淡入淡出也得照走
+                Ease();
                 AnimateSeals();
-                Render(out counters, out lines, out markers);
-                _sealCount = counters;
+                Render(out lines, out markers);
                 _markerCount = markers;
                 rendered = true;
             }
@@ -712,12 +833,14 @@ public static partial class CorpsMapRenderer
         if (!rendered)
         {
             _arrangedAt = float.NegativeInfinity;
-            _sealCount = _markerCount = 0;
+            _markerCount = 0;
+            DropViews();
+            CorpsBook.Clear();
+            FleetBook.Clear();
             ClearHover();
             ArrowPairs.Clear();
             if (_arrows != null) _arrows.Clear();
         }
-        for (int i = counters; i < Counters.Count; i++) Counters[i].Root.gameObject.SetActive(false);
         for (int i = lines; i < Lines.Count; i++) Lines[i].gameObject.SetActive(false);
         for (int i = markers; i < Markers.Count; i++) Markers[i].Root.gameObject.SetActive(false);
     }
@@ -726,12 +849,18 @@ public static partial class CorpsMapRenderer
         screen.z >= 0f && screen.x > -margin && screen.x < Screen.width + margin &&
         screen.y > -margin && screen.y < Screen.height + margin;
 
-    private static void Render(out int counterCount, out int lineCount, out int markerCount)
+    private static void Render(out int lineCount, out int markerCount)
     {
         Camera camera = World.world.camera;
         float scale = Mathf.Max(0.01f, _canvas.scaleFactor);
-        counterCount = lineCount = markerCount = 0;
+        lineCount = markerCount = 0;
         Hits.Clear();
+        LiveKeys.Clear();
+        foreach (PlateView view in Views)
+        {
+            view.Live = false;
+            view.Hit = -1;
+        }
         ArrowPairs.Clear();
 
         // 下面各段各自兜错(见 ReportError)：一段出错不连累别的段，兵牌照画
@@ -824,11 +953,11 @@ public static partial class CorpsMapRenderer
         Movers.Clear();
         _nextCorpsGliders.Clear();
         // 镜头外一大圈(远景折叠范围加兵牌的大小)以外的军不归组：折叠时本来就丢掉，几百支军时归组、并牌占了大半
-        Rect view = ViewRect(camera, 120f + ArrangeShift);
+        Rect sight = ViewRect(camera, 120f + ArrangeShift);
         // 粗筛：所在地块离镜头还有这么远的，兵牌(跟着统领至多偏 FollowReleaseZones 块、行军至多偏一两块)不可能进镜头，
         // 不必算统领、行军插值的位置(用户 2026-12-18 大图打仗时每次重排都把全世界几千支军算一遍)
         float reach = (FollowReleaseZones + 2f) * Config.CITY_ZONE_SIZE;
-        Rect coarse = new Rect(view.xMin - reach, view.yMin - reach, view.width + reach * 2f, view.height + reach * 2f);
+        Rect coarse = new Rect(sight.xMin - reach, sight.yMin - reach, sight.width + reach * 2f, sight.height + reach * 2f);
         // 原版「战争标记」关着时箭头也不画
         bool marks = PlayerConfig.optionBoolEnabled("marks_wars");
         _arrows.Begin(_arrowZoom = zoom);
@@ -843,15 +972,20 @@ public static partial class CorpsMapRenderer
                 if (FrontSystem.Presses(kingdom, corps)) Pressed.Add(corps.sector_city_id);
                 TileZone zone = CorpsSystem.Zone(corps);
                 if (zone?.centerTile != null && !corps.embarked && !coarse.Contains(zone.centerTile.posV) && !Located(corps)) continue;
-                // 附编的(见 CorpsAttachment)：到了大军所在的地块就画在大军那块牌子里，用大军的国色
+                // 附编的(见 CorpsAttachment)：跟上了大军(同一块地，或差一步)就画在大军那块牌子里，用大军的国色
                 var lead = CorpsAttachment.HostOf(corps);
-                bool joined = lead.corps != null && lead.corps.zone_id == corps.zone_id && !Located(corps) && !Located(lead.corps);
+                TileZone camp = CorpsSystem.Zone(lead.corps);
+                bool joined = camp?.centerTile != null && zone != null && !Located(corps) && !Located(lead.corps) &&
+                              lead.corps.embarked == corps.embarked && CorpsSystem.ZoneDistance(zone, camp) <= CorpsSystem.RideReach;
                 Kingdom shown = lead.corps != null && !Located(corps) ? lead.kingdom : kingdom;
                 if (zone?.centerTile == null) continue;
                 // 有统领实体时跟在统领头顶
                 // 行军途中按进度画在两块地之间，进度逐帧插值，匀速往前走(见 CorpsSystem.DrawPosition)
-                Vector3 target = CounterTarget(corps, zone, out bool follows, out bool marching);
-                if (!view.Contains(target) && !Located(corps))
+                // 跟着大军走的照大军画：它隔一拍才跟上一块，自己画的话每走一步都掉出去另成一块，下一拍又并回来
+                CorpsData body = joined ? lead.corps : corps;
+                if (joined) zone = camp;
+                Vector3 target = CounterTarget(body, zone, out bool follows, out bool marching);
+                if (!sight.Contains(target) && !Located(corps))
                 {
                     // 进镜头时从实际位置画起，不从老地方滑过来
                     _nextCorpsGliders[corps.id] = new Glider { At = target, Target = target };
@@ -862,7 +996,7 @@ public static partial class CorpsMapRenderer
                 // 跟随统领以前也直接贴(follows 不滑)，统领一动军牌就抽搐，改为同样走 Glide(群友 2026-11-10)
                 Glider glider = marching
                     ? new Glider { At = target, Target = target }
-                    : Glide(_corpsGliders, corps.id, target, glideDelta);
+                    : Glide(_corpsGliders, body.id, target, glideDelta);
                 _nextCorpsGliders[corps.id] = glider;
                 bool arrived = !marching && (follows || glider.At == target);
                 CounterGroup group;
@@ -873,7 +1007,7 @@ public static partial class CorpsMapRenderer
                         { Kingdom = kingdom, Zone = zone, World = glider.At, Task = corps.task, Located = true };
                     Groups[(zone.id, -corps.id - 1L)] = group;
                 }
-                else if (arrived && split && Groups.TryGetValue((zone.id, -(joined ? lead.corps.id : corps.id) - 1L), out group)) { }
+                else if (arrived && split && Groups.TryGetValue((zone.id, -body.id - 1L), out group)) { }
                 else if (arrived && split)
                 {
                     // 拉近：各画一块，绕地块中心上下交替错开(间距大于折叠范围，不会再并回去)
@@ -882,8 +1016,8 @@ public static partial class CorpsMapRenderer
                     stacked[zoneKey] = index + 1;
                     float offset = (index + 1) / 2 * (index % 2 == 1 ? 1f : -1f) * stepWorld;
                     group = new CounterGroup
-                        { Kingdom = shown, Zone = zone, World = glider.At + new Vector3(0f, offset), Task = corps.task };
-                    Groups[(zone.id, -(joined ? lead.corps.id : corps.id) - 1L)] = group;
+                        { Kingdom = shown, Zone = zone, World = glider.At + new Vector3(0f, offset), Shift = offset, Task = corps.task };
+                    Groups[(zone.id, -body.id - 1L)] = group;
                 }
                 else if (arrived)
                 {
@@ -905,20 +1039,22 @@ public static partial class CorpsMapRenderer
                         }
                     if (group == null)
                     {
-                        group = new CounterGroup { Kingdom = shown, Zone = zone, World = glider.At, Task = corps.task, Moving = true,
-                            Lead = corps, Course = glider, Marching = marching };
+                        group = new CounterGroup { Kingdom = shown, Zone = zone, World = glider.At, Task = corps.task, Moving = true };
                         Movers.Add(group);
                     }
                 }
-                // 这块牌子的第一支军还在往统领那里滑
-                if (group.Count == 0 && arrived && glider.At != glider.Target)
+                // 画在领头那支的位置：途中的照它走，到位了还在往统领那里滑的照它滑
+                if (CorpsBook.Note(group, corps.id, corps.strength))
                 {
-                    group.Lead = corps;
+                    group.World = glider.At + new Vector3(0f, group.Shift);
+                    group.Zone = zone;
+                    group.Lead = body;
                     group.Course = glider;
-                    group.Drifting = true;
+                    group.Marching = marching;
+                    group.Drifting = arrived && glider.At != glider.Target;
                 }
                 if (group.Kingdom != kingdom && !group.Guests.Contains(kingdom)) group.Guests.Add(kingdom);
-                Add(group, kingdom, corps, zone);
+                Add(group, kingdom, corps);
                 Head(group, kingdom, corps, marks);
             }
             catch (Exception error)
@@ -940,106 +1076,34 @@ public static partial class CorpsMapRenderer
         try
         {
             Folded.Clear();
-            FoldedZones.Clear();
-            FoldedRealms.Clear();
+            Plated.Clear();
             FoldOrder.Clear();
-            FoldOrder.AddRange(Groups.Values);
-            if (foldMovers) FoldOrder.AddRange(Movers);
-            // 稳定排序(同 OrderByDescending)：兵力相同的照原来的先后
-            for (int i = 0; i < FoldOrder.Count; i++) FoldOrder[i].SortIndex = i;
-            FoldOrder.Sort(ByStrength);
-            foreach (CounterGroup group in FoldOrder)
+            foreach (CounterGroup group in Groups.Values) Ready(camera, group);
+            foreach (CounterGroup group in Movers) Ready(camera, group);
+            float now = Time.unscaledTime;
+            // 拉近到同一块地的军各画一块时，错开的间距只比折叠范围大一点，不能再放宽
+            List<PlateItem> plates = CorpsBook.Fold(FoldOrder, foldX, foldY, !foldMovers, _zoomed || split, now,
+                (a, b) => a is CounterGroup one && b is CounterGroup two && one.Embarked == two.Embarked && Mergeable(one.Kingdom, two.Kingdom, mixRealms), Join);
+            // 远看不画零星小军：眼前有大军时，太平驻着、走着的小股兵牌藏起来，交战的只藏零头；再远屏上只留最大的几块
+            // (用户 2026-12-19 "地图看着好乱")；出海的、定位的照画(见 CommandRules、PlateBook.Cull)
+            CorpsBook.Cull(plates, far, now, CommandRules.Config, plate => ((CounterGroup)plate).Task is "attack" or "defend", plate => ((CounterGroup)plate).Embarked);
+            foreach (PlateItem plate in plates)
             {
-                group.Screen = camera.WorldToScreenPoint(group.World);
-                if (!OnScreen(group.Screen, 80f + ArrangeShift)) continue;
-                CounterGroup into = null;
-                foreach (CounterGroup other in Folded)
-                    if (!group.Located && !other.Located && other.Embarked == group.Embarked && Mergeable(other.Kingdom, group.Kingdom, mixRealms) &&
-                        Mathf.Abs(other.Screen.x - group.Screen.x) < foldX &&
-                        Mathf.Abs(other.Screen.y - group.Screen.y) < foldY)
-                    {
-                        into = other;
-                        break;
-                    }
-                if (into == null)
-                {
-                    // 途中的兵牌已记下所经地块；到位的只算自己那块
-                    if (!group.Moving)
-                    {
-                        group.Zones.Clear();
-                        group.Zones.Add(group.Zone.id);
-                    }
-                    group.Realms.Clear();
-                    group.Realms.Add(group.Kingdom);
-                    group.Realms.AddRange(group.Guests);
-                    Folded.Add(group);
-                    continue;
-                }
-                into.Count += group.Count;
-                if (group.ArmStrength > into.ArmStrength)
-                {
-                    into.ArmStrength = group.ArmStrength;
-                    into.Arm = group.Arm;
-                    into.Face = group.Face;
-                }
-                for (int i = 0; i < into.Poses.Length; i++) into.Poses[i] += group.Poses[i];
-                into.Strength += group.Strength;
-                into.Full += group.Full;
-                into.Org += group.Org;
-                if (group.Task == "attack" || group.Task == "defend" && into.Task != "attack") into.Task = group.Task;
-                if (group.Moving)
-                {
-                    foreach (int zoneId in group.Zones)
-                        if (!into.Zones.Contains(zoneId)) into.Zones.Add(zoneId);
-                }
-                else if (!into.Zones.Contains(group.Zone.id)) into.Zones.Add(group.Zone.id);
-                if (!into.Realms.Contains(group.Kingdom)) into.Realms.Add(group.Kingdom);
-                foreach (Kingdom guest in group.Guests)
-                    if (!into.Realms.Contains(guest)) into.Realms.Add(guest);
-                into.MinSupply = Mathf.Min(into.MinSupply, group.MinSupply);
-                into.Embarked |= group.Embarked;
-                foreach (Heading heading in group.Headings) Join(into.Headings, heading);
+                Folded.Add((CounterGroup)plate);
+                Plated[plate.Key] = (CounterGroup)plate;
+                LiveKeys.Add(plate.Key);
             }
-            // 远看不画零星小军：眼前有大军时，太平驻着、走着的小股兵牌藏起来；交战的、出海的、定位的照画(见 CommandRules.Hides)
-            if (far > 0f && Folded.Count > 1)
-            {
-                float strongest = Folded.Max(group => group.Strength);
-                Folded.RemoveAll(group => !group.Located && !group.Embarked && group.Task is not ("attack" or "defend") &&
-                                          CommandRules.Config.Hides(group.Strength, strongest, far));
-                // 交战中的零头也藏；再远屏上只留最大的几块(定位的照留)。用户 2026-12-19 "地图看着好乱"
-                Folded.RemoveAll(group => !group.Located && group.Task is ("attack" or "defend") && CommandRules.Config.HidesAtWar(group.Strength, strongest, far));
-                int most = CommandRules.Config.FarMost(far);
-                if (Folded.Count > most)
-                {
-                    FarKeep.Clear();
-                    FarKeep.AddRange(Folded);
-                    FarKeep.Sort((a, b) => b.Strength.CompareTo(a.Strength));
-                    for (int i = most; i < FarKeep.Count; i++)
-                        if (!FarKeep[i].Located) Folded.Remove(FarKeep[i]);
-                }
-            }
-            foreach (CounterGroup group in Folded)
-            {
-                FoldedZones[(group.Zone.id, group.Kingdom.id)] = group.Zones;
-                FoldedRealms[(group.Zone.id, group.Kingdom.id)] = group.Realms;
-            }
-            // 镜头近时途中的兵牌画在已到位的上面，不折叠
-            if (!foldMovers)
-                foreach (CounterGroup group in Movers)
-                {
-                    group.Screen = camera.WorldToScreenPoint(group.World);
-                    if (!OnScreen(group.Screen, 80f + ArrangeShift)) continue;
-                    Folded.Add(group);
-                    var key = (group.Zone.id, group.Kingdom.id);
-                    if (!FoldedZones.ContainsKey(key)) FoldedZones[key] = group.Zones;
-                }
+            // 同一块地上几国并排的，先后按编号定，不随兵力换
+            Folded.Sort((a, b) => a.Key.CompareTo(b.Key));
 
             StackOffsets.Clear();
+            Drawn.Clear();
             foreach (CounterGroup group in Folded)
             {
                 Vector3 screen = group.Screen;
-                Counter counter = GetCounter(counterCount++);
-                counter.Root.gameObject.SetActive(true);
+                PlateView view = Take(group.Key, group.From, group.World);
+                Counter counter = view.Counter;
+                view.Corps = group;
                 counter.Root.localScale = pixelScale;
                 string label = group.Count > 1
                     ? $"{CorpsSystem.ShortStrength(group.Strength)}<color=#E8BC55>×{group.Count}</color>"
@@ -1047,7 +1111,7 @@ public static partial class CorpsMapRenderer
                 // 补给断绝的铭带换灰边
                 (float left, float right) = FillCounter(counter, PoseOf(group), null, !group.Embarked && group.MinSupply < 0.25f ? "ash" : null,
                     ArmEmblem(group.Arm), group.Kingdom, label, group.Full <= 0f ? 0f : Mathf.Clamp01(group.Strength / group.Full),
-                    Mathf.Clamp01(group.Org / group.Count / 100f), Toward(camera, group), group.Face);
+                    Mathf.Clamp01(group.Org / group.Count / 100f), view.Facing = Toward(camera, group, view.Facing), group.Face);
                 if (group.Located)
                 {
                     locatedRoot = counter.Root;
@@ -1060,19 +1124,16 @@ public static partial class CorpsMapRenderer
                 // 印立在军所在的地方，同一地块的第二国、第三国往右错开(途中的不错开)
                 Vector3 spot = screen + new Vector3(Stack(group.Zone.id, !group.Moving && !group.Located, left, right) * zoom, 0f);
                 Vector3 center = spot + new Vector3((right - left) * 0.5f * zoom, 0f);
-                counter.Root.position = center;
+                Seat(camera, view, center);
                 AimArrows(camera, group, spot, left * zoom, right * zoom, far >= OneHeadingFar ? 1 : CommandRules.Config.arrow_headings);
-                if (group.Moving || group.Drifting)
-                    Followers.Add(new Follower
-                    {
-                        Corps = group, Root = counter.Root, Hit = Hits.Count,
-                        Offset = center - camera.WorldToScreenPoint(group.Course.At)
-                    });
-                Hits.Add(new Hit
-                {
-                    Kind = HoverCounter, Index = counterCount - 1, A = group.Zone.id, B = group.Kingdom.id,
-                    Center = center, Half = new Vector2(left + right, SealSide) * (0.5f * zoom)
-                });
+                Drawn.Add(view);
+                view.Half = new Vector2(left + right, SealSide) * (0.5f * zoom);
+            }
+            Drawn.Sort(ByLayer);
+            foreach (PlateView view in Drawn)
+            {
+                view.Hit = Hits.Count;
+                Hits.Add(new Hit { Kind = HoverCounter, View = view, A = view.Key, B = view.Corps.Kingdom.id, Center = view.Counter.Root.position, Half = view.Half });
             }
         }
         catch (Exception error)
@@ -1151,29 +1212,24 @@ public static partial class CorpsMapRenderer
             (_fleetGliders, _nextFleetGliders) = (_nextFleetGliders, _fleetGliders);
             FoldedFleets.Clear();
             FoldedFleetCounts.Clear();
-            foreach (FleetGroup group in FleetGroups.OrderByDescending(group => group.Warships + group.Transports))
+            FoldOrder.Clear();
+            foreach (FleetGroup group in FleetGroups)
             {
                 group.Screen = camera.WorldToScreenPoint(group.World);
                 if (!OnScreen(group.Screen, 80f + ArrangeShift)) continue;
-                FleetGroup into = null;
-                if (foldMovers || !group.Sailing)
-                    foreach (FleetGroup other in FoldedFleets)
-                        if ((foldMovers || !other.Sailing) && Mergeable(other.Kingdom, group.Kingdom, mixRealms) &&
-                            Mathf.Abs(other.Screen.x - group.Screen.x) < foldX && Mathf.Abs(other.Screen.y - group.Screen.y) < foldY)
-                        {
-                            into = other;
-                            break;
-                        }
-                if (into == null)
-                {
-                    FoldedFleets.Add(group);
-                    continue;
-                }
-                into.Warships += group.Warships;
-                into.Transports += group.Transports;
-                into.Count += group.Count;
-                into.Org += group.Org;
+                group.X = group.Screen.x;
+                group.Y = group.Screen.y;
+                group.Moving = group.Sailing;
+                FleetBook.Note(group, group.Lead.id, group.Warships + group.Transports);
+                FoldOrder.Add(group);
             }
+            foreach (PlateItem plate in FleetBook.Fold(FoldOrder, foldX, foldY, !foldMovers, _zoomed, Time.unscaledTime,
+                         (a, b) => a is FleetGroup one && b is FleetGroup two && Mergeable(one.Kingdom, two.Kingdom, mixRealms), JoinFleet))
+            {
+                FoldedFleets.Add((FleetGroup)plate);
+                LiveKeys.Add(~plate.Key);
+            }
+            Drawn.Clear();
             foreach (FleetGroup group in FoldedFleets)
             {
                 FoldedFleetCounts[group.Lead.id] = group.Count;
@@ -1181,8 +1237,9 @@ public static partial class CorpsMapRenderer
                 TileZone zone = group.Zone;
                 bool sailing = group.Sailing;
                 Vector3 screen = group.Screen;
-                Counter counter = GetCounter(counterCount++);
-                counter.Root.gameObject.SetActive(true);
+                PlateView view = Take(~group.Key, group.From < 0L ? -1L : ~group.From, group.World);
+                Counter counter = view.Counter;
+                view.Fleet = group;
                 counter.Root.localScale = pixelScale;
                 string label = (group.Transports > 0
                     ? $"{group.Warships}<color=#C8C2B4>+{group.Transports}</color>"
@@ -1190,19 +1247,22 @@ public static partial class CorpsMapRenderer
                 (float left, float right) = FillCounter(counter, FrontSystem.Pose.Fleet, FleetTone(group.Task), null, ShipEmblem(kingdom), kingdom, label,
                     Mathf.Clamp01(group.Warships / (6f * group.Count)), Mathf.Clamp01(group.Org / group.Count / 100f), 0, group.Lead.id);
                 Vector3 center = screen + new Vector3((Stack(zone.id, !sailing, left, right) + (right - left) * 0.5f) * zoom, 0f);
-                counter.Root.position = center;
-                if (sailing) Followers.Add(new Follower { Fleet = group, Root = counter.Root, Hit = Hits.Count, Offset = center - screen });
-                Hits.Add(new Hit
-                {
-                    Kind = HoverFleet, Index = counterCount - 1, A = group.Lead.id, B = kingdom.id,
-                    Center = center, Half = new Vector2(left + right, SealSide) * (0.5f * zoom)
-                });
+                Seat(camera, view, center);
+                Drawn.Add(view);
+                view.Half = new Vector2(left + right, SealSide) * (0.5f * zoom);
+            }
+            Drawn.Sort(ByLayer);
+            foreach (PlateView view in Drawn)
+            {
+                view.Hit = Hits.Count;
+                Hits.Add(new Hit { Kind = HoverFleet, View = view, A = view.Fleet.Lead.id, B = view.Fleet.Kingdom.id, Center = view.Counter.Root.position, Half = view.Half });
             }
         }
         catch (Exception error)
         {
             ReportError("舰队", error);
         }
+        Leave(camera, pixelScale);
 
         // 海战标记
         try
@@ -1251,6 +1311,64 @@ public static partial class CorpsMapRenderer
         }
     }
 
+    private static readonly Comparison<PlateView> ByLayer = (a, b) => a.Layer.CompareTo(b.Layer);
+
+    // 镜头里的才拿去归并
+    private static void Ready(Camera camera, CounterGroup group)
+    {
+        group.Screen = camera.WorldToScreenPoint(group.World);
+        if (!OnScreen(group.Screen, 80f + ArrangeShift)) return;
+        group.X = group.Screen.x;
+        group.Y = group.Screen.y;
+        group.Realms.Clear();
+        group.Realms.Add(group.Kingdom);
+        group.Realms.AddRange(group.Guests);
+        FoldOrder.Add(group);
+    }
+
+    // 并进来的一处加总到这块牌子上
+    private static void Join(PlateItem plate, PlateItem item)
+    {
+        var into = (CounterGroup)plate;
+        var group = (CounterGroup)item;
+        into.Count += group.Count;
+        if (group.ArmStrength > into.ArmStrength)
+        {
+            into.ArmStrength = group.ArmStrength;
+            into.Arm = group.Arm;
+            into.Face = group.Face;
+        }
+        for (int i = 0; i < into.Poses.Length; i++) into.Poses[i] += group.Poses[i];
+        into.Strength += group.Strength;
+        into.Full += group.Full;
+        into.Org += group.Org;
+        if (group.Task == "attack" || group.Task == "defend" && into.Task != "attack") into.Task = group.Task;
+        if (!into.Realms.Contains(group.Kingdom)) into.Realms.Add(group.Kingdom);
+        foreach (Kingdom guest in group.Guests)
+            if (!into.Realms.Contains(guest)) into.Realms.Add(guest);
+        into.MinSupply = Mathf.Min(into.MinSupply, group.MinSupply);
+        into.Embarked |= group.Embarked;
+        foreach (Heading heading in group.Headings) Join(into.Headings, heading);
+    }
+
+    private static void JoinFleet(PlateItem plate, PlateItem item)
+    {
+        var into = (FleetGroup)plate;
+        var group = (FleetGroup)item;
+        into.Warships += group.Warships;
+        into.Transports += group.Transports;
+        into.Count += group.Count;
+        into.Org += group.Org;
+    }
+
+    // 摆在 center(屏幕坐标)，还在滑的差多远照旧差着
+    private static void Seat(Camera camera, PlateView view, Vector3 center)
+    {
+        view.Offset = center - camera.WorldToScreenPoint(view.At);
+        view.Counter.Root.position = camera.WorldToScreenPoint(view.At + view.Slip) + view.Offset;
+        view.Counter.SetAlpha(view.Alpha);
+    }
+
     // 同一地块上这块兵牌的印心往右让多少；StackOffsets 记着已摆到哪
     private static float Stack(int zone, bool stacked, float left, float right)
     {
@@ -1274,15 +1392,13 @@ public static partial class CorpsMapRenderer
         Tooltip.hideTooltip(null, true, string.Empty);
     }
 
-    // 悬停的兵牌折叠了哪些地块(没折叠就是它自己那块)
-    private static List<int> HoverZones(long kingdomId) =>
-        FoldedZones.TryGetValue((_hoverA, kingdomId), out List<int> zones) ? zones : new List<int> { (int)_hoverA };
+    // 悬停的兵牌里有哪几支军
+    private static List<long> HoverMembers() =>
+        Plated.TryGetValue(_hoverA, out CounterGroup plate) ? plate.Members : new List<long> { _hoverA };
 
     // 悬停的兵牌并进来哪些国(镜头远时互不交战的各国并成一块)
     private static List<Kingdom> HoverRealms(Kingdom kingdom) =>
-        FoldedRealms.TryGetValue((_hoverA, kingdom.id), out List<Kingdom> realms) && realms.Count > 0
-            ? realms
-            : new List<Kingdom> { kingdom };
+        Plated.TryGetValue(_hoverA, out CounterGroup plate) && plate.Realms.Count > 0 ? plate.Realms : new List<Kingdom> { kingdom };
 
     private static bool CanHover() =>
         InputHelpers.mouseSupported && !ScrollWindow.isWindowActive() && !ScrollWindow.isAnimationActive();
@@ -1336,6 +1452,7 @@ public static partial class CorpsMapRenderer
             _litRing = null;
         }
         int kind = HoverNone, index = -1;
+        PlateView view = null;
         long a = -1L, b = -1L;
         if (CanHover())
         {
@@ -1356,6 +1473,7 @@ public static partial class CorpsMapRenderer
                         Mathf.Abs(mouse.y - hit.Center.y) > hit.Half.y * grow) continue;
                     kind = hit.Kind;
                     index = hit.Index;
+                    view = hit.View;
                     a = hit.A;
                     b = hit.B;
                     break;
@@ -1378,7 +1496,7 @@ public static partial class CorpsMapRenderer
         RectTransform root;
         if (kind is HoverCounter or HoverFleet)
         {
-            Counter counter = Counters[index];
+            Counter counter = view.Counter;
             root = counter.Root;
             Light(counter.Frame, root, Cut("plate_gold"), counter.Ring);
         }
@@ -1390,6 +1508,7 @@ public static partial class CorpsMapRenderer
         }
         root.localScale = pixelScale * (kind is HoverCounter or HoverFleet ? SealHover : HoverScale);
         root.SetAsLastSibling();
+        if (view != null) view.Layer = ++_layers;
 
         float now = Time.unscaledTime;
         if (MouseHeld || now - _tipAt < TooltipRefresh) return;
@@ -1428,8 +1547,8 @@ public static partial class CorpsMapRenderer
         {
             kingdom = World.world.kingdoms.get(_hoverB);
             if (kingdom?.data == null || kingdom.isRekt()) return false;
-            List<int> zones = HoverZones(kingdom.id);
-            corps = CorpsSystem.Of(kingdom).Where(entry => zones.Contains(entry.zone_id) && ShowsCorps(kingdom, entry))
+            List<long> members = HoverMembers();
+            corps = CorpsSystem.Of(kingdom).Where(entry => members.Contains(entry.id))
                 .Select(entry => entry.id).ToList();
         }
         else if (_hoverKind == HoverFleet)
@@ -1511,14 +1630,14 @@ public static partial class CorpsMapRenderer
     {
         Kingdom kingdom = data?.kingdom;
         if (kingdom?.data == null || kingdom.isRekt() || _hoverKind != HoverCounter) return;
-        List<int> zones = HoverZones(kingdom.id);
+        List<long> members = HoverMembers();
         List<Kingdom> realms = HoverRealms(kingdom);
         var owners = new Dictionary<CorpsData, Kingdom>();
         foreach (Kingdom owner in realms)
         {
             if (owner?.data == null || owner.isRekt()) continue;
             foreach (CorpsData corps in CorpsSystem.Of(owner))
-                if (zones.Contains(corps.zone_id) && ShowsCorps(owner, corps)) owners[corps] = owner;
+                if (members.Contains(corps.id)) owners[corps] = owner;
         }
         List<CorpsData> list = owners.Keys.OrderByDescending(Rank).ThenByDescending(corps => corps.strength).ToList();
         if (list.Count == 0) return;
@@ -1588,7 +1707,7 @@ public static partial class CorpsMapRenderer
                         soonest == latest ? latest.ToString() : string.Format(LM.Get("corps_tip_march_range"), soonest, latest)),
                 "#E6DCA8", pPercent: false, pLocalize: false, pLimitValue: 40);
         }
-        TileZone zone = CorpsSystem.ZoneById((int)_hoverA);
+        TileZone zone = Plated.TryGetValue(_hoverA, out CounterGroup plate) ? plate.Zone : null;
         City at = zone?.city;
         if (at?.data != null && !at.isRekt())
             tooltip.addLineText(LM.Get("corps_tip_location"), at.GetCityName(), "#C8C2B4", pPercent: false,

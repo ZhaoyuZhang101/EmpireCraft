@@ -78,6 +78,13 @@ public static partial class CorpsMapRenderer
         public Sprite[] ClothReel, BackReel, AheadReel, GlintReel;
         public Gait Gait;
         public int Beat;
+        // 淡入淡出时各层一起(见 PlateView)
+        public Graphic[] Layers;
+
+        public void SetAlpha(float alpha)
+        {
+            foreach (Graphic layer in Layers) layer.canvasRenderer.SetAlpha(alpha);
+        }
     }
 
     // 大图里的一条帧(单张的就是一帧)
@@ -164,34 +171,36 @@ public static partial class CorpsMapRenderer
         return image;
     }
 
-    private static Counter GetCounter(int index)
+    // 新做一块兵牌(用完的收进 Spare 再用，见 PlateView)
+    private static Counter NewCounter()
     {
-        while (Counters.Count <= index)
+        var go = new GameObject("CorpsCounter", typeof(RectTransform));
+        go.transform.SetParent(_root, false);
+        var counter = new Counter { Root = go.GetComponent<RectTransform>() };
+        counter.Behind = NewBox(go.transform, "Behind");
+        counter.Cloth = NewLayer(counter.Behind, "Cloth", 56f);
+        counter.Back = NewLayer(counter.Behind, "Back", 56f);
+        counter.Frame = NewFrame(go.transform, Cut("plate_bronze"));
+        counter.Track = NewImage(go.transform, "Track", InkColor);
+        counter.Strength = NewImage(go.transform, "Strength", StrengthColor);
+        counter.Org = NewImage(go.transform, "Org", OrgColor);
+        // 底色块也取自大图，和别的层合成一批
+        counter.Track.sprite = counter.Strength.sprite = counter.Org.sprite = Cut("white");
+        counter.Label = NewText(go.transform, 10);
+        counter.Body = NewBox(go.transform, "Seal");
+        counter.Field = NewLayer(counter.Body, "Field", 28f);
+        counter.Ring = NewLayer(counter.Body, "Ring", 28f);
+        counter.Emblem = NewLayer(counter.Body, "Emblem", 28f);
+        counter.Glint = NewLayer(counter.Body, "Glint", 28f);
+        counter.Front = NewBox(go.transform, "Front");
+        counter.Ahead = NewLayer(counter.Front, "Ahead", 56f);
+        counter.Field.sprite = Cut("field");
+        counter.Layers = new Graphic[]
         {
-            var go = new GameObject("CorpsCounter", typeof(RectTransform));
-            go.transform.SetParent(_root, false);
-            var counter = new Counter { Root = go.GetComponent<RectTransform>() };
-            counter.Behind = NewBox(go.transform, "Behind");
-            counter.Cloth = NewLayer(counter.Behind, "Cloth", 56f);
-            counter.Back = NewLayer(counter.Behind, "Back", 56f);
-            counter.Frame = NewFrame(go.transform, Cut("plate_bronze"));
-            counter.Track = NewImage(go.transform, "Track", InkColor);
-            counter.Strength = NewImage(go.transform, "Strength", StrengthColor);
-            counter.Org = NewImage(go.transform, "Org", OrgColor);
-            // 底色块也取自大图，和别的层合成一批
-            counter.Track.sprite = counter.Strength.sprite = counter.Org.sprite = Cut("white");
-            counter.Label = NewText(go.transform, 10);
-            counter.Body = NewBox(go.transform, "Seal");
-            counter.Field = NewLayer(counter.Body, "Field", 28f);
-            counter.Ring = NewLayer(counter.Body, "Ring", 28f);
-            counter.Emblem = NewLayer(counter.Body, "Emblem", 28f);
-            counter.Glint = NewLayer(counter.Body, "Glint", 28f);
-            counter.Front = NewBox(go.transform, "Front");
-            counter.Ahead = NewLayer(counter.Front, "Ahead", 56f);
-            counter.Field.sprite = Cut("field");
-            Counters.Add(counter);
-        }
-        return Counters[index];
+            counter.Cloth, counter.Back, counter.Frame, counter.Track, counter.Strength, counter.Org, counter.Label,
+            counter.Field, counter.Ring, counter.Emblem, counter.Glint, counter.Ahead
+        };
+        return counter;
     }
 
     // 兵牌上的国色、字与两根条；字长时加宽，条随之拉长。tone 空着就用这个动作的环色，plate 空着铭带与环同色；
@@ -274,14 +283,14 @@ public static partial class CorpsMapRenderer
     }
 
     // 换到第几拍；两次重排之间也照样换(见 HostLateUpdate)
-    private static int _sealTick, _sealCount, _markerCount;
+    private static int _sealTick, _markerCount;
 
     private static void AnimateSeals()
     {
         int tick = Mathf.FloorToInt(Time.unscaledTime * SealFps);
         if (tick == _sealTick) return;
         _sealTick = tick;
-        for (int i = 0; i < _sealCount && i < Counters.Count; i++) Animate(Counters[i], tick);
+        foreach (PlateView view in Views) Animate(view.Counter, tick);
         for (int i = 0; i < _markerCount && i < Markers.Count; i++) Animate(Markers[i], tick);
         if (_arrows != null) _arrows.Flow(tick / SealFps);
     }

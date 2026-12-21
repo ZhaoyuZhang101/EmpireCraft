@@ -2338,7 +2338,8 @@ public static partial class CorpsSystem
     // 附编的军(见 CorpsAttachment)碰上大军就并成一股走：大军到哪它到哪，不再自己寻路、自己算行军(用户 2026-12-16 "寻路也合并")。
     // 还没碰上的照旧自己走，路先借大军的(见 NextStep)。附编的军 → 它并进了哪支
     private static readonly Dictionary<long, long> Riding = new();
-    private const float RideReach = 1f, RideLost = 12f;
+    internal const float RideReach = 1f;
+    private const float RideLost = 12f;
     // 一年里寻了几次路、沿用了几次、随大军走了几块(记日志用)
     public static (int searched, int shared, int rode) PathStats;
 
