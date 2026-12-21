@@ -52,7 +52,7 @@ public sealed class CorpsData
     public int march_zones;
     // 行军进度(满 1 走一块地块，见 CorpsSystem.SecondTick)
     public float march_progress;
-    // 禁军(见 PalaceArmySystem)：空饷比例、忠诚、本月是否不奉诏、现任统领与上任时间
+    // 禁军(见 PalaceArmySystem)：空饷比例、忠诚、本月是否不奉诏、现任统领与上任时间(边镇也用后两项)
     public float phantom;
     public float loyalty = 100f;
     public bool refusing;
@@ -88,4 +88,11 @@ public sealed class CorpsData
     public long attached_to = -1L;
     // 改隶、整编前的旧称(履历)
     public List<string> former_names;
+    // 边镇(见 BorderPostSystem)：常驻哪座边城、从何时起，-1 = 不是；边患从何时起平了，-1 = 没平；
+    // 统领的跋扈(0~100)；被调离、不再回这支军的统领(族谱身份)
+    public long border_city_id = -1L;
+    public double border_since = -1d;
+    public double border_calm = -1d;
+    public float border_clout;
+    public long border_dismissed = -1L;
 }

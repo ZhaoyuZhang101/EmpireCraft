@@ -35,7 +35,7 @@ public static class CorpsAttachment
 
     private static bool Movable(Kingdom kingdom, CorpsData corps) =>
         !corps.militia && !corps.manual && !corps.vanguard && corps.order_id < 0 && corps.parent_id < 0 && !corps.embarked &&
-        corps.pocket_months <= 0 && corps.strength >= 1f && !CorpsDirectOrders.Has(corps) && !PalaceArmySystem.Refuses(corps);
+        !BorderPostSystem.Posted(corps) && corps.pocket_months <= 0 && corps.strength >= 1f && !CorpsDirectOrders.Has(corps) && !PalaceArmySystem.Refuses(corps);
 
     private static bool Follows(Kingdom kingdom, Kingdom host) =>
         CommandAreaSystem.SameArea(kingdom, host) ||

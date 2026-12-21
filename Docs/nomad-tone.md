@@ -28,5 +28,14 @@
 | 行军 | 惯了雪地的军队不因积雪减速；自家没丢地就不为小股来犯掉头 | `WarWeather.SlowsMarch(zone, kingdom)`、`NomadRaidSystem.OnlyRaiding` |
 | 收兵 | 踏进敌境后打满一年；两年还没走到作罢；要抢的城数不多过对方有的 | `NomadRaidSystem.MonthTick`、`CitiesInReach` |
 
-诊断日志：`[EmpireCraft][游牧劫掠]`(每年各游牧政权的草原压力构成、结盟与目标、四邻各因什么劫不得、洗劫、买和、收场、雄主机会)、
+定居一方怎么备边：边镇(2026-12-22 群友"现在应该完善边军的设定了"，用户选"提前增兵、常驻屯田、久驻坐大"；数值在根目录 `BorderPostRules.json`)：
+
+| 环节 | 规矩 | 代码 |
+| --- | --- | --- |
+| 草原警报 | 邻近草原的压力过 20 渐响，到 40(起兵门槛)响满：那一边边患加重、平时多征兵；中央往成员国最吃紧的边城增兵，至多两支；打着别国时先扣下这一两支再上前线，草原已经打进来或存亡之际不扣 | `NomadRaidSystem.Menace`、`FrontSystem.BorderThreat`、`Reinforce`、`BorderPostSystem.AlarmPool`、`HoldBack` |
+| 常驻 | 边患重的边城各定一支军，一国至多四镇、占一半的军；打着仗只动闲军、只防草原。边患连着平了五年、城丢了、军少到留不下一支机动的才撤；并军、裁军先动别的军。草原吃紧时跟别国打仗也不抽走，存亡之际除外 | `BorderPostSystem.Monthly`、`Stays` |
+| 屯田 | 五年垦成，军饷省一半、口粮自给六成；人不在镇上不算 | `PayFactor`、`RationFactor` |
+| 坐大 | 统领跋扈逐年涨，明君在位涨不起来：先截屯田所出，40 起朝廷会调离(可能抗命起兵)，70 起不奉调，85 起自己会反，邻城有机会跟着走 | `BorderPostSystem.Review`、`ThroneSuspicion.Secede` |
+
+诊断日志：`[EmpireCraft][边镇]`(立镇、撤镇、调离、起兵)、`[EmpireCraft][游牧劫掠]`(每年各游牧政权的草原压力构成、结盟与目标、四邻各因什么劫不得、洗劫、买和、收场、雄主机会)、
 `[EmpireCraft][游牧常态]`(争草场、依附与散去、称臣与赏赐断绝)、`[EmpireCraft][汗位更替]`、`[EmpireCraft][扩张上限]`。

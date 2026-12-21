@@ -264,7 +264,8 @@ public static class LogisticsSystem
         var pending = new List<(CorpsData corps, float need)>();
         foreach (CorpsData corps in list)
         {
-            float need = Ration(corps) * (1f - saving);
+            // 边镇屯田，口粮自给一部分(见 BorderPostSystem)
+            float need = Ration(corps) * (1f - saving) * BorderPostSystem.RationFactor(corps);
             total += need;
             corps.rations = 1f;
             if (need <= 0f) continue;

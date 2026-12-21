@@ -363,6 +363,12 @@ public sealed partial class MilitaryPage
             card.IconText("swords", sector.GetCityName(), 168f, at, TaskColor(corps.task), 15f, 130f);
             card.Hit(168f, at, card.W - 168f, 28f, null, TaskText(corps, true));
         }
+        else if (BorderPostSystem.PostOf(corps) is City border)
+        {
+            // 边镇：常驻哪座边城，统领跋扈的标红
+            card.IconText("shield", border.GetCityName(), 168f, at, BorderPostSystem.Refuses(corps) ? ShellColors.Red : ShellColors.Text, 15f, 130f);
+            card.Hit(168f, at, card.W - 168f, 28f, () => OpenCity(border), LM.Get("corps_tip_border"), BorderPostSystem.Line(corps));
+        }
 
         // 底下两排：换将、调兵、换装、定位 / 合并、解散、整编、撤令
         const float tall = 34f, gap = 6f;

@@ -374,7 +374,9 @@ public static class FormationSystem
     public static bool BannerSource(CorpsData corps) => RulesOf(corps).source == "banner";
     // 禁旅八旗入关前只领行粮(见 BannerSystem.PayFactor)
     public static float UpkeepFactor(CorpsData corps) =>
-        RulesOf(corps).upkeep * (BannerSource(corps) ? BannerSystem.PayFactor(World.world?.kingdoms?.get(corps.kingdom_id)) : 1f);
+        RulesOf(corps).upkeep * (BannerSource(corps) ? BannerSystem.PayFactor(World.world?.kingdoms?.get(corps.kingdom_id)) : 1f) *
+        // 边镇屯田自给(见 BorderPostSystem)
+        BorderPostSystem.PayFactor(corps);
 
     public static bool AllowsArm(CorpsData corps, CorpsArmSystem.Arm arm) => !RulesOf(corps).denied_arms.Contains(arm.ToString());
 

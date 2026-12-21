@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.Enums;
@@ -196,12 +197,28 @@ public static class ThroneSuspicion
         CorpsData corps = CorpsSystem.CorpsOf(person);
         City seat = corps == null ? null : CorpsSystem.Home(corps);
         if (seat == null || seat.kingdom != kingdom || seat == kingdom.capital) return false;
+        Kingdom rebel = Secede(person, corps, seat, kingdom);
+        if (rebel == null) return false;
+        // 为称王刚落成的(没启用纯数据君主的世界)换了编号：按新君认
+        PersonView king = rebel.RulerPerson();
+        if (!king.Exists || king.Identity != person.Identity) king = person;
+        Report(kingdom, empire, string.Format(LM.Get("overshadow_rebel_history"), king.Name, ruler.getName(), seat.GetCityName()), king);
+        Note(king, string.Format(LM.Get("bio_overshadow_rebel"), ruler.getName(), seat.GetCityName()), ruler);
+        return true;
+    }
+
+    // 统领以 seat 为都自成一国，带走所统之军(与跟着走的城)，与旧主开战；做不到为空。边将据镇起兵也走这里(见 BorderPostSystem)
+    internal static Kingdom Secede(PersonView person, CorpsData corps, City seat, Kingdom kingdom, IEnumerable<City> followers = null)
+    {
         if (person.Body != null ? !person.Body.CanFoundCivKingdom()
-                : person.Identity == null || !person.Alive || KingdomRulers.IsRuler(person) || person.Kingdom != kingdom) return false;
+                : person.Identity == null || !person.Alive || KingdomRulers.IsRuler(person) || person.Kingdom != kingdom) return null;
+        Kingdom target = kingdom.GetEmpire()?.CoreKingdom ?? kingdom;
+        // 兼着本城长官的以官称相称，立国后就查不到了，先取
+        string official = FactionRebelNaming.CityOfficialName(seat, person);
         Leave(person, seat);
         Kingdom rebel = KingdomFounding.Found(seat, person,
             fit: candidate => candidate.CanFoundCivKingdom() && !candidate.IsRulerPerson() && candidate.kingdom == kingdom);
-        if (rebel == null) return false;
+        if (rebel == null) return null;
 
         CultureService.ApplyLocalCulture(rebel, seat);
         rebel.ClearAdministrativeTitle();
@@ -209,15 +226,13 @@ public static class ThroneSuspicion
         rebel.GetRegime()?.SetAllowDiplomacy(true);
         rebel.GetRegime()?.SetAllowArmy(true);
         CorpsSystem.Transfer(corps, kingdom, rebel, seat);
-        Kingdom target = empire?.CoreKingdom ?? kingdom;
+        if (followers != null)
+            foreach (City city in followers) city.joinAnotherKingdom(rebel, pRebellion: true);
+        // 名号从起兵管到停战：某州刺史，或"某城起义军"(见 FactionRebelNaming)
+        rebel.StartLocalRebelling(EmpireWarType.地方独立, official: official);
         War war = DiplomacyHelpers.wars.newWar(rebel, target, WarTypeLibrary.normal);
         war?.SetEmpireWarType(EmpireWarType.地方独立);
-        // 为称王刚落成的(没启用纯数据君主的世界)换了编号：按新君认
-        PersonView king = rebel.RulerPerson();
-        if (!king.Exists || king.Identity != person.Identity) king = person;
-        Report(kingdom, empire, string.Format(LM.Get("overshadow_rebel_history"), king.Name, ruler.getName(), seat.GetCityName()), king);
-        Note(king, string.Format(LM.Get("bio_overshadow_rebel"), ruler.getName(), seat.GetCityName()), ruler);
-        return true;
+        return rebel;
     }
 
     private static void Report(Kingdom kingdom, Empire empire, string text, PersonView person)

@@ -854,6 +854,12 @@ public static partial class FrontSystem
                                           CorpsDirectOrders.Has(corps);
         var ready = list.Where(corps => (insurgent || corps.task != "retreat" && corps.org >= ReadyOrg) && corps.strength >= 1f &&
                                         corps.pocket_months <= 0 && Eligible(corps)).ToList();
+        // 边镇：草原还吃紧的不抽去别处，统领跋扈的抽不动；镇城、邻城受攻照常上阵(见 BorderPostSystem.Stays)
+        if (war)
+        {
+            ready.RemoveAll(corps => BorderPostSystem.Stays(kingdom, corps, city => pressure.ContainsKey(city.id)));
+            BorderPostSystem.HoldBack(kingdom, ready, city => pressure.ContainsKey(city.id));
+        }
         // AI 执政的方略里有要提防的国：留几成兵不投进来(见 AiRulerBook.HoldBack)
         if (war && AiRulerBook.Seats.Count > 0)
         {
@@ -1258,7 +1264,7 @@ public static partial class FrontSystem
     }
 
     // 这支军从所在地块走陆路绕得过、或沿路穿得过本方过不去的无人区到得了 goal(见 WildernessPassage.Reachable；隔海的不归这里管)
-    private static bool Walkable(Kingdom kingdom, CorpsData corps, TileZone goal) =>
+    internal static bool Walkable(Kingdom kingdom, CorpsData corps, TileZone goal) =>
         corps.embarked || WildernessPassage.Reachable(CorpsSystem.Zone(corps), goal, kingdom);
 
     // 一国这次分派里各段的守势(上月守军 + 团练)：每支军挑段都要比一遍各段，团练要扫城里各地块的归属，算一次就够
@@ -1350,7 +1356,9 @@ public static partial class FrontSystem
         else if (WarGate.Forbidden(other, kingdom)) value = 0.5f;
         else
             value = 1f + Mathf.Clamp(WarSituation.SideCities(other) / (float)Math.Max(1, WarSituation.SideCities(kingdom)), 0.25f, 2f) +
-                    Mathf.Clamp(-DiplomacyLedger.Opinion(kingdom, other) / 50f, -0.5f, 1.5f);
+                    Mathf.Clamp(-DiplomacyLedger.Opinion(kingdom, other) / 50f, -0.5f, 1.5f) +
+                    // 草原快要南下的，早早往那一边屯兵(见 BorderPostSystem)
+                    BorderPostSystem.AlarmThreat(kingdom, other);
         // AI 执政的方略里要提防的：当成边患屯兵
         if (value > 0f && AiRulerBook.Guards(kingdom, other)) value = Mathf.Max(value, AiRulerBook.Rules.guard_threat);
         if (ThreatCache.Count > 4096) ThreatCache.Clear();
@@ -1379,6 +1387,13 @@ public static partial class FrontSystem
         using var placing = FrameProfiler.Measure("驻防·落点");
         foreach (CorpsData entry in corps.Where(entry => !entry.militia).OrderBy(entry => entry.id))
         {
+            // 边镇常驻本镇，不进大营轮排(见 BorderPostSystem)
+            if (BorderPostSystem.PostOf(entry) is City border && border.kingdom == kingdom && border.getTile()?.zone is TileZone fixedPost &&
+                Walkable(kingdom, entry, fixedPost))
+            {
+                result[entry.id] = fixedPost.id;
+                continue;
+            }
             City home = CorpsSystem.Home(entry);
             int piece = home != null && pieces.TryGetValue(home.data.id, out int homePiece) ? homePiece : main;
             if (!byPiece.TryGetValue(piece, out List<CorpsData> posted)) byPiece[piece] = posted = new List<CorpsData>();
@@ -1401,6 +1416,7 @@ public static partial class FrontSystem
             }
         }
         Garrison(kingdom, corps, plan.Gravest, result);
+        Reinforce(kingdom, corps, result);
         return result;
     }
 
@@ -1589,13 +1605,43 @@ public static partial class FrontSystem
         City post = GuestPost(kingdom);
         TileZone station = post?.getTile()?.zone;
         if (station == null) return;
-        List<CorpsData> movable = corps.Where(entry => !entry.militia && entry.order_id < 0 && entry.parent_id < 0 && !entry.manual &&
-                                                        !FormationSystem.LocalCommand(entry) && !CorpsDirectOrders.Has(entry))
-            .OrderBy(entry => entry.id).ToList();
+        List<CorpsData> movable = Movable(corps);
         // 留一支看家；只有一支的要本省完全不挨外国才派
         int send = movable.Count >= 2 ? movable.Count - 1 : movable.Count == 1 && gravest < 0f ? 1 : 0;
         foreach (CorpsData entry in movable.Skip(movable.Count - send))
             if (Walkable(kingdom, entry, station)) result[entry.id] = station.id;
+    }
+
+    // 能派去别处协防的军：地方军、边镇、手令在身的不派
+    internal static List<CorpsData> Movable(List<CorpsData> corps) =>
+        corps.Where(entry => !entry.militia && entry.order_id < 0 && entry.parent_id < 0 && !entry.manual && !BorderPostSystem.Posted(entry) &&
+                             !FormationSystem.LocalCommand(entry) && !CorpsDirectOrders.Has(entry))
+            .OrderBy(entry => entry.id).ToList();
+
+    // 草原警报响了，中央提前往最吃紧的成员国边城增兵(见 BorderPostSystem.AlarmPost)；警报过了自然回营
+    private static void Reinforce(Kingdom kingdom, List<CorpsData> corps, Dictionary<long, int> result)
+    {
+        // 打着仗也派：交到这里的是没派上用场的闲军(见 Assign 的预备)
+        if (kingdom.GetEmpire() is not Layer.Empire empire || empire.CoreKingdom != kingdom || CityPopulationSystem.IsMobilizing(kingdom)) return;
+        TileZone station = BorderPostSystem.AlarmPost(empire, out float alarm)?.getTile()?.zone;
+        if (station == null) return;
+        List<CorpsData> movable = Movable(corps);
+        // 打着仗的，看家的已经在前线上，闲军里照全数算
+        int send = _atWar.Contains(kingdom) ? Math.Min(movable.Count, BorderPostRules.Config.alarm_most) : BorderPostRules.Config.Sent(movable.Count, alarm);
+        foreach (CorpsData entry in Nearest(kingdom, movable, station, send)) result[entry.id] = station.id;
+    }
+
+    // 走得到的里挑近的几支：派过去的下回仍是最近的，不来回换
+    internal static List<CorpsData> Nearest(Kingdom kingdom, IEnumerable<CorpsData> corps, TileZone station, int count) =>
+        corps.Where(entry => Walkable(kingdom, entry, station)).OrderBy(entry => CorpsSystem.ZoneDistance(CorpsSystem.Zone(entry), station))
+            .ThenBy(entry => entry.id).Take(count).ToList();
+
+    // 本国各城眼下的边患(沿用驻防排好的那一份)；没有城为空
+    internal static IReadOnlyDictionary<City, float> StationThreats(Kingdom kingdom)
+    {
+        List<City> cities = kingdom?.cities?.Where(city => city?.data != null && city.kingdom == kingdom && !city.isRekt() && city.getTile()?.zone != null)
+            .ToList();
+        return cities is { Count: > 0 } ? PlanStations(kingdom, cities).Threats : null;
     }
 
     // 本国的城连成几片：经本方、同一势力和并肩作战的友邦、许本方借道的国家的城连着，或隔着走得通的无人区小径连着；

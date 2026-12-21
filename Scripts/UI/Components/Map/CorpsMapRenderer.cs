@@ -1564,6 +1564,12 @@ public static partial class CorpsMapRenderer
                     Mathf.RoundToInt(loyalty), Mathf.RoundToInt(palace.Average(corps => corps.phantom) * 100f)),
                 loyalty < 40f ? "#E8584F" : loyalty < 70f ? "#E8C35A" : "#9BD27A", pPercent: false, pLocalize: false);
         }
+        // 边镇(见 BorderPostSystem)：几支叠在一块的写统领最跋扈的那支
+        CorpsData border = list.Where(BorderPostSystem.Posted).OrderByDescending(corps => corps.border_clout).FirstOrDefault();
+        if (border != null)
+            tooltip.addLineText(LM.Get("corps_tip_border"), BorderPostSystem.Line(border),
+                border.border_clout >= BorderPostRules.Config.refuse_from ? "#E8584F" : border.border_clout >= BorderPostRules.Config.rotate_from ? "#E8C35A" : "#9BD27A",
+                pPercent: false, pLocalize: false, pLimitValue: 40);
         CorpsData sailing = list.FirstOrDefault(corps => corps.embarked && corps.sea_route != null);
         if (sailing != null)
             tooltip.addLineText(LM.Get("corps_tip_at_sea"), string.Format(LM.Get("corps_tip_at_sea_format"),

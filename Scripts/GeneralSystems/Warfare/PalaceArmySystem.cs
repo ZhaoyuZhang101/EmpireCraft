@@ -27,11 +27,11 @@ public static class PalaceArmySystem
     private const float RefuseLine = 40f, CoupLine = 25f, CoupFactor = 0.25f;
     private const int PrivateArmyYears = 15;
 
-    // 禁军：帝国中央驻都城的军
+    // 禁军：帝国中央驻都城的军；派去常驻边镇的不算(见 BorderPostSystem)
     public static bool IsPalace(Kingdom kingdom, CorpsData corps)
     {
         Empire empire = kingdom?.GetEmpire();
-        return corps != null && !corps.militia && corps.order_id < 0 && empire?.CoreKingdom == kingdom &&
+        return corps != null && !corps.militia && corps.order_id < 0 && corps.border_city_id < 0 && empire?.CoreKingdom == kingdom &&
                kingdom.capital != null && corps.home_city_id == kingdom.capital.id;
     }
 

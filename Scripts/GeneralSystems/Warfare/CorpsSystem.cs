@@ -551,6 +551,8 @@ public static partial class CorpsSystem
         AbsorbLegacyLegions(kingdom);
         // 禁军空饷、忠诚、不奉诏
         for (int month = 0; month < span; month++) PalaceArmySystem.Monthly(kingdom);
+        // 边镇：立镇、撤镇
+        using (FrameProfiler.Measure("征召·边镇")) BorderPostSystem.Monthly(kingdom);
     }
 
     // 野战军饷：按人头每月发(见 CityStabilityRules.CorpsAnnual)，按兵种加权(装备越先进越贵，见 CorpsArmSystem)，本国先付，听命于中央的成员付不起由中央补；
@@ -970,7 +972,8 @@ public static partial class CorpsSystem
         {
             if (corps.order_id >= 0 || corps.strength <= 0f) continue;
             men += corps.strength;
-            weighted += corps.strength * CorpsArmSystem.Upkeep(CorpsArmSystem.Of(corps)) * (FormationSystem.BannerSource(corps) ? banner : 1f);
+            weighted += corps.strength * CorpsArmSystem.Upkeep(CorpsArmSystem.Of(corps)) * (FormationSystem.BannerSource(corps) ? banner : 1f) *
+                        BorderPostSystem.PayFactor(corps);
         }
         return men > 0f ? weighted / men : banner;
     }
@@ -1116,7 +1119,9 @@ public static partial class CorpsSystem
         // 平时只征兵源的一部分(有常备军的多些)，战时全征
         // 军备竞赛中平时多征(见 WorldOrderSystem)
         float peace = (doctrine.CentralStanding || doctrine.DistrictStanding ? StandingPoolShare : PeacePoolShare) +
-                      WorldOrderSystem.ArmsPool(kingdom) + JuntaSystem.ArmsPool(kingdom);
+                      WorldOrderSystem.ArmsPool(kingdom) + JuntaSystem.ArmsPool(kingdom) +
+                      // 草原警报响了，边上提前多征(见 BorderPostSystem)
+                      (war ? 0f : BorderPostSystem.AlarmPool(kingdom));
         // 鞭长莫及：控制力低的城征不齐(见 AdministrativeControlSystem.Yield)
         float background = 0f;
         // 奴隶不征为兵、野人大半不征(见 SlaverySystem、GuoyeSystem)；收人头税的国家异教之民大半不征(见 ReligiousTension)；
@@ -1253,10 +1258,18 @@ public static partial class CorpsSystem
                 fewer |= forces < wanted;
                 wanted = forces;
             }
+            // 边镇的军先分兵额，多出来的落到别的军上(见 BorderPostSystem)
+            if (here.Count > wanted && here.FindAll(BorderPostSystem.Posted) is { Count: > 0 } posted)
+            {
+                here.RemoveAll(BorderPostSystem.Posted);
+                here.InsertRange(0, posted);
+            }
             // 正在攻守的、兵多的排前面分兵额，多出来的落到闲着、兵少的那几支上
             if (fewer && here.Count > 1)
                 here.Sort((a, b) =>
                 {
+                    int border = BorderPostSystem.Posted(b).CompareTo(BorderPostSystem.Posted(a));
+                    if (border != 0) return border;
                     int busy = (b.task is "attack" or "defend").CompareTo(a.task is "attack" or "defend");
                     return busy != 0 ? busy : b.strength.CompareTo(a.strength);
                 });
@@ -1933,7 +1946,7 @@ public static partial class CorpsSystem
         if (list.Count < 1) return;
         MergeSmall.Clear();
         foreach (CorpsData corps in list)
-            if (MergeFree(corps, awayByParent) &&
+            if (MergeFree(corps, awayByParent) && !BorderPostSystem.Posted(corps) &&
                 (surplus.Contains(corps.id) || (corps.manual || corps.militia) && corps.strength < SmallCorpsMen))
                 MergeSmall.Add(corps);
         if (MergeSmall.Count == 0) return;
@@ -2017,7 +2030,7 @@ public static partial class CorpsSystem
         List<CorpsData> list = Of(kingdom);
         if (list.Count < 2) return;
         bool Regular(CorpsData corps) => MergeFree(corps, awayByParent) && !corps.manual && !corps.militia && !surplus.Contains(corps.id);
-        foreach (CorpsData small in list.Where(corps => Regular(corps) && rules.Remnant(corps.strength, corps.full))
+        foreach (CorpsData small in list.Where(corps => Regular(corps) && !BorderPostSystem.Posted(corps) && rules.Remnant(corps.strength, corps.full))
                      .OrderBy(corps => corps.strength).ToList())
         {
             TileZone at = Zone(small);
@@ -2526,6 +2539,8 @@ public static partial class CorpsSystem
         corps.attached_to = -1L;
         corps.absorbed = 0;
         corps.extra_posts = null;
+        corps.border_city_id = -1L;
+        corps.border_since = corps.border_calm = -1d;
         if (home != null) corps.home_city_id = home.id;
         corps.task = "reserve";
         corps.sector_city_id = -1L;

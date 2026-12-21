@@ -195,14 +195,23 @@ public static partial class CommandAreaSystem
         Refresh();
     }
 
-    // 君上一年压得住多少：看君主贤愚，幼主、被挟制的压不住
+    // 君上一年压得住多少：看君主贤愚，幼主、被挟制的压不住；帝国里的看皇帝，独立的国看本国之君
+    internal static float Grip(Kingdom kingdom)
+    {
+        if (kingdom.GetEmpire() is Empire empire) return Grip(empire);
+        PersonView ruler = kingdom.RulerPerson();
+        return RulerQualitySystem.IsMinor(ruler) ? 0f : GripOf(RulerQualitySystem.Of(ruler));
+    }
+
+    private static float GripOf(RulerQualitySystem.Grade grade) => CommandRules.Config.grip.TryGetValue(grade.ToString(), out float grip) ? grip : 0f;
+
     private static float Grip(Empire empire)
     {
         if (empire.data.is_been_controlled || RulerQualitySystem.IsMinor(empire.EmperorPerson)) return 0f;
-        return CommandRules.Config.grip.TryGetValue(RulerQualitySystem.Of(empire).ToString(), out float grip) ? grip : 0f;
+        return GripOf(RulerQualitySystem.Of(empire));
     }
 
-    private static bool Ambitious(PersonView person) =>
+    internal static bool Ambitious(PersonView person) =>
         person.HasTrait("ambitious") || AmbitionSystem.Wants(person, AmbitionSystem.Throne);
 
     #endregion

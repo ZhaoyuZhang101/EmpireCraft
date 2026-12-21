@@ -345,16 +345,18 @@ public static partial class CorpsSystem
         long heir = kingdom.GetHeirPerson().Identity?.id ?? -1L;
         HostageCache.Clear();
         EnsureFormerScan();
-        PersonView pick = PickFamous(kingdom, empire, heir);
+        // 刚从这支边镇调离的不再挑回来(见 BorderPostSystem.Rotate)
+        long except = corps.border_dismissed;
+        PersonView pick = PickFamous(kingdom, empire, heir, except);
         if (pick.Exists) return pick;
-        pick = PickKin(kingdom, empire, home, heir);
+        pick = PickKin(kingdom, empire, home, heir, except);
         if (pick.Exists) return pick;
         PersonalClanIdentity recruit = RecordRecruit(home);
         return recruit != null ? PersonView.Of(recruit) : default;
     }
 
     // 名将：武将、在世、本国或本帝国、没统别的军；档位高、功业多的在先
-    private static PersonView PickFamous(Kingdom kingdom, Empire empire, long heir)
+    private static PersonView PickFamous(Kingdom kingdom, Empire empire, long heir, long except)
     {
         PersonView best = default;
         float bestScore = float.MinValue;
@@ -366,7 +368,7 @@ public static partial class CorpsSystem
             // 功高震主被罢官、告老的，冷却里不再起用(见 ThroneSuspicion)
             if (Barred(record)) continue;
             PersonView person = FamousTalentSystem.ViewOf(record);
-            if (!Eligible(kingdom, person, empireWide: true, heir)) continue;
+            if (person.Identity?.id == except || !Eligible(kingdom, person, empireWide: true, heir)) continue;
             float score = (int)record.rank * 10000f + record.fame;
             if (score <= bestScore || Banned(kingdom, person)) continue;
             best = person;
@@ -376,12 +378,12 @@ public static partial class CorpsSystem
     }
 
     // 本国武官(地图上的在任武职)、宗室、驻地与都城的世家子弟：成年、在本国，武略高的在先(同等的男子在先、名望高的在先)
-    private static PersonView PickKin(Kingdom kingdom, Empire empire, City home, long heir)
+    private static PersonView PickKin(Kingdom kingdom, Empire empire, City home, long heir, long except)
     {
         var pool = new Dictionary<long, PersonView>();
         void Consider(PersonView person)
         {
-            if (person.Identity == null || pool.ContainsKey(person.Identity.id)) return;
+            if (person.Identity == null || person.Identity.id == except || pool.ContainsKey(person.Identity.id)) return;
             if (Eligible(kingdom, person, empireWide: false, heir)) pool[person.Identity.id] = person;
         }
         // 族里的人：妃嫔不挑；男子为主的宗族(华夏宗法等)只挑男子
