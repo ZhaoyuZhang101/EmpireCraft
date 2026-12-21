@@ -28,6 +28,8 @@ public sealed class TerritoryLabelStyle
     public float territory_padding = 0.82f;
     public int min_font_size = 3;
     public int max_font_size = 512;
+    // 字在屏幕上至少这么高(像素，按 900 高的屏幕算；0 不限)：地盘太小装不下的，平着写在地盘上头(AI 势力图层上先打、提防的小国)
+    public float least_pixels;
     public FontStyle font_style = FontStyle.Normal;
     public bool rich_text;
     public bool use_gold_gradient;
@@ -1065,6 +1067,7 @@ public static class TerritoryLabelRenderer
         private Image _leading_icon;
         public Kingdom realm;
         private AiRulerBadge _ai_badge;
+        private AiRealmMark _ai_mark;
         private TerritoryLabelGoldGradient _gold_gradient;
         private TerritoryLabelOutline _outline, _rim;
         private int _source_signature;
@@ -1467,7 +1470,10 @@ public static class TerritoryLabelRenderer
             float scale = TerritoryLabelProjection.FitScale(availableWidth, availableHeight,
                 _reference_width, _reference_height, style.size_multiplier, style.max_font_size,
                 outlineDistance);
-            float visibility = TerritoryLabelProjection.Visibility(scale, style.min_font_size);
+            float least = style.least_pixels * Screen.height / 900f / (TerritoryLabelProjection.ReferenceFontSize * canvasScale);
+            bool lifted = scale > 0f && scale < least;
+            if (lifted) scale = least;
+            float visibility = lifted ? 1f : TerritoryLabelProjection.Visibility(scale, style.min_font_size);
             if (visibility <= 0f) { Hide(); return; }
             float renderedFontPixels = scale * TerritoryLabelProjection.ReferenceFontSize * canvasScale;
             bool displayCultureLock = showCultureLock && (fullyOpaque || renderedFontPixels >= 14f);
@@ -1517,8 +1523,10 @@ public static class TerritoryLabelRenderer
                 _sub_outline.effectDistance = _outline.effectDistance;
             }
 
-            float rotation = Mathf.Atan2(alongDelta.y, alongDelta.x) * Mathf.Rad2Deg;
-            float arcHeight = Mathf.Abs(_placement.curvature) * _reference_width * scale * canvasScale;
+            float rotation = lifted ? 0f : Mathf.Atan2(alongDelta.y, alongDelta.x) * Mathf.Rad2Deg;
+            float curvature = lifted ? 0f : _placement.curvature;
+            if (lifted) centerScreen.y += (Mathf.Min(availableWidth, availableHeight) + _reference_height * scale) * canvasScale * 0.5f;
+            float arcHeight = Mathf.Abs(curvature) * _reference_width * scale * canvasScale;
             float widthPixels = _reference_width * scale * canvasScale + outlineDistance * 2f;
             if (displayCultureLock)
                 widthPixels += lockReferenceSize * scale * canvasScale * 1.45f;
@@ -1568,13 +1576,15 @@ public static class TerritoryLabelRenderer
             rect.localScale = new Vector3(scale * _raster_factor, scale * _raster_factor, 1f);
             TerritoryLabelArc arc = _text.GetComponent<TerritoryLabelArc>() ??
                                     _text.gameObject.AddComponent<TerritoryLabelArc>();
-            arc.Configure(_placement.curvature);
+            arc.Configure(curvature);
             UpdateCultureLockBadge(displayCultureLock, lockReferenceSize / _raster_factor,
                 (fullyOpaque ? 1f : 0.78f) * visibility * screenCoverageVisibility);
             UpdateLeadingIcon(displayIcon, icon, iconReferenceSize / _raster_factor,
                 (fullyOpaque ? 1f : 0.9f) * visibility * screenCoverageVisibility);
             AiRulerBadge.OnLabel(ref _ai_badge, rect, realm, _reference_height / _raster_factor,
-                _placement.curvature * _reference_width * 0.5f / _raster_factor, scale * _raster_factor * canvasScale, visibility * screenCoverageVisibility);
+                curvature * _reference_width * 0.5f / _raster_factor, scale * _raster_factor * canvasScale, visibility * screenCoverageVisibility);
+            AiRealmMark.OnLabel(ref _ai_mark, rect, realm, _reference_width / _raster_factor, _reference_height / _raster_factor,
+                scale * _raster_factor * canvasScale, visibility * screenCoverageVisibility);
             if (ignoreOverlap) rect.SetAsLastSibling();
             if (!_text.gameObject.activeSelf) _text.gameObject.SetActive(true);
             _text.enabled = true;

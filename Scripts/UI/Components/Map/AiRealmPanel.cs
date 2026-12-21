@@ -12,11 +12,18 @@ using UnityEngine.UI;
 
 namespace EmpireCraft.Scripts.UI.Components;
 
-// AI 势力图层开着时右边的侧栏(参考稿 ai_map04)：所看之国的各档城数、几国都交 AI 时点选看哪一国、历次议政时的城数走势
+// AI 势力图层开着时右边的一张图例卡(参考稿 ai_clean01，用户 2026-12-21 "减少文字尽量用图例"，原先是三张)：
+// 顶上点国徽换看哪一国、势力内几座城；议过两回政以上的画城数走势；下面图例，色块同地图上的地色与界线，后面列是哪几国。
+// 没有的档不列；别国就是压暗的那些，也不列
 public static class AiRealmPanel
 {
-    private const float RefWidth = 1600f, RefHeight = 900f, Wide = 300f, Zoom = 1.35f, Gap = 8f, RefreshSeconds = 1f;
-    private const int MostPoints = 16;
+    private const float RefWidth = 1600f, RefHeight = 900f, Wide = 240f, Zoom = 1.35f, RefreshSeconds = 1f, Row = 36f, Edge = 10f;
+    // 国旗高是宽的几成(见 Pane.Flag)
+    private const float FlagTall = 86f / 120f;
+    private const int MostPoints = 16, MostFlags = 4, RowFlags = 4;
+    // 图例从上到下的次序，各档色块里的图标(本国与附庸这些靠颜色，不加)
+    private static readonly int[] Order =
+        { AiRealmMap.Self, AiRealmMap.Vassal, AiRealmMap.Tribute, AiRealmMap.Ally, AiRealmMap.First, AiRealmMap.Guard, AiRealmMap.Spare };
 
     private static GameObject _root;
     private static RectTransform _host;
@@ -26,7 +33,9 @@ public static class AiRealmPanel
     // 每帧(AiRuler.Tick 调)
     public static void Tick()
     {
-        bool show = AiRealmMap.Active && AiRealmMap.Focus != null && !ScrollWindow.isWindowActive() && !FullScreen.IsOpen;
+        bool show = AiRealmMap.Active;
+        if (show) AiRealmMap.Settle();
+        show = show && AiRealmMap.Focus != null && !ScrollWindow.isWindowActive() && !FullScreen.IsOpen;
         if (!show)
         {
             if (_root != null && _root.activeSelf) _root.SetActive(false);
@@ -44,16 +53,20 @@ public static class AiRealmPanel
         if (key != _drawn) Draw(key);
     }
 
-    // 牌上的数变没变(变了才重画)
+    // 卡上的东西变没变(变了才重画)
     private static string Key()
     {
         Kingdom focus = AiRealmMap.Focus;
-        string counts = string.Join(",", Enumerable.Range(0, AiRealmMap.Kinds.Length).Select(AiRealmMap.Count));
-        AiRulerSeat seat = Seat(focus);
-        return focus.id + "|" + focus.GetKingdomName() + "|" + counts + "|" + AiRealmMap.Realms().Count + "|" + (seat?.decisions.Count ?? 0) + "|" + LM.Get("ai_realm_panel");
+        string kinds = string.Join(",", Order.Select(kind => AiRealmMap.Count(kind) + ":" + string.Join("+", AiRealmMap.RealmsOf(kind).Take(RowFlags + 1).Select(realm => realm.id))));
+        return focus.id + "|" + focus.GetKingdomName() + "|" + kinds + "|" + string.Join(",", AiRealmMap.Realms().Select(realm => realm.id)) + "|" +
+               (Seat(focus)?.decisions.LastOrDefault()?.at ?? 0d) + "|" + (Assault(focus)?.id ?? -1L) + "|" + LM.Get("ai_realm_kind_self");
     }
 
     private static AiRulerSeat Seat(Kingdom realm) => AiRulerBook.Seats.FirstOrDefault(seat => seat.kingdom == realm?.id);
+
+    // 主攻的是哪一国(地图上不画军令箭头时图例也不列)
+    private static Kingdom Assault(Kingdom focus) =>
+        ScribeSettings.Current.ai_map_orders && focus.hasEnemies() && CorpsCommandSystem.AttackCity(focus) is { } target && target.data != null && !target.isRekt() ? target.kingdom : null;
 
     private static void Ensure()
     {
@@ -81,87 +94,139 @@ public static class AiRealmPanel
         _drawn = key;
         for (int i = _host.childCount - 1; i >= 0; i--) Object.Destroy(_host.GetChild(i).gameObject);
         Kingdom focus = AiRealmMap.Focus;
-        float y = 0f;
-        y += Legend(focus, y) + Gap;
-        List<Kingdom> realms = AiRealmMap.Realms();
-        if (realms.Count > 1) y += Chooser(focus, realms, y) + Gap;
-        y += Trend(focus, y);
-        _host.sizeDelta = new Vector2(Wide * Pane.K, y * Pane.K);
-    }
+        Kingdom assault = Assault(focus);
+        List<int> rows = Order.Where(kind => kind == AiRealmMap.Self || AiRealmMap.Count(kind) > 0).ToList();
+        List<float> trend = Seat(focus)?.decisions.Select(made => (float)made.cities).Where(cities => cities > 0f).ToList() ?? new List<float>();
+        if (trend.Count > MostPoints) trend = trend.Skip(trend.Count - MostPoints).ToList();
+        float curve = trend.Count >= 2 ? 44f : 0f, legend = 50f + curve + 10f;
+        float tall = legend + (rows.Count + (assault != null ? 1 : 0)) * Row + 6f;
 
-    private static Pane Card(float y, float tall, string title, string icon, string right = null)
-    {
-        Pane card = Pane.Create(_host, 0f, y, Wide, tall, "Card").Style(ShellStyle.Card);
+        Pane card = Pane.Create(_host, 0f, 0f, Wide, tall, "Card").Style(ShellStyle.Card);
         card.Paint.raycastTarget = true;
         card.Outline(0f, 0f, Wide, tall, ShellColors.Brass);
-        Pane head = card.Sub(2f, 2f, Wide - 4f, 34f, "Head").Style(ShellStyle.Header);
-        head.Icon(icon, 6f, 4f, 26f);
-        head.Text(title, 38f, 0f, Wide - 120f, 34f, ShellColors.Cream, 16f);
-        if (right != null) head.Text(right, Wide - 120f, 0f, 108f, 34f, ShellColors.Gold, 14f, TextAnchor.MiddleRight);
-        return card;
-    }
-
-    // 图例：一档一行，色块、名目、几座城；没有的档不列
-    private static float Legend(Kingdom focus, float y)
-    {
-        var rows = Enumerable.Range(0, AiRealmMap.Kinds.Length).Where(kind => kind == 0 || kind < AiRealmMap.Kinds.Length - 1 && AiRealmMap.Count(kind) > 0).ToList();
-        float tall = 44f + rows.Count * 26f + 8f;
-        Pane card = Card(y, tall, string.Format(LM.Get("ai_realm_panel"), focus.GetKingdomName()), "ai_mark", string.Format(LM.Get("ai_realm_sway"), AiRealmMap.Sway()));
-        card.Flag(focus, Wide - 34f, 44f, 26f, () => KingdomOverviewWindow.Open(focus, KingdomOverviewWindow.AiRule));
-        float at = 44f;
+        Head(card, focus);
+        if (curve > 0f)
+        {
+            card.Curve(Edge, 50f, Wide - Edge * 2f, curve, trend, trend[trend.Count - 1] >= trend[0] ? ShellColors.Green : ShellColors.Red);
+            card.Hit(Edge, 50f, Wide - Edge * 2f, curve, null, LM.Get("ai_realm_trend"), trend[0] + " › " + trend[trend.Count - 1]);
+        }
+        card.Fill(Edge, legend - 6f, Wide - Edge * 2f, 2f, ShellColors.Rule);
+        float at = legend;
         foreach (int kind in rows)
         {
-            Color32 color = AiRealmMap.ColorOf(focus, kind).getColor().getColorMain();
-            color.a = 255;
-            card.Fill(12f, at + 5f, 26f, 16f, color);
-            card.Outline(12f, at + 5f, 26f, 16f, ShellColors.Hex(0x1C140C), 1f);
-            card.Text(LM.Get("ai_realm_kind_" + AiRealmMap.Kinds[kind]), 46f, at, 150f, 26f, ShellColors.Text, 15f);
-            card.Text(AiRealmMap.Count(kind).ToString(), 190f, at, 64f, 26f, ShellColors.Gold, 15f, TextAnchor.MiddleRight);
-            at += 26f;
+            Swatch(card, focus, kind, at);
+            float named = Name(card, LM.Get("ai_realm_kind_" + AiRealmMap.Kinds[kind]), at);
+            if (kind != AiRealmMap.Self) Flags(card, AiRealmMap.RealmsOf(kind), at, named);
+            at += Row;
         }
-        return tall;
+        if (assault != null)
+        {
+            Arrow(card, AiRealmMap.ColorOf(focus, AiRealmMap.Self).getColor().getColorMain(), at);
+            Flags(card, new List<Kingdom> { assault }, at, Name(card, LM.Get("ai_realm_assault"), at));
+        }
+        _host.sizeDelta = new Vector2(Wide * Pane.K, tall * Pane.K);
     }
 
-    // 看哪一国：一国一行，点了换着看
-    private static float Chooser(Kingdom focus, List<Kingdom> realms, float y)
+    // 色块后的名目；答字写到哪里为止
+    private static float Name(Pane card, string text, float y)
     {
-        float tall = 44f + realms.Count * 34f + 6f;
-        Pane card = Card(y, tall, LM.Get("ai_realm_choose"), "eye");
-        float at = 44f;
-        foreach (Kingdom realm in realms)
+        float wide = Pane.TextWidth(text, 15f) + 4f;
+        card.Text(text, 56f, y, wide, Row, ShellColors.Cream, 15f);
+        return 56f + wide;
+    }
+
+    // 顶上：各 AI 执政之国的国徽，眼下看的那国带名字；右边势力内(本国连附庸、朝贡)几座城
+    private static void Head(Pane card, Kingdom focus)
+    {
+        List<Kingdom> realms = AiRealmMap.Realms();
+        string cities = AiRealmMap.Sway().ToString();
+        float right = Pane.TextWidth(cities, 20f) + 14f, x = 8f, limit = Wide - right;
+        // 多了只列得下的几枚，眼下看的总在
+        List<Kingdom> shown = realms.Take(MostFlags).ToList();
+        if (!shown.Contains(focus)) shown[shown.Count - 1] = focus;
+        float name = Mathf.Min(Pane.TextWidth(focus.GetKingdomName(), 16f) + 8f, Mathf.Max(30f, limit - x - shown.Count * 38f - 6f));
+        foreach (Kingdom realm in shown)
         {
             bool on = realm == focus;
-            Pane row = card.Sub(8f, at, Wide - 16f, 30f, "Realm").Style(on ? ShellStyle.CellOn : ShellStyle.Cell);
-            row.Flag(realm, 4f, 3f, 24f);
-            row.Text(realm.GetKingdomName(), 36f, 0f, Wide - 110f, 30f, on ? ShellColors.Cream : ShellColors.Text, 15f);
-            row.Text(realm.cities.Count.ToString(), Wide - 80f, 0f, 56f, 30f, ShellColors.Gold, 14f, TextAnchor.MiddleRight);
+            float wide = on ? 34f + name : 34f;
+            Pane tab = card.Sub(x, 8f, wide, 34f, "Realm").Style(on ? ShellStyle.CellOn : ShellStyle.Cell);
+            tab.Flag(realm, 4f, (34f - 26f * FlagTall) / 2f, 26f);
+            if (on) tab.Text(realm.GetKingdomName(), 33f, 0f, name, 34f, ShellColors.Gold, 16f);
             Kingdom pick = realm;
-            row.Hit(0f, 0f, Wide - 16f, 30f, () =>
+            tab.Hit(0f, 0f, wide, 34f, () =>
             {
-                AiRealmMap.SetFocus(pick);
+                if (on) KingdomOverviewWindow.Open(pick, KingdomOverviewWindow.AiRule);
+                else AiRealmMap.SetFocus(pick);
                 _drawn = "";
                 _checkAt = 0f;
-            });
-            at += 34f;
+            }, realm.GetKingdomName(), LM.Get(on ? "ai_realm_click_open" : "ai_realm_click_focus"));
+            x += wide + 4f;
         }
-        return tall;
+        card.Text(cities, Wide - right - 2f, 8f, right - 8f, 34f, ShellColors.Gold, 20f, TextAnchor.MiddleRight);
+        card.Hit(Wide - right, 8f, right, 34f, null, LM.Get("ai_realm_cities"), string.Format(LM.Get("ai_realm_sway"), cities));
     }
 
-    // 势力消长：历次议政时的城数
-    private static float Trend(Kingdom focus, float y)
+    // 色块：地色与界线同地图上一样，不犯的是虚线框
+    private static void Swatch(Pane card, Kingdom focus, int kind, float y)
     {
-        List<float> values = Seat(focus)?.decisions.Select(made => (float)made.cities).Where(cities => cities > 0f).ToList() ?? new List<float>();
-        if (values.Count > MostPoints) values = values.Skip(values.Count - MostPoints).ToList();
-        const float tall = 44f + 92f;
-        string right = values.Count >= 2 ? values[0] + " › " + values[values.Count - 1] : null;
-        Pane card = Card(y, tall, LM.Get("ai_realm_trend"), "list_rows", right);
-        if (values.Count < 2)
+        const float x = Edge, wide = 36f, tall = 22f;
+        float top = y + (Row - tall) / 2f;
+        Color32 fill = AiRealmMap.ColorOf(focus, kind).getColor().getColorMain(), line = AiRealmMap.LineOf(kind);
+        fill.a = 255;
+        card.Fill(x, top, wide, tall, fill);
+        if (!AiRealmMap.Dashed(kind)) card.Outline(x, top, wide, tall, line);
+        else
         {
-            card.Text(LM.Get("ai_realm_trend_none"), 12f, 44f, Wide - 24f, 80f, ShellColors.Muted, 14f, TextAnchor.MiddleCenter);
-            return tall;
+            for (float at = 0f; at < wide; at += 8f)
+            {
+                card.Fill(x + at, top, 5f, 2f, line);
+                card.Fill(x + at, top + tall - 2f, 5f, 2f, line);
+            }
+            for (float at = 0f; at < tall; at += 8f)
+            {
+                card.Fill(x, top + at, 2f, 5f, line);
+                card.Fill(x + wide - 2f, top + at, 2f, 5f, line);
+            }
         }
-        card.Curve(12f, 50f, Wide - 24f, 74f, values, values[values.Count - 1] >= values[0] ? ShellColors.Green : ShellColors.Red);
-        return tall;
+        string icon = kind switch { AiRealmMap.Ally => "hands", AiRealmMap.First => "swords", AiRealmMap.Guard => "shield", _ => "" };
+        if (icon.Length > 0) card.Icon(icon, x + (wide - 18f) / 2f, top + 2f, 18f);
+    }
+
+    // 主攻箭头的样子：本国色、金边
+    private static void Arrow(Pane card, Color32 ink, float y)
+    {
+        float middle = y + Row / 2f;
+        Color32 gold = AiRealmMap.LineOf(AiRealmMap.Self);
+        ink.a = 255;
+        card.Fill(Edge, middle - 5f, 24f, 10f, gold);
+        for (int i = 0; i < 7; i++) card.Fill(Edge + 22f + i * 2f, middle - 12f + i * 2f, 2f, 24f - i * 4f <= 0f ? 2f : 24f - i * 4f, gold);
+        card.Fill(Edge + 2f, middle - 3f, 22f, 6f, ink);
+        for (int i = 0; i < 4; i++) card.Fill(Edge + 24f + i * 2f, middle - 8f + i * 2f, 2f, 16f - i * 4f <= 0f ? 2f : 16f - i * 4f, ink);
+    }
+
+    // 一行后面的国徽，多了写还有几国；点国徽镜头过去
+    private static void Flags(Pane card, List<Kingdom> realms, float y, float from)
+    {
+        float x = Wide - Edge;
+        int room = Mathf.Clamp(Mathf.FloorToInt((x - from) / 26f), 1, RowFlags), shown = realms.Count > room ? Mathf.Max(1, room - 1) : realms.Count;
+        if (realms.Count > shown)
+        {
+            string more = "+" + (realms.Count - shown);
+            float wide = Pane.TextWidth(more, 14f) + 4f;
+            x -= wide;
+            card.Text(more, x, y, wide, Row, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+            card.Hit(x, y, wide, Row, null, LM.Get("ai_realm_kind_" + AiRealmMap.Kinds[AiRealmMap.KindOf(realms[0])]),
+                string.Join(LM.Get("list_separator"), realms.Skip(shown).Select(realm => realm.GetKingdomName())));
+        }
+        for (int i = shown - 1; i >= 0; i--)
+        {
+            Kingdom realm = realms[i];
+            x -= 26f;
+            card.Flag(realm, x, y + (Row - 24f * FlagTall) / 2f, 24f, () =>
+            {
+                if (realm?.data != null && !realm.isRekt() && realm.hasCapital()) World.world.locatePosition(realm.capital.city_center);
+            });
+        }
     }
 }
 #endif

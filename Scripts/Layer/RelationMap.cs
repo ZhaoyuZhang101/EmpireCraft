@@ -147,7 +147,7 @@ public static class RelationMap
     {
         // 方块画法(平滑国界关着时)：一国一档
         RadianceLayers.Configure(asset, city => RadianceLayers.Shown(city) && TryGet(city.kingdom, out Entry entry)
-            ? (city.kingdom.id.ToString(), entry.color) : (null, null), TooltipType);
+            ? (city.kingdom.id.ToString(), entry.color) : (null, null), TooltipType, smooth: false);
         asset.check_cursor_highlight = (MetaZoneHighlightAction)((meta, tile, highlight) =>
         {
             Kingdom hovered = tile?.zone?.city?.kingdom;

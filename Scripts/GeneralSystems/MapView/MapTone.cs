@@ -31,9 +31,11 @@ public static class MapTone
     }
 
     // 色块内部：同上，纯净地图下再浓一些，不让地形透得太多
-    public static Color32 NationFill(Color32 color, float shift = 0f)
+    public static Color32 NationFill(Color32 color, float shift = 0f) => Solid(Nation(color, shift));
+
+    // 图例上的颜色：原样，只在纯净地图下浓一些
+    public static Color32 Solid(Color32 fill)
     {
-        Color32 fill = Nation(color, shift);
         if (fill.a > 0 && PureMapMode.Enabled && fill.a < NationAlpha) fill.a = NationAlpha;
         return fill;
     }

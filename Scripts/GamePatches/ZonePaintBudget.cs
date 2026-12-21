@@ -161,6 +161,7 @@ public class ZonePaintBudget : GamePatch
     {
         if (__instance._redraw_timer != RedrawInterval && _roundChecks == 0) return;
         _lastRoundFrame = Time.frameCount;
+        SmoothBorders.SweepResidue(__instance, _roundDeferredView == 0 && _layerPendingCount == 0);
         if (!Active) return;
         SmoothBorders.LayerRoundEnd(Round, ReferenceEquals(__instance._mode_asset, World.world?.getCachedMapMetaAsset()),
             _roundDeferredView, _layerPendingCount);

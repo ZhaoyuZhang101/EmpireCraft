@@ -53,6 +53,9 @@ public static class BoatMarkerRenderer
         });
     }
 
+    // AI 势力图层上船都收起
+    private static bool Quiet => EmpireCraft.Scripts.Layer.AiRealmMap.Active;
+
     private static bool Visible(Vector2 at)
     {
         WorldTile tile = World.world.GetTile((int)at.x, (int)at.y);
@@ -61,7 +64,7 @@ public static class BoatMarkerRenderer
 
     private static void DrawBoats(QuantumSpriteAsset pAsset)
     {
-        if (!BoatLedger.Active || World.world == null || BoatLedger.All.Count == 0) return;
+        if (!BoatLedger.Active || Quiet || World.world == null || BoatLedger.All.Count == 0) return;
         double now = World.world.getCurWorldTime();
         Vector3 rotation = Vector3.zero;
         Color white = Color.white;
@@ -128,7 +131,7 @@ public static class BoatMarkerRenderer
     // 远景：商船画原版小船标记(同原版 QuantumSpriteLibrary.drawBoatIcons)
     private static void DrawMarks(QuantumSpriteAsset pAsset)
     {
-        if (!BoatLedger.Active || World.world == null || BoatLedger.All.Count == 0 ||
+        if (!BoatLedger.Active || Quiet || World.world == null || BoatLedger.All.Count == 0 ||
             !PlayerConfig.optionBoolEnabled("marks_boats")) return;
         _markSmall ??= SpriteTextureLoader.getSprite("civ/icons/minimap_boat_small");
         if (_markSmall == null) return;

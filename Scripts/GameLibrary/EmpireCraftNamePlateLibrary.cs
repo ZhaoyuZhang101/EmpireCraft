@@ -816,36 +816,15 @@ public static class EmpireCraftNamePlateLibrary
         AssetManager.nameplates_library.map_modes_nameplates[assetRelation.map_mode] = assetRelation;
         AssetManager.nameplates_library.dict["plate_relation"] = assetRelation;
 
-        // AI 势力图层：各国挂国名，名字前标对所看之国是哪一档(见 AiRealmMap.Plates)
+        // AI 势力图层：只写国名，不挂牌子(见 RenderAiRealmLayer)
         NameplateAsset assetAiRealm = new NameplateAsset
         {
             id = "plate_ai_realm",
             path_sprite = "ui/nameplates/nameplate_kingdom",
             map_mode = MetaTypeExtension.AiRealm,
-            padding_left = 26,
-            padding_right = 8,
-            padding_top = -2,
-            banner_only_mode_scale = 2.5f,
             action_main = (manager, asset) =>
             {
-                if (!IsNameplateReady) return;
-                TerritoryLabelRenderer.HideAll();
-                int shown = 0;
-                foreach ((Kingdom kingdom, EmpireCraft.Scripts.Layer.RadianceMapColor color, string text, int priority) in
-                         EmpireCraft.Scripts.Layer.AiRealmMap.Plates().OrderByDescending(plate => plate.priority))
-                {
-                    if (!isWithinCamera(kingdom.capital.city_center)) continue;
-                    if (shown++ >= asset.max_nameplate_count) break;
-                    NameplateText plate = manager.prepareNext(asset, kingdom);
-                    ShowTextForCity(plate, kingdom.capital, text, color.getColor(), null, priority);
-                    plate.nano_object = kingdom;
-                    plate._show_banner_kingdom = true;
-                    if (plate._banner_kingdoms != null)
-                    {
-                        plate._banner_kingdoms.gameObject.SetActive(true);
-                        plate._banner_kingdoms.load(kingdom);
-                    }
-                }
+                if (IsNameplateReady) RenderAiRealmLayer();
             }
         };
         AssetManager.nameplates_library.map_modes_nameplates[assetAiRealm.map_mode] = assetAiRealm;
@@ -1636,6 +1615,27 @@ public static class EmpireCraftNamePlateLibrary
                 withWilderness: true, realm: kingdom);
         }
         TerritoryLabelRenderer.EndFrame();
+    }
+
+    // AI 势力图层：国名写法同国家图层，字色随档(见 UI.Components.AiRealmNames)；别国只写几个大的，悬停哪国写哪国
+    private static void RenderAiRealmLayer()
+    {
+#if !EC_SERVER
+        using var timing = FrameProfiler.Measure("铭牌·交国名");
+        Kingdom hovered = AiRealmMap.SeatOf(GetHoveredKingdom());
+        TerritoryLabelRenderer.BeginFrame(MetaTypeExtension.AiRealm);
+        foreach (Kingdom kingdom in World.world.kingdoms)
+        {
+            if (!IsRenderableKingdom(kingdom) || AiRealmMap.SeatOf(kingdom) != kingdom || kingdom != hovered && !AiRealmMap.Named(kingdom)) continue;
+            KingdomPlate plate = PlateOf(kingdom);
+            // 不带第二行小字(宗主、朝贡)：是哪一档看地色
+            IEnumerable<City> cities = CommandAreaSystem.MapMembers(kingdom)?.Where(member => IsRenderableKingdom(member) && AiRealmMap.SeatOf(member) == kingdom)
+                .SelectMany(member => member.cities) ?? kingdom.cities;
+            TerritoryLabelRenderer.SubmitCities($"ai-realm:{kingdom.id}", plate.EmpireName ?? GetSafeKingdomName(kingdom), cities,
+                AiRealmNames.StyleOf(AiRealmMap.KindOf(kingdom)), kingdom == hovered, sealFont: plate.Seal, withWilderness: true, realm: kingdom);
+        }
+        TerritoryLabelRenderer.EndFrame();
+#endif
     }
 
     // 兼镇合挂的那一块；凑不成兼镇返回 false

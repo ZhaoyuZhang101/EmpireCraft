@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Layer;
 using UnityEngine;
 
@@ -22,7 +23,11 @@ public static partial class SmoothBorders
     private static float _toneAt = -100f;
 
     // 眼下的图层是按各方国色画的(不是热力图)
-    internal static bool Toned => World.world?.getCachedMapMetaAsset() is MetaTypeAsset layer && Smoothable(layer);
+    internal static bool Toned => World.world?.getCachedMapMetaAsset() is MetaTypeAsset layer && Smoothable(layer) && !LegendColored(layer);
+
+    // 颜色就是图例上的几色(热力图、AI 势力)：照原样涂，不压暗、不错开明暗，图上的颜色同图例对得上
+    private static bool LegendColored(MetaTypeAsset layer) =>
+        layer != null && (layer.map_mode == MetaTypeExtension.AiRealm || LegendLayers.Owns(layer));
 
     private static float ToneShift(IMetaObject meta) =>
         meta != null && OwnerTones.TryGetValue(meta, out int step) ? ToneSteps[step] : 0f;
@@ -34,7 +39,8 @@ public static partial class SmoothBorders
         IMetaObject meta = DisplayMeta(zone);
         ColorAsset color = SafeColor(meta);
         if (color == null) return false;
-        tint = MapTone.Nation(color.getColorBorderInsideAlpha32(), ToneShift(meta));
+        tint = color.getColorBorderInsideAlpha32();
+        if (!LegendColored(World.world?.getCachedMapMetaAsset())) tint = MapTone.Nation(tint, ToneShift(meta));
         return true;
     }
 
@@ -51,6 +57,7 @@ public static partial class SmoothBorders
     private static void SeparateTones(bool repaint)
     {
         _toneAt = Time.unscaledTime;
+        if (LegendColored(_canvasLayer)) return;
         TonePairs.Clear();
         ToneNear.Clear();
         for (int zy = 0; zy < _zonesY; zy++)
@@ -237,9 +244,29 @@ public static partial class SmoothBorders
         return false;
     }
 
+    // 界线按档(AI 势力图层)：两方里档高的一侧画自己那一色的线，同档编号靠前的画；虚线的断开处照常涂底色
+    private static bool RankedLine(int owner, int x, int y, out Color32 color)
+    {
+        color = _palEdge[owner];
+        bool mine = false;
+        for (int side = 0; side < 4 && !mine; side++)
+        {
+            int nx = side == 0 ? x + 1 : side == 1 ? x - 1 : x, ny = side == 2 ? y + 1 : side == 3 ? y - 1 : y;
+            if (nx < 0 || ny < 0 || nx >= _canvasW || ny >= _canvasH) continue;
+            int next = ny * _canvasW + nx;
+            if (!Differs(next, owner)) continue;
+            int other = _owner[next];
+            if (other != 0) Palette(other);
+            int rank = _palRank[owner], theirs = other == 0 ? -1 : _palRank[other];
+            mine = rank > theirs || rank == theirs && owner < other;
+        }
+        return mine && (!_palDash[owner] || (x + y) / 3 % 2 == 0);
+    }
+
     // 这一格的界线颜色；返回 false = 界上但线画在对面那一侧
     private static bool BorderLine(int owner, int x, int y, int t, out Color32 color)
     {
+        if (_canvasRanked) return RankedLine(owner, x, y, out color);
         int width = _canvasW, height = _canvasH;
         Empire empire = _canvasGold ? _palEmpire[owner] : null;
         bool front = false, frontLead = false, outer = false, outerLead = false, inner = false, plain = false;

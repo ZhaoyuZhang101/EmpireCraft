@@ -111,8 +111,14 @@ public static partial class SmoothBorders
     // 这一层的重画指纹折进了实际归属、颜色、所属帝国(见 Fingerprint)：全图重画请求只需让下一轮巡检(见 ZonePaintBudget.BeforeDirtyAndClear)
     internal static bool FingerprintCovers(MetaTypeAsset layer) => Smoothable(layer);
 
+    // 按实际控制方画的图层：国家、帝国，以及 AI 势力(各国的地盘同国家图层，只换颜色与界线，见 Layer.AiRealmMap)
     private static bool ControlLayer(MetaTypeAsset layer) =>
-        layer.map_mode == MetaType.Kingdom || layer.map_mode == MetaTypeExtension.Empire;
+        layer.map_mode == MetaType.Kingdom || layer.map_mode == MetaTypeExtension.Empire || layer.map_mode == MetaTypeExtension.AiRealm;
+
+    // 这一档按城池归属画、并进国土的无人区与包住的无主地也补上(见 EnclaveFill、WildernessTerritory)：
+    // 国家、帝国图层只有头一档是，AI 势力图层各档都是
+    internal static bool CityHeld(MetaTypeAsset layer, int option) =>
+        layer != null && ControlLayer(layer) && (option == 0 || layer.map_mode == MetaTypeExtension.AiRealm);
 
     // 某国在国家/帝国图层上的归属：帝国图层取它所属的帝国
     private static IMetaObject RealmMeta(MetaTypeAsset layer, Kingdom kingdom)
@@ -120,7 +126,7 @@ public static partial class SmoothBorders
         if (kingdom?.data == null || kingdom.isRekt()) return null;
         if (layer.map_mode == MetaTypeExtension.Empire && EmpireMembershipService.MapEmpire(kingdom) is Empire empire)
             return empire;
-        return CommandAreaSystem.MapSeat(kingdom);
+        return layer.map_mode == MetaTypeExtension.AiRealm ? EmpireCraft.Scripts.Layer.AiRealmMap.SeatOf(kingdom) : CommandAreaSystem.MapSeat(kingdom);
     }
 
     // 实际控制方：国家、帝国图层上被敌军占着的地算占领方的
@@ -342,7 +348,7 @@ public static partial class SmoothBorders
 
     // 图层归属只看地块所属的城(城市图层；国家、帝国图层的"按城池归属"那一档，见 EnclaveFill：补洞只补没有城的地块)
     private static bool CityKeyed(MetaTypeAsset layer, int option) =>
-        layer.map_mode == MetaType.City || option == 0 && ControlLayer(layer);
+        layer.map_mode == MetaType.City || CityHeld(layer, option) || EmpireCraft.Scripts.Layer.LegendLayers.Owns(layer);
 
     // QuantumSpriteLibrary.colorZones 的前缀：记下这一帧要高亮哪些地块(及其归属)，不画方片。
     // 高亮的地块按城成串传进来：归属只看城的图层上，同一座城的地块只取一次归属
@@ -2291,7 +2297,8 @@ public static partial class SmoothBorders
         if (meta == null) return null;
         try
         {
-            return EmpireCraft.Scripts.Layer.RelationMap.Tint(meta) ?? CustomColorSystem.Of(meta) ?? meta.getColor();
+            return EmpireCraft.Scripts.Layer.RelationMap.Tint(meta) ?? EmpireCraft.Scripts.Layer.AiRealmMap.Tint(meta) ??
+                   EmpireCraft.Scripts.Layer.LegendLayers.Tint(meta) ?? CustomColorSystem.Of(meta) ?? meta.getColor();
         }
         catch
         {
@@ -2319,8 +2326,10 @@ public static partial class SmoothBorders
     private static void ColorsFrom(ColorAsset color, bool clearInside, ref Color32 inside, ref Color32 outside)
     {
         if (color == null) return;
-        inside = clearInside ? new Color32(0, 0, 0, 0) : MapTone.NationFill(color.getColorBorderInsideAlpha32());
-        outside = MapTone.Edge(color.getColorMainSecond32());
+        bool legend = LegendColored(World.world?.getCachedMapMetaAsset());
+        inside = clearInside ? new Color32(0, 0, 0, 0) : legend ? MapTone.Solid(color.getColorBorderInsideAlpha32())
+            : MapTone.NationFill(color.getColorBorderInsideAlpha32());
+        outside = legend ? MapTone.Scale(color.getColorMainSecond32(), 0.5f) : MapTone.Edge(color.getColorMainSecond32());
     }
 
     // 宣战、议和后战线(边框朱红)要变：双方各城的地块重画(WarPatch)；上色缓存按周围几方是否交战取(见 FrontSignature)，

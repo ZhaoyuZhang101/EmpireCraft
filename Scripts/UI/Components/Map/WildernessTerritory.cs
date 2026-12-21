@@ -207,7 +207,7 @@ public static class WildernessTerritory
         if (assets == null) return;
         foreach (MetaTypeAsset asset in assets)
         {
-            if (asset == null || asset.map_mode != MetaType.Kingdom && asset.map_mode != MetaTypeExtension.Empire &&
+            if (asset == null || !SmoothBorders.CityHeld(asset, 0) &&
                 asset.map_mode != MetaTypeExtension.KingdomTitle && asset.map_mode != MetaTypeExtension.Tianxia) continue;
             Layer layer = null;
             foreach (Layer known in Layers)
@@ -236,7 +236,7 @@ public static class WildernessTerritory
             {
                 if (layer.fullHook != null) LogService.LogInfo($"[EmpireCraft][无人区并进国土] 图层 {asset.id} 的归属查询被换过，重新套上");
                 layer.full = full;
-                layer.fullHook = (zone, option) => (option == 0 || layer.titles) && Claimed(layer, zone) is IMetaObject meta ? meta : full(zone, option);
+                layer.fullHook = (zone, option) => (layer.titles || SmoothBorders.CityHeld(asset, option)) && Claimed(layer, zone) is IMetaObject meta ? meta : full(zone, option);
                 LayerHooks.Add(layer.fullHook, full);
                 asset.tile_get_metaobject = layer.fullHook;
             }
@@ -271,7 +271,7 @@ public static class WildernessTerritory
     // 原版画完本图层后补画并进国土的无人区(按城池归属那一档)
     private static void DrawClaimed(Layer layer, MetaTypeAsset asset)
     {
-        if (layer.fill.Count == 0 || !layer.titles && asset.getZoneOptionState() != 0 || asset.isMetaZoneOptionSelectedFluid()) return;
+        if (layer.fill.Count == 0 || !layer.titles && !SmoothBorders.CityHeld(asset, asset.getZoneOptionState()) || asset.isMetaZoneOptionSelectedFluid()) return;
         ZoneCalculator zones = World.world?.zone_calculator;
         if (zones == null) return;
         MetaZoneGetMetaSimple getter = asset.tile_get_metaobject_0;
@@ -335,7 +335,7 @@ public static class WildernessTerritory
         }
         float now = Time.unscaledTime;
         // 城池易手由 Nudge 加急，认领和法理变化由 Version 通知。法理、天下还有自己的图层数据，保留原核对间隔。
-        float interval = shown?.map_mode == MetaType.Kingdom || shown?.map_mode == MetaTypeExtension.Empire
+        float interval = SmoothBorders.CityHeld(shown, 0)
             ? PoliticalFallbackSeconds : RefreshSeconds;
         if (!switched && !regions && now < _next && _next - now <= interval) return;
         _next = now + interval;

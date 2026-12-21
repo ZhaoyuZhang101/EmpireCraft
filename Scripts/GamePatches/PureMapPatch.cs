@@ -122,6 +122,8 @@ public partial class PureMapPatch : GamePatch
 
     private static bool BeforeDrawLights()
     {
+        // AI 势力图层靠地色区分各国，灯光压在上面会冲花
+        if (EmpireCraft.Scripts.Layer.AiRealmMap.Active) return false;
         if (!PureMapMode.Enabled) return true;
         if (!LightsWanted()) return false;
         using var timing = FrameProfiler.Measure("纯净地图·夜景灯光");

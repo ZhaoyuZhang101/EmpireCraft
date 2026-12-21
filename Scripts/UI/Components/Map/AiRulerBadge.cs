@@ -34,6 +34,9 @@ public sealed class AiRulerBadge : MonoBehaviour
 
     public static bool Hovering => _hover != null;
 
+    // 鼠标指着哪一国的徽记(地图上据此亮出它的方略、军令，见 AiRulerMap)
+    public static Kingdom HoverRealm => _hover == null ? null : _hover._realm;
+
     // ───────── 状态 ─────────
     private static AiRulerSeat SeatOf(Kingdom realm) =>
         AiRulerBook.Seats.Count == 0 || realm?.data == null || realm.isRekt() ? null : AiRulerBook.Of(realm) is { active: true } seat ? seat : null;
@@ -106,6 +109,7 @@ public sealed class AiRulerBadge : MonoBehaviour
     // 铭牌(对象池里循环用的)：每次备好牌子时按这块现在是谁家的，挂上或摘掉
     public static void OnPlate(NameplateText plate, Kingdom realm)
     {
+        AiRealmMark.OnPlate(plate, realm);
         AiRulerSeat seat = SeatOf(realm);
         if (seat == null && Plates.Count == 0) return;
         if (!Plates.TryGetValue(plate, out AiRulerBadge badge) || badge == null)

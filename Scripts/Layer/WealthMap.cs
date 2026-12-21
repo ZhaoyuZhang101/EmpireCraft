@@ -148,6 +148,7 @@ public static class WealthMap
             return true;
         };
         asset.click_action_zone = new MetaZoneClickAction((tile, power) => false);
+        LegendLayers.Smooth(asset, (city, mode) => ColorOf(BucketFor(mode, Score(city))));
     }
 
     private static int BucketFor(int mode, float score) => mode == AbsoluteMode ? AbsoluteBucket(score) : Bucket(score);

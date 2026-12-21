@@ -231,9 +231,9 @@ public static class WildernessOverlay
     private static bool Absorbed(TileZone zone)
     {
         if (_look != Look.Fill || _layer == null) return false;
-        bool political = _layer.map_mode == MetaType.Kingdom || _layer.map_mode == MetaTypeExtension.Empire;
+        bool political = SmoothBorders.CityHeld(_layer, 0);
         bool titles = _layer.map_mode == MetaTypeExtension.KingdomTitle || _layer.map_mode == MetaTypeExtension.Tianxia;
-        if (!political && !titles || political && _option != 0) return false;
+        if (!political && !titles || political && !SmoothBorders.CityHeld(_layer, _option)) return false;
         return !_layer.isMetaZoneOptionSelectedFluid() && WildernessTerritory.Claims(zone);
     }
 

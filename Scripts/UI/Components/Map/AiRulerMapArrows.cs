@@ -37,11 +37,18 @@ public sealed class AiRulerMapArrows : ScreenArrowGraphic
 
     public void Add(Vector2 a, Vector2 b, Look look) => _wanted.Add((a, b, look));
 
-    // 弯线正中(挂牌子用)
-    public Vector2 Middle(Vector2 a, Vector2 b, Look look)
+    // 这一点离弯线多远(悬停用)
+    public float Distance(Vector2 a, Vector2 b, Look look, Vector2 point)
     {
         Lay(a, b, look.From, look.Until, look.Head, look.Bend);
-        return At(Length() * 0.5f);
+        float least = float.MaxValue;
+        for (int i = 1; i <= Steps; i++)
+        {
+            Vector2 piece = Path[i] - Path[i - 1];
+            float t = piece.sqrMagnitude <= 0f ? 0f : Mathf.Clamp01(Vector2.Dot(point - Path[i - 1], piece) / piece.sqrMagnitude);
+            least = Mathf.Min(least, (Path[i - 1] + piece * t - point).sqrMagnitude);
+        }
+        return Mathf.Sqrt(least);
     }
 
     public void Flush()

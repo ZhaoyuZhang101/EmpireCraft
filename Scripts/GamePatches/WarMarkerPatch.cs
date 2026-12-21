@@ -55,7 +55,8 @@ public class WarMarkerPatch : GamePatch
         if (!PlayerConfig.optionBoolEnabled("marks_wars")) return;
         QuantumSpriteLibrary._wars_pos_sword_main.Clear();
         QuantumSpriteLibrary._wars_pos_shields_main.Clear();
-        if (World.world.wars.Count == 0) return;
+        // AI 势力图层只画 AI 定的主攻(见 AiRulerMap)
+        if (World.world.wars.Count == 0 || EmpireCraft.Scripts.Layer.AiRealmMap.Active) return;
         Kingdom hovered = null;
         foreach (Kingdom kingdom in World.world.kingdoms)
             if (kingdom.isCursorOver())

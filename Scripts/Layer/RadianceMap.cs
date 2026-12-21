@@ -38,8 +38,9 @@ internal static class RadianceLayers
         city != null && !city.isRekt() && city.data != null && !AncientWarfareCompatibility.OwnsObject(city) &&
         city.kingdom != null && !city.kingdom.wild;
 
+    // smooth：接进平滑国界(见 LegendLayers)；邦交、AI 势力图层按国取归属，另有自己的接法
     public static void Configure(MetaTypeAsset asset, global::System.Func<City, (string key, RadianceMapColor color)> bucketOf,
-        string tooltipType)
+        string tooltipType, bool smooth = true)
     {
         asset.draw_zones = (MetaZoneDrawAction)(meta =>
         {
@@ -91,6 +92,7 @@ internal static class RadianceLayers
             return true;
         };
         asset.click_action_zone = new MetaZoneClickAction((tile, power) => false);
+        if (smooth) LegendLayers.Smooth(asset, (city, _) => bucketOf(city).color);
     }
 }
 

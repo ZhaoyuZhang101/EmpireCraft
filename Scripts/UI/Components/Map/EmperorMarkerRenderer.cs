@@ -151,7 +151,7 @@ public static partial class EmperorMarkerRenderer
         Entries.Clear();
         EdictArrows.Clear();
         Canvas canvas = MapOverlayCanvas.Current;
-        if (PureMapMode.Enabled && World.world?.camera != null && canvas != null && ModClass.EMPIRE_MANAGER != null)
+        if (PureMapMode.Enabled && !AiRealmMap.Active && World.world?.camera != null && canvas != null && ModClass.EMPIRE_MANAGER != null)
         {
             MapOverlayCanvas.Sync();
             Camera camera = World.world.camera;

@@ -7,21 +7,36 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.Layer;
 
-// AI 势力图层(MetaTypeExtension.AiRealm，参考稿 Tasks/ui-mockups/full/ai_map04.png，用户 2026-12-20 认可)：只看一个 AI 执政之国，
-// 本国亮色，附庸与帝国成员淡一层，朝贡国再淡，盟国绿，方略里先打的暗红、提防的暗黄，别国压暗只描国界。
-// 几国都交 AI 时在右边点选看哪一国(见 UI.Components.AiRealmPanel)，或点那一国的地；点所看之国的地打开执政页。
-// 两种显示模式：0 按势力(同档连成一片，别国各描国界)；1 按城市边界
+// AI 势力图层(MetaTypeExtension.AiRealm，参考稿 Tasks/ui-mockups/full/ai_clean01.png，用户 2026-12-21 "减少文字尽量用图例"认可)：
+// 只看一个 AI 执政之国，各国是哪一档只靠地色与界线说，图例在右边(见 UI.Components.AiRealmPanel)：本国国色金边，附庸、朝贡淡，盟国绿，
+// 方略里先打的红、提防的黄、不犯的白虚线边，别国压暗只描细界。地图上只留国名(别国只写几个大的)，先打的名字后跟几格进度。
+// 各国的地盘同国家图层：平滑国界、占领区、并进国土的无人区都一样(见 SmoothBorders.ControlLayer)，只换颜色与界线。
+// 几国都交 AI 时在右边点国徽换看哪一国，或点那一国的地；点所看之国的地打开执政页。
+// 两种显示模式：0 按势力；1 按城市边界(各国境内再描城界)
 public static class AiRealmMap
 {
     public const string TooltipType = "empirecraft_ai_realm";
-    // 各档：本国、附庸、朝贡、盟国、先打、提防、别国
-    public static readonly string[] Kinds = { "self", "vassal", "tribute", "ally", "first", "guard", "other" };
-    private const string AllyHex = "#4F9A5C", FirstHex = "#8E3227", GuardHex = "#8F6A22", OtherHex = "#3F423B";
+    // 各档：本国、附庸、朝贡、盟国、先打、提防、不犯、别国
+    public static readonly string[] Kinds = { "self", "vassal", "tribute", "ally", "first", "guard", "spare", "other" };
+    public const int Self = 0, Vassal = 1, Tribute = 2, Ally = 3, First = 4, Guard = 5, Spare = 6, Other = 7;
+    private const string AllyHex = "#3F7A4C", FirstHex = "#A83A2A", GuardHex = "#966C24", SpareHex = "#2E312A", OtherHex = "#35382F";
     private const float RefreshSeconds = 1.5f;
+    // 别国的国名只写城最多的几个
+    private const int OtherNames = 8;
+
+    // 界线：颜色、哪一档高(两国之间由高的一侧画)、画不画成虚线
+    private static readonly (Color32 line, int rank, bool dash)[] Lines =
+    {
+        (new Color32(236, 200, 104, 255), 8, false), (new Color32(190, 158, 92, 255), 5, false), (new Color32(156, 140, 104, 255), 4, false),
+        (new Color32(124, 192, 138, 255), 3, false), (new Color32(240, 120, 92, 255), 7, false), (new Color32(232, 176, 64, 255), 6, false),
+        (new Color32(222, 212, 184, 255), 2, true), (new Color32(86, 90, 78, 255), 1, false)
+    };
 
     private static readonly Dictionary<Kingdom, int> Kind = new();
+    private static readonly Dictionary<Kingdom, (int done, int want)> Taking = new();
+    private static readonly HashSet<Kingdom> Large = new();
     private static readonly Dictionary<string, RadianceMapColor> Colors = new();
-    private static readonly int[] Counts = new int[7];
+    private static readonly int[] Counts = new int[8];
     private static long _focus = -1L;
     // 上回重算时看的那一国(着色逐城问，不再每城挑一遍)
     private static Kingdom _shown;
@@ -29,8 +44,9 @@ public static class AiRealmMap
     private static float _builtAt = -100f;
     private static int _activeFrame = -1;
     private static bool _active;
-    // 上回各国分档的指纹：变了(开战、称臣、换了方略)才让色块重画
+    // 上回各国分档的指纹：变了(开战、称臣、换了方略)才让色块重画；画布接手时它自己看得出变动，不用叫(见 Settle)
     private static long _print;
+    private static bool _stale;
 
     public static bool Active
     {
@@ -68,7 +84,16 @@ public static class AiRealmMap
     public static void Redraw()
     {
         _builtAt = -100f;
-        if (Active) World.world?.zone_calculator?.dirtyAndClear();
+        _stale = true;
+    }
+
+    // 每帧(AiRealmPanel.Tick 调)：分档变了，原版画法(平滑国界关着)的地块要叫它重画。分档是着色途中现算的，那时不能清
+    public static void Settle()
+    {
+        Refresh();
+        if (!_stale) return;
+        _stale = false;
+        if (Active && !SmoothBorders.CanvasActive) World.world?.zone_calculator?.dirtyAndClear();
     }
 
     private static RadianceMapColor ColorOf(string hex)
@@ -80,22 +105,38 @@ public static class AiRealmMap
 
     private static string Hex(Color color) => "#" + ColorUtility.ToHtmlStringRGB(color);
 
-    // 某一档的颜色：本国取国色，附庸、朝贡往白里淡
+    // 某一档的颜色：本国取国色(同国家图层那样压过)，附庸、朝贡往灰里退
     public static RadianceMapColor ColorOf(Kingdom focus, int kind)
     {
-        Color own = (CustomColorSystem.Of(focus) ?? focus.getColor())?.getColorMain() ?? Color.white;
+        Color own = MapTone.Nation((Color32)((CustomColorSystem.Of(focus) ?? focus?.getColor())?.getColorMain() ?? Color.white));
         own.a = 1f;
         return ColorOf(kind switch
         {
-            0 => Hex(own),
-            1 => Hex(Color.Lerp(own, Color.white, 0.3f)),
-            2 => Hex(Color.Lerp(Color.Lerp(own, Color.gray, 0.35f), Color.white, 0.45f)),
-            3 => AllyHex,
-            4 => FirstHex,
-            5 => GuardHex,
+            Self => Hex(own),
+            Vassal => Hex(Color.Lerp(own, new Color(0.32f, 0.32f, 0.29f), 0.4f)),
+            Tribute => Hex(Color.Lerp(own, new Color(0.3f, 0.3f, 0.27f), 0.65f)),
+            Ally => AllyHex,
+            First => FirstHex,
+            Guard => GuardHex,
+            Spare => SpareHex,
             _ => OtherHex
         });
     }
+
+    // 平滑国界取色(见 SmoothBorders.SafeColor)：这个图层上各国按档涂
+    public static ColorAsset Tint(IMetaObject meta)
+    {
+        if (!Active || meta is not Kingdom kingdom) return null;
+        int kind = KindOf(kingdom);
+        return ColorOf(_shown, kind).getColor();
+    }
+
+    // 平滑国界画界线(见 SmoothBorders.RankedLine)
+    public static (Color32 line, int rank, bool dash) LineOf(Kingdom kingdom) => Lines[KindOf(kingdom)];
+
+    public static Color32 LineOf(int kind) => Lines[kind].line;
+
+    public static bool Dashed(int kind) => Lines[kind].dash;
 
     // 各国对所看之国是哪一档；隔一阵重算
     private static void Refresh()
@@ -109,35 +150,64 @@ public static class AiRealmMap
         if (Time.unscaledTime - _builtAt < RefreshSeconds) return;
         _builtAt = Time.unscaledTime;
         Kind.Clear();
+        Taking.Clear();
+        Large.Clear();
         global::System.Array.Clear(Counts, 0, Counts.Length);
         Kingdom focus = _shown = Focus;
         if (focus == null) return;
-        Kind[focus] = 0;
+        Kind[focus] = Self;
         foreach (Kingdom other in DiplomacyLedger.Dependents(focus))
-            if (Alive(other)) Kind[other] = DiplomacyLedger.RoleKey(other, focus) == "tributary" ? 2 : 1;
+            if (Alive(other)) Kind[other] = DiplomacyLedger.RoleKey(other, focus) == "tributary" ? Tribute : Vassal;
         AiRulerPlan plan = AiRulerBook.PlanOf(focus);
         foreach (Kingdom other in DiplomacyLedger.Realms())
         {
-            if (!Alive(other) || Kind.ContainsKey(other)) continue;
-            if (plan != null && plan.first.Contains(other.id) || focus.isEnemy(other)) Kind[other] = 4;
-            else if (plan != null && plan.guard.Contains(other.id)) Kind[other] = 5;
-            else if (DiplomacyLedger.Allied(focus, other)) Kind[other] = 3;
+            if (Kind.ContainsKey(other)) continue;
+            if (plan != null && plan.first.Contains(other.id) || focus.isEnemy(other)) Kind[other] = First;
+            else if (plan != null && plan.guard.Contains(other.id)) Kind[other] = Guard;
+            else if (DiplomacyLedger.Allied(focus, other)) Kind[other] = Ally;
+            else if (plan != null && plan.spare.Contains(other.id)) Kind[other] = Spare;
         }
+#if !EC_SERVER
+        if (plan != null)
+            foreach (AiRulerStep step in plan.steps)
+                if (step.kind == "take" && !step.done && step.size > 0 && World.world.kingdoms.get(step.target) is { } target && Alive(target))
+                    Taking[target] = (Mathf.RoundToInt(AiRulerCourse.Progress(focus, step).share * step.size), (int)step.size);
+#endif
         foreach (City city in World.world.cities)
-            if (RadianceLayers.Shown(city)) Counts[city.kingdom != null && Kind.TryGetValue(city.kingdom, out int kind) ? kind : 6]++;
+            if (RadianceLayers.Shown(city)) Counts[Kind.TryGetValue(city.kingdom, out int kind) ? kind : Other]++;
+        foreach (Kingdom other in DiplomacyLedger.Realms().Where(other => !Kind.ContainsKey(other) && other.cities.Count > 0)
+                     .OrderByDescending(other => other.cities.Count).ThenBy(other => other.id).Take(OtherNames)) Large.Add(other);
         long print = focus.id;
         foreach (KeyValuePair<Kingdom, int> pair in Kind) print += (pair.Key.id * 7L + 1L) * (pair.Value + 3L);
         foreach (int count in Counts) print = print * 31L + count;
         if (print == _print) return;
         _print = print;
-        if (Active) World.world?.zone_calculator?.dirtyAndClear();
+        _stale = true;
     }
 
     public static int KindOf(Kingdom kingdom)
     {
         Refresh();
-        return kingdom != null && Kind.TryGetValue(kingdom, out int kind) ? kind : 6;
+        return kingdom != null && Kind.TryGetValue(kingdom, out int kind) ? kind : Other;
     }
+
+    // 某一档是哪几国，城多的在前(侧栏图例后面列国徽用)
+    public static List<Kingdom> RealmsOf(int kind)
+    {
+        Refresh();
+        return Kind.Where(pair => pair.Value == kind && Alive(pair.Key)).Select(pair => pair.Key).OrderByDescending(realm => realm.cities.Count)
+            .ThenBy(realm => realm.id).ToList();
+    }
+
+    // 方略定了要打它几城、已得几城；没定的 want 为 0
+    public static (int done, int want) TakingOf(Kingdom kingdom)
+    {
+        Refresh();
+        return kingdom != null && Taking.TryGetValue(kingdom, out (int, int) taking) ? taking : default;
+    }
+
+    // 这一国的国名写不写：有来往的都写，别国只写几个大的
+    public static bool Named(Kingdom kingdom) => KindOf(kingdom) != Other || Large.Contains(kingdom);
 
     // 各档有几座城(侧栏图例用)
     public static int Count(int kind)
@@ -155,12 +225,24 @@ public static class AiRealmMap
         Kingdom focus = _shown;
         if (!Alive(focus)) return (null, null);
         // 别国各国一档：压暗了也看得出国界
-        return (kind == 6 ? "o" + city.kingdom.id : Kinds[kind], ColorOf(focus, kind));
+        return (kind == Other ? "o" + city.kingdom.id : Kinds[kind], ColorOf(focus, kind));
     }
+
+    // 画在谁名下：兼镇合在主镇名下(同国家图层)，两家不是一档的各画各的
+    public static Kingdom SeatOf(Kingdom kingdom)
+    {
+        Kingdom seat = CommandAreaSystem.MapSeat(kingdom);
+        return seat != kingdom && KindOf(seat) != KindOf(kingdom) ? kingdom : seat;
+    }
+
+    private static Kingdom Holder(TileZone zone) => zone?.city is { } city && RadianceLayers.Shown(city) ? SeatOf(city.kingdom) : null;
 
     public static void Configure(MetaTypeAsset asset)
     {
-        RadianceLayers.Configure(asset, BucketOf, TooltipType);
+        RadianceLayers.Configure(asset, BucketOf, TooltipType, smooth: false);
+        // 各国一方，同国家图层(兼镇合在主镇名下)：平滑国界据此接手
+        asset.tile_get_metaobject = (zone, _) => Holder(zone);
+        asset.tile_get_metaobject_0 = asset.tile_get_metaobject_1 = asset.tile_get_metaobject_2 = zone => Holder(zone);
         asset.check_cursor_highlight = (MetaZoneHighlightAction)((meta, tile, highlight) =>
         {
             Kingdom hovered = tile?.zone?.city?.kingdom;
@@ -199,21 +281,7 @@ public static class AiRealmMap
         return true;
     }
 
-    // 铭牌：本国与有来往的各国，名字前标档
-    public static IEnumerable<(Kingdom kingdom, RadianceMapColor color, string text, int priority)> Plates()
-    {
-        Kingdom focus = Focus;
-        if (focus == null) yield break;
-        foreach (Kingdom kingdom in DiplomacyLedger.Realms())
-        {
-            if (!Alive(kingdom) || !kingdom.hasCapital()) continue;
-            int kind = KindOf(kingdom), people = kingdom.getPopulationPeople();
-            string mark = kind is 0 or 6 ? "" : LM.Get("ai_realm_mark_" + Kinds[kind]) + " ";
-            yield return (kingdom, ColorOf(focus, kind), mark + kingdom.GetKingdomName(), kind == 0 ? int.MaxValue : kind == 6 ? people : 10000000 + people);
-        }
-    }
-
-    // 悬停：这一国对所看之国是哪一档、好感，方略里怎么定的
+    // 悬停：这一国对所看之国是哪一档、好感、城数，要打它几城、通过几封国书
     public static void ShowTooltip(Tooltip tooltip, string type, TooltipData data)
     {
         Kingdom focus = Focus;
@@ -223,12 +291,18 @@ public static class AiRealmMap
         tooltip.clear();
         tooltip.setTitle(kingdom.GetKingdomFullName(), "ai_realm_layer_tooltip", "#FFFFFF");
         int kind = KindOf(kingdom);
-        tooltip.addLineText(focus.GetKingdomName(), LM.Get("ai_realm_kind_" + Kinds[kind]), Hex(ColorOf(focus, kind).getColor().getColorMain()),
-            pPercent: false, pLocalize: false);
-        if (kind != 0)
-            tooltip.addLineText(LM.Get("ai_map_tip_opinion"), DiplomacyLedger.Opinion(kingdom, focus).ToString(), "#7FD8C8", pPercent: false, pLocalize: false);
+        tooltip.addLineText(focus.GetKingdomName(), LM.Get("ai_realm_kind_" + Kinds[kind]), Hex((Color)LineOf(kind)), pPercent: false, pLocalize: false);
+        if (kind != Self)
+        {
+            int opinion = DiplomacyLedger.Opinion(kingdom, focus);
+            tooltip.addLineText(LM.Get("ai_map_tip_opinion"), opinion.ToString(), opinion < 0 ? "#E07A62" : "#7FD8C8", pPercent: false, pLocalize: false);
+        }
         tooltip.addLineText(LM.Get("ai_realm_cities"), kingdom.cities.Count.ToString(), "#E8BC55", pPercent: false, pLocalize: false);
-        if (kind == 0 || Realms().Contains(kingdom))
-            tooltip.addLineText(LM.Get(kind == 0 ? "ai_realm_click_open" : "ai_realm_click_focus"), "", "#8D9690", pPercent: false, pLocalize: false);
+        (int done, int want) = TakingOf(kingdom);
+        if (want > 0) tooltip.addLineText(LM.Get("ai_realm_taken"), done + "/" + want, "#F0A08C", pPercent: false, pLocalize: false);
+        int letters = kind == Self ? 0 : AiRulerBook.Of(focus)?.letters.Count(letter => letter.to == kingdom.id || letter.from == kingdom.id) ?? 0;
+        if (letters > 0) tooltip.addLineText(LM.Get("ai_map_tip_letters"), letters.ToString(), "#C9C3B2", pPercent: false, pLocalize: false);
+        if (kind == Self || Realms().Contains(kingdom))
+            tooltip.addLineText(LM.Get(kind == Self ? "ai_realm_click_open" : "ai_realm_click_focus"), "", "#8D9690", pPercent: false, pLocalize: false);
     }
 }

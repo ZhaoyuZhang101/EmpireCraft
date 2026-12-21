@@ -4,6 +4,7 @@ using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.UI.Shell;
 using EmpireCraft.Scripts.UI.Shell.Pages;
 using EmpireCraft.Scripts.UI.Windows;
@@ -12,15 +13,19 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.UI.Components;
 
-// AI 执政之国在地图上的作为(用户 2026-12-20"在地图上也显示不出来"，参考稿 ai_map01~03 认可)：
-//   · 方略：从都城画到先打(红)、不犯(白虚线)、提防(黄)之国，离间的两国连紫虚线，国书往来细点线(默认关)；
-//   · 军令：主攻画宽箭头(本国色金边，神力下的白色)，固守的城挂盾牌，手令从那支军画到所去之城；
-//   · 落点：近两年办过事的城挂小牌(一年内亮、再一年淡)，修官道连金线到都城。
-// 只画 AI 执政之国；开关在 AI 诸国页(ScribeSettings.ai_map_*)。牌子悬停看缘由，点开执政页(见 CorpsPatch.BeforeInspectClick)
+// AI 执政之国在地图上的作为(用户 2026-12-20"在地图上也显示不出来"，2026-12-21"太乱了""减少文字尽量用图例"，参考稿 ai_clean01、ai_clean02 认可)。
+// 平常只画两样，都不带字：主攻的宽箭头(本国色金边，神力下的白色)；先打、提防之国名字前的小图标(见 AiRealmMark，AI 势力图层靠地色区分，不挂)。
+// 其余的指到了才亮：
+//   · AI 势力图层上指着哪一国，画从都城指向它的方略箭头(先打红、提防黄、不犯白虚线)，有离间、国书的连线；指着本国亮出手令、固守与落点；
+//   · 别的图层上指着那枚小图标，画那一支箭头；指着 AI 执政的徽记(见 AiRulerBadge)，这一国的全亮出来。
+// 落点是近两年办过事的城(一年内亮、再一年淡)，修官道连金线到都城。缘由写在悬停里，点开执政页(见 CorpsPatch.BeforeInspectClick)。
+// 开关在 AI 诸国页(ScribeSettings.ai_map_*)
 public static class AiRulerMap
 {
     public const string TooltipType = "empirecraft_ai_map";
     private const float RefreshSeconds = 0.5f, ChipTall = 30f, Pixel = 0.75f, TipRefresh = 1f, Margin = 80f;
+    // 主攻箭头在屏幕上至少这么长(短了往后延)；指着箭头多近算指着；移开后再亮多久(好移到亮出来的图标上)
+    private const float LeastArrow = 96f, ArrowReach = 11f, Linger = 1.6f;
     private const double Year = 60d;
 
     private static readonly Color32 Red = new(217, 80, 60, 255), Cream = new(239, 231, 210, 255), Amber = new(232, 176, 64, 255), Purple = new(169, 139, 224, 255),
@@ -36,14 +41,16 @@ public static class AiRulerMap
     private sealed class Item
     {
         public Kingdom Realm;
-        public string Key = "", Icon = "", Text = "", Title = "", Body = "";
+        public string Key = "", Icon = "", Title = "", Body = "";
         public Color32 Tint = Gold;
         public float Alpha = 1f, Lift;
         public Vector3 From, To, At;
         public AiRulerMapArrows.Look Look;
-        public bool Arrow, OnArrow;
+        // Always：一直画；Own：指着本国才亮；都不是的，指着 A、B 哪一国才亮
+        public bool Arrow, Always, Own;
+        public long A = -1L, B = -1L;
         public readonly List<(string label, string value, string color)> Lines = new();
-        public Vector2 Screen;
+        public Vector2 Screen, Start, End;
         public bool Placed;
     }
 
@@ -57,6 +64,8 @@ public static class AiRulerMap
     }
 
     private static readonly List<Item> Items = new();
+    // 名字前挂小图标的各国(国家编号)：先打、提防的那一条
+    private static readonly Dictionary<long, Item> Marked = new();
     private static readonly Dictionary<string, Chip> Chips = new();
     private static readonly object TipOwner = new();
     private static GameObject _root;
@@ -67,6 +76,9 @@ public static class AiRulerMap
     private static Item _hover;
     private static float _tipAt;
     private static object _world;
+    // 眼下指着的那一国，亮到什么时候
+    private static Kingdom _about, _viewed;
+    private static float _aboutUntil;
 
     public static bool Hovering => _hover != null;
 
@@ -85,6 +97,7 @@ public static class AiRulerMap
         if (World.world == null || !Any() || !Wanted(ScribeSettings.Current))
         {
             if (_root != null && _root.activeSelf) _root.SetActive(false);
+            Marked.Clear();
             Leave();
             return;
         }
@@ -98,6 +111,8 @@ public static class AiRulerMap
     public static void Forget()
     {
         Items.Clear();
+        Marked.Clear();
+        _about = null;
         foreach (Chip chip in Chips.Values)
             if (chip.Pane != null && chip.Pane.Object != null) Object.Destroy(chip.Pane.Object);
         Chips.Clear();
@@ -149,6 +164,7 @@ public static class AiRulerMap
     {
         _collectAt = Time.unscaledTime + RefreshSeconds;
         Items.Clear();
+        Marked.Clear();
         ScribeSettings set = ScribeSettings.Current;
         foreach (AiRulerSeat seat in AiRulerBook.Seats)
         {
@@ -183,17 +199,27 @@ public static class AiRulerMap
         return color;
     }
 
-    private static Item Add(Kingdom realm, string key, string icon, string text, Color32 tint, string title)
+    // 这一国名字前挂哪枚小图标(见 AiRealmMark)
+    public static bool MarkOf(Kingdom kingdom, out string icon, out Color32 tint)
     {
-        var item = new Item { Realm = realm, Key = realm.id + ":" + key, Icon = icon, Text = text, Tint = tint, Title = title };
+        icon = "";
+        tint = default;
+        if (Marked.Count == 0 || kingdom == null || !Marked.TryGetValue(kingdom.id, out Item item)) return false;
+        (icon, tint) = (item.Icon, item.Tint);
+        return true;
+    }
+
+    private static Item Add(Kingdom realm, string key, string icon, Color32 tint, string title)
+    {
+        var item = new Item { Realm = realm, Key = realm.id + ":" + key, Icon = icon, Tint = tint, Title = title };
         Items.Add(item);
         return item;
     }
 
-    private static Item Arrow(Kingdom realm, string key, Vector3 from, Vector3 to, AiRulerMapArrows.Look look, string icon, string text, Color32 tint, string title)
+    private static Item Arrow(Kingdom realm, string key, Vector3 from, Vector3 to, AiRulerMapArrows.Look look, string icon, Color32 tint, string title)
     {
-        Item item = Add(realm, key, icon, text, tint, title);
-        (item.From, item.To, item.Look, item.Arrow, item.OnArrow) = (from, to, look, true, text.Length > 0 || icon.Length > 0);
+        Item item = Add(realm, key, icon, tint, title);
+        (item.From, item.To, item.Look, item.Arrow) = (from, to, look, true);
         return item;
     }
 
@@ -213,19 +239,22 @@ public static class AiRulerMap
                 {
                     Kingdom other = World.world.kingdoms.get(id);
                     if (!Alive(other) || other == realm) continue;
-                    string label = LM.Get("ai_map_" + kind), text = label;
+                    Item item = Arrow(realm, kind + id, home, Seat(other), look, icon, tint, LM.Get("ai_realm_kind_" + kind) + " " + other.GetKingdomName());
+                    item.A = id;
+                    Line(item, "realm", realm.GetKingdomName(), "#C9C3B2");
                     AiRulerStep take = kind == "first" ? plan.steps.Find(step => step.kind == "take" && step.target == id && !step.done) : null;
                     if (take != null)
                     {
                         (float _, string now, string want) = AiRulerCourse.Figures(realm, take);
-                        text += " · " + now + "/" + want;
+                        Line(item, "taken", now + "/" + want, "#F0A08C");
                     }
-                    Item item = Arrow(realm, kind + id, home, Seat(other), look, icon, text, tint, label + " " + other.GetKingdomName());
-                    Line(item, "realm", realm.GetKingdomName(), "#C9C3B2");
-                    Line(item, "opinion", DiplomacyLedger.Opinion(other, realm).ToString(), "#7FD8C8");
+                    int opinion = DiplomacyLedger.Opinion(other, realm);
+                    Line(item, "opinion", opinion.ToString(), opinion < 0 ? "#E07A62" : "#7FD8C8");
                     int letters = seat.letters.Count(letter => letter.to == id || letter.from == id);
                     if (letters > 0) Line(item, "letters", letters.ToString(), "#C9C3B2");
                     item.Body = strategy;
+                    // 几国都盯着它的挂头一国的；先打的压过提防的(先打的先收)
+                    if (kind != "spare" && !Marked.ContainsKey(id)) Marked[id] = item;
                 }
             }
             Toward(plan.first, "first", FirstLook, "swords", Red);
@@ -239,7 +268,8 @@ public static class AiRulerMap
             Kingdom a = World.world.kingdoms.get(rift.a), b = World.world.kingdoms.get(rift.b);
             if (!Alive(a) || !Alive(b)) continue;
             string label = LM.Get("ai_map_rift");
-            Item item = Arrow(realm, "rift" + rift.a + ":" + rift.b, Seat(a), Seat(b), RiftLook, "broken_chain", label, Purple, label + " " + a.GetKingdomName() + LM.Get("list_separator") + b.GetKingdomName());
+            Item item = Arrow(realm, "rift" + rift.a + ":" + rift.b, Seat(a), Seat(b), RiftLook, "broken_chain", Purple, label + " " + a.GetKingdomName() + LM.Get("list_separator") + b.GetKingdomName());
+            (item.A, item.B) = (rift.a, rift.b);
             Line(item, "opinion", AiRulerBook.RiftOpinion(a, b).ToString(), "#D86A5C");
             Line(item, "until", Date.getYear(rift.until).ToString(), "#C9C3B2");
         }
@@ -254,9 +284,11 @@ public static class AiRulerMap
         {
             bool mine = seat.attack_city == target.data.id;
             City from = Nearest(realm, target);
-            var look = new AiRulerMapArrows.Look(mine ? tone : White, mine ? Gold : Edge, 6.5f, 2f, 18f, from: 16f, until: 24f, bend: 0.18f);
+            var look = new AiRulerMapArrows.Look(mine ? Color32.Lerp(tone, White, 0.12f) : White, mine ? Gold : Edge, 6.5f, 2f, 18f, from: 16f, until: 24f, bend: 0.18f);
             string label = string.Format(LM.Get("ai_map_attack"), target.GetCityName());
-            Item item = Arrow(realm, "attack", from != null ? Spot(from) : Seat(realm), Spot(target), look, "swords", mine ? label : LM.Get("ai_map_god") + " · " + label, mine ? Gold : White, label);
+            Item item = Arrow(realm, "attack", from != null ? Spot(from) : Seat(realm), Spot(target), look, "swords", mine ? Gold : White, label);
+            item.Always = true;
+            if (!mine) Line(item, "from", LM.Get("ai_map_god"), "#F6F1E6");
             List<CorpsData> going = CorpsSystem.Of(realm).Where(corps => corps.task == "attack" && !corps.militia).ToList();
             Line(item, "force", string.Format(LM.Get("ai_map_force"), going.Count, CorpsSystem.ShortStrength(going.Sum(corps => corps.strength))));
             if (mine) Said(item, seat, "attack");
@@ -264,8 +296,9 @@ public static class AiRulerMap
         if (CorpsCommandSystem.HoldCity(realm) is { } hold && Alive(hold))
         {
             bool mine = seat.hold_city == hold.data.id;
-            Item item = Add(realm, "hold", "shield", mine ? LM.Get("ai_map_hold") : LM.Get("ai_map_god"), mine ? Gold : White, LM.Get("ai_map_hold") + " " + hold.GetCityName());
-            (item.At, item.Lift) = (Spot(hold), 30f);
+            Item item = Add(realm, "hold", "wall", mine ? Gold : White, LM.Get("ai_map_hold") + " " + hold.GetCityName());
+            (item.At, item.Lift, item.Own) = (Spot(hold), 30f, true);
+            if (!mine) Line(item, "from", LM.Get("ai_map_god"), "#F6F1E6");
             Line(item, "share", Mathf.RoundToInt(CorpsCommandSystem.HoldShare * 100f) + "%");
             if (mine) Said(item, seat, "hold");
         }
@@ -275,9 +308,11 @@ public static class AiRulerMap
             if (CorpsDirectOrders.Target(realm, corps) is not { } goal || !Alive(goal) || CorpsSystem.Zone(corps)?.centerTile is not { } at) continue;
             bool mine = seat.corps_orders.TryGetValue(corps.id, out long wanted) && wanted == goal.data.id;
             string how = LM.Get(goal.kingdom == realm || CorpsDirectOrders.Ours(realm, goal.kingdom) ? "ai_ruler_order_stay" : "ai_ruler_order_strike");
-            string label = string.Format(LM.Get("ai_map_hand"), how);
             Item item = Arrow(realm, "hand" + corps.id, at.posV, Spot(goal), mine ? light : new AiRulerMapArrows.Look(White, Edge, 1.6f, 1f, 9f, 8f, 6f, 10f, 18f, 0.1f),
-                "flag", mine ? label : LM.Get("ai_map_god"), mine ? Gold : White, CorpsSystem.Name(corps) + " › " + goal.GetCityName());
+                "flag", mine ? Gold : White, CorpsSystem.Name(corps) + " › " + goal.GetCityName());
+            item.Own = true;
+            item.Lines.Add((LM.Get("ai_ruler_act_order"), how, "#C9C3B2"));
+            if (!mine) Line(item, "from", LM.Get("ai_map_god"), "#F6F1E6");
             Line(item, "force", CorpsSystem.ShortStrength(corps.strength));
         }
     }
@@ -323,8 +358,8 @@ public static class AiRulerMap
                 // 同一座城只挂最近的一件
                 if (!Alive(city) || !seen.Add(id)) continue;
                 string name = LM.Get("ai_ruler_act_" + deed.act);
-                Item item = Add(realm, "mark" + id, AiRulerPage.DeedIcon(deed.act), name, city.kingdom == realm ? Gold : Red, city.GetCityName() + " · " + name);
-                (item.At, item.Lift, item.Alpha) = (Spot(city), 34f, age < Year ? 1f : 0.45f);
+                Item item = Add(realm, "mark" + id, AiRulerPage.DeedIcon(deed.act), city.kingdom == realm ? Gold : Red, city.GetCityName() + " · " + name);
+                (item.At, item.Lift, item.Alpha, item.Own) = (Spot(city), 34f, age < Year ? 1f : 0.45f, true);
                 Line(item, "when", made.era, "#C9C3B2");
                 if (deed.spent > 0L) Line(item, "cost", deed.spent.ToString());
                 string got = deed.gain.Length > 0 ? deed.gain : deed.to;
@@ -332,8 +367,8 @@ public static class AiRulerMap
                 item.Body = deed.reason;
                 if (deed.act == "road" && city.kingdom?.capital is { } capital && capital != city && Alive(capital))
                 {
-                    Item road = Arrow(realm, "road" + id, Spot(city), Spot(capital), RoadLook, "", "", Gold, name);
-                    road.Alpha = item.Alpha;
+                    Item road = Arrow(realm, "road" + id, Spot(city), Spot(capital), RoadLook, "", Gold, name);
+                    (road.Alpha, road.Own) = (item.Alpha, true);
                 }
             }
         }
@@ -371,10 +406,35 @@ public static class AiRulerMap
             Kingdom kingdom = World.world.kingdoms.get(other);
             if (!Alive(kingdom) || kingdom == realm || !seen.Add(other)) continue;
             string label = LM.Get("ai_map_letter");
-            Item item = Arrow(realm, "letter" + other, Seat(realm), Seat(kingdom), LetterLook, "tablet", "", Cream, label + " " + kingdom.GetKingdomName());
+            Item item = Arrow(realm, "letter" + other, Seat(realm), Seat(kingdom), LetterLook, "tablet", Cream, label + " " + kingdom.GetKingdomName());
+            item.A = other;
             Line(item, "when", letter.era, "#C9C3B2");
             item.Body = AiRulerBrief.Plain(letter.text);
         }
+    }
+
+    // ───────── 指着哪一国 ─────────
+    private static void Watch()
+    {
+        Kingdom now = null;
+        // AI 势力图层看的是哪一国(一帧取一次)
+        _viewed = AiRealmMap.Active ? AiRealmMap.Focus : null;
+        if (!ScrollWindow.isWindowActive() && !World.world.isOverUI())
+            now = AiRulerBadge.HoverRealm ?? AiRealmMark.Under(Input.mousePosition) ??
+                  (AiRealmMap.Active ? AiRealmMap.SeatOf(WildernessTerritory.KingdomAt(World.world.getMouseTilePosCachedFrame()?.zone)) : null);
+        bool kept = _hover != null && !_hover.Arrow;
+        if (now != null && !kept) _about = now;
+        if (now != null || kept) _aboutUntil = Time.unscaledTime + (AiRealmMap.Active ? 0f : Linger);
+        else if (Time.unscaledTime >= _aboutUntil) _about = null;
+    }
+
+    private static bool Shows(Item item)
+    {
+        bool layer = AiRealmMap.Active;
+        if (layer && item.Realm != _viewed) return false;
+        if (item.Always) return true;
+        if (_about == null) return false;
+        return item.Own ? _about == item.Realm : _about.id == item.A || _about.id == item.B || !layer && _about == item.Realm;
     }
 
     // ───────── 画：每帧 ─────────
@@ -395,17 +455,21 @@ public static class AiRulerMap
         float scale = Mathf.Max(0.01f, _canvas.scaleFactor), unit = Pixel * Screen.height / 900f;
         float hostScale = unit / (Pane.K * scale);
         if (!Mathf.Approximately(_host.localScale.x, hostScale)) _host.localScale = Vector3.one * hostScale;
+        Watch();
         _arrows.Begin();
         foreach (Item item in Items)
         {
             item.Placed = false;
+            if (!Shows(item)) continue;
             if (item.Arrow)
             {
                 if (!Project(camera, item.From, out Vector2 a) || !Project(camera, item.To, out Vector2 b) || !Near(a) && !Near(b)) continue;
                 AiRulerMapArrows.Look look = item.Look;
+                if (item.Always && (b - a).magnitude < LeastArrow * Screen.height / 900f)
+                    a = b - ((b - a).sqrMagnitude < 1f ? new Vector2(0.6f, -0.8f) : (b - a).normalized) * (LeastArrow * Screen.height / 900f);
                 if (item.Alpha < 1f) look = new AiRulerMapArrows.Look(Fade(look.Ink, item.Alpha), Fade(look.Edge, item.Alpha), look.Half, look.Rim, look.Head, look.Dash, look.Space, look.From, look.Until, look.Bend);
                 _arrows.Add(a, b, look);
-                if (item.OnArrow) (item.Screen, item.Placed) = (_arrows.Middle(a, b, look), true);
+                (item.Start, item.End, item.Placed) = (a, b, true);
             }
             else if (Project(camera, item.At, out Vector2 at) && Near(at)) (item.Screen, item.Placed) = (at + new Vector2(0f, item.Lift * unit), true);
         }
@@ -425,12 +489,12 @@ public static class AiRulerMap
 
     private static bool Near(Vector2 point) => point.x >= -Margin && point.x <= Screen.width + Margin && point.y >= -Margin && point.y <= Screen.height + Margin;
 
-    // 牌子：内容变了才重做；挨着的往上错开
+    // 城上的小图标(固守、落点)：内容变了才重做；挨着的往上错开
     private static void PlaceChips(float unit)
     {
         foreach (Chip chip in Chips.Values) chip.Used = false;
         var placed = new List<(Item item, Chip chip, Rect area)>();
-        foreach (Item item in Items.Where(item => item.Placed && (item.Text.Length > 0 || item.Icon.Length > 0)).OrderBy(item => item.Screen.y))
+        foreach (Item item in Items.Where(item => item.Placed && !item.Arrow).OrderBy(item => item.Screen.y))
         {
             Chip chip = ChipOf(item);
             chip.Used = true;
@@ -458,13 +522,13 @@ public static class AiRulerMap
 
     private static Chip ChipOf(Item item)
     {
-        string built = item.Icon + "|" + item.Text + "|" + item.Tint.r + item.Tint.g + item.Tint.b + "|" + item.Alpha.ToString("0.00");
+        string built = item.Icon + "|" + item.Tint.r + item.Tint.g + item.Tint.b + "|" + item.Alpha.ToString("0.00");
         if (Chips.TryGetValue(item.Key, out Chip chip) && chip.Pane?.Object != null)
         {
             if (chip.Built == built) return chip;
             Object.Destroy(chip.Pane.Object);
         }
-        float wide = item.Text.Length > 0 ? 40f + Pane.TextWidth(item.Text, 14f) : 32f;
+        const float wide = 32f;
         Pane pane = Pane.Create(_host, 0f, 0f, wide, ChipTall, "AiMapChip").Style(ShellStyle.Cell);
         RectTransform rect = pane.Rect;
         rect.anchorMin = rect.anchorMax = Vector2.zero;
@@ -472,7 +536,6 @@ public static class AiRulerMap
         pane.Paint.raycastTarget = false;
         pane.Outline(0f, 0f, wide, ChipTall, item.Tint, 2f);
         if (item.Icon.Length > 0) pane.Icon(item.Icon, 4f, 3f, 24f);
-        if (item.Text.Length > 0) pane.Text(item.Text, 32f, 0f, wide - 34f, ChipTall, ShellColors.Cream, 14f);
         CanvasGroup group = pane.Object.AddComponent<CanvasGroup>();
         group.alpha = item.Alpha;
         group.blocksRaycasts = false;
@@ -496,8 +559,11 @@ public static class AiRulerMap
         {
             Camera eye = _canvas == null || _canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _canvas.worldCamera;
             Vector3 mouse = Input.mousePosition;
+            if (AiRealmMark.Under(mouse) is { } target) Marked.TryGetValue(target.id, out found);
             foreach (Item item in Items)
-                if (item.Placed && Chips.TryGetValue(item.Key, out Chip chip) && chip.Used && chip.Pane.Object.activeSelf &&
+                if (item.Placed && item.Always && found == null && _arrows.Distance(item.Start, item.End, item.Look, mouse) <= item.Look.Half + ArrowReach * 0.5f) found = item;
+            foreach (Item item in Items)
+                if (item.Placed && !item.Arrow && Chips.TryGetValue(item.Key, out Chip chip) && chip.Used && chip.Pane.Object.activeSelf &&
                     RectTransformUtility.RectangleContainsScreenPoint(chip.Pane.Rect, mouse, eye))
                     found = item;
         }

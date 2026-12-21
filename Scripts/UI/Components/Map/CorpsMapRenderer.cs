@@ -677,7 +677,8 @@ public static partial class CorpsMapRenderer
         bool rendered = false;
         try
         {
-            if (_root != null && CorpsSystem.Enabled && World.world?.camera != null && Config.game_loaded &&
+            // AI 势力图层只看各国是哪一档，兵牌都收起
+            if (_root != null && CorpsSystem.Enabled && !EmpireCraft.Scripts.Layer.AiRealmMap.Active && World.world?.camera != null && Config.game_loaded &&
                 !SmoothLoader.isLoading())
             {
                 MapOverlayCanvas.Sync();

@@ -143,9 +143,39 @@ public static partial class SmoothBorders
     // 不再由画布画(换到别的图层、平滑国界关了)：下次回来整张重画
     private static void CanvasRelease()
     {
+        if (_canvasLayer != null)
+        {
+            _canvasResidue = true;
+            _residueUntil = Time.unscaledTime + ResidueSeconds;
+        }
         _canvasLayer = null;
         _canvasOption = int.MinValue;
         _canvasReady = false;
+    }
+
+    // 画布涂过的块不进原版的"已画"名单，换到原版画法的图层(理念、民族情绪、矿产……)后，那一层不画的块——无人区、
+    // 没有归属的城——没人清，一直留着上一层的颜色(用户 2026-12-21 截图里西边、北边的亮块)。原版头一轮巡检过后，
+    // 不在名单里的都清掉(由 ZonePaintBudget.AfterRedraw 调)。settled：这一轮该画的都画上了；没画完先等着，免得清空了又画上，闪一下
+    private static bool _canvasResidue;
+    private static float _residueUntil;
+    private const float ResidueSeconds = 1f;
+
+    internal static void SweepResidue(ZoneCalculator calc, bool settled)
+    {
+        if (!_canvasResidue || _canvasLayer != null || calc?._mode_asset == null || calc.pixels == null || calc.zones == null) return;
+        if (!settled && Time.unscaledTime < _residueUntil) return;
+        _canvasResidue = false;
+        Color32[] pixels = calc.pixels;
+        foreach (TileZone zone in calc.zones)
+        {
+            if (zone?.tiles == null || calc._current_drawn_zones.Contains(zone)) continue;
+            foreach (int id in PixelIds(zone))
+            {
+                if ((uint)id >= (uint)pixels.Length || pixels[id].a == 0) continue;
+                calc.drawZoneClear(zone);
+                break;
+            }
+        }
     }
 
     // 一块地要重画(原版各处让它重画的信号，见 Stamp)：画布建好了才记(没建好的整张画时一起画)
@@ -354,9 +384,10 @@ public static partial class SmoothBorders
         // 国旗图层：各方的范围、旗在整张上色前摆好
         FlagLayoutAll();
         // 显卡上色开着(且这一层还是按城池归属的，它接着画)时 CPU 不涂颜色(关掉时整张重画)
-        if (!(GpuActive && _canvasCityKeyed))
+        if (!(GpuActive && _canvasCityKeyed && !_canvasLegend))
             ColorAll(calc.pixels, AllZones());
         _canvasReady = true;
+        _canvasResidue = false;
         calc.setDirty();
         // 显卡上色：三张表整张重写(换了图层、归属编号表可能重排过)
         _gpuFull = true;
@@ -614,6 +645,9 @@ public static partial class SmoothBorders
                 key = key * 31 + (int)(ZhouEraSystem.SphereOf(kingdom)?.id ?? -1L);
             }
         if (owner is Kingdom lord) key = unchecked(key * 31 + (int)(HegemonCourt.SphereOf(lord)?.id ?? -1L));
+        // AI 势力图层：换了档，界线的样子跟着换
+        if (layer.map_mode == MetaTypeExtension.AiRealm && owner is Kingdom other)
+            key = unchecked(key * 31 + EmpireCraft.Scripts.Layer.AiRealmMap.KindOf(other));
         return key;
     }
 
@@ -664,7 +698,7 @@ public static partial class SmoothBorders
     private static void OwnAll(ICollection<int> zones)
     {
         // 城市图层逐格现编归属的编号(见 IndexOf)，只能逐块来
-        if (_canvasCityKeyed && !ControlLayer(_canvasLayer))
+        if (_canvasLayer.map_mode == MetaType.City)
             foreach (int id in zones) OwnZone(id % _zonesX, id / _zonesX);
         else EachZone(zones, id => OwnZone(id % _zonesX, id / _zonesX));
     }
@@ -1030,7 +1064,7 @@ public static partial class SmoothBorders
             OwnZoneByZones(zx, zy);
             return;
         }
-        bool control = ControlLayer(_canvasLayer);
+        bool control = ControlLayer(_canvasLayer), cities = _canvasLayer.map_mode == MetaType.City;
         int zoneId = zy * _zonesX + zx;
         TileZone zone = World.world.zone_calculator.getZone(zx, zy);
         int push = _zonePush[zoneId], zoneCity = _zoneCity[zoneId];
@@ -1041,7 +1075,7 @@ public static partial class SmoothBorders
             int city = _tileCity[t];
             int owner;
             if (city == 0) owner = control && !_water[t] ? FillAt(x, y, t, zoneId) : 0;
-            else if (!control) owner = IndexOf(CityTable[city]);
+            else if (cities) owner = IndexOf(CityTable[city]);
             else if (push != 0 && zoneCity == city && FrontSystem.SmoothCovers(zone, x, y)) owner = push;
             else if (!_cityContested[city]) owner = _cityShade[city];
             else owner = ShadeAt(x, y, city);
@@ -1218,7 +1252,10 @@ public static partial class SmoothBorders
     private static int _canvasEpoch;
     private static readonly Dictionary<long, bool> CanvasHostility = new(EmpireCraft.Scripts.HelperFunc.PackedKeyComparer.Instance);
     private static readonly Dictionary<City, Color32[]> CanvasStripes = new();
-    private static bool _canvasFront, _canvasGold, _canvasPure, _canvasSeams, _canvasUnitSet;
+    // 界线按档的图层(AI 势力)：各方哪一档，高的一侧画线；画不画成虚线
+    private static int[] _palRank = Array.Empty<int>();
+    private static bool[] _palDash = Array.Empty<bool>();
+    private static bool _canvasFront, _canvasGold, _canvasPure, _canvasSeams, _canvasUnitSet, _canvasLegend, _canvasRanked;
     private static object _canvasUnitMeta;
 
     private static void BeginCanvasColors()
@@ -1226,10 +1263,13 @@ public static partial class SmoothBorders
         _canvasEpoch++;
         CanvasHostility.Clear();
         CanvasStripes.Clear();
-        _canvasFront = CorpsSystem.Enabled && ControlLayer(_canvasLayer);
-        _canvasGold = ControlLayer(_canvasLayer);
-        _canvasPure = PureMapMode.Enabled;
-        _canvasSeams = _canvasCityKeyed && ControlLayer(_canvasLayer);
+        // 照图例涂的图层：不画战线、金边、兼属斜纹；AI 势力图层的界线按档(见 RankedLine)，"按城市边界"那一档才画城界
+        _canvasLegend = LegendColored(_canvasLayer);
+        _canvasRanked = _canvasLayer.map_mode == MetaTypeExtension.AiRealm;
+        _canvasGold = ControlLayer(_canvasLayer) && !_canvasRanked;
+        _canvasFront = CorpsSystem.Enabled && _canvasGold;
+        _canvasPure = PureMapMode.Enabled && !_canvasLegend;
+        _canvasSeams = _canvasCityKeyed && (_canvasGold || _canvasRanked && _canvasOption == 1);
         // 选中的单位所属的那一方(原版只显示它)：一轮取一次(没有国家的单位取联盟会出错)
         _canvasUnitSet = SelectedUnit.isSet();
         try
@@ -1256,6 +1296,8 @@ public static partial class SmoothBorders
             Array.Resize(ref _palEmpire, size);
             Array.Resize(ref _palBold, size);
             Array.Resize(ref _palLit, size);
+            Array.Resize(ref _palRank, size);
+            Array.Resize(ref _palDash, size);
             Array.Resize(ref _palEpoch, size);
         }
         if (_palEpoch[owner] == _canvasEpoch) return;
@@ -1266,6 +1308,8 @@ public static partial class SmoothBorders
         {
             CanvasColors(meta, out _palIn[owner], out _palOut[owner]);
             _palEdge[owner] = MapTone.Scale(_palOut[owner], 0.5f);
+            if (_canvasRanked)
+                (_palEdge[owner], _palRank[owner], _palDash[owner]) = EmpireCraft.Scripts.Layer.AiRealmMap.LineOf(meta as Kingdom);
             _palEmpire[owner] = meta as Empire ?? EmpireOf(meta);
             _palBold[owner] = _canvasGold && meta is Kingdom lord && HegemonCourt.SphereOf(lord) != null;
             _palLit[owner] = Lit(meta);
@@ -1286,6 +1330,12 @@ public static partial class SmoothBorders
         if (color == null)
         {
             inside = outside = new Color32(0, 0, 0, 0);
+            return;
+        }
+        if (_canvasLegend)
+        {
+            outside = color.getColorMainSecond32();
+            inside = calc._cached_should_be_clear_color ? calc._color_clear : MapTone.Solid(color.getColorBorderInsideAlpha32());
             return;
         }
         float shift = ToneShift(meta);
@@ -1323,7 +1373,7 @@ public static partial class SmoothBorders
         // 国旗图层：内色换成这一方那面旗上的像素、一律不透明，没人的陆地涂素色(见 SmoothBorders.Flags)
         bool flags = FlagFillShown;
         // 国界往里几格加深(见 SmoothBorders.Tones)；近看清空内部时没有底色可加深
-        bool glow = !flags && MeasureGlow(zx, zy);
+        bool glow = !flags && !_canvasLegend && MeasureGlow(zx, zy);
         float[] depths = Mine.GlowZone;
         for (int y = zy * ZoneSize; y < zy * ZoneSize + ZoneSize; y++)
         for (int x = zx * ZoneSize; x < zx * ZoneSize + ZoneSize; x++)

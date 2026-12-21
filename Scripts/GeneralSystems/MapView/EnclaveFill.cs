@@ -56,7 +56,7 @@ public static class EnclaveFill
         if (assets == null) return;
         foreach (MetaTypeAsset asset in assets)
         {
-            if (asset == null || asset.map_mode != MetaType.Kingdom && asset.map_mode != MetaTypeExtension.Empire) continue;
+            if (!SmoothBorders.CityHeld(asset, 0)) continue;
             Layer layer = null;
             foreach (Layer known in Layers)
                 if (ReferenceEquals(known.asset, asset))
@@ -75,7 +75,7 @@ public static class EnclaveFill
             {
                 layer.full = full;
                 layer.fullHook = (zone, option) =>
-                    option == 0 && Filled(layer, zone) is IMetaObject meta ? meta : full(zone, option);
+                    SmoothBorders.CityHeld(asset, option) && Filled(layer, zone) is IMetaObject meta ? meta : full(zone, option);
                 LayerHooks.Add(layer.fullHook, full);
                 asset.tile_get_metaobject = layer.fullHook;
             }
@@ -115,7 +115,7 @@ public static class EnclaveFill
     // 只在按城池归属那一档补洞
     private static Layer ShownLayer()
     {
-        if (_shown == null || _shown.getZoneOptionState() != 0) return null;
+        if (_shown == null || !SmoothBorders.CityHeld(_shown, _shown.getZoneOptionState())) return null;
         foreach (Layer layer in Layers)
             if (ReferenceEquals(layer.asset, _shown)) return layer;
         return null;
@@ -128,7 +128,7 @@ public static class EnclaveFill
     // 原版画完本图层后补画包住的无主地(按城池归属那一档)
     private static void DrawFill(Layer layer, MetaTypeAsset asset)
     {
-        if (layer.fill.Count == 0 || asset.getZoneOptionState() != 0 || asset.isMetaZoneOptionSelectedFluid()) return;
+        if (layer.fill.Count == 0 || !SmoothBorders.CityHeld(asset, asset.getZoneOptionState()) || asset.isMetaZoneOptionSelectedFluid()) return;
         ZoneCalculator zones = World.world?.zone_calculator;
         if (zones == null) return;
         MetaZoneGetMetaSimple getter = asset.tile_get_metaobject_0;
