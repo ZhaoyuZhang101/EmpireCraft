@@ -790,6 +790,15 @@ public partial class PureMapPatch : GamePatch
         return Urban(tile, plan) || UrbanFabric.DevelopedUrban(plan.fabric, tile);
     }
 
+    // 城画出来就会盖住的格：城区(同 UrbanTile)与城外的镇、村、关城。近景路网在这些格上压在城下，
+    // 城画出来时被盖住，没画出来时路照样连着(见 RoadFineOverlay)
+    internal static bool CoveredTile(WorldTile tile)
+    {
+        City city = tile?.zone?.city;
+        if (city?.data == null || city.isRekt() || !Plans.TryGetValue(city.data.id, out CityPlan plan) || plan.city != city) return false;
+        return Urban(tile, plan) || UrbanFabric.DevelopedUrban(plan.fabric, tile) || UrbanFabric.SettlementTile(plan.fabric, tile.x, tile.y);
+    }
+
     // 住房技术(科技树里的八项)，研究到第几项住宅就画到第几代
     private static readonly string[] HousingTechs =
     {

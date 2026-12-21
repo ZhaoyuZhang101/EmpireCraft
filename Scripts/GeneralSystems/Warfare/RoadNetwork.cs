@@ -64,6 +64,9 @@ public static class RoadNetwork
         public readonly List<int> tiles = new();
         // 按格找路时跨过的相邻两块地(见 EdgeKey、Spans)
         public readonly List<long> edges = new();
+        // 落格用的那条折线(格坐标)：陆路是拉直、削角后的(压山退回拉直的、再不行是原路)，航线是平滑过的。
+        // 近景的精细路网照它画小径、航线(见 RoadFineOverlay)
+        public readonly List<Vector2> line = new();
 
         // 这个等级的路修得通吗(地形代价不超过直线距离的几倍，见 RoadBuildingSystem.DetourLimit)；
         // 超过两头城市风格允许的等级(林地只修土路，见 GradeCap)的也修不了
@@ -122,6 +125,8 @@ public static class RoadNetwork
 
     // 陆路规划(两城 id，小的在前)；规划还有没算完的
     public static IReadOnlyDictionary<(long, long), RoadPlan> Plans => Roads;
+    // 航线(港口两两，见 TickLanes)
+    public static IReadOnlyCollection<RoadPlan> LanePlans => Lanes.Values;
     public static bool PlansComplete { get; private set; }
     // 修得了的路线都算完了(开局铺路等这个，不等小径，见 RoadBuildingSystem.SeedIfOldWorld)
     public static bool RoadPlansComplete { get; private set; }
@@ -768,7 +773,7 @@ public static class RoadNetwork
             if (tile.zone != null && (route.zones.Count == 0 || route.zones[route.zones.Count - 1] != tile.zone.id) &&
                 !route.zones.Contains(tile.zone.id))
                 route.zones.Add(tile.zone.id);
-        DrawRoad(tiles, route.tiles);
+        DrawRoad(tiles, route.tiles, route.line);
     }
 
     private static float RoadStep(TileZone zone, TileZone goal)
@@ -936,7 +941,7 @@ public static class RoadNetwork
 
     // 格子路线落成路：拉直成几段(拉直的线不压山、不比原路贵)，削角平滑两遍；平滑后压到山就用拉直的线，
     // 再不行用原路。过水处照画(桥)
-    private static void DrawRoad(List<WorldTile> path, List<int> tiles)
+    private static void DrawRoad(List<WorldTile> path, List<int> tiles, List<Vector2> polyline)
     {
         var prefix = new float[path.Count];
         for (int i = 1; i < path.Count; i++)
@@ -958,7 +963,15 @@ public static class RoadNetwork
             pulled.Add(new Vector2(path[best].x, path[best].y));
             anchor = best;
         }
-        List<WorldTile> drawn = Raster(Chaikin(Chaikin(pulled))) ?? Raster(pulled) ?? path;
+        List<Vector2> smooth = Chaikin(Chaikin(pulled));
+        List<WorldTile> drawn = Raster(smooth);
+        if (drawn != null) polyline.AddRange(smooth);
+        else if ((drawn = Raster(pulled)) != null) polyline.AddRange(pulled);
+        else
+        {
+            drawn = path;
+            foreach (WorldTile tile in path) polyline.Add(new Vector2(tile.x, tile.y));
+        }
         int last = -1;
         foreach (WorldTile tile in drawn)
         {
@@ -1102,7 +1115,8 @@ public static class RoadNetwork
         List<TileZone> path = SeaPath(a, b, from, to);
         if (path == null || path.Count > CorpsSystem.ZoneDistance(a, b) * LaneDetour + 6) return route;
         route.zones.AddRange(path.Select(zone => zone.id));
-        Draw(Smooth(path, from.getTile(), to.getTile()), route.tiles, liquid: true, dashed: true);
+        route.line.AddRange(Smooth(path, from.getTile(), to.getTile()));
+        Draw(route.line, route.tiles, liquid: true, dashed: true);
         return route;
     }
 

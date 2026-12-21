@@ -5,32 +5,30 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.UI.Components;
 
-// 纯净地图的路网图层(见 RoadNetwork)：修通的路按等级画(土路淡褐、驿道浅黄、官道黄、公路金黄、柏油公路橙)，
-// 在修的路段画成灰色，航线画成浅色虚线，盖在国家色块之上——
+// 纯净地图的路网图层(见 RoadNetwork)：修通的路按等级画(驿道浅黄、官道黄、公路金黄、柏油公路橙)，盖在国家色块之上——
 // 海面与无主地在色块里是空的，所以单独用一张与地图等大的贴图画，跟着色块图层一起显示。
 // 画成城区的格(城墙以内等，见 PureMapPatch.UrbanTile)有自己的街格，干道不压上去，一直通到城墙下。路网变了、或城在长，至多每十秒重画一次(整张贴图上传不便宜)。
-// 高德式(2026-10-14 用户选定)：土路浅灰、驿道白、官道浅黄、公路黄、柏油公路橙；驿道以上两侧描一道深色细边，
-// 任何国色上都看得清；
-// 换了地图图层(底色全变)半秒后重画一次。
+// 高德式(2026-10-14 用户选定)：驿道白、官道浅黄、公路黄、柏油公路橙；换了地图图层(底色全变)半秒后重画一次。
 // 纯净地图下一直画；城市图层也画(不要求纯净地图，见 PureMapPatch.CitiesShown)。
-// 小径(用户 2026-11-04 问答定"把小径画出来"，见 RoadNetwork.IsTrail)：无人区里军队能走的路线画成土色细虚线，同支线近景起出现；修通了路面盖上去。
-// 分级显示(见 MapZoomTier)：干线(官道、公路、柏油公路)一张图，任何远近都显示(用户 2026-10-27 "主干道在拉远后不见了"，
-// 以前中景起才出现)；支线(土路、驿道)与城外的巷子、零散房屋另一张图，近景起出现。城市图层不分级，一直全显示。
+// 分级显示(见 MapZoomTier)：远景一张半分辨率的干线图(官道以上)，中景一格一像素的驿道以上，任何远近都有路(用户 2026-10-27 "主干道在拉远后不见了")；
 // 2026-12-19 起再拉远越来越淡、拉到最远不画(门槛在 MapViewRules.json)；显示组的「路网」开关关掉就不画(见 SwitchRoadLayerButton)。
+// 2026-12-20 起近景(一格 FineFrom 像素起)换成照城市精细层精度画的像素线(见 RoadFineOverlay)：土路、在修的路、无人区小径
+// (用户 2026-11-04 问答定"把小径画出来")、航线都归它画；中景的路不再描黑边(一格宽的线两边各一格黑边，拉近是三格宽的粗条)。
 public static class RoadOverlay
 {
     private const float RedrawSeconds = 20f, MinRedrawSeconds = 10f;
     // 远景一张(用户 2026-12-19 "道路看起来像是断开的一节节的""没有层次感")：一格一像素、点采样的路网图拉远到一格不到一两个
     // 屏幕像素时隔格漏画，线断成一截截。另画一张半分辨率、平滑采样的干线图(一条两格宽)，远看是连续的一条淡线；
-    // 拉近(一格 SwapFrom~SwapTo 像素)换回逐格的那张(按等级配色、带描边)，再近才出支线——远中近三档，层次分明
+    // 拉近(一格 SwapFrom~SwapTo 像素)换回逐格的那张(按等级配色)，再近换成精细路网——远中近三档，层次分明
     // 远景配色随新版地图(见 MapTone：墨底、铜线、压暗国色)——用暗一些的铜色，像旧舆图上的细线，不是浮在上面的白网
     // (用户 2026-12-19 王国图层截图 "这个图层怎么不适配新版的风格")。远景只画官道以上：驿道把每座城都连上，远看织成一张网盖住城界
     // (同日 "完全看不清行政区")，驿道中景起才出
     private const float SwapFrom = 2f, SwapTo = 3.5f, TrunkAlpha = 0.55f;
     private const int TrunkScale = 2;
     private static readonly Color32 TrunkColor = new(178, 146, 86, 255), TrunkSilk = new(196, 98, 78, 255);
-    private static readonly Color32 Lane = new(138, 127, 100, 190), Building = new(96, 92, 78, 170), Clear = new(0, 0, 0, 0),
-        Trail = new(163, 148, 108, 165);
+    private static readonly Color32 Clear = new(0, 0, 0, 0);
+    // 近景精细路网(见 RoadFineOverlay)在一格 FineFrom~FineTo 像素间渐显、替下中景那张：一格不到三四个像素时细格不到一个屏幕像素，细线会断
+    private const float FineFrom = 3.5f, FineTo = 4.5f;
     private static readonly Color32[] Grades =
     {
         new(0, 0, 0, 0), new(141, 132, 104, 210), new(222, 200, 146, 248), new(250, 226, 168, 255),
@@ -38,9 +36,9 @@ public static class RoadOverlay
     };
     // 干线：驿道及以上(用户 2026-12-19 "拉近看路还是一节一节断开的"：城与城之间多半只修到驿道，以前驿道归支线、近景才出，
     // 城市平面图的出城大路又只画到本城地界，中景城间就空着一截)。颜色向平面图的大路色(255,231,174)靠，出城那段与城间那段接得上；
-    // 官道最亮、驿道略暗，土路仍是近景的支线
+    // 官道最亮、驿道略暗，土路近景才出(见 RoadFineOverlay)
     private const int MajorGrade = 2;
-    // 描边(驿道以上)
+    // 描边(城池全图的预览还在用，见 CityPlanWorks.DrawOverPreview)
     private static readonly Color32 Casing = new(26, 22, 17, 150);
     // 丝绸之路(见 WorldMap.SilkRoadSystem)：绛红，任何远近都显示(画在干线那张图上)
     private static readonly Color32 Silk = new(208, 96, 76, 250);
@@ -64,7 +62,7 @@ public static class RoadOverlay
         public int UploadedCount = -1, UploadedHash;
     }
 
-    private static Sheet _major, _minor, _trunk;
+    private static Sheet _major, _trunk;
     private static int _drawnVersion = -1;
     private static float _drawnAt = -1000f;
     // 画好了还没上传的张数(先干线后支线)
@@ -79,8 +77,8 @@ public static class RoadOverlay
             !EmpireCraft.Scripts.GodPowers.SwitchRoadLayerButton.Shown)
         {
             if (_major?.Renderer != null) _major.Renderer.enabled = false;
-            if (_minor?.Renderer != null) _minor.Renderer.enabled = false;
             if (_trunk?.Renderer != null) _trunk.Renderer.enabled = false;
+            RoadFineOverlay.Update(source, 0f, 0, 0);
             return;
         }
         if (!Ensure(zones, source)) return;
@@ -92,15 +90,18 @@ public static class RoadOverlay
         // 拉远到原版小地图模式时色块不透明，路放到色块之上、城市平面图之下
         // 国旗图层的色块远近都不透明(见 FlagMapPatch)：同小地图模式，放到色块之上
         int order = MapInkWash.PlansAbove ? 1 : -2;
+        // 近景精细路网：城外的格在城市精细层(+3)之上、长城(+5)之下，城区与城外镇村的格在城市平面图之下(同上面的 order)
+        int upper = MapInkWash.PlansAbove ? 4 : -2;
         // 远看换成淡而连续的干线图(用户 2026-12-19 "这个大路会使得地图看着好乱")，不全藏(用户 2026-10-27 嫌拉远主干道没了)。城市图层不分级
         float near = tiered ? Mathf.InverseLerp(SwapFrom, SwapTo, MapZoomTier.Current) : 1f;
         // 再拉远越来越淡，拉到最远不画(用户 2026-12-19 "缩放得越广道路越淡"，问答定"拉到最远完全消失")；近看不变。门槛见 MapViewRules.json
         if (tiered) shown *= MapViewRules.Config.RoadFade(MapZoomTier.Current);
-        Show(_major, source, shown * near, order);
+        float fine = Mathf.InverseLerp(FineFrom, FineTo, MapZoomTier.Current);
+        Show(_major, source, shown * near * (1f - fine), order);
         Show(_trunk, source, shown * (1f - near) * TrunkAlpha, order);
-        Show(_minor, source, shown * (tiered ? MapZoomTier.Past(MapZoomTier.Near) : 1f), order);
-        // 三张都看不见(淡没了、色块没显示)：先不重画，再显示时到期照常重画
-        if (!_major.Renderer.enabled && !_trunk.Renderer.enabled && !_minor.Renderer.enabled) return;
+        RoadFineOverlay.Update(source, source.enabled ? shown * fine : 0f, upper, order);
+        // 都看不见(淡没了、色块没显示)：先不重画，再显示时到期照常重画
+        if (!_major.Renderer.enabled && !_trunk.Renderer.enabled && (!source.enabled || shown * fine <= 0.01f)) return;
         float now = Time.unscaledTime;
         // 换了地图图层：底色全变，半秒后(色块重画完)重画路
         MetaTypeAsset layer = World.world.getCachedMapMetaAsset();
@@ -116,10 +117,10 @@ public static class RoadOverlay
         bool painted = _uploads == 0 && RoadPaintSystem.TakeRedraw(now);
         bool due = painted || since < 0f || since >= RedrawSeconds ||
                    _drawnVersion != RoadNetwork.Version && since >= MinRedrawSeconds;
-        // 分三帧：画、传干线那张、传支线那张(以前一帧做完，二三十毫秒一下)
+        // 分三帧：画、传中景那张、传远景那张(以前一帧做完，二三十毫秒一下)
         if (_uploads > 0)
         {
-            using (FrameProfiler.Measure("路网·贴图上传")) Upload(_uploads-- switch { 3 => _major, 2 => _minor, _ => _trunk });
+            using (FrameProfiler.Measure("路网·贴图上传")) Upload(_uploads-- == 2 ? _major : _trunk);
             return;
         }
         if (!due) return;
@@ -141,9 +142,8 @@ public static class RoadOverlay
         int width = MapBox.width, height = MapBox.height;
         if (width <= 0 || height <= 0) return false;
         int trunkWidth = (width + TrunkScale - 1) / TrunkScale, trunkHeight = (height + TrunkScale - 1) / TrunkScale;
-        if (Valid(_major, zones, width, height) && Valid(_minor, zones, width, height) && Valid(_trunk, zones, trunkWidth, trunkHeight)) return true;
+        if (Valid(_major, zones, width, height) && Valid(_trunk, zones, trunkWidth, trunkHeight)) return true;
         _major = Create("EmpireCraftRoadsMajor", _major, zones, source, width, height);
-        _minor = Create("EmpireCraftRoadsMinor", _minor, zones, source, width, height);
         _trunk = Create("EmpireCraftRoadsTrunk", _trunk, zones, source, trunkWidth, trunkHeight, TrunkScale);
         _drawnAt = -1000f;
         _uploads = 0;
@@ -182,44 +182,18 @@ public static class RoadOverlay
     private static void Redraw()
     {
         Clean(_major);
-        Clean(_minor);
         Clean(_trunk);
         WorldTile[] tiles = World.world.tiles_list;
-        foreach (int id in RoadNetwork.LaneTileIds) Paint(_minor, id, Lane);
-        // 小径只画在无人区里(城的地上是村镇、田野，路线没修不画)
-        foreach (int id in RoadNetwork.TrailTileIds)
-        {
-            TileZone zone = id >= 0 && id < tiles.Length ? tiles[id]?.zone : null;
-            if (zone != null && zone.city == null && WildernessSystem.IsWild(zone) && Outside(tiles, id)) Paint(_minor, id, Trail);
-        }
-        foreach (int id in RoadNetwork.BuildingTileIds)
-            if (Outside(tiles, id)) Paint(_minor, id, Building);
-        // 先描边(路两侧不是路的格)，再画路面，路面压在描边上；描边跟着各自那一级的路
-        var roads = RoadNetwork.RoadTileGrades;
-        foreach (var pair in roads)
-        {
-            bool silk = RoadPaintSystem.IsSilk(pair.Key);
-            if (pair.Value < 2 && !silk || !Outside(tiles, pair.Key)) continue;
-            Sheet sheet = pair.Value >= MajorGrade || silk ? _major : _minor;
-            WorldTile tile = tiles[pair.Key];
-            foreach (WorldTile next in tile.neighbours ?? global::System.Array.Empty<WorldTile>())
-            {
-                int id = next?.data?.tile_id ?? -1;
-                if (id < 0 || roads.ContainsKey(id) || sheet.Pixels[id].a > 0 || !Outside(tiles, id)) continue;
-                Paint(sheet, id, Casing);
-            }
-        }
-        foreach (var pair in roads)
+        // 中景：驿道以上一格一像素(不描边；支线、在修的路、小径、航线近景才出，归 RoadFineOverlay)
+        foreach (var pair in RoadNetwork.RoadTileGrades)
         {
             if (!Outside(tiles, pair.Key)) continue;
-            int grade = Mathf.Clamp(pair.Value, 1, Grades.Length - 1);
             if (RoadPaintSystem.IsSilk(pair.Key)) Paint(_major, pair.Key, Silk);
-            // 土路画成断续的
-            else if (grade > 1 || (tiles[pair.Key].x + tiles[pair.Key].y) % 4 != 0) Paint(grade >= MajorGrade ? _major : _minor, pair.Key, Grades[grade]);
+            else if (pair.Value >= MajorGrade) Paint(_major, pair.Key, Grades[Mathf.Clamp(pair.Value, 1, Grades.Length - 1)]);
         }
         // 远景干线图：官道以上与丝路，每格落到半分辨率的那一格(穿城也画，远看城只是一个点，路不该在城下断开)
         int trunkWidth = _trunk.Texture.width;
-        foreach (var pair in roads)
+        foreach (var pair in RoadNetwork.RoadTileGrades)
         {
             bool silk = RoadPaintSystem.IsSilk(pair.Key);
             if (pair.Value < 3 && !silk) continue;
@@ -228,7 +202,8 @@ public static class RoadOverlay
             Color32 color = silk ? TrunkSilk : TrunkColor;
             if (silk || _trunk.Pixels[cell].a < color.a) Paint(_trunk, cell, color);
         }
-        _uploads = 3;
+        _uploads = 2;
+        RoadFineOverlay.Redraw();
     }
 
     private static void Clean(Sheet sheet)

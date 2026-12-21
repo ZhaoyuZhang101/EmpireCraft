@@ -39,7 +39,8 @@ public static class MapWallOverlay
         if (!Ensure(zones, source)) return;
         _renderer.enabled = source.enabled;
         _renderer.sortingLayerID = source.sortingLayerID;
-        _renderer.sortingOrder = source.sortingOrder + 4;
+        // 近景精细路网城外那层在 +4(见 RoadFineOverlay)，长城压在它上面
+        _renderer.sortingOrder = source.sortingOrder + 5;
         bool gates = PureMapPatch.CitiesShown;
         if (_drawnVersion == MapWallSystem.Version && _drawnGates == gates) return;
         _drawnVersion = MapWallSystem.Version;

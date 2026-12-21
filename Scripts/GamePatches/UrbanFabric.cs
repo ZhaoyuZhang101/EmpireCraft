@@ -998,6 +998,26 @@ public static class UrbanFabric
     // 这一处镇村是毡帐(见 RuralSettlement.yurt)
     internal static bool IsYurt(Geometry g, int x, int y) => g != null && g.Yurts.Count > 0 && g.Yurts.Contains(PosKey(x, y));
 
+    // 这一格落在城外的镇、村、关城上(精细层画出来的范围，见 PureMapPatch.Detail 的 Town、Village、关城)：
+    // 近景路网过这里压在下面，从镇村底下穿过去(见 RoadFineOverlay)
+    internal static bool SettlementTile(Geometry g, int x, int y)
+    {
+        if (g == null) return false;
+        foreach ((int tx, int ty, int size, _) in g.Towns)
+        {
+            int dx = x - tx, dy = y - ty;
+            if (dx * dx + dy * dy <= (size + 0.5f) * (size + 0.5f)) return true;
+        }
+        foreach ((int vx, int vy) in g.Villages)
+        {
+            int dx = x - vx, dy = y - vy;
+            if (dx * dx + dy * dy <= 4) return true;
+        }
+        foreach ((int fx, int fy, _) in g.Forts)
+            if (Mathf.Abs(x - fx) <= 2 && Mathf.Abs(y - fy) <= 2) return true;
+        return false;
+    }
+
     // 这一处镇村换成了哪一系的画法(没换为 null)
     internal static string StyleAt(Geometry g, int x, int y) =>
         g != null && g.Styles.Count > 0 && g.Styles.TryGetValue(PosKey(x, y), out string family) ? family : null;

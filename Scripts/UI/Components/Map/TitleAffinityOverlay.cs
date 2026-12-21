@@ -189,7 +189,8 @@ public static class TitleAffinityOverlay
             _renderer.sprite = Sprite.Create(_texture, new Rect(0f, 0f, width, height), pivot, reference.pixelsPerUnit / 8f);
         }
         _renderer.sortingLayerID = source.sortingLayerID;
-        _renderer.sortingOrder = source.sortingOrder + 4;
+        // 近景精细路网城外那层在 +4(见 RoadFineOverlay)，法理纹压在它上面
+        _renderer.sortingOrder = source.sortingOrder + 5;
         return true;
     }
 

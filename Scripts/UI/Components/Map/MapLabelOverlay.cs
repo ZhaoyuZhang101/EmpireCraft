@@ -129,7 +129,8 @@ public static class MapLabelOverlay
             float cap = Mathf.Max(MinPixels, StreetPixels * spec.Size / StreetSize) * screenScale / Mathf.Max(1f, ppt);
             label.Object.transform.localScale = Vector3.one * (tileWorld * Mathf.Min(spec.Size, cap));
             label.Renderer.sortingLayerID = source.sortingLayerID;
-            label.Renderer.sortingOrder = source.sortingOrder + 6;
+            // 长城、法理纹在 +5，字的底板在字下面一层(+6)
+            label.Renderer.sortingOrder = source.sortingOrder + 7;
             if (!label.Object.activeSelf) label.Object.SetActive(true);
             UpdateBackground(label, source, spec.Backdrop && !string.IsNullOrEmpty(text));
         }
