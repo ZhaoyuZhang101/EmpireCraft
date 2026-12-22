@@ -117,6 +117,13 @@ public static class EmpireCraftLoyaltyLibrary
             translation_key = "massacre_memory_loyalty",
             calc = pCity => EmpireCraft.Scripts.GeneralSystems.MassacreSystem.LoyaltyPenalty(pCity)
         });
+        // 兵祸：官军驻扎、路过时扰过民的城忠诚下降，几年里逐渐淡去(见 TroopConduct)
+        lib.add(new LoyaltyAsset()
+        {
+            id = "troop_abuse",
+            translation_key = "troop_abuse_loyalty",
+            calc = pCity => EmpireCraft.Scripts.GeneralSystems.TroopConduct.LoyaltyPenalty(pCity)
+        });
         // 现代国家治理能力：城市忠诚加成(见 ModernStability)
         lib.add(new LoyaltyAsset()
         {

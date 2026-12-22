@@ -46,8 +46,8 @@
 | `Diplomacy` | 邦交、同盟、质子、世界格局；`Modern` 近代的邦交、条约、危机、公会表决、谍报 |
 | `Dependencies` | 殖民地、傀儡国、流亡政府 |
 | `WarGoals` | 开战理由、目标、战局、议和、战后、存亡关头的死战与请降(规则在根目录 `SurrenderRules.json`) |
-| `Warfare` | 军团、战线、都督区与附编、边镇(规则在根目录 `BorderPostRules.json`)、平叛分级调兵(`Suppression*`，规则在根目录 `SuppressionRules.json`)、后勤、海军、空袭、屠戮 |
-| `Rebellion` | 叛乱、自立、革命、复辟、军阀 |
+| `Warfare` | 军团、战线、都督区与附编、边镇(规则在根目录 `BorderPostRules.json`)、平叛分级调兵(`Suppression*`，规则在根目录 `SuppressionRules.json`)、后勤、海军、空袭、屠戮；地方募兵与督抚坐大(`ProvincialLevy`，八旗勇营也继承它)、官军扰民(`TroopConduct`)，规则在根目录 `LateDynastyRules.json` |
+| `Rebellion` | 叛乱、自立、革命、复辟、军阀；流寇(`RovingBands`)与招抚复叛(`Pacification`) |
 | `Polities` | 各文明特有体制：`Western` `Huaxia` `Nomads` `Banners` `Japan` `Arab` `Aosong` `Tribal` |
 | `Finance` | 国库、预算、税、国债、钱包 |
 | `Trade` | 商品、市场、商路、船队、经济圈 |

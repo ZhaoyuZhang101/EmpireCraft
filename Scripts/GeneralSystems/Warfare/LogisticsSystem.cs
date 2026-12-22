@@ -99,6 +99,8 @@ public static class LogisticsSystem
             using (FrameProfiler.Measure("后勤·调粮")) Feed(kingdom, list, foraging);
             using (FrameProfiler.Measure("后勤·损耗")) Attrition(kingdom, list);
         }
+        // 官军扰民：驻扎、路过的本国之城(见 TroopConduct)
+        using (FrameProfiler.Measure("后勤·扰民")) TroopConduct.Month(kingdom, list, months);
         if (FrontSystem.Realm(kingdom) == kingdom) TryForage(kingdom);
     }
 

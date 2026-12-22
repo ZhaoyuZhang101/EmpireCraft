@@ -110,46 +110,32 @@ public static partial class BannerSystem
 
     #region 团练成勇营
 
-    // 每年：民变未平而八旗打不动，属地行省办团练成勇营；天命跌破三十，办过勇营的督抚拥兵自重
-    private static void MilitiaYearly(Empire empire, Kingdom core, KingdomExtension.KingdomExtraData extra)
-    {
-        List<Kingdom> raised = (empire.kingdoms_list ?? new List<Kingdom>())
-            .Where(member => member?.data != null && !member.isRekt() && member.GetOrCreate().banner_yongying).ToList();
-        if (empire.Mandate < BannerRules.AutonomyMandate)
-            foreach (Kingdom member in raised.Where(member => !member.GetOrCreate().banner_autonomous))
-                Autonomy(empire, core, member);
-        int rebellions = DynasticCycleSystem.PopularRebellions(empire).count;
-        if (!BannerRules.MilitiaDue(rebellions, Vigor(core), YearsSince(extra.banner_militia_at), raised.Count)) return;
-        string institutional = CompositeEmpireService.GetInstitutionalCulture(empire);
-        Kingdom province = empire.kingdoms_list
-            .Where(member => member?.data != null && !member.isRekt() && member != core && member.capital != null &&
-                             !member.GetOrCreate().banner_yongying && !LeagueBound(member) &&
-                             CultureService.SameKin(CultureService.GetRealmCulture(member), institutional))
-            .OrderByDescending(member => member.cities.Sum(CityPopulationSystem.GetBackgroundTotal))
-            .FirstOrDefault();
-        if (province == null) return;
-        extra.banner_militia_at = World.world.getCurWorldTime();
-        province.GetOrCreate().banner_yongying = true;
-        // 自筹饷械，不再支援中央
-        province.GetRegime()?.SetAllowSupportCenterArmy(false);
-        float people = Mathf.Max(MilitiaPeopleMin, CityPopulationSystem.GetBackgroundTotal(province.capital) * MilitiaPeopleShare);
-        CorpsData corps = CorpsSystem.RaiseStanding(province, province.capital, people, "yongying");
-        PersonView head = province.RulerPerson();
-        string leader = head.Exists ? head.Name : province.GetKingdomName();
-        Announce(empire, core, string.Format(LM.Get("banner_yongying_history"), empire.GetEmpireName(), province.GetKingdomName(), leader));
-        LogService.LogInfo($"[EmpireCraft][八旗] {province.GetKingdomName()} 团练成勇营，兵 {(int)(corps?.strength ?? 0f)}");
-    }
+    // 地方募兵的八旗一家(见 ProvincialLevy)：民变未平而八旗打不动，属地行省办团练成勇营；天命跌破三十，办过勇营的督抚拥兵自重
+    private static readonly ProvincialLevy Levy = new BannerLevy();
 
-    // 督抚拥兵自重：得以自行外交，成了藩镇
-    private static void Autonomy(Empire empire, Kingdom core, Kingdom member)
+    private sealed class BannerLevy : ProvincialLevy
     {
-        Regime regime = member.GetRegime();
-        if (regime == null) return;
-        member.GetOrCreate().banner_autonomous = true;
-        regime.SetAllowDiplomacy(true);
-        TreasurySystem.EnsureCollectsTax(regime);
-        EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(member);
-        Announce(empire, core, string.Format(LM.Get("banner_autonomy_history"), member.GetKingdomName(), empire.GetEmpireName()));
+        protected override string Tag => "[EmpireCraft][八旗]";
+        protected override int AutonomyMandate => BannerRules.AutonomyMandate;
+        protected override string RaisedKey => "banner_yongying_history";
+        protected override string AutonomyKey => "banner_autonomy_history";
+
+        protected override bool Applies(Empire empire) => Practices(empire);
+
+        protected override bool Due(Empire empire, Kingdom core, float yearsSinceLast, int raised) =>
+            BannerRules.MilitiaDue(DynasticCycleSystem.PopularRebellions(empire).count, Vigor(core), yearsSinceLast, raised);
+
+        // 属地文化一系的行省，蒙古盟旗不算
+        protected override bool Eligible(Empire empire, Kingdom member) =>
+            !LeagueBound(member) &&
+            CultureService.SameKin(CultureService.GetRealmCulture(member), CompositeEmpireService.GetInstitutionalCulture(empire));
+
+        // 人最多的一处
+        protected override Kingdom Pick(Empire empire, List<Kingdom> candidates) =>
+            candidates.OrderByDescending(member => member.cities.Sum(CityPopulationSystem.GetBackgroundTotal)).FirstOrDefault();
+
+        protected override float People(Kingdom province) =>
+            Mathf.Max(MilitiaPeopleMin, CityPopulationSystem.GetBackgroundTotal(province.capital) * MilitiaPeopleShare);
     }
 
     #endregion

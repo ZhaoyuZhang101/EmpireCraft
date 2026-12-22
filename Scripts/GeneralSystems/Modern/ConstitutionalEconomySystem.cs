@@ -316,6 +316,9 @@ public static class ConstitutionalEconomySystem
         ("帝国·年结·GarrisonMutiny", (empire, state) => GarrisonMutiny.Yearly(empire)),
         ("帝国·年结·Prophecy", (empire, state) => ProphecySystem.Yearly(empire)),
         ("帝国·年结·Pretender", (empire, state) => PretenderSystem.Yearly(empire)),
+        // 受抚各镇的抚饷与复叛、律令制帝国的地方募兵与督抚坐大(见 Pacification、ProvincialLevy)
+        ("帝国·年结·Pacification", (empire, state) => Pacification.Yearly(empire)),
+        ("帝国·年结·CourtLevy", (empire, state) => ProvincialLevy.Court.Update(empire)),
         // 荒淫之君的宫廷开支；诛外戚
         ("帝国·年结·RulerQuality", (empire, state) => RulerQualitySystem.Yearly(empire)),
         ("帝国·年结·ConsortKin", (empire, state) => ConsortKinSystem.Yearly(empire)),

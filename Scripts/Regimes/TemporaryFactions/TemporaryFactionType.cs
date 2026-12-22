@@ -192,5 +192,7 @@ public enum TemporaryFactionType
     [Description("收兑劣钱，整顿钱法")]
     整顿钱法,
     [Description("修复河堤")]
-    治河
+    治河,
+    [Description("招抚势穷的流寇")]
+    招抚流寇
 }

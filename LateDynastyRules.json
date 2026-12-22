@@ -105,5 +105,53 @@
     "fake_bonus": 0.3,
     "expose": 0.15,
     "expose_loss": 0.4
+  },
+  "pacify": {
+    "enabled": true,
+    "weak_share": 0.15,
+    "accept": 0.6,
+    "besieged_factor": 1.3,
+    "ambitious_factor": 0.5,
+    "garrison_share": 0.06,
+    "garrison_cities": 2,
+    "pay_per_man": 0.1,
+    "relapse": 0.03,
+    "relapse_unpaid": 0.25,
+    "relapse_ambitious": 2,
+    "relapse_weak": 2,
+    "relapse_max": 0.8,
+    "relapse_mandate": 30,
+    "relapse_curbed": 0.7,
+    "relapse_cut": 0.3,
+    "grace_years": 1,
+    "settle_years": 15
+  },
+  "levy": {
+    "enabled": true,
+    "years": 3,
+    "interval": 5,
+    "max": 4,
+    "people_share": 0.03,
+    "people_min": 600,
+    "autonomy_mandate": 30
+  },
+  "conduct": {
+    "enabled": true,
+    "pay_weight": 0.6,
+    "late_weight": 0.5,
+    "war_weight": 0.1,
+    "late_from": 50,
+    "cruel": 1.6,
+    "kind": 0.6,
+    "disciplined": 0.4,
+    "discipline_warfare": 18,
+    "min_level": 0.15,
+    "stability": 10,
+    "loot": 0.08,
+    "loyalty": 20,
+    "press_bonus": 0.5,
+    "memory_years": 5,
+    "stability_months": 3,
+    "history_level": 0.6
   }
 }

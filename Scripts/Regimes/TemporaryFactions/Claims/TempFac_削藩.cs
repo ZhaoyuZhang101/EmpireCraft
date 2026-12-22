@@ -32,6 +32,12 @@ public class TempFac_削藩 : TemporaryFaction
         Kingdom kingdom = GetKingdomTarget();
         if (kingdom != null && !CheckRebelling(kingdom) && !ZhouEraSystem.RoyalReclaimBlocked(GetEmpire()))
         {
+            // 受抚安插的一镇被削，多半复叛(见 Pacification)
+            if (Pacification.OnCurbed(kingdom))
+            {
+                End();
+                return;
+            }
             if (!TryEnforceCrimeForCurrentTarget())
             {
                 End();

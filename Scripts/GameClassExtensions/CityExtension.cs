@@ -189,6 +189,11 @@ public static class CityExtension
         public bool ShouldSerializeplague() => plague > 0f;
         public bool ShouldSerializeplague_months() => plague > 0f;
         public bool ShouldSerializeplague_immune_until() => plague_immune_until >= 0d;
+        // 官军扰民(见 TroopConduct)：上回扰得多凶(0~1)、那时候；旧档没有，按没扰过
+        public float troop_abuse;
+        public double troop_abuse_at = -1d;
+        public bool ShouldSerializetroop_abuse() => troop_abuse > 0f;
+        public bool ShouldSerializetroop_abuse_at() => troop_abuse > 0f;
         // 城市肌理(纯净地图，见 UrbanFabric)：格局的随机种子(0 = 用城的编号)、工业化那时的旧城半径
         public long urban_seed;
         // 营建页「建城」手动建的(见 CityPlacementSystem)：部落、城邦的"一城"规矩不把它分出去

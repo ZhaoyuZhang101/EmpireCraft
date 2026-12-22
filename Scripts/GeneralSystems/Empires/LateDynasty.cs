@@ -24,7 +24,7 @@ public static class LateDynasty
     public static float StrainDelta(Empire empire) =>
         CoinageSystem.StrainDelta(empire) + EpidemicSystem.Share(empire) * Rules.epidemic.strain;
 
-    // 城的安定度另扣(见 CityStabilitySystem.LocalPressures)：大疫、河决、钱法
+    // 城的安定度另扣(见 CityStabilitySystem.LocalPressures)：大疫、河决、钱法、官军扰民
     public static float StabilityLoss(City city, out string detail)
     {
         detail = "";
@@ -40,6 +40,7 @@ public static class LateDynasty
         Add(EpidemicSystem.StabilityLoss(city), "epidemic_stability_detail");
         Add(DikeSystem.StabilityLoss(city), "dike_stability_detail");
         Add(CoinageSystem.StabilityLoss(city), "coinage_stability_detail");
+        Add(TroopConduct.StabilityLoss(city), "troop_abuse_stability_detail");
         detail = text;
         return total;
     }
@@ -51,6 +52,7 @@ public static class LateDynasty
         TemporaryFactionType.整顿钱法 => CoinageSystem.Debase(empire) is float level && level >= Rules.coinage.reform_line ? 8f + level * 20f : 0f,
         TemporaryFactionType.治河 => DikeSystem.Dike(empire) is float dike && dike < Rules.dike.works_line ? 6f + (1f - dike) * 20f : 0f,
         TemporaryFactionType.裁驿裁兵 => GarrisonMutiny.Tight(empire) ? EmpireBankruptcySystem.IsBankrupt(empire) ? 18f : 10f : 0f,
+        TemporaryFactionType.招抚流寇 => Pacification.Urgency(empire),
         _ => 0f
     };
 

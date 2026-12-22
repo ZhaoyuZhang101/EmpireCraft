@@ -88,6 +88,8 @@ public static class GarrisonMutiny
             count++;
             CorpsSystem.Disband(core, corps);
         }
+        // 受抚安插的各镇怕被裁，当场看叛不叛(见 Pacification)
+        Pacification.OnCut(empire);
         return (count, Mathf.RoundToInt(cut));
     }
 

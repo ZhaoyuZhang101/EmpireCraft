@@ -37,6 +37,26 @@ public static class RovingBands
         return data.roving_since >= 0d && data.roving_settled < 0d;
     }
 
+    // 与这个帝国交战、正在流窜的(招抚看它，见 Pacification)：流寇与它的原主
+    public static IEnumerable<(Kingdom band, Kingdom lord)> Against(Empire empire)
+    {
+        if (empire?.CoreKingdom == null || World.world?.wars == null) yield break;
+        var seen = new HashSet<long>();
+        foreach (War war in World.world.wars.ToList())
+        {
+            if (war?.data == null || war.hasEnded()) continue;
+            Kingdom rebel = war.getMainAttacker();
+            if (!Roving(rebel) || !seen.Add(rebel.id) || Lord(rebel) is not Kingdom lord) continue;
+            if (lord.GetEmpire() == empire || FrontSystem.Realm(lord) == empire.CoreKingdom) yield return (rebel, lord);
+        }
+    }
+
+    // 流寇的原主(不在流窜的为空)
+    public static Kingdom LordOf(Kingdom band) => Roving(band) ? Lord(band) : null;
+
+    // 据着的城全被围
+    public static bool Besieged(Kingdom band) => Alive(band) && band.cities != null && band.cities.Count > 0 && band.cities.All(Besieged);
+
     // 还有兵(久不成事也不散，见 LateUprisings.Tidy)
     public static bool Armed(Kingdom kingdom) => CorpsSystem.Strength(kingdom, true) >= 1f;
 
@@ -122,7 +142,8 @@ public static class RovingBands
     // 裹挟百姓入伍：补进最大的一支军(满编跟着放宽)；返回裹进来的人数
     private static float Press(Kingdom band, City city)
     {
-        float want = CityPopulationSystem.CivilianBackground(city) * Rules.roving_press;
+        // 官军扰过的城，百姓更肯从贼(见 TroopConduct)
+        float want = CityPopulationSystem.CivilianBackground(city) * Rules.roving_press * TroopConduct.PressFactor(city);
         CorpsData corps = Main(band);
         if (corps == null || want < 1f) return 0f;
         float full = corps.full;

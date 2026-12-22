@@ -308,7 +308,7 @@ public static partial class BannerSystem
         TryBuildGarrison(empire, core, extra);
         ConquestYearly(empire, core, extra);
         SealYearly(empire, core, extra, due);
-        MilitiaYearly(empire, core, extra);
+        Levy.Update(empire);
     }
 
     // 满一年没有；满了就记下这回

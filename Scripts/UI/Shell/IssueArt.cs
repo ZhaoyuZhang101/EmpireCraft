@@ -34,6 +34,7 @@ public static class IssueArt
         TemporaryFactionType.兴修水利 or TemporaryFactionType.治河 => "water_wheel",
         TemporaryFactionType.整顿钱法 => "ingots",
         TemporaryFactionType.裁驿裁兵 => "road_connect",
+        TemporaryFactionType.招抚流寇 => "whiteflag",
         TemporaryFactionType.盐铁专营 => "salt_pile",
         TemporaryFactionType.开放互市 or TemporaryFactionType.通商减税 or TemporaryFactionType.自由贸易 or TemporaryFactionType.关税壁垒 => "market",
         TemporaryFactionType.劳动立法 or TemporaryFactionType.承认工会 or TemporaryFactionType.取缔工会 or TemporaryFactionType.反托拉斯 => "factory",

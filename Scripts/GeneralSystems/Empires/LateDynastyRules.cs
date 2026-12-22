@@ -15,6 +15,9 @@ public sealed class LateDynastyRules
     public MutinyRules mutiny = new();
     public ProphecyRules prophecy = new();
     public PretenderRules pretender = new();
+    public PacifyRules pacify = new();
+    public LevyRules levy = new();
+    public ConductRules conduct = new();
 
     // 大疫(见 EpidemicSystem)
     public sealed class EpidemicRules
@@ -204,6 +207,93 @@ public sealed class LateDynastyRules
         public float ExposeChance(bool heirAlive) => Clamp01(expose * (heirAlive ? 2f : 1f));
     }
 
+    // 招抚流寇、受抚复叛(见 Pacification)
+    public sealed class PacifyRules
+    {
+        public bool enabled = true;
+        // 势穷：据着的城全被围，或兵不到朝廷正规军几成
+        public float weak_share = 0.15f;
+        // 肯受抚的机会：照例；全被围的乘几倍；首领有野心的乘几成
+        public float accept = 0.6f, besieged_factor = 1.3f, ambitious_factor = 0.5f;
+        // 兵到朝廷正规军几成、或据着几座城以上的，带着原部安插成一镇；不到的打散，兵编进官军
+        public float garrison_share = 0.06f;
+        public int garrison_cities = 2;
+        // 抚饷：一年照这一镇的兵每人给多少(平时的军饷是 0.1，见 CityStabilityRules.CorpsAnnual)，从朝廷国库出；给不足算欠饷
+        public float pay_per_man = 0.1f;
+        // 一年复叛的机会：照例、欠饷那年另加；首领有野心、朝廷势衰(天命跌破几成，或京师被围)各乘几倍；至多几成
+        public float relapse = 0.03f, relapse_unpaid = 0.25f, relapse_ambitious = 2f, relapse_weak = 2f, relapse_max = 0.8f;
+        public int relapse_mandate = 30;
+        // 被裁被调：削藩点到它时复叛的机会；裁驿裁兵时每一镇复叛的机会
+        public float relapse_curbed = 0.7f, relapse_cut = 0.3f;
+        // 受抚头几年不叛(被裁被调除外)；过了几年就当寻常军府，不再记着
+        public int grace_years = 1, settle_years = 15;
+
+        public bool Plight(bool besieged, float band, float court) => besieged || band < court * weak_share;
+
+        public float AcceptChance(bool besieged, bool ambitious) =>
+            Clamp01(accept * (besieged ? besieged_factor : 1f) * (ambitious ? ambitious_factor : 1f));
+
+        public bool Garrison(float band, float court, int cities) => cities >= garrison_cities || band >= court * garrison_share;
+
+        public int Pay(float men) => men <= 0f ? 0 : (int)Math.Ceiling(men * pay_per_man);
+
+        public float RelapseChance(float years, bool unpaid, bool ambitious, bool weak)
+        {
+            if (years < grace_years || years >= settle_years) return 0f;
+            float chance = relapse + (unpaid ? relapse_unpaid : 0f);
+            return Math.Min(relapse_max, chance * (ambitious ? relapse_ambitious : 1f) * (weak ? relapse_weak : 1f));
+        }
+    }
+
+    // 律令制帝国的地方募兵、督抚坐大(见 ProvincialLevy.Court)；八旗之国的团练成勇营另按 BannerRules
+    public sealed class LevyRules
+    {
+        public bool enabled = true;
+        // 最早的一场民变过了几年还没平才办；几年一处、至多几处
+        public int years = 3, interval = 5, max = 4;
+        // 募几成人：治所的百姓几成，至少多少
+        public float people_share = 0.03f, people_min = 600f;
+        // 天命跌破多少，办过募兵的督抚拥兵自重
+        public int autonomy_mandate = 30;
+
+        public bool Due(int rebellions, int rebellionYears, float yearsSinceLast, int raised) =>
+            rebellions > 0 && rebellionYears >= years && raised < max && (yearsSinceLast < 0f || yearsSinceLast >= interval);
+
+        public float People(float background) => Math.Max(people_min, background * people_share);
+    }
+
+    // 官军扰民(见 TroopConduct)
+    public sealed class ConductRules
+    {
+        public bool enabled = true;
+        // 扰得多凶(0~1)：欠饷或克扣几成、王朝积弊过了哪条线以后、在打仗，各占几分
+        public float pay_weight = 0.6f, late_weight = 0.5f, war_weight = 0.1f, late_from = 50f;
+        // 主将残暴(邪恶、嗜血、贪婪)乘几倍；仁厚正直乘几成；会治军(兵法到多少)乘几成
+        public float cruel = 1.6f, kind = 0.6f, disciplined = 0.4f;
+        public int discipline_warfare = 18;
+        // 到几成以上才算扰民
+        public float min_level = 0.15f;
+        // 扰到的城：安定度扣多少、每月掠走存粮几成(都乘扰得多凶)；忠诚扣多少、记几年(逐年淡去)；流寇在这里裹挟人多几成
+        public float stability = 10f, loot = 0.08f, loyalty = 20f, press_bonus = 0.5f;
+        public int memory_years = 5, stability_months = 3;
+        // 扰到几成以上进史书(一个国一年至多一条)
+        public float history_level = 0.6f;
+
+        public float Level(float pay, float pressure, bool atWar, float general)
+        {
+            float late = pressure <= late_from ? 0f : Clamp01((pressure - late_from) / Math.Max(1f, 100f - late_from));
+            float level = Clamp01(pay) * pay_weight + late * late_weight + (atWar ? war_weight : 0f);
+            level = Clamp01(level * general);
+            return level < min_level ? 0f : level;
+        }
+
+        public float General(bool cruelTrait, bool kindTrait, int warfare) =>
+            (cruelTrait ? cruel : 1f) * (kindTrait ? kind : 1f) * (warfare >= discipline_warfare ? disciplined : 1f);
+
+        // 过了几年还剩几成
+        public float Fade(float level, float years) => years >= memory_years ? 0f : Clamp01(level) * (1f - Math.Max(0f, years) / memory_years);
+    }
+
     private static float Clamp01(float value) => value < 0f ? 0f : value > 1f ? 1f : value;
 
     public const string FileName = "LateDynastyRules.json";
@@ -231,6 +321,9 @@ public sealed class LateDynastyRules
             _config.mutiny ??= new MutinyRules();
             _config.prophecy ??= new ProphecyRules();
             _config.pretender ??= new PretenderRules();
+            _config.pacify ??= new PacifyRules();
+            _config.levy ??= new LevyRules();
+            _config.conduct ??= new ConductRules();
             return _config;
         }
     }

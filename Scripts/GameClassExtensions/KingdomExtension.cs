@@ -848,6 +848,10 @@ public static class KingdomExtension
         public long pretender_clan_id = -1L;
         public bool pretender_real;
         public bool pretender_exposed;
+        // 受抚的流寇安插成的一镇(见 Pacification)：受抚的时候(-1 不是)、受抚于哪个帝国、连着几年没领足抚饷
+        public double pacified_at = -1d;
+        public long pacified_empire = -1L;
+        public int pacified_unpaid;
         public RebellionCauseData last_rebellion_cause;
         public double last_stability_release = -1d;
         // 地方叛乱自动吸纳政权时可再接收的城市数。
