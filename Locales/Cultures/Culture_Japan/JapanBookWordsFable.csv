@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_word_japan_fable_1,怪谈,Ghost Stories,怪談
-book_word_japan_fable_2,昔话,Old Tales,昔話
-book_word_japan_fable_3,妖怪谭,Yokai Tales,妖怪譚
-book_word_japan_fable_4,狐物语,Fox Tales,狐物語
-book_word_japan_fable_5,御伽草子,Companion Stories,御伽草子
-book_word_japan_fable_6,奇谈,Strange Tales,奇談
+key,cz,en,ch,es,ko
+book_word_japan_fable_1,怪谈,Ghost Stories,怪談,Cuentos de fantasmas,유령 이야기
+book_word_japan_fable_2,昔话,Old Tales,昔話,Cuentos antiguos,옛이야기
+book_word_japan_fable_3,妖怪谭,Yokai Tales,妖怪譚,Cuentos de yokai,요괴 이야기
+book_word_japan_fable_4,狐物语,Fox Tales,狐物語,Cuentos de zorros,여우 이야기
+book_word_japan_fable_5,御伽草子,Companion Stories,御伽草子,Cuentos de compañeros,길동무 이야기
+book_word_japan_fable_6,奇谈,Strange Tales,奇談,Cuentos extraños,기이한 이야기

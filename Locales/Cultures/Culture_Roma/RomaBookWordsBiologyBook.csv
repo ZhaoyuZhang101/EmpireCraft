@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_word_roma_biology_book_1,动物,Animals,動物
-book_word_roma_biology_book_2,药物,Medicines,藥物
-book_word_roma_biology_book_3,医学,Medicine,醫學
-book_word_roma_biology_book_4,园林,Gardens,園林
-book_word_roma_biology_book_5,农事,Farming,農事
-book_word_roma_biology_book_6,解剖,Anatomy,解剖
+key,cz,en,ch,es,ko
+book_word_roma_biology_book_1,动物,Animals,動物,Animales,동물
+book_word_roma_biology_book_2,药物,Medicines,藥物,Medicinas,약
+book_word_roma_biology_book_3,医学,Medicine,醫學,Medicina,의학
+book_word_roma_biology_book_4,园林,Gardens,園林,Jardines,정원
+book_word_roma_biology_book_5,农事,Farming,農事,Agricultura,농사
+book_word_roma_biology_book_6,解剖,Anatomy,解剖,Anatomía,해부학

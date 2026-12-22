@@ -1,4 +1,4 @@
-key,cz,en,ch
-book_template_india_warfare_manual_1,$word$论,Treatise on $word$,$word$論
-book_template_india_warfare_manual_2,$word$,$word$,$word$
-book_template_india_warfare_manual_3,$author$的$word$,$author$'s $word$,$author$的$word$
+key,cz,en,ch,es,ko
+book_template_india_warfare_manual_1,$word$论,Treatise on $word$,$word$論,Tratado sobre $word$,$word$ 논고
+book_template_india_warfare_manual_2,$word$,$word$,$word$,$word$,$word$
+book_template_india_warfare_manual_3,$author$的$word$,$author$'s $word$,$author$的$word$,$word$ de $author$,$author$의 $word$

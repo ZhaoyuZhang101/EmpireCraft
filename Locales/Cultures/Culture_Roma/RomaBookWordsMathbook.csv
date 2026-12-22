@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_word_roma_mathbook_1,测量,Surveying,測量
-book_word_roma_mathbook_2,历法,The Calendar,曆法
-book_word_roma_mathbook_3,日晷,Sundials,日晷
-book_word_roma_mathbook_4,天文,Astronomy,天文
-book_word_roma_mathbook_5,算板,The Abacus,算板
-book_word_roma_mathbook_6,几何,Geometry,幾何
+key,cz,en,ch,es,ko
+book_word_roma_mathbook_1,测量,Surveying,測量,Agrimensura,측량
+book_word_roma_mathbook_2,历法,The Calendar,曆法,El calendario,달력
+book_word_roma_mathbook_3,日晷,Sundials,日晷,Relojes de sol,해시계
+book_word_roma_mathbook_4,天文,Astronomy,天文,Astronomía,천문학
+book_word_roma_mathbook_5,算板,The Abacus,算板,El ábaco,주판
+book_word_roma_mathbook_6,几何,Geometry,幾何,Geometría,기하학

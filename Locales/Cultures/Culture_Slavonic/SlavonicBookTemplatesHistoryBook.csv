@@ -1,8 +1,8 @@
-key,cz,en,ch
-book_template_slavonic_history_book_1,$kingdom$$word$,$word$ of $kingdom$,$kingdom$$word$
-book_template_slavonic_history_book_2,$city$$word$,$word$ of $city$,$city$$word$
-book_template_slavonic_history_book_3,$clan$家族$word$,$word$ of House $clan$,$clan$家族$word$
-book_template_slavonic_history_book_4,新$kingdom$$word$,New $word$ of $kingdom$,新$kingdom$$word$
-book_template_slavonic_history_book_5,$dynasty$王朝史,History of the $dynasty$ Dynasty,$dynasty$王朝史
-book_template_slavonic_history_book_6,$past_emperor$传,Life of $past_emperor$,$past_emperor$傳
-book_template_slavonic_history_book_7,$era$编年,Chronicle of the $era$,$era$編年
+key,cz,en,ch,es,ko
+book_template_slavonic_history_book_1,$kingdom$$word$,$word$ of $kingdom$,$kingdom$$word$,$word$ de $kingdom$,$kingdom$의 $word$
+book_template_slavonic_history_book_2,$city$$word$,$word$ of $city$,$city$$word$,$word$ de $city$,$city$의 $word$
+book_template_slavonic_history_book_3,$clan$家族$word$,$word$ of House $clan$,$clan$家族$word$,$word$ de la casa $clan$,$clan$ 가의 $word$
+book_template_slavonic_history_book_4,新$kingdom$$word$,New $word$ of $kingdom$,新$kingdom$$word$,Nuevo $word$ de $kingdom$,신 $kingdom$의 $word$
+book_template_slavonic_history_book_5,$dynasty$王朝史,History of the $dynasty$ Dynasty,$dynasty$王朝史,Historia de la dinastía $dynasty$,$dynasty$ 왕조사
+book_template_slavonic_history_book_6,$past_emperor$传,Life of $past_emperor$,$past_emperor$傳,Vida de $past_emperor$,$past_emperor$의 생애
+book_template_slavonic_history_book_7,$era$编年,Chronicle of the $era$,$era$編年,Crónica de la era $era$,$era$ 편년사

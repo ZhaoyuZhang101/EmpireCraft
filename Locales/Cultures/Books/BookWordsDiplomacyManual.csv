@@ -1,9 +1,9 @@
-key,cz,en,ch
-book_word_default_diplomacy_manual_1,盟约,Alliances,盟約
-book_word_default_diplomacy_manual_2,使节,Envoys,使節
-book_word_default_diplomacy_manual_3,辞令,Rhetoric,辭令
-book_word_default_diplomacy_manual_4,和议,Peace Talks,和議
-book_word_default_diplomacy_manual_5,联姻,Marriage Alliances,聯姻
-book_word_default_diplomacy_manual_6,边事,Frontier Affairs,邊事
-book_word_default_diplomacy_manual_7,礼仪,Protocol,禮儀
-book_word_default_diplomacy_manual_8,密约,Secret Pacts,密約
+key,cz,en,ch,es,ko
+book_word_default_diplomacy_manual_1,盟约,Alliances,盟約,Alianzas,동맹들
+book_word_default_diplomacy_manual_2,使节,Envoys,使節,Enviados,사절
+book_word_default_diplomacy_manual_3,辞令,Rhetoric,辭令,Retórica,수사학
+book_word_default_diplomacy_manual_4,和议,Peace Talks,和議,Conversaciones de paz,화평 교섭
+book_word_default_diplomacy_manual_5,联姻,Marriage Alliances,聯姻,Alianzas matrimoniales,혼인 동맹
+book_word_default_diplomacy_manual_6,边事,Frontier Affairs,邊事,Asuntos de la frontera,변방 사무
+book_word_default_diplomacy_manual_7,礼仪,Protocol,禮儀,Protocolo,의전
+book_word_default_diplomacy_manual_8,密约,Secret Pacts,密約,Pactos secretos,비밀 협약

@@ -1,9 +1,9 @@
-key,cz,en,ch
-landmark_log_default_1,{0}学者{1}写成《{2}》,{1} of the {0} culture completes {2},{0}學者{1}寫成《{2}》
-landmark_log_default_2,{0}学者{1}写成《{2}》，一时{3}纸贵,{1} of the {0} culture completes {2} and copies sell out across {3},{0}學者{1}寫成《{2}》，一時{3}紙貴
-landmark_log_default_3,《{2}》问世，{0}学者{1}的名字传遍{3},{2} appears and the name of {1} spreads through {3},《{2}》問世，{0}學者{1}的名字傳遍{3}
-landmark_log_default_4,{1}积多年之功著成《{2}》，{0}文化为之一振,After years of labour {1} finishes {2} and the {0} culture is invigorated,{1}積多年之功著成《{2}》，{0}文化為之一振
-landmark_log_default_5,{3}城中争相传抄{1}的新作《{2}》,The people of {3} race to copy {1}'s new work {2},{3}城中爭相傳抄{1}的新作《{2}》
-landmark_log_default_6,{0}的学者们围读《{2}》，称{1}开一代新风,Scholars of the {0} culture gather to read {2} and hail {1} as a pioneer,{0}的學者們圍讀《{2}》，稱{1}開一代新風
-landmark_log_default_7,{1}于{3}完成《{2}》，自此{0}学风大变,In {3} {1} completes {2} and {0} learning is never the same,{1}於{3}完成《{2}》，自此{0}學風大變
-landmark_log_default_8,一部《{2}》横空出世，作者{1}一夜成名,{2} bursts onto the scene and its author {1} becomes famous overnight,一部《{2}》橫空出世，作者{1}一夜成名
+key,cz,en,ch,es,ko
+landmark_log_default_1,{0}学者{1}写成《{2}》,{1} of the {0} culture completes {2},{0}學者{1}寫成《{2}》,{1} de la cultura {0} completa {2},{0} 문화의 {1}이(가) {2}을(를) 완성한다
+landmark_log_default_2,{0}学者{1}写成《{2}》，一时{3}纸贵,{1} of the {0} culture completes {2} and copies sell out across {3},{0}學者{1}寫成《{2}》，一時{3}紙貴,{1} de la cultura {0} completa {2} y las copias se agotan por toda {3},{0} 문화의 {1}이(가) {2}을(를) 완성하자 {3} 곳곳에서 사본이 동난다
+landmark_log_default_3,《{2}》问世，{0}学者{1}的名字传遍{3},{2} appears and the name of {1} spreads through {3},《{2}》問世，{0}學者{1}的名字傳遍{3},Aparece {2} y el nombre de {1} se difunde por {3},{2}이(가) 나오자 {1}의 이름이 {3}에 퍼진다
+landmark_log_default_4,{1}积多年之功著成《{2}》，{0}文化为之一振,After years of labour {1} finishes {2} and the {0} culture is invigorated,{1}積多年之功著成《{2}》，{0}文化為之一振,Tras años de trabajo; {1} termina {2} y la cultura {0} cobra nuevos bríos,오랜 노고 끝에 {1}이(가) {2}을(를) 완성하자 {0} 문화가 활기를 되찾는다
+landmark_log_default_5,{3}城中争相传抄{1}的新作《{2}》,The people of {3} race to copy {1}'s new work {2},{3}城中爭相傳抄{1}的新作《{2}》,La gente de {3} se apresura a copiar la nueva obra de {1}; {2},{3} 사람들이 앞다투어 {1}의 신작 {2}을(를) 베낀다
+landmark_log_default_6,{0}的学者们围读《{2}》，称{1}开一代新风,Scholars of the {0} culture gather to read {2} and hail {1} as a pioneer,{0}的學者們圍讀《{2}》，稱{1}開一代新風,Los eruditos de la cultura {0} se reúnen a leer {2} y aclaman a {1} como pionero,{0} 문화의 학자들이 {2}을(를) 읽으러 모여 {1}을(를) 선구자라 칭송한다
+landmark_log_default_7,{1}于{3}完成《{2}》，自此{0}学风大变,In {3} {1} completes {2} and {0} learning is never the same,{1}於{3}完成《{2}》，自此{0}學風大變,En {3}; {1} completa {2} y el saber de {0} ya nunca será el mismo,{3}에서 {1}이(가) {2}을(를) 완성하자 {0} 학문이 달라진다
+landmark_log_default_8,一部《{2}》横空出世，作者{1}一夜成名,{2} bursts onto the scene and its author {1} becomes famous overnight,一部《{2}》橫空出世，作者{1}一夜成名,{2} irrumpe en escena y su autor {1} se hace famoso de la noche a la mañana,{2}이(가) 세상에 나오자 저자 {1}이(가) 하룻밤 사이에 유명해진다

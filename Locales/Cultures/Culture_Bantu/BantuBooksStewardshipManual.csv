@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_bantu_stewardship_manual_1,治国策,The Book of Government,治國策
-book_bantu_stewardship_manual_2,王者之镜,Mirror of Kings,王者之鏡
-book_bantu_stewardship_manual_3,$city$总督记,The Governor of $city$,$city$總督記
-book_bantu_stewardship_manual_4,税册,The Tax Register,稅冊
-book_bantu_stewardship_manual_5,公正之书,Book of Justice,公正之書
-book_bantu_stewardship_manual_6,灌渠法,Laws of the Canals,灌渠法
+key,cz,en,ch,es,ko
+book_bantu_stewardship_manual_1,治国策,The Book of Government,治國策,El libro del gobierno,통치의 책
+book_bantu_stewardship_manual_2,王者之镜,Mirror of Kings,王者之鏡,Espejo de reyes,왕의 거울
+book_bantu_stewardship_manual_3,$city$总督记,The Governor of $city$,$city$總督記,El gobernador de $city$,$city$의 총독
+book_bantu_stewardship_manual_4,税册,The Tax Register,稅冊,El registro de impuestos,세금 장부
+book_bantu_stewardship_manual_5,公正之书,Book of Justice,公正之書,Libro de la justicia,정의의 책
+book_bantu_stewardship_manual_6,灌渠法,Laws of the Canals,灌渠法,Leyes de los canales,운하 법규

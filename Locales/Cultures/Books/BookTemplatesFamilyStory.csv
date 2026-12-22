@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_template_default_family_story_1,$word$,$word$,$word$
-book_template_default_family_story_2,$city$$word$,$word$ of $city$,$city$$word$
-book_template_default_family_story_3,$clan$$word$,$word$ of the $clan$,$clan$$word$
-book_template_default_family_story_4,$author$的$word$,$author$'s $word$,$author$的$word$
-book_template_default_family_story_5,新$word$,New $word$,新$word$
-book_template_default_family_story_6,$era$$word$,$word$ of the $era$,$era$$word$
+key,cz,en,ch,es,ko
+book_template_default_family_story_1,$word$,$word$,$word$,$word$,$word$
+book_template_default_family_story_2,$city$$word$,$word$ of $city$,$city$$word$,$word$ de $city$,$city$의 $word$
+book_template_default_family_story_3,$clan$$word$,$word$ of the $clan$,$clan$$word$,$word$ del clan $clan$,$clan$ 가문의 $word$
+book_template_default_family_story_4,$author$的$word$,$author$'s $word$,$author$的$word$,$word$ de $author$,$author$의 $word$
+book_template_default_family_story_5,新$word$,New $word$,新$word$,Nuevo $word$,신 $word$
+book_template_default_family_story_6,$era$$word$,$word$ of the $era$,$era$$word$,$word$ de la era $era$,$era$의 $word$

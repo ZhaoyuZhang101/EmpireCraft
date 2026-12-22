@@ -1,9 +1,9 @@
-key,cz,en,ch
-book_word_frankish_history_book_1,编年史,Chronicle,編年史
-book_word_frankish_history_book_2,纪年,Annals,紀年
-book_word_frankish_history_book_3,王朝史,Dynastic History,王朝史
-book_word_frankish_history_book_4,战争史,History of the Wars,戰爭史
-book_word_frankish_history_book_5,圣徒行传,Lives of the Saints,聖徒行傳
-book_word_frankish_history_book_6,王室谱系,Royal Genealogy,王室譜系
-book_word_frankish_history_book_7,城市志,Town Records,城市志
-book_word_frankish_history_book_8,骑士传,Deeds of Knights,騎士傳
+key,cz,en,ch,es,ko
+book_word_frankish_history_book_1,编年史,Chronicle,編年史,Crónica,연대기
+book_word_frankish_history_book_2,纪年,Annals,紀年,Anales,연대기
+book_word_frankish_history_book_3,王朝史,Dynastic History,王朝史,Historia dinástica,왕조사
+book_word_frankish_history_book_4,战争史,History of the Wars,戰爭史,Historia de las guerras,전쟁사
+book_word_frankish_history_book_5,圣徒行传,Lives of the Saints,聖徒行傳,Vidas de los santos,성인전
+book_word_frankish_history_book_6,王室谱系,Royal Genealogy,王室譜系,Genealogía real,왕실 계보
+book_word_frankish_history_book_7,城市志,Town Records,城市志,Registros de la ciudad,고을 기록
+book_word_frankish_history_book_8,骑士传,Deeds of Knights,騎士傳,Hazañas de caballeros,기사들의 무훈

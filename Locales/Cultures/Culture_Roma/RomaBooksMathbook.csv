@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_roma_mathbook_1,土地测量,On Land Surveying,土地測量
-book_roma_mathbook_2,天文学大成,The Great Treatise,天文學大成
-book_roma_mathbook_3,$city$日晷,The Sundial of $city$,$city$日晷
-book_roma_mathbook_4,历法改革,Reform of the Calendar,曆法改革
-book_roma_mathbook_5,算板法,Methods of the Counting Board,算板法
-book_roma_mathbook_6,数之和谐,Harmony of Numbers,數之和諧
+key,cz,en,ch,es,ko
+book_roma_mathbook_1,土地测量,On Land Surveying,土地測量,Sobre la agrimensura,토지 측량론
+book_roma_mathbook_2,天文学大成,The Great Treatise,天文學大成,El gran tratado,대논고
+book_roma_mathbook_3,$city$日晷,The Sundial of $city$,$city$日晷,El reloj de sol de $city$,$city$의 해시계
+book_roma_mathbook_4,历法改革,Reform of the Calendar,曆法改革,Reforma del calendario,역법 개혁
+book_roma_mathbook_5,算板法,Methods of the Counting Board,算板法,Métodos del tablero de cálculo,산판법
+book_roma_mathbook_6,数之和谐,Harmony of Numbers,數之和諧,Armonía de los números,수의 조화

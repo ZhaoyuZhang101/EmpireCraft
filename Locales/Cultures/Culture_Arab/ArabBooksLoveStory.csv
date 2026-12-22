@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_arab_love_story_1,一千零一夜,One Thousand and One Nights,一千零一夜
-book_arab_love_story_2,莱拉与马杰农,Layla and the Madman,萊拉與馬傑農
-book_arab_love_story_3,鲁拜集,The Rubaiyat,魯拜集
-book_arab_love_story_4,玫瑰园,The Rose Garden,玫瑰園
-book_arab_love_story_5,$city$夜话,Night Tales of $city$,$city$夜話
-book_arab_love_story_6,沙漠之恋,Love in the Desert,沙漠之戀
+key,cz,en,ch,es,ko
+book_arab_love_story_1,一千零一夜,One Thousand and One Nights,一千零一夜,Las mil y una noches,천일야화
+book_arab_love_story_2,莱拉与马杰农,Layla and the Madman,萊拉與馬傑農,Layla y el loco,라일라와 마즈눈
+book_arab_love_story_3,鲁拜集,The Rubaiyat,魯拜集,El Rubaiyat,루바이야트
+book_arab_love_story_4,玫瑰园,The Rose Garden,玫瑰園,El jardín de rosas,장미 정원
+book_arab_love_story_5,$city$夜话,Night Tales of $city$,$city$夜話,Cuentos nocturnos de $city$,$city$의 밤 이야기
+book_arab_love_story_6,沙漠之恋,Love in the Desert,沙漠之戀,Amor en el desierto,사막의 사랑

@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_china_diplomacy_manual_1,战国策,Strategies of the Warring States,戰國策
-book_china_diplomacy_manual_2,鬼谷子,Master of Demon Valley,鬼谷子
-book_china_diplomacy_manual_3,纵横家书,Book of the Diplomatists,縱橫家書
-book_china_diplomacy_manual_4,出使西域记,Journey to the Western Regions,出使西域記
-book_china_diplomacy_manual_5,$kingdom$朝贡录,Tribute Records of $kingdom$,$kingdom$朝貢錄
-book_china_diplomacy_manual_6,和戎论,On Peace with the Frontier,和戎論
+key,cz,en,ch,es,ko
+book_china_diplomacy_manual_1,战国策,Strategies of the Warring States,戰國策,Estrategias de los Reinos Combatientes,전국책
+book_china_diplomacy_manual_2,鬼谷子,Master of Demon Valley,鬼谷子,El maestro del Valle del Demonio,귀곡자
+book_china_diplomacy_manual_3,纵横家书,Book of the Diplomatists,縱橫家書,Libro de los diplomáticos,종횡가서
+book_china_diplomacy_manual_4,出使西域记,Journey to the Western Regions,出使西域記,Viaje a las regiones occidentales,출사서역기
+book_china_diplomacy_manual_5,$kingdom$朝贡录,Tribute Records of $kingdom$,$kingdom$朝貢錄,Registros de tributos de $kingdom$,$kingdom$조공록
+book_china_diplomacy_manual_6,和戎论,On Peace with the Frontier,和戎論,Sobre la paz con la frontera,화융론

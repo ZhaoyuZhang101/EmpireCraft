@@ -46,6 +46,18 @@ public static class SettlementNaming
         }
     }
 
+    private static string Column()
+    {
+        try
+        {
+            return OverallHelperFunc.WordColumn(LocalizedTextManager.instance?.language ?? "cz");
+        }
+        catch
+        {
+            return "cz";
+        }
+    }
+
     private static string Root => Path.Combine(ModClass._declare.FolderPath, "Locales", "Cultures");
 
     // 文化配的词库(可写"别的文化:词库名")；没配或读不到就用通用词库 Settlements/<fallback>.csv
@@ -66,14 +78,14 @@ public static class SettlementNaming
         return string.IsNullOrEmpty(fallback) ? new List<string>() : Read(Path.Combine(Root, "Settlements", fallback + ".csv"));
     }
 
-    // 读当前语言那一列；"_"开头换成空格，单个"_"是空串
+    // 读当前语言那一列(韩语先读韩语栏，见 OverallHelperFunc.WordColumn)；"_"开头换成空格，单个"_"是空串
     internal static List<string> Read(string path)
     {
-        string language = Language();
-        if (_language != language)
+        string language = Language(), column = Column();
+        if (_language != column)
         {
             Cache.Clear();
-            _language = language;
+            _language = column;
         }
         if (Cache.TryGetValue(path, out List<string> cached)) return cached;
         var words = new List<string>();
@@ -83,7 +95,7 @@ public static class SettlementNaming
             {
                 string[] lines = File.ReadAllLines(path);
                 string[] header = lines.Length > 0 ? lines[0].Split(',') : Array.Empty<string>();
-                int[] columns = new[] { Array.IndexOf(header, language), Array.IndexOf(header, "en"), Array.IndexOf(header, "cz") }
+                int[] columns = new[] { Array.IndexOf(header, column), Array.IndexOf(header, language), Array.IndexOf(header, "en"), Array.IndexOf(header, "cz") }
                     .Where(index => index > 0).Distinct().ToArray();
                 for (int i = 1; i < lines.Length && columns.Length > 0; i++)
                 {

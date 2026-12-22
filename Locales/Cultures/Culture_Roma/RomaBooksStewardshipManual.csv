@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_roma_stewardship_manual_1,论法律,On the Laws,論法律
-book_roma_stewardship_manual_2,行省治理,Governing the Provinces,行省治理
-book_roma_stewardship_manual_3,$city$市政,The Magistracy of $city$,$city$市政
-book_roma_stewardship_manual_4,论义务,On Duties,論義務
-book_roma_stewardship_manual_5,元老院纪事,Records of the Senate,元老院紀事
-book_roma_stewardship_manual_6,水道志,On the Aqueducts,水道志
+key,cz,en,ch,es,ko
+book_roma_stewardship_manual_1,论法律,On the Laws,論法律,Sobre las leyes,법률론
+book_roma_stewardship_manual_2,行省治理,Governing the Provinces,行省治理,Gobernar las provincias,속주 통치
+book_roma_stewardship_manual_3,$city$市政,The Magistracy of $city$,$city$市政,La magistratura de $city$,$city$의 행정 관직
+book_roma_stewardship_manual_4,论义务,On Duties,論義務,Sobre los deberes,의무론
+book_roma_stewardship_manual_5,元老院纪事,Records of the Senate,元老院紀事,Actas del Senado,원로원 기록
+book_roma_stewardship_manual_6,水道志,On the Aqueducts,水道志,Sobre los acueductos,수도교론

@@ -28,10 +28,11 @@ WorldBox 模组（NML + Harmony，C#）。`Scripts/` 的源码同时编进两处
 ### 4. 游戏里的文字
 - 三份语言文件一起加：`Locales/ch.json` 繁体、`cz.json` 简体、`en.json` 英文。
 - 西语 `es.json`、韩语 `ko.json` 是机翻，平时不用跟着加：新加的条目没翻时逐条退回英文，原文改过的先沿用旧译文。隔段时间照 `Tools/LocaleSync/locale_sync.py` 开头的步骤补一轮(`--lang es` 照英文翻，`--lang ko` 照简体翻)，术语见同目录 `es_glossary.md`、`ko_glossary.md`。
+- 名字词库(`Locales` 下的 csv)是五栏 `key,cz,en,ch,es,ko`：新词库照写，新加的行可以只写前三栏(西语退回英文，韩语退回繁体)。隔段时间照 `Tools/LocaleSync/csv_columns.py` 开头的步骤补齐，改完跑 `python tests/LocaleCsvColumns/run.py`。
 - 不提玩家，也不写“你”“神之手”；按钮直接写效果。
 - 不写死历史专名，用游戏里实际的城、国、头衔名来拼。
 - 游戏选中文、韩语以外的任何语言都退回 `en.json`：判断"按英文排版"用 `OverallHelperFunc.IsEnglishLanguage()`(= 不是 cz/ch/ko)，不要写 `language == "en"`。
-- 韩语走中文的逻辑：起名、读名字词库按哪种语言用 `OverallHelperFunc.ContentLanguage()`(韩语取繁体)，汉字到显示时由 `KoreanReading` 转成韩文读音。改完跑 `python tests/LocaleKorean/run.py`。
+- 韩语走中文的逻辑：起名、拼句子按哪种语言用 `OverallHelperFunc.ContentLanguage()`(韩语取繁体)；自己读名字词库的先读 `OverallHelperFunc.WordColumn()` 那一栏(韩语读写好的韩语栏)，剩下的汉字到显示时由 `KoreanReading` 转成韩文读音。改完跑 `python tests/LocaleKorean/run.py`。
 - 上界面的字不写死中文和全角标点：名单连接用 `LM.Get("list_separator")`，冒号、括号用 `punct_colon`、`paren_wrap` 等键。只进日志的不管。改完跑 `python tests/LocaleEnglish/run.py`。
 
 ### 5. 验证

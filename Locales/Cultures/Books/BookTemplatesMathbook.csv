@@ -1,6 +1,6 @@
-key,cz,en,ch
-book_template_default_mathbook_1,$word$,$word$,$word$
-book_template_default_mathbook_2,$city$$word$,$word$ of $city$,$city$$word$
-book_template_default_mathbook_3,$author$的$word$,$author$'s $word$,$author$的$word$
-book_template_default_mathbook_4,$word$图说,Illustrated $word$,$word$圖說
-book_template_default_mathbook_5,$era$$word$,$word$ of the $era$,$era$$word$
+key,cz,en,ch,es,ko
+book_template_default_mathbook_1,$word$,$word$,$word$,$word$,$word$
+book_template_default_mathbook_2,$city$$word$,$word$ of $city$,$city$$word$,$word$ de $city$,$city$의 $word$
+book_template_default_mathbook_3,$author$的$word$,$author$'s $word$,$author$的$word$,$word$ de $author$,$author$의 $word$
+book_template_default_mathbook_4,$word$图说,Illustrated $word$,$word$圖說,$word$ ilustrado,도해 $word$
+book_template_default_mathbook_5,$era$$word$,$word$ of the $era$,$era$$word$,$word$ de la era $era$,$era$의 $word$

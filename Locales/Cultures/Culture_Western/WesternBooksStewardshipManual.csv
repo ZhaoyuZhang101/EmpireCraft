@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_western_stewardship_manual_1,君主论,The Prince,君主論
-book_western_stewardship_manual_2,王者之镜,Mirror for Princes,王者之鏡
-book_western_stewardship_manual_3,$city$宪章,Charter of $city$,$city$憲章
-book_western_stewardship_manual_4,末日审判书,The Great Survey,末日審判書
-book_western_stewardship_manual_5,庄园法,Manorial Law,莊園法
-book_western_stewardship_manual_6,治国六论,Six Books of the Commonwealth,治國六論
+key,cz,en,ch,es,ko
+book_western_stewardship_manual_1,君主论,The Prince,君主論,El príncipe,군주론
+book_western_stewardship_manual_2,王者之镜,Mirror for Princes,王者之鏡,Espejo de príncipes,군주의 거울
+book_western_stewardship_manual_3,$city$宪章,Charter of $city$,$city$憲章,Carta de $city$,$city$ 헌장
+book_western_stewardship_manual_4,末日审判书,The Great Survey,末日審判書,El gran catastro,대조사
+book_western_stewardship_manual_5,庄园法,Manorial Law,莊園法,Derecho señorial,장원법
+book_western_stewardship_manual_6,治国六论,Six Books of the Commonwealth,治國六論,Seis libros de la república,국가에 관한 여섯 권

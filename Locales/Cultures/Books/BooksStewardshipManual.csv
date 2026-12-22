@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_default_stewardship_manual_1,治理之道,The Art of Governance,治理之道
-book_default_stewardship_manual_2,官箴,Precepts for Officials,官箴
-book_default_stewardship_manual_3,$city$治理记,Governing $city$,$city$治理記
-book_default_stewardship_manual_4,水利书,On Waterworks,水利書
-book_default_stewardship_manual_5,户籍法,On the Census,戶籍法
-book_default_stewardship_manual_6,理政要略,Essentials of Administration,理政要略
+key,cz,en,ch,es,ko
+book_default_stewardship_manual_1,治理之道,The Art of Governance,治理之道,El arte de gobernar,통치의 기술
+book_default_stewardship_manual_2,官箴,Precepts for Officials,官箴,Preceptos para funcionarios,관리를 위한 교훈
+book_default_stewardship_manual_3,$city$治理记,Governing $city$,$city$治理記,Gobernar $city$,$city$ 다스리기
+book_default_stewardship_manual_4,水利书,On Waterworks,水利書,Sobre las obras hidráulicas,수리 공사론
+book_default_stewardship_manual_5,户籍法,On the Census,戶籍法,Sobre el censo,호구 조사론
+book_default_stewardship_manual_6,理政要略,Essentials of Administration,理政要略,Esencia de la administración,행정 요체

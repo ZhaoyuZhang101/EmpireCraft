@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_default_history_book_1,$kingdom$编年史,Chronicle of $kingdom$,$kingdom$編年史
-book_default_history_book_2,列王纪,Book of Kings,列王紀
-book_default_history_book_3,$city$往事,Past of $city$,$city$往事
-book_default_history_book_4,战争与和平,War and Peace,戰爭與和平
-book_default_history_book_5,兴亡录,Rise and Fall,興亡錄
-book_default_history_book_6,远古传说,Ancient Legends,遠古傳說
+key,cz,en,ch,es,ko
+book_default_history_book_1,$kingdom$编年史,Chronicle of $kingdom$,$kingdom$編年史,Crónica de $kingdom$,$kingdom$ 연대기
+book_default_history_book_2,列王纪,Book of Kings,列王紀,Libro de reyes,왕들의 서
+book_default_history_book_3,$city$往事,Past of $city$,$city$往事,El pasado de $city$,$city$의 과거
+book_default_history_book_4,战争与和平,War and Peace,戰爭與和平,Guerra y paz,전쟁과 평화
+book_default_history_book_5,兴亡录,Rise and Fall,興亡錄,Auge y caída,흥망
+book_default_history_book_6,远古传说,Ancient Legends,遠古傳說,Leyendas antiguas,고대 전설

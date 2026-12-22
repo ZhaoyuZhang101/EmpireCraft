@@ -1,4 +1,4 @@
-key,cz,en,ch
-book_template_zulu_mathbook_1,$word$之书,Book of $word$,$word$之書
-book_template_zulu_mathbook_2,$word$,$word$,$word$
-book_template_zulu_mathbook_3,$author$的$word$,$author$'s $word$,$author$的$word$
+key,cz,en,ch,es,ko
+book_template_zulu_mathbook_1,$word$之书,Book of $word$,$word$之書,Libro de $word$,$word$의 서
+book_template_zulu_mathbook_2,$word$,$word$,$word$,$word$,$word$
+book_template_zulu_mathbook_3,$author$的$word$,$author$'s $word$,$author$的$word$,$word$ de $author$,$author$의 $word$

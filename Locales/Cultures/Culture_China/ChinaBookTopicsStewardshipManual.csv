@@ -1,11 +1,11 @@
-key,cz,en,ch
-book_topic_china_stewardship_manual_1,吏治,Administration,吏治
-book_topic_china_stewardship_manual_2,刑名,Law and Punishment,刑名
-book_topic_china_stewardship_manual_3,钱谷,Revenue and Grain,錢穀
-book_topic_china_stewardship_manual_4,河工,River Works,河工
-book_topic_china_stewardship_manual_5,荒政,Famine Relief,荒政
-book_topic_china_stewardship_manual_6,保甲,Mutual Security,保甲
-book_topic_china_stewardship_manual_7,学政,Education,學政
-book_topic_china_stewardship_manual_8,户籍,Household Registers,戶籍
-book_topic_china_stewardship_manual_9,驿传,Post Relays,驛傳
-book_topic_china_stewardship_manual_10,水利,Water Conservancy,水利
+key,cz,en,ch,es,ko
+book_topic_china_stewardship_manual_1,吏治,Administration,吏治,Administración,이치
+book_topic_china_stewardship_manual_2,刑名,Law and Punishment,刑名,Ley y castigo,형명
+book_topic_china_stewardship_manual_3,钱谷,Revenue and Grain,錢穀,Rentas y grano,전곡
+book_topic_china_stewardship_manual_4,河工,River Works,河工,Obras fluviales,하공
+book_topic_china_stewardship_manual_5,荒政,Famine Relief,荒政,Socorro en hambrunas,황정
+book_topic_china_stewardship_manual_6,保甲,Mutual Security,保甲,Seguridad mutua,보갑
+book_topic_china_stewardship_manual_7,学政,Education,學政,Educación,학정
+book_topic_china_stewardship_manual_8,户籍,Household Registers,戶籍,Registros de hogares,호적
+book_topic_china_stewardship_manual_9,驿传,Post Relays,驛傳,Postas,역전
+book_topic_china_stewardship_manual_10,水利,Water Conservancy,水利,Conservación del agua,수리

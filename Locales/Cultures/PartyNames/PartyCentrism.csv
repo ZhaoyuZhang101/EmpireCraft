@@ -1,5 +1,5 @@
-key,cz,en,ch
-party_default_centrism_1,中央党,Centre Party,中央黨
-party_default_centrism_2,国民党,National Party,國民黨
-party_default_centrism_3,协和党,Concord Party,協和黨
-party_default_centrism_4,民政党,Civil Government Party,民政黨
+key,cz,en,ch,es,ko
+party_default_centrism_1,中央党,Centre Party,中央黨,Partido de Centro,중앙당
+party_default_centrism_2,国民党,National Party,國民黨,Partido Nacional,국민당
+party_default_centrism_3,协和党,Concord Party,協和黨,Partido de la Concordia,협화당
+party_default_centrism_4,民政党,Civil Government Party,民政黨,Partido del Gobierno Civil,민정당

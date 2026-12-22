@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_word_default_friendship_story_1,知己,Kindred Spirits,知己
-book_word_default_friendship_story_2,同路人,Fellow Travelers,同路人
-book_word_default_friendship_story_3,誓约,The Oath,誓約
-book_word_default_friendship_story_4,旧友,Old Friends,舊友
-book_word_default_friendship_story_5,伙伴,Companions,夥伴
-book_word_default_friendship_story_6,共饮,Shared Cup,共飲
+key,cz,en,ch,es,ko
+book_word_default_friendship_story_1,知己,Kindred Spirits,知己,Almas gemelas,마음이 통하는 벗
+book_word_default_friendship_story_2,同路人,Fellow Travelers,同路人,Compañeros de viaje,여행의 길동무
+book_word_default_friendship_story_3,誓约,The Oath,誓約,El juramento,맹세
+book_word_default_friendship_story_4,旧友,Old Friends,舊友,Viejos amigos,오랜 친구
+book_word_default_friendship_story_5,伙伴,Companions,夥伴,Compañeros,길동무
+book_word_default_friendship_story_6,共饮,Shared Cup,共飲,La copa compartida,나눠 마신 잔

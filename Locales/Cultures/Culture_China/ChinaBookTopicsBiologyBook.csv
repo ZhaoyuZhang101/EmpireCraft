@@ -1,13 +1,13 @@
-key,cz,en,ch
-book_topic_china_biology_book_1,草木,Plants,草木
-book_topic_china_biology_book_2,禽鸟,Birds,禽鳥
-book_topic_china_biology_book_3,鱼虫,Fish and Insects,魚蟲
-book_topic_china_biology_book_4,花卉,Flowers,花卉
-book_topic_china_biology_book_5,药石,Medicines,藥石
-book_topic_china_biology_book_6,果蔬,Fruits and Vegetables,果蔬
-book_topic_china_biology_book_7,蚕桑,Silkworms,蠶桑
-book_topic_china_biology_book_8,牛马,Cattle and Horses,牛馬
-book_topic_china_biology_book_9,鹰犬,Hawks and Hounds,鷹犬
-book_topic_china_biology_book_10,菌蕈,Mushrooms,菌蕈
-book_topic_china_biology_book_11,竹,Bamboo,竹
-book_topic_china_biology_book_12,茶,Tea,茶
+key,cz,en,ch,es,ko
+book_topic_china_biology_book_1,草木,Plants,草木,Plantas,초목
+book_topic_china_biology_book_2,禽鸟,Birds,禽鳥,Aves,금조
+book_topic_china_biology_book_3,鱼虫,Fish and Insects,魚蟲,Peces e insectos,어충
+book_topic_china_biology_book_4,花卉,Flowers,花卉,Flores,화훼
+book_topic_china_biology_book_5,药石,Medicines,藥石,Medicinas,약석
+book_topic_china_biology_book_6,果蔬,Fruits and Vegetables,果蔬,Frutas y verduras,과소
+book_topic_china_biology_book_7,蚕桑,Silkworms,蠶桑,Gusanos de seda,잠상
+book_topic_china_biology_book_8,牛马,Cattle and Horses,牛馬,Ganado y caballos,우마
+book_topic_china_biology_book_9,鹰犬,Hawks and Hounds,鷹犬,Halcones y sabuesos,응견
+book_topic_china_biology_book_10,菌蕈,Mushrooms,菌蕈,Hongos,균균
+book_topic_china_biology_book_11,竹,Bamboo,竹,Bambú,죽
+book_topic_china_biology_book_12,茶,Tea,茶,Té,다

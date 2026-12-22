@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_template_roma_history_book_1,$kingdom$$word$,$word$ of $kingdom$,$kingdom$$word$
-book_template_roma_history_book_2,$city$$word$,$word$ of $city$,$city$$word$
-book_template_roma_history_book_3,$clan$氏族$word$,$word$ of the Gens $clan$,$clan$氏族$word$
-book_template_roma_history_book_4,$past_emperor$传,Life of $past_emperor$,$past_emperor$傳
-book_template_roma_history_book_5,$dynasty$史,History of $dynasty$,$dynasty$史
-book_template_roma_history_book_6,$era$纪,Annals of the $era$,$era$紀
+key,cz,en,ch,es,ko
+book_template_roma_history_book_1,$kingdom$$word$,$word$ of $kingdom$,$kingdom$$word$,$word$ de $kingdom$,$kingdom$의 $word$
+book_template_roma_history_book_2,$city$$word$,$word$ of $city$,$city$$word$,$word$ de $city$,$city$의 $word$
+book_template_roma_history_book_3,$clan$氏族$word$,$word$ of the Gens $clan$,$clan$氏族$word$,$word$ de la gens $clan$,$clan$ 씨족의 $word$
+book_template_roma_history_book_4,$past_emperor$传,Life of $past_emperor$,$past_emperor$傳,Vida de $past_emperor$,$past_emperor$의 생애
+book_template_roma_history_book_5,$dynasty$史,History of $dynasty$,$dynasty$史,Historia de $dynasty$,$dynasty$의 역사
+book_template_roma_history_book_6,$era$纪,Annals of the $era$,$era$紀,Anales de la era $era$,$era$ 연대기

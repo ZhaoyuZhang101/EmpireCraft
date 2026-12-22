@@ -1,5 +1,5 @@
-key,cz,en,ch
-party_default_fascism_1,国家主义党,Nationalist Party,國家主義黨
-party_default_fascism_2,民族阵线,National Front,民族陣線
-party_default_fascism_3,民族复兴党,National Revival Party,民族復興黨
-party_default_fascism_4,国粹党,Ultranationalist Party,國粹黨
+key,cz,en,ch,es,ko
+party_default_fascism_1,国家主义党,Nationalist Party,國家主義黨,Partido Nacionalista,국가주의당
+party_default_fascism_2,民族阵线,National Front,民族陣線,Frente Nacional,민족진선
+party_default_fascism_3,民族复兴党,National Revival Party,民族復興黨,Partido del Renacimiento Nacional,민족복흥당
+party_default_fascism_4,国粹党,Ultranationalist Party,國粹黨,Partido Ultranacionalista,국수당

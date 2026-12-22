@@ -1,4 +1,4 @@
-key,cz,en,ch
-landmark_log_swahili_1,{1}在{3}的智慧之宫完成《{2}》,{1} completes {2} in the house of wisdom at {3},{1}在{3}的智慧之宮完成《{2}》
-landmark_log_swahili_2,《{2}》问世，从{3}到远方的市集都在谈论{1},{2} appears and from {3} to distant bazaars all speak of {1},《{2}》問世，從{3}到遠方的市集都在談論{1}
-landmark_log_swahili_3,{0}的学者们誉{1}的《{2}》为时代之光,The scholars of {0} call {1}'s {2} the light of the age,{0}的學者們譽{1}的《{2}》為時代之光
+key,cz,en,ch,es,ko
+landmark_log_swahili_1,{1}在{3}的智慧之宫完成《{2}》,{1} completes {2} in the house of wisdom at {3},{1}在{3}的智慧之宮完成《{2}》,{1} completa {2} en la casa de la sabiduría de {3},{1}이(가) {3}의 지혜의 집에서 {2}을(를) 완성한다
+landmark_log_swahili_2,《{2}》问世，从{3}到远方的市集都在谈论{1},{2} appears and from {3} to distant bazaars all speak of {1},《{2}》問世，從{3}到遠方的市集都在談論{1},Aparece {2} y desde {3} hasta los bazares lejanos todos hablan de {1},{2}이(가) 나오자 {3}에서 먼 시장까지 모두 {1}을(를) 이야기한다
+landmark_log_swahili_3,{0}的学者们誉{1}的《{2}》为时代之光,The scholars of {0} call {1}'s {2} the light of the age,{0}的學者們譽{1}的《{2}》為時代之光,Los eruditos de {0} llaman a {2} de {1} la luz de la época,{0}의 학자들이 {1}의 {2}을(를) 시대의 빛이라 부른다

@@ -12,6 +12,7 @@
 # 每条译文是照哪版原文翻的，记在 <语言>.source.json(键 -> 原文的哈希)。
 # 这个记录不能放进 Locales：加载器会把 Locales 下每个 .json 都当成一种语言读进去。
 # 工作目录放在仓库外(例如临时目录)，不要放进 Mods。
+# 名字词库(Locales 下的 csv)的西语、韩语两栏另用同目录的 csv_columns.py 补。
 import collections
 import hashlib
 import json

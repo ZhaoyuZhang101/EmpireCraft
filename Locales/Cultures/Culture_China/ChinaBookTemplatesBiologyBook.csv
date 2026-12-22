@@ -1,23 +1,23 @@
-key,cz,en,ch
-book_template_china_biology_book_1,$word$,$word$,$word$
-book_template_china_biology_book_2,$city$$word$,$word$ of $city$,$city$$word$
-book_template_china_biology_book_3,$author$$word$,$author$'s $word$,$author$$word$
-book_template_china_biology_book_4,$word$图说,Illustrated $word$,$word$圖說
-book_template_china_biology_book_5,新订$word$,Revised $word$,新訂$word$
-book_template_china_biology_book_6,$year_name$$word$,$word$ of the $year_name$ Era,$year_name$$word$
-book_template_china_biology_book_7,$era$$word$,$word$ of the $era$,$era$$word$
-book_template_china_biology_book_8,$city$物产志,Products of $city$,$city$物產志
-book_template_china_biology_book_9,$kingdom$本草,Materia Medica of $kingdom$,$kingdom$本草
-book_template_china_biology_book_10,$city$草木志,Plants of $city$,$city$草木志
-book_template_china_biology_book_11,$author$本草注,Notes on Materia Medica by $author$,$author$本草注
-book_template_china_biology_book_12,$kingdom$方物志,Local Goods of $kingdom$,$kingdom$方物志
-book_template_china_biology_book_13,$city$花谱,Flower Register of $city$,$city$花譜
-book_template_china_biology_book_14,$author$医案,Case Records of $author$,$author$醫案
-book_template_china_biology_book_15,$city$异物志,Exotic Things of $city$,$city$異物志
-book_template_china_biology_book_16,$kingdom$博物志,Natural History of $kingdom$,$kingdom$博物志
-book_template_china_biology_book_17,$year_name$新修本草,Newly Revised Materia Medica of the $year_name$ Era,$year_name$新修本草
-book_template_china_biology_book_18,$city$$topic$谱,Register of $topic$ of $city$,$city$$topic$譜
-book_template_china_biology_book_19,$kingdom$$topic$志,Treatise on $topic$ of $kingdom$,$kingdom$$topic$志
-book_template_china_biology_book_20,$topic$图考,Illustrated Study of $topic$,$topic$圖考
-book_template_china_biology_book_21,$author$$topic$疏,Commentary on $topic$ by $author$,$author$$topic$疏
-book_template_china_biology_book_22,$era$$topic$录,Records of $topic$ in the $era$,$era$$topic$錄
+key,cz,en,ch,es,ko
+book_template_china_biology_book_1,$word$,$word$,$word$,$word$,$word$
+book_template_china_biology_book_2,$city$$word$,$word$ of $city$,$city$$word$,$word$ de $city$,$city$$word$
+book_template_china_biology_book_3,$author$$word$,$author$'s $word$,$author$$word$,$word$ de $author$,$author$$word$
+book_template_china_biology_book_4,$word$图说,Illustrated $word$,$word$圖說,$word$ ilustrado,$word$도설
+book_template_china_biology_book_5,新订$word$,Revised $word$,新訂$word$,$word$ revisado,신정$word$
+book_template_china_biology_book_6,$year_name$$word$,$word$ of the $year_name$ Era,$year_name$$word$,$word$ de la era $year_name$,$year_name$$word$
+book_template_china_biology_book_7,$era$$word$,$word$ of the $era$,$era$$word$,$word$ de la era $era$,$era$$word$
+book_template_china_biology_book_8,$city$物产志,Products of $city$,$city$物產志,Productos de $city$,$city$물산지
+book_template_china_biology_book_9,$kingdom$本草,Materia Medica of $kingdom$,$kingdom$本草,Materia médica de $kingdom$,$kingdom$본초
+book_template_china_biology_book_10,$city$草木志,Plants of $city$,$city$草木志,Plantas de $city$,$city$초목지
+book_template_china_biology_book_11,$author$本草注,Notes on Materia Medica by $author$,$author$本草注,Notas sobre materia médica de $author$,$author$본초주
+book_template_china_biology_book_12,$kingdom$方物志,Local Goods of $kingdom$,$kingdom$方物志,Productos locales de $kingdom$,$kingdom$방물지
+book_template_china_biology_book_13,$city$花谱,Flower Register of $city$,$city$花譜,Registro de flores de $city$,$city$화보
+book_template_china_biology_book_14,$author$医案,Case Records of $author$,$author$醫案,Casos clínicos de $author$,$author$의안
+book_template_china_biology_book_15,$city$异物志,Exotic Things of $city$,$city$異物志,Cosas exóticas de $city$,$city$이물지
+book_template_china_biology_book_16,$kingdom$博物志,Natural History of $kingdom$,$kingdom$博物志,Historia natural de $kingdom$,$kingdom$박물지
+book_template_china_biology_book_17,$year_name$新修本草,Newly Revised Materia Medica of the $year_name$ Era,$year_name$新修本草,Materia médica de nueva revisión de la era $year_name$,$year_name$신수본초
+book_template_china_biology_book_18,$city$$topic$谱,Register of $topic$ of $city$,$city$$topic$譜,Registro de $topic$ de $city$,$city$$topic$보
+book_template_china_biology_book_19,$kingdom$$topic$志,Treatise on $topic$ of $kingdom$,$kingdom$$topic$志,Tratado sobre $topic$ de $kingdom$,$kingdom$$topic$지
+book_template_china_biology_book_20,$topic$图考,Illustrated Study of $topic$,$topic$圖考,Estudio ilustrado de $topic$,$topic$도고
+book_template_china_biology_book_21,$author$$topic$疏,Commentary on $topic$ by $author$,$author$$topic$疏,Comentario sobre $topic$ de $author$,$author$$topic$소
+book_template_china_biology_book_22,$era$$topic$录,Records of $topic$ in the $era$,$era$$topic$錄,Crónicas de $topic$ en la era $era$,$era$$topic$녹

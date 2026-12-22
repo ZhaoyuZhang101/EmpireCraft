@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_word_default_fable_1,寓言,Fables,寓言
-book_word_default_fable_2,童话,Fairy Tales,童話
-book_word_default_fable_3,奇谈,Wonders,奇談
-book_word_default_fable_4,怪谈,Strange Tales,怪談
-book_word_default_fable_5,动物故事,Animal Stories,動物故事
-book_word_default_fable_6,传说,Legends,傳說
+key,cz,en,ch,es,ko
+book_word_default_fable_1,寓言,Fables,寓言,Fábulas,우화
+book_word_default_fable_2,童话,Fairy Tales,童話,Cuentos de hadas,동화
+book_word_default_fable_3,奇谈,Wonders,奇談,Maravillas,경이
+book_word_default_fable_4,怪谈,Strange Tales,怪談,Cuentos extraños,기이한 이야기
+book_word_default_fable_5,动物故事,Animal Stories,動物故事,Cuentos de animales,동물 이야기
+book_word_default_fable_6,传说,Legends,傳說,Leyendas,전설

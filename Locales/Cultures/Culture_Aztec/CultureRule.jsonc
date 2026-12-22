@@ -44,8 +44,8 @@
             "name_pos": 0,
             "has_sex_post": true,
             "use_local_as_lastname": false,
-            "sex_post_Male": ["之子","tzin","之子"],
-            "sex_post_Female": ["之女","tzin","之女"]
+            "sex_post_Male": ["之子","tzin","之子","친"],
+            "sex_post_Female": ["之女","tzin","之女","친"]
         },
         "Family": {
             "groups": {

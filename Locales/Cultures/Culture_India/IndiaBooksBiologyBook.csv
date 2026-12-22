@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_india_biology_book_1,阿育吠陀,Science of Life,阿育吠陀
-book_india_biology_book_2,妙闻集,Compendium of Surgery,妙聞集
-book_india_biology_book_3,遮罗迦集,Compendium of Medicine,遮羅迦集
-book_india_biology_book_4,$city$药圃,Herb Garden of $city$,$city$藥圃
-book_india_biology_book_5,象经,Treatise on Elephants,象經
-book_india_biology_book_6,瑜伽经,Treatise on Yoga,瑜伽經
+key,cz,en,ch,es,ko
+book_india_biology_book_1,阿育吠陀,Science of Life,阿育吠陀,Ciencia de la vida,생명의 학문
+book_india_biology_book_2,妙闻集,Compendium of Surgery,妙聞集,Compendio de cirugía,외과 총람
+book_india_biology_book_3,遮罗迦集,Compendium of Medicine,遮羅迦集,Compendio de medicina,의학 총람
+book_india_biology_book_4,$city$药圃,Herb Garden of $city$,$city$藥圃,Jardín de hierbas de $city$,$city$ 약초원
+book_india_biology_book_5,象经,Treatise on Elephants,象經,Tratado sobre los elefantes,코끼리 논고
+book_india_biology_book_6,瑜伽经,Treatise on Yoga,瑜伽經,Tratado sobre el yoga,요가 논고

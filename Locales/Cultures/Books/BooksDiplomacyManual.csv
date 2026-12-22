@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_default_diplomacy_manual_1,使节之书,Book of Envoys,使節之書
-book_default_diplomacy_manual_2,盟约论,On Treaties,盟約論
-book_default_diplomacy_manual_3,$kingdom$外交录,Diplomacy of $kingdom$,$kingdom$外交錄
-book_default_diplomacy_manual_4,和亲记,Marriage Alliances,和親記
-book_default_diplomacy_manual_5,辞令之术,The Art of Rhetoric,辭令之術
-book_default_diplomacy_manual_6,边境谈判,Talks at the Border,邊境談判
+key,cz,en,ch,es,ko
+book_default_diplomacy_manual_1,使节之书,Book of Envoys,使節之書,Libro de enviados,사절의 서
+book_default_diplomacy_manual_2,盟约论,On Treaties,盟約論,Sobre los tratados,조약에 대하여
+book_default_diplomacy_manual_3,$kingdom$外交录,Diplomacy of $kingdom$,$kingdom$外交錄,Diplomacia de $kingdom$,$kingdom$의 외교
+book_default_diplomacy_manual_4,和亲记,Marriage Alliances,和親記,Alianzas matrimoniales,혼인 동맹
+book_default_diplomacy_manual_5,辞令之术,The Art of Rhetoric,辭令之術,El arte de la retórica,수사학
+book_default_diplomacy_manual_6,边境谈判,Talks at the Border,邊境談判,Conversaciones en la frontera,국경 회담

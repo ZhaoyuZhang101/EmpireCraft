@@ -1,9 +1,9 @@
-key,cz,en,ch
-book_word_japan_warfare_manual_1,兵法,Strategy,兵法
-book_word_japan_warfare_manual_2,剑术,Swordsmanship,劍術
-book_word_japan_warfare_manual_3,弓马术,Archery and Riding,弓馬術
-book_word_japan_warfare_manual_4,筑城记,Castle Building,築城記
-book_word_japan_warfare_manual_5,阵立,Formations,陣立
-book_word_japan_warfare_manual_6,忍术,Stealth,忍術
-book_word_japan_warfare_manual_7,枪术,Spearmanship,槍術
-book_word_japan_warfare_manual_8,军学,Military Science,軍學
+key,cz,en,ch,es,ko
+book_word_japan_warfare_manual_1,兵法,Strategy,兵法,Estrategia,전략
+book_word_japan_warfare_manual_2,剑术,Swordsmanship,劍術,Esgrima de espada,검술
+book_word_japan_warfare_manual_3,弓马术,Archery and Riding,弓馬術,Arco y equitación,궁술과 기마술
+book_word_japan_warfare_manual_4,筑城记,Castle Building,築城記,Construcción de castillos,성 쌓기
+book_word_japan_warfare_manual_5,阵立,Formations,陣立,Formaciones,진법
+book_word_japan_warfare_manual_6,忍术,Stealth,忍術,Sigilo,은밀 행동
+book_word_japan_warfare_manual_7,枪术,Spearmanship,槍術,Manejo de la lanza,창술
+book_word_japan_warfare_manual_8,军学,Military Science,軍學,Ciencia militar,병학

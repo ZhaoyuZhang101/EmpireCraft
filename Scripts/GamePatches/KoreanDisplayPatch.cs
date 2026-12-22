@@ -10,7 +10,8 @@ using UnityEngine.UI;
 namespace EmpireCraft.Scripts.GamePatches;
 
 // 韩语界面走中文的逻辑：
-// 1. 名字词库(Locales 下的 csv)只有简、英、繁三列，切到韩语时把繁体列抄给韩语，起名、取词照中文走；
+// 1. 名字词库(Locales 下的 csv)有韩语栏的，加载器已经读进韩语表(写好的韩文，直接拿来起名)；没写韩语栏的行，切到韩语时把繁体列抄给韩语，
+//    起名、取词照中文的逻辑走；
 // 2. Unity 文字显示前过一遍 KoreanReading：汉字转韩文读音，助词定形，中文标点换半角
 public class KoreanDisplayPatch : GamePatch
 {
@@ -48,7 +49,8 @@ public class KoreanDisplayPatch : GamePatch
         PrepareLocale();
     }
 
-    // 词库里的键和语言文件不重名，直接写进韩语表；加载器把 csv 读成"语言 → 键 → 字"，这里照它的读法取繁体列(没有取简体列)
+    // 词库里的键和语言文件不重名，直接写进韩语表；加载器把 csv 读成"语言 → 键 → 字"，这里照它的读法取韩语栏，
+    // 没有取繁体列，再没有取简体列(韩语栏加载器已读过，这里再写一遍，免得被后写的繁体盖掉)
     private static void PrepareLocale()
     {
         if (_prepared || ModClass._declare == null) return;
@@ -65,13 +67,14 @@ public class KoreanDisplayPatch : GamePatch
                 string[] lines = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
                 if (lines.Length < 2) continue;
                 string[] head = lines[0].TrimStart('﻿').Split(',');
-                int traditional = Array.IndexOf(head, "ch"), simplified = Array.IndexOf(head, "cz");
-                if (traditional < 1 && simplified < 1) continue;
+                int korean = Array.IndexOf(head, "ko"), traditional = Array.IndexOf(head, "ch"), simplified = Array.IndexOf(head, "cz");
+                if (korean < 1 && traditional < 1 && simplified < 1) continue;
                 for (int i = 1; i < lines.Length; i++)
                 {
                     string[] cells = lines[i].Split(',');
                     if (cells.Length < 2 || cells.Length > head.Length || string.IsNullOrEmpty(cells[0])) continue;
-                    string value = traditional > 0 && traditional < cells.Length && cells[traditional].Length > 0 ? cells[traditional]
+                    string value = korean > 0 && korean < cells.Length && cells[korean].Length > 0 ? cells[korean]
+                        : traditional > 0 && traditional < cells.Length && cells[traditional].Length > 0 ? cells[traditional]
                         : simplified > 0 && simplified < cells.Length ? cells[simplified] : "";
                     if (value.Length == 0) continue;
                     add("ko", cells[0], value.Replace("\\n", "\n"));

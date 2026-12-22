@@ -1,15 +1,15 @@
-key,cz,en,ch
-Any_India_1,{0}自治,{0} Self-Rule,{0}自治
-Any_India_2,{0}真理之路,The Path of Truth in {0},{0}真理之路
-Any_India_3,{0}经,The {0} Sutra,{0}經
-Any_India_4,{0}与达摩,{0} and Dharma,{0}與達摩
-Any_India_5,{0}与村庄,{0} and the Village,{0}與村莊
-Any_India_6,{1}自传,The Autobiography of {1},{1}自傳
-Any_India_7,{0}与种姓,{0} and Caste,{0}與種姓
-Any_India_8,{0}之歌,The Song of {0},{0}之歌
-Any_India_9,{2}会议演讲,The {2} Congress Address,{2}會議演講
-Any_India_10,{0}与非暴力,{0} and Non-Violence,{0}與非暴力
-Any_India_11,{0}行动之道,The Way of Action in {0},{0}行動之道
-Any_India_12,觉醒吧，{2},Awake {2},覺醒吧，{2}
-SocialDemocracy_India_1,发现故土,The Discovery of the Motherland,發現故土
-Centrism_India_1,非暴力与自治,Non-Violence and Self-Rule,非暴力與自治
+key,cz,en,ch,es,ko
+Any_India_1,{0}自治,{0} Self-Rule,{0}自治,Autogobierno de {0},{0} 자치
+Any_India_2,{0}真理之路,The Path of Truth in {0},{0}真理之路,El camino de la verdad en {0},{0}의 진리의 길
+Any_India_3,{0}经,The {0} Sutra,{0}經,El sutra de {0},{0} 경
+Any_India_4,{0}与达摩,{0} and Dharma,{0}與達摩,{0} y dharma,{0}·다르마
+Any_India_5,{0}与村庄,{0} and the Village,{0}與村莊,{0} y la aldea,{0}·마을
+Any_India_6,{1}自传,The Autobiography of {1},{1}自傳,La autobiografía de {1},{1} 자서전
+Any_India_7,{0}与种姓,{0} and Caste,{0}與種姓,{0} y casta,{0}·카스트
+Any_India_8,{0}之歌,The Song of {0},{0}之歌,El canto de {0},{0}의 노래
+Any_India_9,{2}会议演讲,The {2} Congress Address,{2}會議演講,El discurso del congreso de {2},{2} 대회 연설
+Any_India_10,{0}与非暴力,{0} and Non-Violence,{0}與非暴力,{0} y no violencia,{0}·비폭력
+Any_India_11,{0}行动之道,The Way of Action in {0},{0}行動之道,El camino de la acción en {0},{0}에서의 행동의 길
+Any_India_12,觉醒吧，{2},Awake {2},覺醒吧，{2},Despierta {2},깨어나라 {2}
+SocialDemocracy_India_1,发现故土,The Discovery of the Motherland,發現故土,El descubrimiento de la patria,조국의 발견
+Centrism_India_1,非暴力与自治,Non-Violence and Self-Rule,非暴力與自治,No violencia y autogobierno,비폭력과 자치

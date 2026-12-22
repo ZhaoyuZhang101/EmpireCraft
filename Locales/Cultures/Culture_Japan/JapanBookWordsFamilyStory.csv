@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_word_japan_family_story_1,家物语,House Tale,家物語
-book_word_japan_family_story_2,家训,House Rules,家訓
-book_word_japan_family_story_3,母记,Memoir of a Mother,母記
-book_word_japan_family_story_4,家传书,Book of the House,家傳書
-book_word_japan_family_story_5,町家记,Townhouse,町家記
-book_word_japan_family_story_6,家督记,The Heir,家督記
+key,cz,en,ch,es,ko
+book_word_japan_family_story_1,家物语,House Tale,家物語,Cuento de la casa,가문 이야기
+book_word_japan_family_story_2,家训,House Rules,家訓,Reglas de la casa,가훈
+book_word_japan_family_story_3,母记,Memoir of a Mother,母記,Memorias de una madre,어머니의 회상록
+book_word_japan_family_story_4,家传书,Book of the House,家傳書,Libro de la casa,가문의 책
+book_word_japan_family_story_5,町家记,Townhouse,町家記,Casa de ciudad,도시 저택
+book_word_japan_family_story_6,家督记,The Heir,家督記,El heredero,후계자

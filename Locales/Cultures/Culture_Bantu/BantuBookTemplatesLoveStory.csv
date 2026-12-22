@@ -1,4 +1,4 @@
-key,cz,en,ch
-book_template_bantu_love_story_1,$word$,$word$,$word$
-book_template_bantu_love_story_2,$city$$word$,$word$ of $city$,$city$$word$
-book_template_bantu_love_story_3,$author$讲述的$word$,$word$ as Told by $author$,$author$講述的$word$
+key,cz,en,ch,es,ko
+book_template_bantu_love_story_1,$word$,$word$,$word$,$word$,$word$
+book_template_bantu_love_story_2,$city$$word$,$word$ of $city$,$city$$word$,$word$ de $city$,$city$의 $word$
+book_template_bantu_love_story_3,$author$讲述的$word$,$word$ as Told by $author$,$author$講述的$word$,$word$ según $author$,$author$가 전하는 $word$

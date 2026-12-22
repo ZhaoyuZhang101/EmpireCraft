@@ -1,9 +1,9 @@
-key,cz,en,ch
-book_word_default_warfare_manual_1,兵法,Warcraft,兵法
-book_word_default_warfare_manual_2,阵法,Battle Formations,陣法
-book_word_default_warfare_manual_3,攻城术,Siegecraft,攻城術
-book_word_default_warfare_manual_4,守备,Defense,守備
-book_word_default_warfare_manual_5,骑术,Horsemanship,騎術
-book_word_default_warfare_manual_6,弓术,Archery,弓術
-book_word_default_warfare_manual_7,练兵法,Drill,練兵法
-book_word_default_warfare_manual_8,行军录,The March,行軍錄
+key,cz,en,ch,es,ko
+book_word_default_warfare_manual_1,兵法,Warcraft,兵法,Arte bélico,전쟁술
+book_word_default_warfare_manual_2,阵法,Battle Formations,陣法,Formaciones de batalla,전투 대형
+book_word_default_warfare_manual_3,攻城术,Siegecraft,攻城術,Arte del asedio,공성술
+book_word_default_warfare_manual_4,守备,Defense,守備,Defensa,방어
+book_word_default_warfare_manual_5,骑术,Horsemanship,騎術,Equitación,마술
+book_word_default_warfare_manual_6,弓术,Archery,弓術,Tiro con arco,궁술
+book_word_default_warfare_manual_7,练兵法,Drill,練兵法,Instrucción,훈련
+book_word_default_warfare_manual_8,行军录,The March,行軍錄,La marcha,행군

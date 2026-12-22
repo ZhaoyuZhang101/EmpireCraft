@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_frankish_family_story_1,$clan$家族编年,Chronicle of House $clan$,$clan$家族編年
-book_frankish_family_story_2,庄园岁月,Years at the Manor,莊園歲月
-book_frankish_family_story_3,祖父的钟,Grandfather's Clock,祖父的鐘
-book_frankish_family_story_4,冬夜炉火,Winter Hearth,冬夜爐火
-book_frankish_family_story_5,长子,The Eldest Son,長子
-book_frankish_family_story_6,$city$的一户人家,A Household in $city$,$city$的一戶人家
+key,cz,en,ch,es,ko
+book_frankish_family_story_1,$clan$家族编年,Chronicle of House $clan$,$clan$家族編年,Crónica de la casa $clan$,$clan$ 가문 연대기
+book_frankish_family_story_2,庄园岁月,Years at the Manor,莊園歲月,Años en la hacienda,저택에서의 세월
+book_frankish_family_story_3,祖父的钟,Grandfather's Clock,祖父的鐘,El reloj del abuelo,할아버지의 시계
+book_frankish_family_story_4,冬夜炉火,Winter Hearth,冬夜爐火,Hogar de invierno,겨울 화롯가
+book_frankish_family_story_5,长子,The Eldest Son,長子,El hijo mayor,맏아들
+book_frankish_family_story_6,$city$的一户人家,A Household in $city$,$city$的一戶人家,Un hogar en $city$,$city$의 한 가정

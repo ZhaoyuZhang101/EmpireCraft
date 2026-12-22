@@ -68,7 +68,7 @@ namespace EmpireCraft.Scripts.HelperFunc
         // 所以"按英文排版"要看的是"不是中文"，不能只认 en
         public static bool IsEnglishLanguage() => !global::EmpireCraft.Scripts.GeneralSystems.WorldMap.WorldMapData.ChineseUi;
 
-        // 起名、读名字词库按哪种语言：简体 cz、繁体 ch，韩语照繁体(汉字名显示时再转韩文读音，见 KoreanReading)，其余英文
+        // 起名、拼句子按哪种语言的逻辑：简体 cz、繁体 ch，韩语照繁体(词库先读韩语栏，见 WordColumn；剩下的汉字显示时再转韩文读音，见 KoreanReading)，其余英文
         public static string ContentLanguage(string language) => language switch
         {
             "cz" => "cz",
@@ -77,6 +77,20 @@ namespace EmpireCraft.Scripts.HelperFunc
         };
 
         public static string ContentLanguage() => ContentLanguage(LocalizedTextManager.instance?.language ?? "cz");
+
+        // 名字词库(csv)先读哪一栏：韩语读韩语栏(写好的韩文，直接拿来起名)，那一栏没有再按内容语言退回繁体；其余同内容语言
+        public static string WordColumn(string language) => language == "ko" ? "ko" : ContentLanguage(language);
+
+        public static string WordColumn() => WordColumn(LocalizedTextManager.instance?.language ?? "cz");
+
+        // 姓氏男女尾(sex_post_Male/Female)按语言取第几个：[繁体, 英文, 简体, 韩语]，韩语没写的退回繁体
+        public static int SuffixIndex(string language) => language switch
+        {
+            "ko" => 3,
+            "cz" => 2,
+            "ch" => 0,
+            _ => ContentLanguage(language) == "ch" ? 0 : ContentLanguage(language) == "cz" ? 2 : 1
+        };
 
         // 国名本身已带的国体字样(长的在前)：剧本国名多是整名(法兰西共和国、意大利王国)。"民国"不拆(中华民国拆成"中华"不成话)
         private static readonly string[] StateWords =

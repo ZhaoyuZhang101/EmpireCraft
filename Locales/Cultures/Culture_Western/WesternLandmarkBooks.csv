@@ -1,9 +1,9 @@
-key,cz,en,ch
-landmark_book_poetry_Western,英雄史诗,The Heroic Saga,英雄史詩
-landmark_book_strategy_Western,论军事,On Military Matters,論軍事
-landmark_book_law_Western,大宪章,The Great Charter,大憲章
-landmark_book_alchemy_Western,翠玉录,The Emerald Tablet,翠玉錄
-landmark_book_encyclopedia_Western,百科全书,The Encyclopedia,百科全書
-landmark_book_crafts_Western,论冶金,On the Nature of Metals,論冶金
-landmark_book_method_Western,自然哲学的数学原理,Mathematical Principles of Natural Philosophy,自然哲學的數學原理
-landmark_book_republic_Western,常识,Common Sense,常識
+key,cz,en,ch,es,ko
+landmark_book_poetry_Western,英雄史诗,The Heroic Saga,英雄史詩,La saga heroica,영웅 사가
+landmark_book_strategy_Western,论军事,On Military Matters,論軍事,Sobre asuntos militares,군사론
+landmark_book_law_Western,大宪章,The Great Charter,大憲章,La Carta Magna,대헌장
+landmark_book_alchemy_Western,翠玉录,The Emerald Tablet,翠玉錄,La tabla esmeralda,에메랄드 석판
+landmark_book_encyclopedia_Western,百科全书,The Encyclopedia,百科全書,La enciclopedia,백과사전
+landmark_book_crafts_Western,论冶金,On the Nature of Metals,論冶金,Sobre la naturaleza de los metales,금속의 본성에 관하여
+landmark_book_method_Western,自然哲学的数学原理,Mathematical Principles of Natural Philosophy,自然哲學的數學原理,Principios matemáticos de la filosofía natural,자연철학의 수학적 원리
+landmark_book_republic_Western,常识,Common Sense,常識,Sentido común,상식

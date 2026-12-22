@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_roma_warfare_manual_1,军团操典,Manual of the Legion,軍團操典
-book_roma_warfare_manual_2,高卢战记,Commentaries on the Gallic War,高盧戰記
-book_roma_warfare_manual_3,筑营法,On Building the Camp,築營法
-book_roma_warfare_manual_4,$kingdom$兵制,Army of $kingdom$,$kingdom$兵制
-book_roma_warfare_manual_5,谋略集,Stratagems,謀略集
-book_roma_warfare_manual_6,攻城论,On Siegecraft,攻城論
+key,cz,en,ch,es,ko
+book_roma_warfare_manual_1,军团操典,Manual of the Legion,軍團操典,Manual de la legión,군단 교범
+book_roma_warfare_manual_2,高卢战记,Commentaries on the Gallic War,高盧戰記,Comentarios a la guerra de las Galias,갈리아 전쟁기
+book_roma_warfare_manual_3,筑营法,On Building the Camp,築營法,Sobre la construcción del campamento,진영 건설론
+book_roma_warfare_manual_4,$kingdom$兵制,Army of $kingdom$,$kingdom$兵制,Ejército de $kingdom$,$kingdom$의 군대
+book_roma_warfare_manual_5,谋略集,Stratagems,謀略集,Estratagemas,계략
+book_roma_warfare_manual_6,攻城论,On Siegecraft,攻城論,Sobre el arte del asedio,공성술

@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_word_roma_history_book_1,编年史,Annals,編年史
-book_word_roma_history_book_2,战记,Commentaries,戰記
-book_word_roma_history_book_3,诸帝传,Lives of the Caesars,諸帝傳
-book_word_roma_history_book_4,建城史,From the Founding,建城史
-book_word_roma_history_book_5,执政官表,Fasti,執政官表
-book_word_roma_history_book_6,行省志,Provinces,行省志
+key,cz,en,ch,es,ko
+book_word_roma_history_book_1,编年史,Annals,編年史,Anales,연대기
+book_word_roma_history_book_2,战记,Commentaries,戰記,Comentarios,주해서
+book_word_roma_history_book_3,诸帝传,Lives of the Caesars,諸帝傳,Vidas de los césares,카이사르 열전
+book_word_roma_history_book_4,建城史,From the Founding,建城史,Desde la fundación,건국 이래
+book_word_roma_history_book_5,执政官表,Fasti,執政官表,Fastos,파스티
+book_word_roma_history_book_6,行省志,Provinces,行省志,Provincias,속주

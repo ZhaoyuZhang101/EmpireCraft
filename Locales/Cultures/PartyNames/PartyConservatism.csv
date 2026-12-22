@@ -1,5 +1,5 @@
-key,cz,en,ch
-party_default_conservatism_1,保守党,Conservative Party,保守黨
-party_default_conservatism_2,保皇党,Royalist Party,保皇黨
-party_default_conservatism_3,托利党,Tory Party,托利黨
-party_default_conservatism_4,传统党,Traditionalist Party,傳統黨
+key,cz,en,ch,es,ko
+party_default_conservatism_1,保守党,Conservative Party,保守黨,Partido Conservador,보수당
+party_default_conservatism_2,保皇党,Royalist Party,保皇黨,Partido Realista,보황당
+party_default_conservatism_3,托利党,Tory Party,托利黨,Partido Tory,탁리당
+party_default_conservatism_4,传统党,Traditionalist Party,傳統黨,Partido Tradicionalista,전통당

@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_western_love_story_1,骑士与贵妇,The Knight and the Lady,騎士與貴婦
-book_western_love_story_2,玫瑰传奇,Romance of the Rose,玫瑰傳奇
-book_western_love_story_3,阳台上的誓言,Vows on the Balcony,陽臺上的誓言
-book_western_love_story_4,傲慢与偏见,Pride and Prejudice,傲慢與偏見
-book_western_love_story_5,$city$的夏天,A Summer in $city$,$city$的夏天
-book_western_love_story_6,吟游诗人之歌,Song of the Troubadour,吟遊詩人之歌
+key,cz,en,ch,es,ko
+book_western_love_story_1,骑士与贵妇,The Knight and the Lady,騎士與貴婦,El caballero y la dama,기사와 귀부인
+book_western_love_story_2,玫瑰传奇,Romance of the Rose,玫瑰傳奇,El roman de la rosa,장미 이야기
+book_western_love_story_3,阳台上的誓言,Vows on the Balcony,陽臺上的誓言,Votos en el balcón,발코니의 맹세
+book_western_love_story_4,傲慢与偏见,Pride and Prejudice,傲慢與偏見,Orgullo y prejuicio,오만과 편견
+book_western_love_story_5,$city$的夏天,A Summer in $city$,$city$的夏天,Un verano en $city$,$city$의 여름
+book_western_love_story_6,吟游诗人之歌,Song of the Troubadour,吟遊詩人之歌,Canción del trovador,음유시인의 노래

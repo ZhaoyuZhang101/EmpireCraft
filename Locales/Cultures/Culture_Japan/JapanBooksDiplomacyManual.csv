@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_japan_diplomacy_manual_1,遣唐使记,Record of the Envoys,遣唐使記
-book_japan_diplomacy_manual_2,外交文书集,Diplomatic Letters,外交文書集
-book_japan_diplomacy_manual_3,$kingdom$往来,Correspondence of $kingdom$,$kingdom$往來
-book_japan_diplomacy_manual_4,和议之道,The Way of Peace Talks,和議之道
-book_japan_diplomacy_manual_5,南蛮通交,Dealings with Foreigners,南蠻通交
-book_japan_diplomacy_manual_6,书札礼法,Etiquette of Letters,書札禮法
+key,cz,en,ch,es,ko
+book_japan_diplomacy_manual_1,遣唐使记,Record of the Envoys,遣唐使記,Registro de los enviados,사절 기록
+book_japan_diplomacy_manual_2,外交文书集,Diplomatic Letters,外交文書集,Cartas diplomáticas,외교 서한
+book_japan_diplomacy_manual_3,$kingdom$往来,Correspondence of $kingdom$,$kingdom$往來,Correspondencia de $kingdom$,$kingdom$의 서신집
+book_japan_diplomacy_manual_4,和议之道,The Way of Peace Talks,和議之道,El camino de las conversaciones de paz,화평 교섭의 도
+book_japan_diplomacy_manual_5,南蛮通交,Dealings with Foreigners,南蠻通交,Trato con extranjeros,이방인과의 교섭
+book_japan_diplomacy_manual_6,书札礼法,Etiquette of Letters,書札禮法,Etiqueta epistolar,서신의 예법

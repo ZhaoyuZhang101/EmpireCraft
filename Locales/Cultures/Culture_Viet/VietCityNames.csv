@@ -1,46 +1,46 @@
-key,cz,en,ch
-viet_citynames_1,升龙,Thang Long,昇龍
-viet_citynames_2,华闾,Hoa Lu,華閭
-viet_citynames_3,富春,Phu Xuan,富春
-viet_citynames_4,顺化,Thuan Hoa,順化
-viet_citynames_5,嘉定,Gia Dinh,嘉定
-viet_citynames_6,西都,Tay Do,西都
-viet_citynames_7,清化,Thanh Hoa,清化
-viet_citynames_8,乂安,Nghe An,乂安
-viet_citynames_9,广南,Quang Nam,廣南
-viet_citynames_10,广义,Quang Ngai,廣義
-viet_citynames_11,归仁,Quy Nhon,歸仁
-viet_citynames_12,平定,Binh Dinh,平定
-viet_citynames_13,海阳,Hai Duong,海陽
-viet_citynames_14,京北,Kinh Bac,京北
-viet_citynames_15,山西,Son Tay,山西
-viet_citynames_16,山南,Son Nam,山南
-viet_citynames_17,谅山,Lang Son,諒山
-viet_citynames_18,高平,Cao Bang,高平
-viet_citynames_19,太原,Thai Nguyen,太原
-viet_citynames_20,宣光,Tuyen Quang,宣光
-viet_citynames_21,兴化,Hung Hoa,興化
-viet_citynames_22,宁平,Ninh Binh,寧平
-viet_citynames_23,南定,Nam Dinh,南定
-viet_citynames_24,太平,Thai Binh,太平
-viet_citynames_25,海防,Hai Phong,海防
-viet_citynames_26,广宁,Quang Ninh,廣寧
-viet_citynames_27,河静,Ha Tinh,河靜
-viet_citynames_28,广平,Quang Binh,廣平
-viet_citynames_29,广治,Quang Tri,廣治
-viet_citynames_30,会安,Hoi An,會安
-viet_citynames_31,富安,Phu Yen,富安
-viet_citynames_32,庆和,Khanh Hoa,慶和
-viet_citynames_33,平顺,Binh Thuan,平順
-viet_citynames_34,边和,Bien Hoa,邊和
-viet_citynames_35,定祥,Dinh Tuong,定祥
-viet_citynames_36,永隆,Vinh Long,永隆
-viet_citynames_37,安江,An Giang,安江
-viet_citynames_38,河仙,Ha Tien,河仙
-viet_citynames_39,朱笃,Chau Doc,朱篤
-viet_citynames_40,岘港,Da Nang,峴港
-viet_citynames_41,古螺,Co Loa,古螺
-viet_citynames_42,龙编,Long Bien,龍編
-viet_citynames_43,天长,Thien Truong,天長
-viet_citynames_44,北宁,Bac Ninh,北寧
-viet_citynames_45,演州,Dien Chau,演州
+key,cz,en,ch,es,ko
+viet_citynames_1,升龙,Thang Long,昇龍,Thang Long,탕롱
+viet_citynames_2,华闾,Hoa Lu,華閭,Hoa Lu,호아르
+viet_citynames_3,富春,Phu Xuan,富春,Phu Xuan,푸쑤언
+viet_citynames_4,顺化,Thuan Hoa,順化,Thuan Hoa,투언호아
+viet_citynames_5,嘉定,Gia Dinh,嘉定,Gia Dinh,자딘
+viet_citynames_6,西都,Tay Do,西都,Tay Do,떠이도
+viet_citynames_7,清化,Thanh Hoa,清化,Thanh Hoa,타인호아
+viet_citynames_8,乂安,Nghe An,乂安,Nghe An,응에안
+viet_citynames_9,广南,Quang Nam,廣南,Quang Nam,꽝남
+viet_citynames_10,广义,Quang Ngai,廣義,Quang Ngai,꽝응아이
+viet_citynames_11,归仁,Quy Nhon,歸仁,Quy Nhon,꾸이년
+viet_citynames_12,平定,Binh Dinh,平定,Binh Dinh,빈딘
+viet_citynames_13,海阳,Hai Duong,海陽,Hai Duong,하이즈엉
+viet_citynames_14,京北,Kinh Bac,京北,Kinh Bac,낀박
+viet_citynames_15,山西,Son Tay,山西,Son Tay,선떠이
+viet_citynames_16,山南,Son Nam,山南,Son Nam,선남
+viet_citynames_17,谅山,Lang Son,諒山,Lang Son,랑선
+viet_citynames_18,高平,Cao Bang,高平,Cao Bang,까오방
+viet_citynames_19,太原,Thai Nguyen,太原,Thai Nguyen,타이응우옌
+viet_citynames_20,宣光,Tuyen Quang,宣光,Tuyen Quang,뚜옌꽝
+viet_citynames_21,兴化,Hung Hoa,興化,Hung Hoa,흥호아
+viet_citynames_22,宁平,Ninh Binh,寧平,Ninh Binh,닌빈
+viet_citynames_23,南定,Nam Dinh,南定,Nam Dinh,남딘
+viet_citynames_24,太平,Thai Binh,太平,Thai Binh,타이빈
+viet_citynames_25,海防,Hai Phong,海防,Hai Phong,하이퐁
+viet_citynames_26,广宁,Quang Ninh,廣寧,Quang Ninh,꽝닌
+viet_citynames_27,河静,Ha Tinh,河靜,Ha Tinh,하띤
+viet_citynames_28,广平,Quang Binh,廣平,Quang Binh,꽝빈
+viet_citynames_29,广治,Quang Tri,廣治,Quang Tri,꽝찌
+viet_citynames_30,会安,Hoi An,會安,Hoi An,호이안
+viet_citynames_31,富安,Phu Yen,富安,Phu Yen,푸옌
+viet_citynames_32,庆和,Khanh Hoa,慶和,Khanh Hoa,칸호아
+viet_citynames_33,平顺,Binh Thuan,平順,Binh Thuan,빈투언
+viet_citynames_34,边和,Bien Hoa,邊和,Bien Hoa,비엔호아
+viet_citynames_35,定祥,Dinh Tuong,定祥,Dinh Tuong,딘뜨엉
+viet_citynames_36,永隆,Vinh Long,永隆,Vinh Long,빈롱
+viet_citynames_37,安江,An Giang,安江,An Giang,안장
+viet_citynames_38,河仙,Ha Tien,河仙,Ha Tien,하띠엔
+viet_citynames_39,朱笃,Chau Doc,朱篤,Chau Doc,쩌우독
+viet_citynames_40,岘港,Da Nang,峴港,Da Nang,다낭
+viet_citynames_41,古螺,Co Loa,古螺,Co Loa,꼬로아
+viet_citynames_42,龙编,Long Bien,龍編,Long Bien,롱비엔
+viet_citynames_43,天长,Thien Truong,天長,Thien Truong,티엔쯔엉
+viet_citynames_44,北宁,Bac Ninh,北寧,Bac Ninh,박닌
+viet_citynames_45,演州,Dien Chau,演州,Dien Chau,지엔쩌우

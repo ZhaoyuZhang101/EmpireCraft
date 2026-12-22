@@ -1,5 +1,5 @@
-key,cz,en,ch
-settle_terrain_hill_1,岗,hill,崗
-settle_terrain_hill_2,坡,down,坡
-settle_terrain_hill_3,丘,ridge,丘
-settle_terrain_hill_4,冈,knoll,岡
+key,cz,en,ch,es,ko
+settle_terrain_hill_1,岗,hill,崗,hill,강
+settle_terrain_hill_2,坡,down,坡,down,파
+settle_terrain_hill_3,丘,ridge,丘,ridge,구
+settle_terrain_hill_4,冈,knoll,岡,knoll,강

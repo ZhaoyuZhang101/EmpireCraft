@@ -1,5 +1,5 @@
-key,cz,en,ch
-manzhou_yurt_village_suffix_1,营,_Camp,營
-manzhou_yurt_village_suffix_2,帐,_Tents,帳
-manzhou_yurt_village_suffix_3,乡,_Village,乡
-manzhou_yurt_village_suffix_4,营子,_Yurts,營子
+key,cz,en,ch,es,ko
+manzhou_yurt_village_suffix_1,营,_Camp,營,_Campamento,영
+manzhou_yurt_village_suffix_2,帐,_Tents,帳,_Tiendas,장
+manzhou_yurt_village_suffix_3,乡,_Village,乡,_Aldea,향
+manzhou_yurt_village_suffix_4,营子,_Yurts,營子,_Yurtas,영자

@@ -231,15 +231,15 @@ public static class BookNamingSystem
 
     private static List<(string key, string text)> ReadEntries(string path)
     {
-        string language = Language();
-        string cacheKey = language + "|" + path;
+        string language = Language(), column = OverallHelperFunc.WordColumn(LocalizedTextManager.instance?.language ?? "en");
+        string cacheKey = column + "|" + path;
         if (EntryCache.TryGetValue(cacheKey, out var cached)) return cached;
         var entries = new List<(string key, string text)>();
         if (File.Exists(path))
         {
             string[] lines = File.ReadAllLines(path);
             List<string> header = lines.Length > 0 ? SplitCsv(lines[0]) : new List<string>();
-            int[] columns = new[] { header.IndexOf(language), header.IndexOf("en"), header.IndexOf("cz") }
+            int[] columns = new[] { header.IndexOf(column), header.IndexOf(language), header.IndexOf("en"), header.IndexOf("cz") }
                 .Where(index => index > 0).Distinct().ToArray();
             for (int i = 1; i < lines.Length && columns.Length > 0; i++)
             {
@@ -271,11 +271,11 @@ public static class BookNamingSystem
         return Read(Path.Combine(root, "Books", name + ".csv"));
     }
 
-    // 直接读 CSV 当前语言那一列(不经过本地化表，所以文化没加载、key 撞了都不影响)
+    // 直接读 CSV 当前语言那一列(不经过本地化表，所以文化没加载、key 撞了都不影响；韩语先读韩语栏)
     private static List<string> Read(string path)
     {
-        string language = Language();
-        string cacheKey = language + "|" + path;
+        string language = Language(), column = OverallHelperFunc.WordColumn(LocalizedTextManager.instance?.language ?? "en");
+        string cacheKey = column + "|" + path;
         if (PoolCache.TryGetValue(cacheKey, out List<string> cached)) return cached;
         var names = new List<string>();
         if (File.Exists(path))
@@ -283,7 +283,7 @@ public static class BookNamingSystem
             string[] lines = File.ReadAllLines(path);
             List<string> header = lines.Length > 0 ? SplitCsv(lines[0]) : new List<string>();
             // 当前语言空着就退回 English，再退回简体，方便投稿的人只写一种语言
-            int[] columns = new[] { header.IndexOf(language), header.IndexOf("en"), header.IndexOf("cz") }
+            int[] columns = new[] { header.IndexOf(column), header.IndexOf(language), header.IndexOf("en"), header.IndexOf("cz") }
                 .Where(index => index > 0).Distinct().ToArray();
             for (int i = 1; i < lines.Length && columns.Length > 0; i++)
             {

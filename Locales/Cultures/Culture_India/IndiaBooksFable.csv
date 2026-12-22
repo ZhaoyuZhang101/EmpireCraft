@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_india_fable_1,五卷书,The Panchatantra,五卷書
-book_india_fable_2,本生经,Tales of Former Lives,本生經
-book_india_fable_3,猴王的故事,Tale of the Monkey King,猴王的故事
-book_india_fable_4,故事海,Ocean of Stories,故事海
-book_india_fable_5,$city$的神猴,The Sacred Monkey of $city$,$city$的神猴
-book_india_fable_6,鹦鹉故事七十则,Seventy Tales of the Parrot,鸚鵡故事七十則
+key,cz,en,ch,es,ko
+book_india_fable_1,五卷书,The Panchatantra,五卷書,El Panchatantra,판차탄트라
+book_india_fable_2,本生经,Tales of Former Lives,本生經,Cuentos de vidas pasadas,전생담
+book_india_fable_3,猴王的故事,Tale of the Monkey King,猴王的故事,Relato del Rey Mono,원숭이 왕 이야기
+book_india_fable_4,故事海,Ocean of Stories,故事海,Océano de relatos,이야기의 바다
+book_india_fable_5,$city$的神猴,The Sacred Monkey of $city$,$city$的神猴,El mono sagrado de $city$,$city$의 신성한 원숭이
+book_india_fable_6,鹦鹉故事七十则,Seventy Tales of the Parrot,鸚鵡故事七十則,Setenta cuentos del loro,앵무새의 일흔 가지 이야기

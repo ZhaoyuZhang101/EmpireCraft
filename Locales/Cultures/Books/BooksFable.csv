@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_default_fable_1,狐狸与葡萄,The Fox and the Grapes,狐狸與葡萄
-book_default_fable_2,龟兔赛跑,The Tortoise and the Hare,龜兔賽跑
-book_default_fable_3,会说话的树,The Talking Tree,會說話的樹
-book_default_fable_4,聪明的乌鸦,The Clever Crow,聰明的烏鴉
-book_default_fable_5,$city$童话,Fairy Tales of $city$,$city$童話
-book_default_fable_6,寓言百则,One Hundred Fables,寓言百則
+key,cz,en,ch,es,ko
+book_default_fable_1,狐狸与葡萄,The Fox and the Grapes,狐狸與葡萄,La zorra y las uvas,여우와 포도
+book_default_fable_2,龟兔赛跑,The Tortoise and the Hare,龜兔賽跑,La tortuga y la liebre,거북이와 토끼
+book_default_fable_3,会说话的树,The Talking Tree,會說話的樹,El árbol parlante,말하는 나무
+book_default_fable_4,聪明的乌鸦,The Clever Crow,聰明的烏鴉,El cuervo astuto,영리한 까마귀
+book_default_fable_5,$city$童话,Fairy Tales of $city$,$city$童話,Cuentos de hadas de $city$,$city$의 동화
+book_default_fable_6,寓言百则,One Hundred Fables,寓言百則,Cien fábulas,백 가지 우화

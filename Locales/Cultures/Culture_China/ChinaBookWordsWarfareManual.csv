@@ -1,13 +1,13 @@
-key,cz,en,ch
-book_word_china_warfare_manual_1,兵略,Strategy,兵略
-book_word_china_warfare_manual_2,阵图,Battle Diagrams,陣圖
-book_word_china_warfare_manual_3,守城录,Defending the Walls,守城錄
-book_word_china_warfare_manual_4,练兵纪实,Records of Drilling,練兵紀實
-book_word_china_warfare_manual_5,火攻篇,On Fire Attacks,火攻篇
-book_word_china_warfare_manual_6,舟师法,Naval Warfare,舟師法
-book_word_china_warfare_manual_7,骑射谱,Mounted Archery,騎射譜
-book_word_china_warfare_manual_8,营阵图说,Camp and Formation,營陣圖說
-book_word_china_warfare_manual_9,武备志,Treatise on Armament,武備志
-book_word_china_warfare_manual_10,将苑,Garden of Generals,將苑
-book_word_china_warfare_manual_11,兵鉴,Mirror of War,兵鑑
-book_word_china_warfare_manual_12,车战法,Chariot Warfare,車戰法
+key,cz,en,ch,es,ko
+book_word_china_warfare_manual_1,兵略,Strategy,兵略,Estrategia,병략
+book_word_china_warfare_manual_2,阵图,Battle Diagrams,陣圖,Diagramas de batalla,진도
+book_word_china_warfare_manual_3,守城录,Defending the Walls,守城錄,Defensa de las murallas,수성록
+book_word_china_warfare_manual_4,练兵纪实,Records of Drilling,練兵紀實,Registros de instrucción,연병기실
+book_word_china_warfare_manual_5,火攻篇,On Fire Attacks,火攻篇,Sobre los ataques con fuego,화공편
+book_word_china_warfare_manual_6,舟师法,Naval Warfare,舟師法,Guerra naval,주사법
+book_word_china_warfare_manual_7,骑射谱,Mounted Archery,騎射譜,Tiro con arco a caballo,기사보
+book_word_china_warfare_manual_8,营阵图说,Camp and Formation,營陣圖說,Campamento y formación,영진도설
+book_word_china_warfare_manual_9,武备志,Treatise on Armament,武備志,Tratado de armamento,무비지
+book_word_china_warfare_manual_10,将苑,Garden of Generals,將苑,Jardín de generales,장원
+book_word_china_warfare_manual_11,兵鉴,Mirror of War,兵鑑,Espejo de la guerra,병감
+book_word_china_warfare_manual_12,车战法,Chariot Warfare,車戰法,Guerra de carros,거전법

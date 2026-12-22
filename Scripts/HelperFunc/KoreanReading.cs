@@ -3,7 +3,8 @@ using System.Text;
 
 namespace EmpireCraft.Scripts.HelperFunc;
 
-// 韩语界面：模组照中文的逻辑起名、拼句子(见 OverallHelperFunc.ContentLanguage)，显示前在这里转成韩文：
+// 韩语界面：模组照中文的逻辑起名、拼句子(见 OverallHelperFunc.ContentLanguage)；名字词库有韩语栏的直接取韩文(见 OverallHelperFunc.WordColumn)，
+// 没有的取繁体，显示前在这里转成韩文：
 // 汉字换成韩文读音(表在 KoreanReading.Data.cs，由 Unicode Unihan 生成)，词首按头音法则改(李 리→이、樂 락→낙)；
 // 中文全角标点换成半角；译文里的两可助词(이(가)、을(를)、은(는)、과(와)、(으)로、(이)라)按前一个字有没有收音定形。
 // Unity 文字(KoreanDisplayPatch)、像素字(PixelLabel)、铭牌、导出的书都走这里

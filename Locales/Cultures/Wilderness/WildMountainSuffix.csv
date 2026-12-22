@@ -1,4 +1,4 @@
-key,cz,en,ch
-wild_mountain_suffix_1,山脉,_Mountains,山脈
-wild_mountain_suffix_2,山脉,_Mountains,山脈
-wild_mountain_suffix_3,山脉,_Range,山脈
+key,cz,en,ch,es,ko
+wild_mountain_suffix_1,山脉,_Mountains,山脈,_Montañas,산맥
+wild_mountain_suffix_2,山脉,_Mountains,山脈,_Montañas,산맥
+wild_mountain_suffix_3,山脉,_Range,山脈,_Cordillera,산맥

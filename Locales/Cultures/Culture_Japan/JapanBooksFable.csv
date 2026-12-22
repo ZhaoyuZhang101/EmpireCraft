@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_japan_fable_1,桃太郎,Momotaro,桃太郎
-book_japan_fable_2,浦岛太郎,Urashima Taro,浦島太郎
-book_japan_fable_3,百鬼夜行,Night Parade of a Hundred Demons,百鬼夜行
-book_japan_fable_4,狸猫合战,Battle of the Tanuki,狸貓合戰
-book_japan_fable_5,雨月物语,Tales of Moonlight and Rain,雨月物語
-book_japan_fable_6,$city$怪谈,Ghost Stories of $city$,$city$怪談
+key,cz,en,ch,es,ko
+book_japan_fable_1,桃太郎,Momotaro,桃太郎,Momotaro,모모타로
+book_japan_fable_2,浦岛太郎,Urashima Taro,浦島太郎,Urashima Taro,우라시마 타로
+book_japan_fable_3,百鬼夜行,Night Parade of a Hundred Demons,百鬼夜行,Desfile nocturno de los cien demonios,백귀야행
+book_japan_fable_4,狸猫合战,Battle of the Tanuki,狸貓合戰,La batalla de los tanuki,너구리 전쟁
+book_japan_fable_5,雨月物语,Tales of Moonlight and Rain,雨月物語,Cuentos de la luna y la lluvia,우게쓰 이야기
+book_japan_fable_6,$city$怪谈,Ghost Stories of $city$,$city$怪談,Cuentos de fantasmas de $city$,$city$의 유령 이야기

@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_default_biology_book_1,草木志,Record of Plants,草木志
-book_default_biology_book_2,禽兽考,On Birds and Beasts,禽獸考
-book_default_biology_book_3,医方集,Collected Remedies,醫方集
-book_default_biology_book_4,$city$风土志,Nature of $city$,$city$風土誌
-book_default_biology_book_5,虫鱼谱,Insects and Fish,蟲魚譜
-book_default_biology_book_6,人体论,On the Human Body,人體論
+key,cz,en,ch,es,ko
+book_default_biology_book_1,草木志,Record of Plants,草木志,Registro de plantas,식물 기록
+book_default_biology_book_2,禽兽考,On Birds and Beasts,禽獸考,Sobre aves y bestias,새와 짐승에 대하여
+book_default_biology_book_3,医方集,Collected Remedies,醫方集,Remedios reunidos,처방 모음
+book_default_biology_book_4,$city$风土志,Nature of $city$,$city$風土誌,Naturaleza de $city$,$city$의 자연
+book_default_biology_book_5,虫鱼谱,Insects and Fish,蟲魚譜,Insectos y peces,곤충과 물고기
+book_default_biology_book_6,人体论,On the Human Body,人體論,Sobre el cuerpo humano,인체에 대하여

@@ -70,8 +70,7 @@ public class Name
         this.has_sex_post = setting.Clan?.has_sex_post == true;
         this.use_local_as_family_name = setting.Clan?.use_local_as_lastname == true;
         this.is_invert = setting.Unit.is_invert;
-        var language = OverallHelperFunc.ContentLanguage(PlayerConfig.dict["language"].stringVal);
-        int suffixIndex = language == "ch" ? 0 : language == "cz" ? 2 : 1;
+        int suffixIndex = OverallHelperFunc.SuffixIndex(PlayerConfig.dict["language"].stringVal);
         this.sex_post_Male = LocalizedSuffix(setting.Clan?.sex_post_Male, suffixIndex);
         this.sex_post_Female = LocalizedSuffix(setting.Clan?.sex_post_Female, suffixIndex);
         
@@ -81,6 +80,7 @@ public class Name
     private static string LocalizedSuffix(string[] suffixes, int index)
     {
         if (suffixes == null || suffixes.Length == 0) return "";
+        // 韩语那一格没写的(只写了繁、英、简三格)退回繁体，显示时转读音
         return suffixes[index < suffixes.Length ? index : 0] ?? "";
     }
 

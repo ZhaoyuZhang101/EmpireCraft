@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_roma_biology_book_1,动物志,History of Animals,動物志
-book_roma_biology_book_2,药物论,On Medical Materials,藥物論
-book_roma_biology_book_3,医学论,On Medicine,醫學論
-book_roma_biology_book_4,$city$花园,Gardens of $city$,$city$花園
-book_roma_biology_book_5,农事诗,Poems on Farming,農事詩
-book_roma_biology_book_6,解剖之法,On Anatomical Procedures,解剖之法
+key,cz,en,ch,es,ko
+book_roma_biology_book_1,动物志,History of Animals,動物志,Historia de los animales,동물지
+book_roma_biology_book_2,药物论,On Medical Materials,藥物論,Sobre los materiales médicos,약재에 대하여
+book_roma_biology_book_3,医学论,On Medicine,醫學論,Sobre la medicina,의학에 대하여
+book_roma_biology_book_4,$city$花园,Gardens of $city$,$city$花園,Jardines de $city$,$city$의 정원
+book_roma_biology_book_5,农事诗,Poems on Farming,農事詩,Poemas sobre la agricultura,농사시
+book_roma_biology_book_6,解剖之法,On Anatomical Procedures,解剖之法,Sobre los procedimientos anatómicos,해부 절차론

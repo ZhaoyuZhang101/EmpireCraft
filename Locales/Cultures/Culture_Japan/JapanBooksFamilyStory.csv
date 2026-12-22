@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_japan_family_story_1,$clan$家物语,Tale of the $clan$ House,$clan$家物語
-book_japan_family_story_2,家传书,Book of the House,家傳書
-book_japan_family_story_3,母之记,Memoir of a Mother,母之記
-book_japan_family_story_4,$city$町人记,Townsfolk of $city$,$city$町人記
-book_japan_family_story_5,家训百条,One Hundred House Rules,家訓百條
-book_japan_family_story_6,门前之樱,Cherry Tree by the Gate,門前之櫻
+key,cz,en,ch,es,ko
+book_japan_family_story_1,$clan$家物语,Tale of the $clan$ House,$clan$家物語,Relato de la casa $clan$,$clan$ 가문 이야기
+book_japan_family_story_2,家传书,Book of the House,家傳書,Libro de la casa,가문의 책
+book_japan_family_story_3,母之记,Memoir of a Mother,母之記,Memorias de una madre,어머니의 회상록
+book_japan_family_story_4,$city$町人记,Townsfolk of $city$,$city$町人記,Gente de $city$,$city$의 도시민
+book_japan_family_story_5,家训百条,One Hundred House Rules,家訓百條,Cien reglas de la casa,백 가지 가훈
+book_japan_family_story_6,门前之樱,Cherry Tree by the Gate,門前之櫻,El cerezo junto a la puerta,문 앞의 벚나무

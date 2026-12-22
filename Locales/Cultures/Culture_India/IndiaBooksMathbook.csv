@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_india_mathbook_1,阿耶波多历算书,Treatise on Astronomy and Reckoning,阿耶波多歷算書
-book_india_mathbook_2,莉拉沃蒂,Lilavati,莉拉沃蒂
-book_india_mathbook_3,零之书,Book of Zero,零之書
-book_india_mathbook_4,$city$星象,Stars over $city$,$city$星象
-book_india_mathbook_5,婆罗门历算,Brahmin Reckoning,婆羅門歷算
-book_india_mathbook_6,绳法经,Rules of the Cord,繩法經
+key,cz,en,ch,es,ko
+book_india_mathbook_1,阿耶波多历算书,Treatise on Astronomy and Reckoning,阿耶波多歷算書,Tratado de astronomía y cómputo,천문과 산법 논고
+book_india_mathbook_2,莉拉沃蒂,Lilavati,莉拉沃蒂,Lilavati,릴라바티
+book_india_mathbook_3,零之书,Book of Zero,零之書,Libro del cero,영의 책
+book_india_mathbook_4,$city$星象,Stars over $city$,$city$星象,Estrellas sobre $city$,$city$ 위의 별
+book_india_mathbook_5,婆罗门历算,Brahmin Reckoning,婆羅門歷算,Cómputo brahmánico,바라문 산법
+book_india_mathbook_6,绳法经,Rules of the Cord,繩法經,Reglas de la cuerda,줄의 규칙

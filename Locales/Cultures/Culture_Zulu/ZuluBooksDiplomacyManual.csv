@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_zulu_diplomacy_manual_1,使者之书,Book of Messengers,使者之書
-book_zulu_diplomacy_manual_2,盟誓之道,The Way of Oaths,盟誓之道
-book_zulu_diplomacy_manual_3,$kingdom$书简,Letters of $kingdom$,$kingdom$書簡
-book_zulu_diplomacy_manual_4,宾主之礼,Etiquette of Host and Guest,賓主之禮
-book_zulu_diplomacy_manual_5,商约集,Trade Agreements,商約集
-book_zulu_diplomacy_manual_6,和平之门,Gates of Peace,和平之門
+key,cz,en,ch,es,ko
+book_zulu_diplomacy_manual_1,使者之书,Book of Messengers,使者之書,Libro de mensajeros,전령의 서
+book_zulu_diplomacy_manual_2,盟誓之道,The Way of Oaths,盟誓之道,El camino de los juramentos,맹세의 도
+book_zulu_diplomacy_manual_3,$kingdom$书简,Letters of $kingdom$,$kingdom$書簡,Cartas de $kingdom$,$kingdom$의 서한
+book_zulu_diplomacy_manual_4,宾主之礼,Etiquette of Host and Guest,賓主之禮,Etiqueta de anfitrión e invitado,주인과 손님의 예법
+book_zulu_diplomacy_manual_5,商约集,Trade Agreements,商約集,Acuerdos comerciales,통상 협정
+book_zulu_diplomacy_manual_6,和平之门,Gates of Peace,和平之門,Las puertas de la paz,평화의 문

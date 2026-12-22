@@ -1,51 +1,51 @@
-key,cz,en,ch
-religion_christianity,基督教,Christianity,基督教
-religion_catholicism,天主教,Catholicism,天主教
-religion_roman_catholic,罗马天主教,Roman Catholicism,羅馬天主教
-religion_orthodox_christianity,东正教,Orthodox Christianity,東正教
-religion_eastern_orthodox,东方正教会,Eastern Orthodox Church,東方正教會
-religion_greek_orthodox,希腊正教,Greek Orthodox,希臘東正教
-religion_russian_orthodox,俄国正教,Russian Orthodox,俄國東正教
-religion_protestantism,新教,Protestantism,新教
-religion_lutheranism,路德宗,Lutheranism,路德宗
-religion_anglicanism,圣公会,Anglicanism,聖公會
-religion_methodism,循道宗,Methodism,循道宗
-religion_baptist,浸信会,Baptist,浸信會
-religion_presbyterianism,长老宗,Presbyterianism,長老宗
-religion_reformed,归正宗,Reformed,歸正宗
-religion_pentecostalism,灵恩派,Pentecostalism,靈恩派
-religion_adventism,复临宗,Adventism,復臨宗
-religion_mormonism,摩门教,Mormonism,摩門教
-religion_latter_day_saints,耶稣基督后期圣徒,Latter-day Saint,耶穌基督後期聖徒
-religion_jehovahs_witness,耶和华见证人,Jehovah's Witness,耶和華見證人
-religion_seventh_day_adventist,基督复临安息日会,Seventh-day Adventist,基督復臨安息日會
-religion_quaker,贵格会,Quaker,貴格會
-religion_unitarian_universalism,一神论普世主义,Unitarian Universalism,一神論普世主義
-religion_evangelicalism,福音派,Evangelicalism,福音派
-religion_non_denomination,无宗派,Non-denominational,無宗派
-religion_judaism,犹太教,Judaism,猶太教
-religion_reform_judaism,改革犹太教,Reform Judaism,改革猶太教
-religion_conservative_judaism,保守犹太教,Conservative Judaism,保守猶太教
-religion_orthodox_judaism,正统犹太教,Orthodox Judaism,正統猶太教
-religion_chasidism,哈西德派,Hasidism,哈西德派
-religion_reconstructionist_judaism,重建主义犹太教,Reconstructionist Judaism,重建主義猶太教
-religion_scientology,科学教,Scientology,科學教
-religion_christian_science,基督教科学派,Christian Science,基督教科學派
-religion_paganism,异教,Paganism,異教
-religion_neo_paganism,新异教,Neo-Paganism,新異教
-religion_wicca,威卡,Wicca,威卡
-religion_druidism,德鲁伊,Druidism,德魯伊
-religion_odinism,奥丁信仰,Odinism,奧丁信仰
-religion_heathenry,异教徒信仰,Heathenry,異教徒信仰
-religion_celtic_paganism,塞尔特异教,Celtic Paganism,凱爾特異教
-religion_nature_religion,自然宗教,Nature Religion,自然宗教
-religion_gnostic_christianity,诺斯替基督教,Gnostic Christianity,諾斯底基督教
-religion_christian_reformed,归正会,Christian Reformed,歸正會
-religion_open_brethren,开放弟兄会,Open Brethren,開放弟兄會
-religion_brethren,弟兄会,Brethren,弟兄會
-religion_marcionism,马良派,Marcionism,馬良派
-religion_montanism,门徒派,Montanism,門徒派
-religion_victorian_spiritualism,维多利亚神秘主义,Victorian Spiritualism,維多利亞神秘主義
-religion_religious_humanism,宗教人文主义,Religious Humanism,宗教人文主義
-religion_secular_humanism,世俗人文主义,Secular Humanism,世俗人文主義
-religion_newthought,新思想派,New Thought,新思想派
+key,cz,en,ch,es,ko
+religion_christianity,基督教,Christianity,基督教,Cristianismo,기독교
+religion_catholicism,天主教,Catholicism,天主教,Catolicismo,천주교
+religion_roman_catholic,罗马天主教,Roman Catholicism,羅馬天主教,Catolicismo romano,나마천주교
+religion_orthodox_christianity,东正教,Orthodox Christianity,東正教,Cristianismo ortodoxo,동정교
+religion_eastern_orthodox,东方正教会,Eastern Orthodox Church,東方正教會,Iglesia ortodoxa oriental,동방정교회
+religion_greek_orthodox,希腊正教,Greek Orthodox,希臘東正教,Ortodoxa griega,희납동정교
+religion_russian_orthodox,俄国正教,Russian Orthodox,俄國東正教,Ortodoxa rusa,아국동정교
+religion_protestantism,新教,Protestantism,新教,Protestantismo,신교
+religion_lutheranism,路德宗,Lutheranism,路德宗,Luteranismo,노덕종
+religion_anglicanism,圣公会,Anglicanism,聖公會,Anglicanismo,성공회
+religion_methodism,循道宗,Methodism,循道宗,Metodismo,순도종
+religion_baptist,浸信会,Baptist,浸信會,Bautista,침신회
+religion_presbyterianism,长老宗,Presbyterianism,長老宗,Presbiterianismo,장로종
+religion_reformed,归正宗,Reformed,歸正宗,Reformada,귀정종
+religion_pentecostalism,灵恩派,Pentecostalism,靈恩派,Pentecostalismo,영은파
+religion_adventism,复临宗,Adventism,復臨宗,Adventismo,복림종
+religion_mormonism,摩门教,Mormonism,摩門教,Mormonismo,마문교
+religion_latter_day_saints,耶稣基督后期圣徒,Latter-day Saint,耶穌基督後期聖徒,Santos de los Últimos Días,야소기독후기성도
+religion_jehovahs_witness,耶和华见证人,Jehovah's Witness,耶和華見證人,Testigos de Jehová,야화화견증인
+religion_seventh_day_adventist,基督复临安息日会,Seventh-day Adventist,基督復臨安息日會,Adventista del Séptimo Día,기독복림안식일회
+religion_quaker,贵格会,Quaker,貴格會,Cuáquero,귀격회
+religion_unitarian_universalism,一神论普世主义,Unitarian Universalism,一神論普世主義,Universalismo unitario,일신론보세주의
+religion_evangelicalism,福音派,Evangelicalism,福音派,Evangelicalismo,복음파
+religion_non_denomination,无宗派,Non-denominational,無宗派,No denominacional,무종파
+religion_judaism,犹太教,Judaism,猶太教,Judaísmo,유태교
+religion_reform_judaism,改革犹太教,Reform Judaism,改革猶太教,Judaísmo reformista,개혁유태교
+religion_conservative_judaism,保守犹太教,Conservative Judaism,保守猶太教,Judaísmo conservador,보수유태교
+religion_orthodox_judaism,正统犹太教,Orthodox Judaism,正統猶太教,Judaísmo ortodoxo,정통유태교
+religion_chasidism,哈西德派,Hasidism,哈西德派,Jasidismo,합서덕파
+religion_reconstructionist_judaism,重建主义犹太教,Reconstructionist Judaism,重建主義猶太教,Judaísmo reconstruccionista,중건주의유태교
+religion_scientology,科学教,Scientology,科學教,Cienciología,과학교
+religion_christian_science,基督教科学派,Christian Science,基督教科學派,Ciencia Cristiana,기독교과학파
+religion_paganism,异教,Paganism,異教,Paganismo,이교
+religion_neo_paganism,新异教,Neo-Paganism,新異教,Neopaganismo,신이교
+religion_wicca,威卡,Wicca,威卡,Wicca,위잡
+religion_druidism,德鲁伊,Druidism,德魯伊,Druidismo,덕노이
+religion_odinism,奥丁信仰,Odinism,奧丁信仰,Odinismo,오정신앙
+religion_heathenry,异教徒信仰,Heathenry,異教徒信仰,Paganismo nórdico,이교도신앙
+religion_celtic_paganism,塞尔特异教,Celtic Paganism,凱爾特異教,Paganismo celta,개이특이교
+religion_nature_religion,自然宗教,Nature Religion,自然宗教,Religión de la naturaleza,자연종교
+religion_gnostic_christianity,诺斯替基督教,Gnostic Christianity,諾斯底基督教,Cristianismo gnóstico,낙사저기독교
+religion_christian_reformed,归正会,Christian Reformed,歸正會,Reformada cristiana,귀정회
+religion_open_brethren,开放弟兄会,Open Brethren,開放弟兄會,Hermanos abiertos,개방제형회
+religion_brethren,弟兄会,Brethren,弟兄會,Hermanos,제형회
+religion_marcionism,马良派,Marcionism,馬良派,Marcionismo,마량파
+religion_montanism,门徒派,Montanism,門徒派,Montanismo,문도파
+religion_victorian_spiritualism,维多利亚神秘主义,Victorian Spiritualism,維多利亞神秘主義,Espiritismo victoriano,유다리아신비주의
+religion_religious_humanism,宗教人文主义,Religious Humanism,宗教人文主義,Humanismo religioso,종교인문주의
+religion_secular_humanism,世俗人文主义,Secular Humanism,世俗人文主義,Humanismo secular,세속인문주의
+religion_newthought,新思想派,New Thought,新思想派,Nuevo Pensamiento,신사상파

@@ -1,9 +1,9 @@
-key,cz,en,ch
-book_word_default_history_book_1,编年史,Chronicle,編年史
-book_word_default_history_book_2,纪年,Annals,紀年
-book_word_default_history_book_3,兴衰录,Rise and Fall,興衰錄
-book_word_default_history_book_4,往事,Bygone Days,往事
-book_word_default_history_book_5,王统记,Line of Kings,王統記
-book_word_default_history_book_6,战记,War Records,戰記
-book_word_default_history_book_7,志,Record,志
-book_word_default_history_book_8,传说,Legends,傳說
+key,cz,en,ch,es,ko
+book_word_default_history_book_1,编年史,Chronicle,編年史,Crónica,연대기
+book_word_default_history_book_2,纪年,Annals,紀年,Anales,연대기
+book_word_default_history_book_3,兴衰录,Rise and Fall,興衰錄,Auge y caída,흥망
+book_word_default_history_book_4,往事,Bygone Days,往事,Días pasados,지난날
+book_word_default_history_book_5,王统记,Line of Kings,王統記,Línea de reyes,왕들의 계보
+book_word_default_history_book_6,战记,War Records,戰記,Registros de guerra,전쟁 기록
+book_word_default_history_book_7,志,Record,志,Registro,기록
+book_word_default_history_book_8,传说,Legends,傳說,Leyendas,전설

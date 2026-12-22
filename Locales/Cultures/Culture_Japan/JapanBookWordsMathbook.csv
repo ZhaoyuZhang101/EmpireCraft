@@ -1,9 +1,9 @@
-key,cz,en,ch
-book_word_japan_mathbook_1,和算,Native Mathematics,和算
-book_word_japan_mathbook_2,算额,Temple Tablets,算額
-book_word_japan_mathbook_3,圆理,The Circle,圓理
-book_word_japan_mathbook_4,历书,Almanac,曆書
-book_word_japan_mathbook_5,算法,Reckoning,算法
-book_word_japan_mathbook_6,天文,Astronomy,天文
-book_word_japan_mathbook_7,测量,Surveying,測量
-book_word_japan_mathbook_8,方阵,Magic Squares,方陣
+key,cz,en,ch,es,ko
+book_word_japan_mathbook_1,和算,Native Mathematics,和算,Matemática autóctona,고유 수학
+book_word_japan_mathbook_2,算额,Temple Tablets,算額,Tablillas del templo,사원 석판
+book_word_japan_mathbook_3,圆理,The Circle,圓理,El círculo,원
+book_word_japan_mathbook_4,历书,Almanac,曆書,Almanaque,역서
+book_word_japan_mathbook_5,算法,Reckoning,算法,Cómputo,셈법
+book_word_japan_mathbook_6,天文,Astronomy,天文,Astronomía,천문학
+book_word_japan_mathbook_7,测量,Surveying,測量,Agrimensura,측량
+book_word_japan_mathbook_8,方阵,Magic Squares,方陣,Cuadrados mágicos,마방진

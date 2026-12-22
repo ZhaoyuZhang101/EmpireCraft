@@ -62,12 +62,12 @@ Locales/Cultures/
 
 ### 命名规则(City / Kingdom / Clan / Family / Unit)
 
-- `groups`：组名 → 词库名。词库文件是本文件夹里的 `<文化id><词库名>.csv`。值写成细空格 `" "` 表示分隔符。
+- `groups`：组名 → 词库名。词库文件是本文件夹里的 `<文化id><词库名>.csv`，一行 `key,cz,en,ch,es,ko`(简体、英文、繁体、西语、韩语；西语、韩语可不写，见 `Tools/LocaleSync/csv_columns.py`)。值写成细空格 `" "` 表示分隔符。
 - `rule`：按顺序拼接。可以写组名，也可以写 `sex_male` / `sex_female`(按性别过滤)、`coin_flip`(随机二选一)、`space` 等，
   完整列表见 `Scripts/Enums/OnomasticsType.cs`。
 - `name_pos`：名字按空格拆开后，第几段是“有效名字”(从 0 数)。比如 “XX 市” 是 0，“钢铁 德莱尔” 取“德莱尔”是 1。
 - Clan / Family：`has_sex_post` 姓氏有阴阳词性，`use_local_as_lastname` 用所在城市的名字当姓，
-  `sex_post_Male` / `sex_post_Female` 为 [繁体, 英文, 简体] 的后缀。Unit：`is_invert` 名在前(西式)。
+  `sex_post_Male` / `sex_post_Female` 为 [繁体, 英文, 简体, 韩语] 的后缀(韩语可不写，退回繁体)。Unit：`is_invert` 名在前(西式)。
 - Clan：`ancient_group` 古姓词库(可写“别的文化:词库名”)，原始群、母系氏族阶段新立的氏族从这里取姓，华夏配的是姬、姜、姒、嬴这类女字旁古姓
   (`HuaxiaAncientSurnames.csv`)；不配就照常起姓。
 - Clan：`shi_office_group` / `shi_craft_group` 氏的词库：支脉起氏时做官的族人一半以官为氏(司马、司徒)，平民三成以职业为氏(陶、巫、匠)，
@@ -108,7 +108,7 @@ Locales/Cultures/
 }
 ```
 
-- 词库同其它词库：本文件夹 `<文化id><词库名>.csv`(key,cz,en,ch)，直接读当前语言那一列；
+- 词库同其它词库：本文件夹 `<文化id><词库名>.csv`(key,cz,en,ch,es,ko)，直接读当前语言那一列；
   英文一列以 `_` 开头表示前面加空格(如 `_Farm`)，单写 `_` 表示空(不加后缀)。
 - 没配的项用 `Settlements/` 下的通用词库(汉字与英文雅名)；整个 `Settlement` 都没配的文化，村、镇、关一律按姓氏起(某某村、某某镇)。
 - 毡帐村镇(游牧营地的城在旱地上立的)单起一套：分量、字库、后缀都可以另配，没配的照村、镇的分量与字库，后缀用通用的
@@ -131,7 +131,7 @@ Locales/Cultures/
 }
 ```
 
-- 词库同其它词库：本文件夹 `<文化id><词库名>.csv`(key,cz,en,ch)，直接读当前语言那一列；英文后缀以 `_` 开头表示前面加空格(`_Mountains`)。
+- 词库同其它词库：本文件夹 `<文化id><词库名>.csv`(key,cz,en,ch,es,ko)，直接读当前语言那一列；英文后缀以 `_` 开头表示前面加空格(`_Mountains`)。
 - 后缀里写 `{0}` 的代入地名：`{0}的旷野` → 寻的旷野、`Wilderness of {0}`、`Mount {0}`、`Great {0} Desert`；不写就接在地名后面。
 - 地名末尾写 `!` 表示整名、不接后缀(`秦岭!`、`瀚海!`、`Alps!`)；地名已以本类型的某个后缀结尾的也不再接(燕山 + 山 → 燕山)。
   每一列各算各的：简体 `秦岭!` 是整名，英文 `Qinling` 照样接成 Qinling Mountains。

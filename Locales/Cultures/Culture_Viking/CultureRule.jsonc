@@ -58,8 +58,8 @@
             "name_pos": 0,
             "has_sex_post": true,
             "use_local_as_lastname": false,
-            "sex_post_Male": ["之子", "son", "之子"],
-            "sex_post_Female": ["之女", "dóttir", "之女"]
+            "sex_post_Male": ["之子", "son", "之子", "손"],
+            "sex_post_Female": ["之女", "dóttir", "之女", "도티르"]
         },
         "Family": {
             "groups": {

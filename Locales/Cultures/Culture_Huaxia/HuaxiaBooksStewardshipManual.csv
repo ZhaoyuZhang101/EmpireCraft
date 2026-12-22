@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_huaxia_stewardship_manual_1,资治通鉴,Comprehensive Mirror for Aid in Government,資治通鑑
-book_huaxia_stewardship_manual_2,贞观政要,Essentials of Government of the Zhenguan Era,貞觀政要
-book_huaxia_stewardship_manual_3,牧民心鉴,Mirror for Shepherding the People,牧民心鑑
-book_huaxia_stewardship_manual_4,周礼,Rites of Zhou,周禮
-book_huaxia_stewardship_manual_5,$city$县志,Gazetteer of $city$,$city$縣誌
-book_huaxia_stewardship_manual_6,吏治要略,Essentials of Officialdom,吏治要略
+key,cz,en,ch,es,ko
+book_huaxia_stewardship_manual_1,资治通鉴,Comprehensive Mirror for Aid in Government,資治通鑑,Espejo exhaustivo para ayudar al gobierno,자치통감
+book_huaxia_stewardship_manual_2,贞观政要,Essentials of Government of the Zhenguan Era,貞觀政要,Esencia del gobierno de la era Zhenguan,정관정요
+book_huaxia_stewardship_manual_3,牧民心鉴,Mirror for Shepherding the People,牧民心鑑,Espejo para pastorear al pueblo,목민심감
+book_huaxia_stewardship_manual_4,周礼,Rites of Zhou,周禮,Ritos de Zhou,주례
+book_huaxia_stewardship_manual_5,$city$县志,Gazetteer of $city$,$city$縣誌,Gacetero de $city$,$city$현지
+book_huaxia_stewardship_manual_6,吏治要略,Essentials of Officialdom,吏治要略,Esencia del funcionariado,이치요략

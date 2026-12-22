@@ -1,5 +1,5 @@
-key,cz,en,ch
-party_default_capitalism_1,自由党,Liberal Party,自由黨
-party_default_capitalism_2,工商党,Commerce and Industry Party,工商黨
-party_default_capitalism_3,自由贸易党,Free Trade Party,自由貿易黨
-party_default_capitalism_4,实业党,Industrial Party,實業黨
+key,cz,en,ch,es,ko
+party_default_capitalism_1,自由党,Liberal Party,自由黨,Partido Liberal,자유당
+party_default_capitalism_2,工商党,Commerce and Industry Party,工商黨,Partido del Comercio y la Industria,공상당
+party_default_capitalism_3,自由贸易党,Free Trade Party,自由貿易黨,Partido del Libre Comercio,자유무역당
+party_default_capitalism_4,实业党,Industrial Party,實業黨,Partido Industrial,실업당

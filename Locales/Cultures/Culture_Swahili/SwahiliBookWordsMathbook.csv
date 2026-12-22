@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_word_swahili_mathbook_1,代数,Algebra,代數
-book_word_swahili_mathbook_2,星表,Star Tables,星表
-book_word_swahili_mathbook_3,三角,Trigonometry,三角
-book_word_swahili_mathbook_4,数字算法,Numerals,數字算法
-book_word_swahili_mathbook_5,天文,Astronomy,天文
-book_word_swahili_mathbook_6,光学,Optics,光學
+key,cz,en,ch,es,ko
+book_word_swahili_mathbook_1,代数,Algebra,代數,Álgebra,대수학
+book_word_swahili_mathbook_2,星表,Star Tables,星表,Tablas estelares,성표
+book_word_swahili_mathbook_3,三角,Trigonometry,三角,Trigonometría,삼각법
+book_word_swahili_mathbook_4,数字算法,Numerals,數字算法,Numerales,숫자
+book_word_swahili_mathbook_5,天文,Astronomy,天文,Astronomía,천문학
+book_word_swahili_mathbook_6,光学,Optics,光學,Óptica,광학

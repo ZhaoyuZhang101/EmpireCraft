@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_huaxia_friendship_story_1,桃园结义,Oath of the Peach Garden,桃園結義
-book_huaxia_friendship_story_2,高山流水,Lofty Mountains Flowing Water,高山流水
-book_huaxia_friendship_story_3,管鲍之交,A Friendship Beyond Profit,管鮑之交
-book_huaxia_friendship_story_4,竹林七贤,Seven Sages of the Bamboo Grove,竹林七賢
-book_huaxia_friendship_story_5,$city$故人,Old Friends of $city$,$city$故人
-book_huaxia_friendship_story_6,莫逆之交,Kindred Spirits,莫逆之交
+key,cz,en,ch,es,ko
+book_huaxia_friendship_story_1,桃园结义,Oath of the Peach Garden,桃園結義,Juramento del Jardín de los Duraznos,도원결의
+book_huaxia_friendship_story_2,高山流水,Lofty Mountains Flowing Water,高山流水,Altas montañas y aguas que fluyen,고산류수
+book_huaxia_friendship_story_3,管鲍之交,A Friendship Beyond Profit,管鮑之交,Una amistad más allá del beneficio,관포지교
+book_huaxia_friendship_story_4,竹林七贤,Seven Sages of the Bamboo Grove,竹林七賢,Siete sabios del bosque de bambú,죽림칠현
+book_huaxia_friendship_story_5,$city$故人,Old Friends of $city$,$city$故人,Viejos amigos de $city$,$city$고인
+book_huaxia_friendship_story_6,莫逆之交,Kindred Spirits,莫逆之交,Almas gemelas,막역지교

@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_india_family_story_1,$clan$世系,Lineage of the $clan$,$clan$世系
-book_india_family_story_2,家主之法,Duties of the Householder,家主之法
-book_india_family_story_3,恒河岸边的家,A House by the River,恆河岸邊的家
-book_india_family_story_4,祖母的故事,Grandmother's Tales,祖母的故事
-book_india_family_story_5,$city$种姓志,Houses of $city$,$city$種姓志
-book_india_family_story_6,家族吠陀,The Household Veda,家族吠陀
+key,cz,en,ch,es,ko
+book_india_family_story_1,$clan$世系,Lineage of the $clan$,$clan$世系,Linaje del clan $clan$,$clan$의 혈통
+book_india_family_story_2,家主之法,Duties of the Householder,家主之法,Deberes del cabeza de familia,가장의 의무
+book_india_family_story_3,恒河岸边的家,A House by the River,恆河岸邊的家,Una casa junto al río,강가의 집
+book_india_family_story_4,祖母的故事,Grandmother's Tales,祖母的故事,Cuentos de la abuela,할머니의 옛이야기
+book_india_family_story_5,$city$种姓志,Houses of $city$,$city$種姓志,Casas de $city$,$city$의 저택들
+book_india_family_story_6,家族吠陀,The Household Veda,家族吠陀,La Veda del hogar,가정의 베다

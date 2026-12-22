@@ -1,15 +1,15 @@
-key,cz,en,ch
-Any_Frankish_1,{0}人权宣言,A {0} Declaration of Rights,{0}人權宣言
-Any_Frankish_2,{2}沙龙谈话,Conversations in the {2} Salon,{2}沙龍談話
-Any_Frankish_3,{0}百科,A {0} Encyclopedia,{0}百科
-Any_Frankish_4,{0}与共和,{0} and the Republic,{0}與共和
-Any_Frankish_5,{2}革命日志,A Journal of the {2} Revolution,{2}革命日誌
-Any_Frankish_6,{0}与博爱,{0} and Fraternity,{0}與博愛
-Any_Frankish_7,{1}随笔,The Essays of {1},{1}隨筆
-Any_Frankish_8,{0}檄文,A {0} Broadside,{0}檄文
-Any_Frankish_9,{0}与公民,{0} and the Citizen,{0}與公民
-Any_Frankish_10,{2}公社纪事,Chronicle of the {2} Commune,{2}公社紀事
-Any_Frankish_11,我控诉：一个{0}者的呼声,I Accuse: A {0} Appeal,我控訴：一個{0}者的呼聲
-Any_Frankish_12,{0}思想录,Thoughts on {0},{0}思想錄
-SocialLiberalism_Frankish_1,自由、平等、博爱,Liberty Equality Fraternity,自由、平等、博愛
-Anarchism_Frankish_1,财产是什么,What Is Property?,財產是什麼
+key,cz,en,ch,es,ko
+Any_Frankish_1,{0}人权宣言,A {0} Declaration of Rights,{0}人權宣言,Una declaración de derechos de {0},{0} 권리 선언
+Any_Frankish_2,{2}沙龙谈话,Conversations in the {2} Salon,{2}沙龍談話,Conversaciones en el salón de {2},{2} 살롱의 대화
+Any_Frankish_3,{0}百科,A {0} Encyclopedia,{0}百科,Una enciclopedia de {0},{0} 백과사전
+Any_Frankish_4,{0}与共和,{0} and the Republic,{0}與共和,{0} y la república,{0}·공화정
+Any_Frankish_5,{2}革命日志,A Journal of the {2} Revolution,{2}革命日誌,Un diario de la revolución de {2},{2} 혁명 일지
+Any_Frankish_6,{0}与博爱,{0} and Fraternity,{0}與博愛,{0} y fraternidad,{0}·형제애
+Any_Frankish_7,{1}随笔,The Essays of {1},{1}隨筆,Los ensayos de {1},{1}의 수필집
+Any_Frankish_8,{0}檄文,A {0} Broadside,{0}檄文,Una hoja volante de {0},{0} 전단
+Any_Frankish_9,{0}与公民,{0} and the Citizen,{0}與公民,{0} y el ciudadano,{0}·시민
+Any_Frankish_10,{2}公社纪事,Chronicle of the {2} Commune,{2}公社紀事,Crónica de la Comuna de {2},{2} 코뮌 연대기
+Any_Frankish_11,我控诉：一个{0}者的呼声,I Accuse: A {0} Appeal,我控訴：一個{0}者的呼聲,Yo acuso: un llamamiento de {0},나는 고발한다 {0} 호소문
+Any_Frankish_12,{0}思想录,Thoughts on {0},{0}思想錄,Pensamientos sobre {0},{0}에 관한 생각
+SocialLiberalism_Frankish_1,自由、平等、博爱,Liberty Equality Fraternity,自由、平等、博愛,Libertad; igualdad; fraternidad,자유 평등 박애
+Anarchism_Frankish_1,财产是什么,What Is Property?,財產是什麼,¿Qué es la propiedad?,재산이란 무엇인가

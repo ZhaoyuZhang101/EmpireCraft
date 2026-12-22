@@ -1,23 +1,23 @@
-key,cz,en,ch
-viet_countrynames_1,大越,Dai Viet,大越
-viet_countrynames_2,大瞿越,Dai Co Viet,大瞿越
-viet_countrynames_3,南越,Nam Viet,南越
-viet_countrynames_4,文郎,Van Lang,文郎
-viet_countrynames_5,瓯雒,Au Lac,甌雒
-viet_countrynames_6,万春,Van Xuan,萬春
-viet_countrynames_7,大虞,Dai Ngu,大虞
-viet_countrynames_8,大南,Dai Nam,大南
-viet_countrynames_9,越南,Viet Nam,越南
-viet_countrynames_10,安南,An Nam,安南
-viet_countrynames_11,交趾,Giao Chi,交趾
-viet_countrynames_12,九真,Cuu Chan,九真
-viet_countrynames_13,日南,Nhat Nam,日南
-viet_countrynames_14,静海,Tinh Hai,靜海
-viet_countrynames_15,越裳,Viet Thuong,越裳
-viet_countrynames_16,骆越,Lac Viet,駱越
-viet_countrynames_17,西瓯,Tay Au,西甌
-viet_countrynames_18,广南,Quang Nam,廣南
-viet_countrynames_19,北河,Bac Ha,北河
-viet_countrynames_20,南河,Nam Ha,南河
-viet_countrynames_21,爱州,Ai Chau,愛州
-viet_countrynames_22,驩州,Hoan Chau,驩州
+key,cz,en,ch,es,ko
+viet_countrynames_1,大越,Dai Viet,大越,Dai Viet,다이비엣
+viet_countrynames_2,大瞿越,Dai Co Viet,大瞿越,Dai Co Viet,다이꼬비엣
+viet_countrynames_3,南越,Nam Viet,南越,Nam Viet,남비엣
+viet_countrynames_4,文郎,Van Lang,文郎,Van Lang,반랑
+viet_countrynames_5,瓯雒,Au Lac,甌雒,Au Lac,어우락
+viet_countrynames_6,万春,Van Xuan,萬春,Van Xuan,반쑤언
+viet_countrynames_7,大虞,Dai Ngu,大虞,Dai Ngu,다이응우
+viet_countrynames_8,大南,Dai Nam,大南,Dai Nam,다이남
+viet_countrynames_9,越南,Viet Nam,越南,Viet Nam,베트남
+viet_countrynames_10,安南,An Nam,安南,An Nam,안남
+viet_countrynames_11,交趾,Giao Chi,交趾,Giao Chi,자오찌
+viet_countrynames_12,九真,Cuu Chan,九真,Cuu Chan,끄우쩐
+viet_countrynames_13,日南,Nhat Nam,日南,Nhat Nam,녓남
+viet_countrynames_14,静海,Tinh Hai,靜海,Tinh Hai,띤하이
+viet_countrynames_15,越裳,Viet Thuong,越裳,Viet Thuong,비엣트엉
+viet_countrynames_16,骆越,Lac Viet,駱越,Lac Viet,락비엣
+viet_countrynames_17,西瓯,Tay Au,西甌,Tay Au,떠이어우
+viet_countrynames_18,广南,Quang Nam,廣南,Quang Nam,꽝남
+viet_countrynames_19,北河,Bac Ha,北河,Bac Ha,박하
+viet_countrynames_20,南河,Nam Ha,南河,Nam Ha,남하
+viet_countrynames_21,爱州,Ai Chau,愛州,Ai Chau,아이쩌우
+viet_countrynames_22,驩州,Hoan Chau,驩州,Hoan Chau,호안쩌우

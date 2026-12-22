@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_word_india_history_book_1,王统,Line of Kings,王統
-book_word_india_history_book_2,往世书,Puranas,往世書
-book_word_india_history_book_3,纪事,Chronicle,紀事
-book_word_india_history_book_4,王河,River of Kings,王河
-book_word_india_history_book_5,史诗,Epic,史詩
-book_word_india_history_book_6,铭文集,Inscriptions,銘文集
+key,cz,en,ch,es,ko
+book_word_india_history_book_1,王统,Line of Kings,王統,Línea de reyes,왕들의 계보
+book_word_india_history_book_2,往世书,Puranas,往世書,Puranas,푸라나
+book_word_india_history_book_3,纪事,Chronicle,紀事,Crónica,연대기
+book_word_india_history_book_4,王河,River of Kings,王河,Río de reyes,왕들의 강
+book_word_india_history_book_5,史诗,Epic,史詩,Epopeya,서사시
+book_word_india_history_book_6,铭文集,Inscriptions,銘文集,Inscripciones,비문

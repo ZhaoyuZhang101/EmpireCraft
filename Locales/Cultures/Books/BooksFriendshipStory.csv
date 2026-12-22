@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_default_friendship_story_1,知己,True Friends,知己
-book_default_friendship_story_2,同路人,Fellow Travelers,同路人
-book_default_friendship_story_3,$city$的少年们,The Youths of $city$,$city$的少年們
-book_default_friendship_story_4,誓约之友,Sworn Companions,誓約之友
-book_default_friendship_story_5,共饮一壶,Sharing the Cup,共飲一壺
-book_default_friendship_story_6,远行的伙伴,Companions of the Road,遠行的夥伴
+key,cz,en,ch,es,ko
+book_default_friendship_story_1,知己,True Friends,知己,Verdaderos amigos,참된 벗
+book_default_friendship_story_2,同路人,Fellow Travelers,同路人,Compañeros de viaje,여행의 길동무
+book_default_friendship_story_3,$city$的少年们,The Youths of $city$,$city$的少年們,Los jóvenes de $city$,$city$의 젊은이들
+book_default_friendship_story_4,誓约之友,Sworn Companions,誓約之友,Compañeros jurados,의형제
+book_default_friendship_story_5,共饮一壶,Sharing the Cup,共飲一壺,Compartir la copa,잔을 나누다
+book_default_friendship_story_6,远行的伙伴,Companions of the Road,遠行的夥伴,Compañeros del camino,길동무

@@ -1,6 +1,6 @@
-key,cz,en,ch
-party_default_communism_1,共产党,Communist Party,共產黨
-party_default_communism_2,工农党,Workers' and Peasants' Party,工農黨
-party_default_communism_3,劳动党,Party of Labour,勞動黨
-party_default_communism_4,革命党,Revolutionary Party,革命黨
-party_default_communism_5,社会党,Socialist Party,社會黨
+key,cz,en,ch,es,ko
+party_default_communism_1,共产党,Communist Party,共產黨,Partido Comunista,공산당
+party_default_communism_2,工农党,Workers' and Peasants' Party,工農黨,Partido de Obreros y Campesinos,공농당
+party_default_communism_3,劳动党,Party of Labour,勞動黨,Partido del Trabajo,노동당
+party_default_communism_4,革命党,Revolutionary Party,革命黨,Partido Revolucionario,혁명당
+party_default_communism_5,社会党,Socialist Party,社會黨,Partido Socialista,사회당

@@ -1,9 +1,9 @@
-key,cz,en,ch
-book_word_western_biology_book_1,草药志,Herbal,草藥志
-book_word_western_biology_book_2,动物寓言,Bestiary,動物寓言
-book_word_western_biology_book_3,解剖,Anatomy,解剖
-book_word_western_biology_book_4,园艺,Gardening,園藝
-book_word_western_biology_book_5,鸟类志,Birds,鳥類志
-book_word_western_biology_book_6,医方,Remedies,醫方
-book_word_western_biology_book_7,植物分类,Botany,植物分類
-book_word_western_biology_book_8,瘟疫论,The Plague,瘟疫論
+key,cz,en,ch,es,ko
+book_word_western_biology_book_1,草药志,Herbal,草藥志,Herbario,본초서
+book_word_western_biology_book_2,动物寓言,Bestiary,動物寓言,Bestiario,괴수도감
+book_word_western_biology_book_3,解剖,Anatomy,解剖,Anatomía,해부학
+book_word_western_biology_book_4,园艺,Gardening,園藝,Jardinería,원예
+book_word_western_biology_book_5,鸟类志,Birds,鳥類志,Aves,새
+book_word_western_biology_book_6,医方,Remedies,醫方,Remedios,치료법
+book_word_western_biology_book_7,植物分类,Botany,植物分類,Botánica,식물학
+book_word_western_biology_book_8,瘟疫论,The Plague,瘟疫論,La peste,역병

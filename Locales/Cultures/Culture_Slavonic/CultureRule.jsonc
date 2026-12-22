@@ -61,8 +61,8 @@
             "name_pos": 0,
             "has_sex_post": true,
             "use_local_as_lastname": false,
-            "sex_post_Male": ["夫", "v", "夫"],
-            "sex_post_Female": ["娃", "va", "娃"]
+            "sex_post_Male": ["夫", "v", "夫", "프"],
+            "sex_post_Female": ["娃", "va", "娃", "바"]
         },
         "Family": {
             "groups": {

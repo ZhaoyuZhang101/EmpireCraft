@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_default_economy_manual_1,市易之道,The Way of Trade,市易之道
-book_default_economy_manual_2,商旅指南,Guide for Merchants,商旅指南
-book_default_economy_manual_3,钱币论,On Coinage,錢幣論
-book_default_economy_manual_4,$city$市集,Markets of $city$,$city$市集
-book_default_economy_manual_5,田赋考,On Land Taxes,田賦考
-book_default_economy_manual_6,仓储法,On Granaries,倉儲法
+key,cz,en,ch,es,ko
+book_default_economy_manual_1,市易之道,The Way of Trade,市易之道,El camino del comercio,무역의 도
+book_default_economy_manual_2,商旅指南,Guide for Merchants,商旅指南,Guía para mercaderes,상인 안내서
+book_default_economy_manual_3,钱币论,On Coinage,錢幣論,Sobre la acuñación,주화론
+book_default_economy_manual_4,$city$市集,Markets of $city$,$city$市集,Mercados de $city$,$city$의 시장
+book_default_economy_manual_5,田赋考,On Land Taxes,田賦考,Sobre los impuestos territoriales,토지세론
+book_default_economy_manual_6,仓储法,On Granaries,倉儲法,Sobre los graneros,곡창론

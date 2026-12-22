@@ -1,23 +1,23 @@
-key,cz,en,ch
-book_template_huaxia_economy_manual_1,$word$,$word$,$word$
-book_template_huaxia_economy_manual_2,$word$要略,Essentials of $word$,$word$要略
-book_template_huaxia_economy_manual_3,$city$$word$,$word$ of $city$,$city$$word$
-book_template_huaxia_economy_manual_4,$author$$word$,$author$'s $word$,$author$$word$
-book_template_huaxia_economy_manual_5,增订$word$,Expanded $word$,增訂$word$
-book_template_huaxia_economy_manual_6,$word$辑要,Digest of $word$,$word$輯要
-book_template_huaxia_economy_manual_7,$year_name$$word$,$word$ of the $year_name$ Era,$year_name$$word$
-book_template_huaxia_economy_manual_8,$emperor$圣训,Sacred Instructions of $emperor$,$emperor$聖訓
-book_template_huaxia_economy_manual_9,$dynasty$$word$,$word$ of $dynasty$,$dynasty$$word$
-book_template_huaxia_economy_manual_10,$kingdom$食货志,Treatise on Food and Money of $kingdom$,$kingdom$食貨志
-book_template_huaxia_economy_manual_11,$city$商录,Merchants of $city$,$city$商錄
-book_template_huaxia_economy_manual_12,$dynasty$会计录,Accounts of $dynasty$,$dynasty$會計錄
-book_template_huaxia_economy_manual_13,$year_name$赋役全书,Complete Book of Taxes and Corvee of the $year_name$ Era,$year_name$賦役全書
-book_template_huaxia_economy_manual_14,$city$市井录,Marketplaces of $city$,$city$市井錄
-book_template_huaxia_economy_manual_15,$kingdom$货殖列传,Biographies of the Money-Makers of $kingdom$,$kingdom$貨殖列傳
-book_template_huaxia_economy_manual_16,$author$富国策,Plan to Enrich the State by $author$,$author$富國策
-book_template_huaxia_economy_manual_17,$city$物价考,Prices in $city$,$city$物價考
-book_template_huaxia_economy_manual_18,$topic$法考,Study of $topic$ Laws,$topic$法考
-book_template_huaxia_economy_manual_19,$dynasty_short$$topic$志,Treatise on $topic$ of $dynasty_short$,$dynasty_short$$topic$志
-book_template_huaxia_economy_manual_20,$topic$议,Discussion of $topic$,$topic$議
-book_template_huaxia_economy_manual_21,$author$论$topic$,$author$ on $topic$,$author$論$topic$
-book_template_huaxia_economy_manual_22,$city$$topic$录,Records of $topic$ in $city$,$city$$topic$錄
+key,cz,en,ch,es,ko
+book_template_huaxia_economy_manual_1,$word$,$word$,$word$,$word$,$word$
+book_template_huaxia_economy_manual_2,$word$要略,Essentials of $word$,$word$要略,Esencia de $word$,$word$요략
+book_template_huaxia_economy_manual_3,$city$$word$,$word$ of $city$,$city$$word$,$word$ de $city$,$city$$word$
+book_template_huaxia_economy_manual_4,$author$$word$,$author$'s $word$,$author$$word$,$word$ de $author$,$author$$word$
+book_template_huaxia_economy_manual_5,增订$word$,Expanded $word$,增訂$word$,$word$ ampliado,증정$word$
+book_template_huaxia_economy_manual_6,$word$辑要,Digest of $word$,$word$輯要,Compendio de $word$,$word$집요
+book_template_huaxia_economy_manual_7,$year_name$$word$,$word$ of the $year_name$ Era,$year_name$$word$,$word$ de la era $year_name$,$year_name$$word$
+book_template_huaxia_economy_manual_8,$emperor$圣训,Sacred Instructions of $emperor$,$emperor$聖訓,Instrucciones sagradas de $emperor$,$emperor$성훈
+book_template_huaxia_economy_manual_9,$dynasty$$word$,$word$ of $dynasty$,$dynasty$$word$,$word$ de $dynasty$,$dynasty$$word$
+book_template_huaxia_economy_manual_10,$kingdom$食货志,Treatise on Food and Money of $kingdom$,$kingdom$食貨志,Tratado de alimentos y moneda de $kingdom$,$kingdom$식화지
+book_template_huaxia_economy_manual_11,$city$商录,Merchants of $city$,$city$商錄,Mercaderes de $city$,$city$상록
+book_template_huaxia_economy_manual_12,$dynasty$会计录,Accounts of $dynasty$,$dynasty$會計錄,Cuentas de $dynasty$,$dynasty$회계록
+book_template_huaxia_economy_manual_13,$year_name$赋役全书,Complete Book of Taxes and Corvee of the $year_name$ Era,$year_name$賦役全書,Libro completo de impuestos y prestaciones de la era $year_name$,$year_name$부역전서
+book_template_huaxia_economy_manual_14,$city$市井录,Marketplaces of $city$,$city$市井錄,Mercados de $city$,$city$시정록
+book_template_huaxia_economy_manual_15,$kingdom$货殖列传,Biographies of the Money-Makers of $kingdom$,$kingdom$貨殖列傳,Biografías de los hombres de negocios de $kingdom$,$kingdom$화식렬전
+book_template_huaxia_economy_manual_16,$author$富国策,Plan to Enrich the State by $author$,$author$富國策,Plan de $author$ para enriquecer al Estado,$author$부국책
+book_template_huaxia_economy_manual_17,$city$物价考,Prices in $city$,$city$物價考,Precios en $city$,$city$물가고
+book_template_huaxia_economy_manual_18,$topic$法考,Study of $topic$ Laws,$topic$法考,Estudio de las leyes de $topic$,$topic$법고
+book_template_huaxia_economy_manual_19,$dynasty_short$$topic$志,Treatise on $topic$ of $dynasty_short$,$dynasty_short$$topic$志,Tratado sobre $topic$ de $dynasty_short$,$dynasty_short$$topic$지
+book_template_huaxia_economy_manual_20,$topic$议,Discussion of $topic$,$topic$議,Discusión sobre $topic$,$topic$의
+book_template_huaxia_economy_manual_21,$author$论$topic$,$author$ on $topic$,$author$論$topic$,$author$ sobre $topic$,$author$논$topic$
+book_template_huaxia_economy_manual_22,$city$$topic$录,Records of $topic$ in $city$,$city$$topic$錄,Crónicas de $topic$ en $city$,$city$$topic$녹

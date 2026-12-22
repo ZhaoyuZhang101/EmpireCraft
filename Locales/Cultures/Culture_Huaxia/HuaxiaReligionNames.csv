@@ -1,37 +1,37 @@
-key,cz,en,ch
-religion_buddhism,佛教,Buddhism,佛教
-religion_bailian,白莲教,Bailian,白蓮教
-religion_zhengyi,正一教,Zhengyi,正一教
-religion_tianyi,天一教,Tianyi,天一教
-religion_tianhu,天护教,Tianhu,天護教
-religion_tianli,天理教,Tianli,天理教
-religion_tianwang,天王教,Tianwang,天王教
-religion_tianfu,天福教,Tianfu,天福教
-religion_tianxing,天行教,Tianxing,天行教
-religion_tianjiao,天教,Tianjiao,天教
-religion_tianmen,天门教,Tianmen,天門教
-religion_tianlong,天龙教,Tianlong,天龍教
-religion_tianbao,天宝教,Tianbao,天寶教
-religion_shangqing,上清教,Shangqing,上清教
-religion_yangjiao,阳教,Yangjiao,陽教
-religion_yangming,阳明教,Yangming,陽明教
-religion_yuejia,乐家,Yuejia,樂家
-religion_xuanjiao,玄教,Xuanjiao,玄教
-religion_fusheng,扶生教,Fusheng,扶生教
-religion_confucianism,儒家,Confucianism,儒家
-religion_mohism,墨家,Mohism,墨家
-religion_taoism,道家,Taoism,道家
-religion_legalism,法家,Legalism,法家
-religion_mingjia,名家,School of Names,名家
-religion_yinyangjia,阴阳家,School of Yin-Yang,陰陽家
-religion_zonghengjia,纵横家,School of Diplomacy,縱橫家
-religion_nongjia,农家,Agriculturalism,農家
-religion_bingjia,兵家,Military Science,兵家
-religion_yijia,医家,Medicine,醫家
-religion_yuejia,乐家,Music,樂家
-religion_shihuojia,食货家,School of Economics,食貨家
-religion_zajia,杂家,Eclectics,雜家
-religion_shushujia,术数家,Divination,術數家
-religion_wujia,巫家,Shamanism,巫家
-religion_guijiao,鬼教,Ghost Cult,鬼教
-religion_shendaojiao,神道教,Shendaojiao,神道教
+key,cz,en,ch,es,ko
+religion_buddhism,佛教,Buddhism,佛教,Budismo,불교
+religion_bailian,白莲教,Bailian,白蓮教,Bailian,백련교
+religion_zhengyi,正一教,Zhengyi,正一教,Zhengyi,정일교
+religion_tianyi,天一教,Tianyi,天一教,Tianyi,천일교
+religion_tianhu,天护教,Tianhu,天護教,Tianhu,천호교
+religion_tianli,天理教,Tianli,天理教,Tianli,천리교
+religion_tianwang,天王教,Tianwang,天王教,Tianwang,천왕교
+religion_tianfu,天福教,Tianfu,天福教,Tianfu,천복교
+religion_tianxing,天行教,Tianxing,天行教,Tianxing,천행교
+religion_tianjiao,天教,Tianjiao,天教,Tianjiao,천교
+religion_tianmen,天门教,Tianmen,天門教,Tianmen,천문교
+religion_tianlong,天龙教,Tianlong,天龍教,Tianlong,천룡교
+religion_tianbao,天宝教,Tianbao,天寶教,Tianbao,천보교
+religion_shangqing,上清教,Shangqing,上清教,Shangqing,상청교
+religion_yangjiao,阳教,Yangjiao,陽教,Yangjiao,양교
+religion_yangming,阳明教,Yangming,陽明教,Yangming,양명교
+religion_yuejia,乐家,Yuejia,樂家,Yuejia,낙가
+religion_xuanjiao,玄教,Xuanjiao,玄教,Xuanjiao,현교
+religion_fusheng,扶生教,Fusheng,扶生教,Fusheng,부생교
+religion_confucianism,儒家,Confucianism,儒家,Confucianismo,유가
+religion_mohism,墨家,Mohism,墨家,Mohismo,묵가
+religion_taoism,道家,Taoism,道家,Taoísmo,도가
+religion_legalism,法家,Legalism,法家,Legalismo,법가
+religion_mingjia,名家,School of Names,名家,Escuela de los Nombres,명가
+religion_yinyangjia,阴阳家,School of Yin-Yang,陰陽家,Escuela del Yin-Yang,음양가
+religion_zonghengjia,纵横家,School of Diplomacy,縱橫家,Escuela de la Diplomacia,종횡가
+religion_nongjia,农家,Agriculturalism,農家,Agrarismo,농가
+religion_bingjia,兵家,Military Science,兵家,Ciencia militar,병가
+religion_yijia,医家,Medicine,醫家,Medicina,의가
+religion_yuejia,乐家,Music,樂家,Música,낙가
+religion_shihuojia,食货家,School of Economics,食貨家,Escuela de la Economía,식화가
+religion_zajia,杂家,Eclectics,雜家,Eclécticos,잡가
+religion_shushujia,术数家,Divination,術數家,Adivinación,술수가
+religion_wujia,巫家,Shamanism,巫家,Chamanismo,무가
+religion_guijiao,鬼教,Ghost Cult,鬼教,Culto a los fantasmas,귀교
+religion_shendaojiao,神道教,Shendaojiao,神道教,Shendaojiao,신도교

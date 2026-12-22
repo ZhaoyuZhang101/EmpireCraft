@@ -1,11 +1,11 @@
-key,cz,en,ch
-book_topic_huaxia_diplomacy_manual_1,西域,the Western Regions,西域
-book_topic_huaxia_diplomacy_manual_2,南洋,the Southern Seas,南洋
-book_topic_huaxia_diplomacy_manual_3,北狄,the Northern Tribes,北狄
-book_topic_huaxia_diplomacy_manual_4,东夷,the Eastern Peoples,東夷
-book_topic_huaxia_diplomacy_manual_5,海国,Maritime Nations,海國
-book_topic_huaxia_diplomacy_manual_6,藩属,Vassal States,藩屬
-book_topic_huaxia_diplomacy_manual_7,互市,Border Markets,互市
-book_topic_huaxia_diplomacy_manual_8,和亲,Marriage Alliances,和親
-book_topic_huaxia_diplomacy_manual_9,盟约,Treaties,盟約
-book_topic_huaxia_diplomacy_manual_10,边情,Frontier Affairs,邊情
+key,cz,en,ch,es,ko
+book_topic_huaxia_diplomacy_manual_1,西域,the Western Regions,西域,las regiones occidentales,서역
+book_topic_huaxia_diplomacy_manual_2,南洋,the Southern Seas,南洋,los mares del sur,남양
+book_topic_huaxia_diplomacy_manual_3,北狄,the Northern Tribes,北狄,las tribus del norte,북적
+book_topic_huaxia_diplomacy_manual_4,东夷,the Eastern Peoples,東夷,los pueblos del este,동이
+book_topic_huaxia_diplomacy_manual_5,海国,Maritime Nations,海國,Naciones marítimas,해국
+book_topic_huaxia_diplomacy_manual_6,藩属,Vassal States,藩屬,Estados vasallos,번속
+book_topic_huaxia_diplomacy_manual_7,互市,Border Markets,互市,Mercados fronterizos,호시
+book_topic_huaxia_diplomacy_manual_8,和亲,Marriage Alliances,和親,Alianzas matrimoniales,화친
+book_topic_huaxia_diplomacy_manual_9,盟约,Treaties,盟約,Tratados,맹약
+book_topic_huaxia_diplomacy_manual_10,边情,Frontier Affairs,邊情,Asuntos de la frontera,변정

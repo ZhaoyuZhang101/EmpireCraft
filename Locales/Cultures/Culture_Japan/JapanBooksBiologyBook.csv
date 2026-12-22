@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_japan_biology_book_1,本草和名,Japanese Names of Medicines,本草和名
-book_japan_biology_book_2,医心方,Heart of Medicine,醫心方
-book_japan_biology_book_3,$city$花谱,Flowers of $city$,$city$花譜
-book_japan_biology_book_4,虫类图谱,Illustrated Insects,蟲類圖譜
-book_japan_biology_book_5,解体新书,New Book of Anatomy,解體新書
-book_japan_biology_book_6,草木图说,Illustrated Plants,草木圖說
+key,cz,en,ch,es,ko
+book_japan_biology_book_1,本草和名,Japanese Names of Medicines,本草和名,Nombres japoneses de las medicinas,일본 약명
+book_japan_biology_book_2,医心方,Heart of Medicine,醫心方,Corazón de la medicina,의학의 핵심
+book_japan_biology_book_3,$city$花谱,Flowers of $city$,$city$花譜,Flores de $city$,$city$의 꽃
+book_japan_biology_book_4,虫类图谱,Illustrated Insects,蟲類圖譜,Insectos ilustrados,도해 곤충
+book_japan_biology_book_5,解体新书,New Book of Anatomy,解體新書,Nuevo libro de anatomía,신 해부서
+book_japan_biology_book_6,草木图说,Illustrated Plants,草木圖說,Plantas ilustradas,도해 식물

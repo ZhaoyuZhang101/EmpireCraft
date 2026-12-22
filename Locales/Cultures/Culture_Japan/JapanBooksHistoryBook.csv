@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_japan_history_book_1,古事记,Records of Ancient Matters,古事記
-book_japan_history_book_2,日本书纪,Chronicles of Japan,日本書紀
-book_japan_history_book_3,平家物语,The Tale of the Heike,平家物語
-book_japan_history_book_4,太平记,Chronicle of Great Peace,太平記
-book_japan_history_book_5,$kingdom$史,History of $kingdom$,$kingdom$史
-book_japan_history_book_6,$city$风土记,Records of $city$,$city$風土記
+key,cz,en,ch,es,ko
+book_japan_history_book_1,古事记,Records of Ancient Matters,古事記,Registro de hechos antiguos,고사기
+book_japan_history_book_2,日本书纪,Chronicles of Japan,日本書紀,Crónicas de Japón,일본서기
+book_japan_history_book_3,平家物语,The Tale of the Heike,平家物語,El cantar de Heike,헤이케 이야기
+book_japan_history_book_4,太平记,Chronicle of Great Peace,太平記,Crónica de la Gran Paz,태평 연대기
+book_japan_history_book_5,$kingdom$史,History of $kingdom$,$kingdom$史,Historia de $kingdom$,$kingdom$의 역사
+book_japan_history_book_6,$city$风土记,Records of $city$,$city$風土記,Registros de $city$,$city$ 기록

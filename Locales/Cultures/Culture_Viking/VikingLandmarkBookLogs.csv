@@ -1,5 +1,5 @@
-key,cz,en,ch
-landmark_log_viking_1,{0}学者{1}完成巨著《{2}》，{3}的印坊昼夜不停,{1} of the {0} culture completes {2} and the presses of {3} run day and night,{0}學者{1}完成巨著《{2}》，{3}的印坊晝夜不停
-landmark_log_viking_2,《{2}》出版，{1}之名响彻{3}的大学与沙龙,{2} is published and {1}'s name rings through the halls of {3},《{2}》出版，{1}之名響徹{3}的大學與沙龍
-landmark_log_viking_3,{1}的《{2}》在{3}引发激烈争论,{1}'s {2} sparks fierce debate in {3},{1}的《{2}》在{3}引發激烈爭論
-landmark_log_viking_4,修道院与学院都在传抄{1}的新书《{2}》,Monasteries and colleges alike copy {1}'s new book {2},修道院與學院都在傳抄{1}的新書《{2}》
+key,cz,en,ch,es,ko
+landmark_log_viking_1,{0}学者{1}完成巨著《{2}》，{3}的印坊昼夜不停,{1} of the {0} culture completes {2} and the presses of {3} run day and night,{0}學者{1}完成巨著《{2}》，{3}的印坊晝夜不停,{1} de la cultura {0} completa {2} y las imprentas de {3} trabajan día y noche,{0} 문화의 {1}이(가) {2}을(를) 완성하자 {3}의 인쇄소가 밤낮없이 돌아간다
+landmark_log_viking_2,《{2}》出版，{1}之名响彻{3}的大学与沙龙,{2} is published and {1}'s name rings through the halls of {3},《{2}》出版，{1}之名響徹{3}的大學與沙龍,Se publica {2} y el nombre de {1} resuena en los salones de {3},{2}이(가) 출간되어 {1}의 이름이 {3}의 전당에 울려 퍼진다
+landmark_log_viking_3,{1}的《{2}》在{3}引发激烈争论,{1}'s {2} sparks fierce debate in {3},{1}的《{2}》在{3}引發激烈爭論,{2} de {1} desata un feroz debate en {3},{1}의 {2}이(가) {3}에서 격렬한 논쟁을 일으킨다
+landmark_log_viking_4,修道院与学院都在传抄{1}的新书《{2}》,Monasteries and colleges alike copy {1}'s new book {2},修道院與學院都在傳抄{1}的新書《{2}》,Monasterios y colegios copian por igual el nuevo libro de {1}; {2},수도원과 학교가 모두 {1}의 새 책 {2}을(를) 베껴 쓴다

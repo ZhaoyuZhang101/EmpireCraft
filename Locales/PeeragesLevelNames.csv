@@ -1,24 +1,24 @@
-key,cz,en,ch
+key,cz,en,ch,es,ko
 
-default_peerages_0,皇帝,Emperor,皇帝
-default_peerages_1,亲王,Prince,親王
-default_peerages_2,王,King,王
-default_peerages_3,公,Duke,公
-default_peerages_4,侯,Marquis,侯
-default_peerages_5,伯,Count,伯
-default_peerages_6,无,None,無
+default_peerages_0,皇帝,Emperor,皇帝,Emperador,황제
+default_peerages_1,亲王,Prince,親王,Príncipe,친왕
+default_peerages_2,王,King,王,King,왕
+default_peerages_3,公,Duke,公,Duque,공
+default_peerages_4,侯,Marquis,侯,Marqués,후
+default_peerages_5,伯,Count,伯,Conde,백
+default_peerages_6,无,None,無,Ninguno,무
 
-Huaxia_peerage_0,天子,Son of Heaven,天子
-Huaxia_peerage_1,王,King,王
-Huaxia_peerage_2,国公,State Duke,國公
-Huaxia_peerage_3,开国郡公,Founding Commandery Duke,開國郡公
-Huaxia_peerage_4,开国县公,Founding County Duke,開國縣公
-Huaxia_peerage_5,开国侯,Founding Marquis,開國侯
-Huaxia_peerage_6,无,None,無
-Huaxia_peerages_0,天子,Son of Heaven,天子
-Huaxia_peerages_1,王,King,王
-Huaxia_peerages_2,王,Prince,王
-Huaxia_peerages_3,国公,State Duke,國公
-Huaxia_peerages_4,侯,Marquis,侯
-Huaxia_peerages_5,伯,Count,伯
-Huaxia_peerages_6,无,None,無
+Huaxia_peerage_0,天子,Son of Heaven,天子,Hijo del Cielo,천자
+Huaxia_peerage_1,王,King,王,King,왕
+Huaxia_peerage_2,国公,State Duke,國公,Duque de Estado,국공
+Huaxia_peerage_3,开国郡公,Founding Commandery Duke,開國郡公,Duque fundador de comandancia,개국군공
+Huaxia_peerage_4,开国县公,Founding County Duke,開國縣公,Duque fundador de condado,개국현공
+Huaxia_peerage_5,开国侯,Founding Marquis,開國侯,Marqués fundador,개국후
+Huaxia_peerage_6,无,None,無,Ninguno,무
+Huaxia_peerages_0,天子,Son of Heaven,天子,Hijo del Cielo,천자
+Huaxia_peerages_1,王,King,王,King,왕
+Huaxia_peerages_2,王,Prince,王,Príncipe,왕
+Huaxia_peerages_3,国公,State Duke,國公,Duque de Estado,국공
+Huaxia_peerages_4,侯,Marquis,侯,Marqués,후
+Huaxia_peerages_5,伯,Count,伯,Conde,백
+Huaxia_peerages_6,无,None,無,Ninguno,무

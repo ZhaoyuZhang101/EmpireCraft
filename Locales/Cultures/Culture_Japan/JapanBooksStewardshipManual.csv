@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_japan_stewardship_manual_1,十七条宪法,The Seventeen Articles,十七條憲法
-book_japan_stewardship_manual_2,御成败式目,Code of Judgment,御成敗式目
-book_japan_stewardship_manual_3,$city$藩政记,Domain Rule in $city$,$city$藩政記
-book_japan_stewardship_manual_4,治国要略,Essentials of Ruling the Domain,治國要略
-book_japan_stewardship_manual_5,村法,Village Laws,村法
-book_japan_stewardship_manual_6,奉行心得,The Magistrate's Notes,奉行心得
+key,cz,en,ch,es,ko
+book_japan_stewardship_manual_1,十七条宪法,The Seventeen Articles,十七條憲法,Los diecisiete artículos,십칠조 헌법
+book_japan_stewardship_manual_2,御成败式目,Code of Judgment,御成敗式目,Código de sentencias,판결 법전
+book_japan_stewardship_manual_3,$city$藩政记,Domain Rule in $city$,$city$藩政記,Gobierno del dominio en $city$,$city$의 영지 통치
+book_japan_stewardship_manual_4,治国要略,Essentials of Ruling the Domain,治國要略,Esencia de gobernar el dominio,영지 통치 요체
+book_japan_stewardship_manual_5,村法,Village Laws,村法,Leyes de la aldea,마을 법
+book_japan_stewardship_manual_6,奉行心得,The Magistrate's Notes,奉行心得,Las notas del magistrado,치안 관리의 수기

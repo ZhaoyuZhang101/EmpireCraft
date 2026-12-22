@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_word_western_friendship_story_1,战友,Brothers in Arms,戰友
-book_word_western_friendship_story_2,旅伴,Companions,旅伴
-book_word_western_friendship_story_3,圆桌,The Round Table,圓桌
-book_word_western_friendship_story_4,同袍,Comrades,同袍
-book_word_western_friendship_story_5,客栈,The Inn,客棧
-book_word_western_friendship_story_6,誓约,The Oath,誓約
+key,cz,en,ch,es,ko
+book_word_western_friendship_story_1,战友,Brothers in Arms,戰友,Hermanos de armas,전우
+book_word_western_friendship_story_2,旅伴,Companions,旅伴,Compañeros,길동무
+book_word_western_friendship_story_3,圆桌,The Round Table,圓桌,La mesa redonda,원탁
+book_word_western_friendship_story_4,同袍,Comrades,同袍,Camaradas,동지들
+book_word_western_friendship_story_5,客栈,The Inn,客棧,La posada,여관
+book_word_western_friendship_story_6,誓约,The Oath,誓約,El juramento,맹세

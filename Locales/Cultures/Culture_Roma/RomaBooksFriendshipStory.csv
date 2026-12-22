@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_roma_friendship_story_1,论友谊,On Friendship,論友誼
-book_roma_friendship_story_2,兄弟之盟,The Brotherly Pact,兄弟之盟
-book_roma_friendship_story_3,$city$的宾客,Guests of $city$,$city$的賓客
-book_roma_friendship_story_4,军团同袍,Legion Comrades,軍團同袍
-book_roma_friendship_story_5,宴饮集,The Banquet,宴飲集
-book_roma_friendship_story_6,友人书简,Letters to Friends,友人書簡
+key,cz,en,ch,es,ko
+book_roma_friendship_story_1,论友谊,On Friendship,論友誼,Sobre la amistad,우정에 대하여
+book_roma_friendship_story_2,兄弟之盟,The Brotherly Pact,兄弟之盟,El pacto fraternal,형제의 맹약
+book_roma_friendship_story_3,$city$的宾客,Guests of $city$,$city$的賓客,Huéspedes de $city$,$city$의 손님들
+book_roma_friendship_story_4,军团同袍,Legion Comrades,軍團同袍,Camaradas de la legión,군단 전우
+book_roma_friendship_story_5,宴饮集,The Banquet,宴飲集,El banquete,연회
+book_roma_friendship_story_6,友人书简,Letters to Friends,友人書簡,Cartas a los amigos,친구에게 보내는 편지

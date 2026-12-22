@@ -362,8 +362,7 @@ public readonly struct PersonView
         string family = surname ?? "";
         if (rule?.Clan?.has_sex_post == true)
         {
-            string language = OverallHelperFunc.ContentLanguage(PlayerConfig.dict.TryGetValue("language", out PlayerOptionData option) ? option.stringVal : "");
-            int index = language == "ch" ? 0 : language == "cz" ? 2 : 1;
+            int index = OverallHelperFunc.SuffixIndex(PlayerConfig.dict.TryGetValue("language", out PlayerOptionData option) ? option.stringVal : "");
             string[] suffixes = sex == ActorSex.Female ? rule.Clan.sex_post_Female : rule.Clan.sex_post_Male;
             string post = suffixes == null || suffixes.Length == 0 ? "" : suffixes[index < suffixes.Length ? index : 0] ?? "";
             if (!string.IsNullOrEmpty(post) && !family.Contains(post)) family += post;

@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_roma_family_story_1,$clan$氏族志,Annals of the Gens $clan$,$clan$氏族志
-book_roma_family_story_2,家长之训,Precepts of the Paterfamilias,家長之訓
-book_roma_family_story_3,家神祭记,Rites of the Household Gods,家神祭記
-book_roma_family_story_4,别墅书简,Letters from the Villa,別墅書簡
-book_roma_family_story_5,$city$望族,Nobles of $city$,$city$望族
-book_roma_family_story_6,父辈之德,Virtues of the Fathers,父輩之德
+key,cz,en,ch,es,ko
+book_roma_family_story_1,$clan$氏族志,Annals of the Gens $clan$,$clan$氏族志,Anales de la gens $clan$,$clan$ 씨족 연대기
+book_roma_family_story_2,家长之训,Precepts of the Paterfamilias,家長之訓,Preceptos del paterfamilias,가부장의 훈계
+book_roma_family_story_3,家神祭记,Rites of the Household Gods,家神祭記,Ritos de los dioses del hogar,가정 신들의 의례
+book_roma_family_story_4,别墅书简,Letters from the Villa,別墅書簡,Cartas desde la villa,별장에서 온 편지
+book_roma_family_story_5,$city$望族,Nobles of $city$,$city$望族,Nobles de $city$,$city$의 귀족들
+book_roma_family_story_6,父辈之德,Virtues of the Fathers,父輩之德,Virtudes de los padres,조상들의 덕

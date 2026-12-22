@@ -1,11 +1,11 @@
-key,cz,en,ch
-landmark_book_poetry_India,吠陀,The Vedas,吠陀
-landmark_book_mathematics_India,算术论,Treatise on Reckoning,算術論
-landmark_book_strategy_India,政事论,Treatise on Statecraft,政事論
-landmark_book_law_India,法论,Treatise on Dharma,法論
-landmark_book_alchemy_India,金丹论,Treatise on Mercury,金丹論
-landmark_book_encyclopedia_India,宝库集,The Treasury,寶庫集
-landmark_book_crafts_India,工巧论,Treatise on the Arts,工巧論
-landmark_book_method_India,正理经,Sutras of Reasoning,正理經
-landmark_book_wealth_India,财富论,Treatise on Wealth,財富論
-landmark_book_contract_India,自治论,On Self-Rule,自治論
+key,cz,en,ch,es,ko
+landmark_book_poetry_India,吠陀,The Vedas,吠陀,Los Vedas,베다
+landmark_book_mathematics_India,算术论,Treatise on Reckoning,算術論,Tratado de cálculo,산법 논고
+landmark_book_strategy_India,政事论,Treatise on Statecraft,政事論,Tratado sobre el arte de gobernar,국정 논고
+landmark_book_law_India,法论,Treatise on Dharma,法論,Tratado del dharma,다르마 논고
+landmark_book_alchemy_India,金丹论,Treatise on Mercury,金丹論,Tratado del mercurio,수은 논고
+landmark_book_encyclopedia_India,宝库集,The Treasury,寶庫集,El tesoro,보고
+landmark_book_crafts_India,工巧论,Treatise on the Arts,工巧論,Tratado de las artes,기예 논고
+landmark_book_method_India,正理经,Sutras of Reasoning,正理經,Sutras del razonamiento,인명론 경전
+landmark_book_wealth_India,财富论,Treatise on Wealth,財富論,Tratado de la riqueza,부 논고
+landmark_book_contract_India,自治论,On Self-Rule,自治論,Sobre el autogobierno,자치론

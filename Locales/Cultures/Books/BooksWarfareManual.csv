@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_default_warfare_manual_1,战阵要略,Essentials of the Battle Line,戰陣要略
-book_default_warfare_manual_2,攻城术,The Art of Siege,攻城術
-book_default_warfare_manual_3,骑兵操典,Cavalry Drill,騎兵操典
-book_default_warfare_manual_4,守城录,On Defending Walls,守城錄
-book_default_warfare_manual_5,$kingdom$兵志,Military Records of $kingdom$,$kingdom$兵志
-book_default_warfare_manual_6,行军纪要,Notes on the March,行軍紀要
+key,cz,en,ch,es,ko
+book_default_warfare_manual_1,战阵要略,Essentials of the Battle Line,戰陣要略,Esencia de la línea de batalla,전열 요체
+book_default_warfare_manual_2,攻城术,The Art of Siege,攻城術,El arte del asedio,공성의 기술
+book_default_warfare_manual_3,骑兵操典,Cavalry Drill,騎兵操典,Instrucción de caballería,기병 훈련
+book_default_warfare_manual_4,守城录,On Defending Walls,守城錄,Sobre la defensa de murallas,성벽 방어론
+book_default_warfare_manual_5,$kingdom$兵志,Military Records of $kingdom$,$kingdom$兵志,Registros militares de $kingdom$,$kingdom$의 군사 기록
+book_default_warfare_manual_6,行军纪要,Notes on the March,行軍紀要,Notas sobre la marcha,행군 수기

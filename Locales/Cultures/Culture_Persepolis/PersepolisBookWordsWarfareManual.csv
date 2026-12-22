@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_word_persepolis_warfare_manual_1,骑术,Horsemanship,騎術
-book_word_persepolis_warfare_manual_2,弓术,Archery,弓術
-book_word_persepolis_warfare_manual_3,圣战,Holy War,聖戰
-book_word_persepolis_warfare_manual_4,围城,Siege,圍城
-book_word_persepolis_warfare_manual_5,沙漠行军,Desert March,沙漠行軍
-book_word_persepolis_warfare_manual_6,骆驼骑兵,Camel Cavalry,駱駝騎兵
+key,cz,en,ch,es,ko
+book_word_persepolis_warfare_manual_1,骑术,Horsemanship,騎術,Equitación,마술
+book_word_persepolis_warfare_manual_2,弓术,Archery,弓術,Tiro con arco,궁술
+book_word_persepolis_warfare_manual_3,圣战,Holy War,聖戰,Guerra santa,성전
+book_word_persepolis_warfare_manual_4,围城,Siege,圍城,Asedio,공성
+book_word_persepolis_warfare_manual_5,沙漠行军,Desert March,沙漠行軍,Marcha por el desierto,사막 행군
+book_word_persepolis_warfare_manual_6,骆驼骑兵,Camel Cavalry,駱駝騎兵,Caballería de camellos,낙타 기병

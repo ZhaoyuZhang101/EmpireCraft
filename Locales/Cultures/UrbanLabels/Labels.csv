@@ -1,194 +1,194 @@
-family,kind,cz,en,ch
-common,ward,河畔住区|山麓住区|花园住区|工匠住区,Riverside Quarter|Hill Quarter|Garden Quarter|Artisan Quarter,河畔住區|山麓住區|花園住區|工匠住區
-common,civic,{city}议事厅|公共粮仓|城镇学堂,{city} Council Hall|Public Granary|Town School,{city}議事廳|公共糧倉|城鎮學堂
-common,market,河畔集市|城门商铺|工匠集市,Riverside Market|Gate Shops|Artisan Market,河畔集市|城門商鋪|工匠集市
-common,industry,陶工作坊|织工作坊|铁工作坊,Pottery Workshop|Weaving Workshop|Smithy,陶工作坊|織工作坊|鐵工作坊
-common,temple,祭祀堂|祈祷所,Sanctuary|House of Prayer,祭祀堂|祈禱所
-common,barracks,{city}兵营|{city}守备所,{city} Barracks|{city} Garrison,{city}兵營|{city}守備所
-common,docks,{city}码头|{city}渡口,{city} Wharf|{city} Ferry,{city}碼頭|{city}渡口
-common,palace,{city}宫殿,{city} Palace,{city}宮殿
-common,modern_ward,河畔公寓|花园住宅区|山麓公寓|湖滨住宅区,Riverside Apartments|Garden Estate|Hill Apartments|Lakeside Estate,河畔公寓|花園住宅區|山麓公寓|湖濱住宅區
-common,modern_civic,{city}市政厅|{city}图书馆|{city}医院|{city}中学|{city}邮局|{city}法院,{city} City Hall|{city} Library|{city} Hospital|{city} High School|{city} Post Office|{city} Court,{city}市政廳|{city}圖書館|{city}醫院|{city}中學|{city}郵局|{city}法院
-common,modern_market,中央百货|河畔商场|城南商店|湖滨酒店,Central Department Store|Riverside Mall|Southside Store|Lakeside Hotel,中央百貨|河畔商場|城南商店|湖濱酒店
-common,modern_industry,机械厂|纺织厂|钢铁厂|食品厂|造船厂,Machine Works|Textile Mill|Steelworks|Food Factory|Shipyard,機械廠|紡織廠|鋼鐵廠|食品廠|造船廠
-common,modern_barracks,{city}军营|{city}军械库,{city} Barracks|{city} Armory,{city}軍營|{city}軍械庫
-common,modern_docks,{city}港|{city}客运码头,{city} Port|{city} Ferry Terminal,{city}港|{city}客運碼頭
-huaxia,ward,安仁坊|崇义坊|永宁里|宣阳坊|敦化坊|修德里|积庆坊|嘉禾里|平康坊|兴道坊|永和里|长寿坊,Anren Ward|Chongyi Ward|Yongning Quarter|Xuanyang Ward|Dunhua Ward|Xiude Quarter|Jiqing Ward|Jiahe Quarter|Pingkang Ward|Xingdao Ward|Yonghe Quarter|Changshou Ward,安仁坊|崇義坊|永寧裏|宣陽坊|敦化坊|修德裏|積慶坊|嘉禾裏|平康坊|興道坊|永和裏|長壽坊
-huaxia,civic,{city}县衙|{city}府衙|学宫|书院|官仓|驿站,{city} Magistrate Office|{city} Prefecture Office|Confucian Academy|Scholars Academy|State Granary|Post Station,{city}縣衙|{city}府衙|學宮|書院|官倉|驛站
-huaxia,market,东市|西市|同丰粮行|锦绣布庄|春和茶肆|望江酒楼,East Market|West Market|Tongfeng Grain Shop|Jinxiu Cloth Shop|Chunhe Tea House|Wangjiang Inn,東市|西市|同豐糧行|錦繡布莊|春和茶肆|望江酒樓
-huaxia,industry,织造坊|青瓷窑|通济铁铺|染绫坊|漆器作坊|玉器作坊,Silk Weaving Workshop|Celadon Kiln|Tongji Smithy|Silk Dyehouse|Lacquer Workshop|Jade Workshop,織造坊|青瓷窯|通濟鐵鋪|染綾坊|漆器作坊|玉器作坊
-huaxia,temple,兴福寺|玄真观|城隍庙|宗祠,Xingfu Temple|Xuanzhen Taoist Temple|City God Temple|Ancestral Hall,興福寺|玄真觀|城隍廟|宗祠
-huaxia,barracks,{city}卫所|{city}校场,{city} Guard Station|{city} Drill Ground,{city}衛所|{city}校場
-huaxia,docks,{city}漕运码头|{city}渡口,{city} Canal Wharf|{city} Ferry,{city}漕運碼頭|{city}渡口
-huaxia,palace,{city}宫城,{city} Palace Enclosure,{city}宮城
-huaxia,modern_ward,锦绣家园|嘉禾新村|梧桐公寓|春晖花园|碧水小区|永和家园,Jinxiu Estate|Jiahe Estate|Wutong Apartments|Chunhui Gardens|Bishui Estate|Yonghe Estate,錦繡家園|嘉禾新村|梧桐公寓|春暉花園|碧水小區|永和家園
-japan,ward,樱町|松叶町|染屋町|锻冶町|桥本町|寺前町|柳町|本町,Sakura-machi|Matsuba-machi|Someya-machi|Kaji-machi|Hashimoto-machi|Teramae-machi|Yanagi-machi|Honmachi,櫻町|松葉町|染屋町|鍛冶町|橋本町|寺前町|柳町|本町
-japan,civic,{city}奉行所|寺子屋|御米藏|{city}评定所,{city} Magistrate Office|Terakoya School|Rice Storehouse|{city} Council Chamber,{city}奉行所|寺子屋|御米藏|{city}評定所
-japan,market,乐市|米问屋|越后屋|樱花茶屋,Rakuichi Market|Rice Merchant|Echigoya Shop|Sakura Teahouse,樂市|米問屋|越後屋|櫻花茶屋
-japan,industry,锻冶屋|西阵织工房|染屋|陶工房|漆器工房,Kajiya Smithy|Nishijin Weaving House|Someya Dyehouse|Pottery Studio|Lacquer Studio,鍛冶屋|西陣織工房|染屋|陶工房|漆器工房
-japan,temple,八幡社|稻荷社|莲华寺|春日社,Hachiman Shrine|Inari Shrine|Renge Temple|Kasuga Shrine,八幡社|稻荷社|蓮華寺|春日社
-japan,barracks,{city}番所|{city}武家屋敷,{city} Guardhouse|{city} Samurai Quarters,{city}番所|{city}武家屋敷
-japan,docks,{city}船着场|{city}渡船场,{city} Funatsukiba|{city} Ferry Landing,{city}船着場|{city}渡船場
-japan,palace,{city}御所,{city} Gosho,{city}御所
-japan,modern_ward,樱丘公寓|松风团地|青叶住宅区|若叶台|旭丘团地|高砂公寓,Sakuragaoka Apartments|Matsukaze Danchi|Aoba Estate|Wakabadai Estate|Asahigaoka Danchi|Takasago Apartments,櫻丘公寓|松風團地|青葉住宅區|若葉臺|旭丘團地|高砂公寓
-western,ward,橡树街区|钟楼区|行会街区|磨坊区|玫瑰区|石桥区|修道院区|城堡区,Oak Quarter|Belfry Quarter|Guild Quarter|Mill Quarter|Rose Quarter|Stonebridge Quarter|Abbey Quarter|Castle Quarter,橡樹街區|鍾樓區|行會街區|磨坊區|玫瑰區|石橋區|修道院區|城堡區
-western,civic,{city}市政厅|行会大厅|{city}法庭|抄写学校,{city} Town Hall|Guildhall|{city} Courthouse|Scribes School,{city}市政廳|行會大廳|{city}法庭|抄寫學校
-western,market,市集广场|金狮旅店|羊毛市场|老桥商铺,Market Square|Golden Lion Inn|Wool Market|Old Bridge Shops,市集廣場|金獅旅店|羊毛市場|老橋商鋪
-western,industry,行会铁匠铺|磨坊|呢绒工坊|彩绘玻璃工坊|制桶工坊,Guild Smithy|Watermill|Wool Workshop|Stained Glass Workshop|Coopers Workshop,行會鐵匠鋪|磨坊|呢絨工坊|彩繪玻璃工坊|制桶工坊
-western,temple,圣乔治教堂|钟楼礼拜堂|白石修道院,St George Church|Belfry Chapel|Whitestone Abbey,聖喬治教堂|鍾樓禮拜堂|白石修道院
-western,barracks,{city}守卫营|{city}骑士营房,{city} Watch Barracks|{city} Knights Quarters,{city}守衛營|{city}騎士營房
-western,docks,{city}商船码头|{city}渡口,{city} Merchant Wharf|{city} Ferry,{city}商船碼頭|{city}渡口
-western,palace,{city}王宫,{city} Royal Palace,{city}王宮
-western,modern_ward,玫瑰花园公寓|橡树住宅区|常春藤公寓|石桥公寓|榆树庭院|磨坊住宅区,Rose Gardens|Oak Estate|Ivy Apartments|Stonebridge Apartments|Elm Court|Mill Estate,玫瑰花園公寓|橡樹住宅區|常春藤公寓|石橋公寓|榆樹庭院|磨坊住宅區
-roma,ward,朱庇特区|密涅瓦区|台伯街区|橄榄街区|浴场区|陶匠区|月桂区|广场区,Jupiter Vicus|Minerva Vicus|Tiber Vicus|Olive Vicus|Baths Quarter|Potters Vicus|Laurel Vicus|Forum Quarter,朱庇特區|密涅瓦區|臺伯街區|橄欖街區|浴場區|陶匠區|月桂區|廣場區
-roma,civic,{city}元老院|公共浴场|{city}法庭|公共粮仓,{city} Curia|Public Baths|{city} Basilica|Public Granary,{city}元老院|公共浴場|{city}法庭|公共糧倉
-roma,market,中央广场|图拉真市场|橄榄商铺|酒商会馆,Forum Market|Trajan Market|Olive Shops|Wine Merchants Hall,中央廣場|圖拉真市場|橄欖商鋪|酒商會館
-roma,industry,陶罐工坊|军械工坊|马赛克工坊|铁匠作坊|染布工坊,Amphora Workshop|Armory Workshop|Mosaic Workshop|Fabrica Smithy|Dye Workshop,陶罐工坊|軍械工坊|馬賽克工坊|鐵匠作坊|染布工坊
-roma,temple,朱庇特神庙|密涅瓦神庙|维斯塔神庙,Temple of Jupiter|Temple of Minerva|Temple of Vesta,朱庇特神廟|密涅瓦神廟|維斯塔神廟
-roma,barracks,{city}军团营|{city}禁卫营,{city} Castra|{city} Praetorian Barracks,{city}軍團營|{city}禁衛營
-roma,docks,{city}商港|{city}河港,{city} Emporium|{city} River Port,{city}商港|{city}河港
-roma,palace,{city}皇宫,{city} Palatium,{city}皇宮
-roma,modern_ward,月桂公寓|橄榄花园|台伯公寓|密涅瓦住宅区|朱庇特公寓|广场住宅区,Laurel Apartments|Olive Gardens|Tiber Apartments|Minerva Estate|Jupiter Apartments|Forum Estate,月桂公寓|橄欖花園|臺伯公寓|密涅瓦住宅區|朱庇特公寓|廣場住宅區
-viking,ward,渡鸦聚落|长船营|白桦住区|盾牌住区|峡湾住区|榛木聚落|熊爪聚落|橡木长屋区,Raven Stead|Longship Stead|Birch Quarter|Shield Quarter|Fjord Quarter|Hazel Stead|Bearclaw Stead|Oak Longhouse Quarter,渡鴉聚落|長船營|白樺住區|盾牌住區|峽灣住區|榛木聚落|熊爪聚落|橡木長屋區
-viking,civic,庭议长屋|领主大厅|符文书屋|公共粮仓,Thing Hall|Jarls Hall|Rune House|Common Granary,庭議長屋|領主大廳|符文書屋|公共糧倉
-viking,market,峡湾集市|琥珀商摊|蜂蜜酒馆|长船市集,Fjord Market|Amber Stalls|Mead Hall|Longship Market,峽灣集市|琥珀商攤|蜂蜜酒館|長船市集
-viking,industry,长船船坞|乌尔夫铁匠铺|盾牌工坊|琥珀工坊|皮革工坊,Longship Yard|Ulf Smithy|Shield Workshop|Amber Workshop|Leather Workshop,長船船塢|烏爾夫鐵匠鋪|盾牌工坊|琥珀工坊|皮革工坊
-viking,temple,奥丁祭殿|托尔祭殿|圣林祭场,Odin Hof|Thor Hof|Sacred Grove,奧丁祭殿|托爾祭殿|聖林祭場
-viking,barracks,{city}侍卫长屋|{city}盾墙营地,{city} Hird Longhouse|{city} Shieldwall Camp,{city}侍衛長屋|{city}盾牆營地
-viking,docks,{city}长船码头|{city}峡湾渡口,{city} Longship Landing|{city} Fjord Ferry,{city}長船碼頭|{city}峽灣渡口
-viking,palace,{city}王者大厅,{city} Kings Hall,{city}王者大廳
-viking,modern_ward,峡湾公寓|白桦住宅区|渡鸦庭院|北星花园|榛木公寓|长船住宅区,Fjord Apartments|Birch Estate|Raven Court|North Star Gardens|Hazel Apartments|Longship Estate,峽灣公寓|白樺住宅區|渡鴉庭院|北星花園|榛木公寓|長船住宅區
-arab,ward,铜匠哈拉|椰林马哈拉|驼队街区|泉门巷|香料哈拉|银匠哈拉|玫瑰庭院区|老城马哈拉,Coppersmith Hara|Palm Mahalla|Caravan Quarter|Spring Gate Lane|Spice Hara|Silversmith Hara|Rose Courtyard Quarter|Old City Mahalla,銅匠哈拉|椰林馬哈拉|駝隊街區|泉門巷|香料哈拉|銀匠哈拉|玫瑰庭院區|老城馬哈拉
-arab,civic,{city}迪万|经学院|公共粮仓|商队客栈,{city} Diwan|Madrasa|Public Granary|Caravanserai,{city}迪萬|經學院|公共糧倉|商隊客棧
-arab,market,香料苏克|椰枣苏克|铜器苏克|驼队巴扎,Spice Souk|Date Souk|Copper Souk|Caravan Bazaar,香料蘇克|椰棗蘇克|銅器蘇克|駝隊巴扎
-arab,industry,大马士革钢作坊|铜匠工坊|织毯工坊|皮革作坊|彩釉陶坊,Damascene Steel Workshop|Coppersmith Workshop|Carpet Workshop|Leather Workshop|Glazed Pottery Workshop,大馬士革鋼作坊|銅匠工坊|織毯工坊|皮革作坊|彩釉陶坊
-arab,temple,聚礼清真寺|新月清真寺|椰林清真寺,Friday Mosque|Crescent Mosque|Palm Mosque,聚禮清真寺|新月清真寺|椰林清真寺
-arab,barracks,{city}卫队营|{city}骑兵营,{city} Guard Barracks|{city} Cavalry Camp,{city}衛隊營|{city}騎兵營
-arab,docks,{city}帆船码头|{city}商港,{city} Dhow Wharf|{city} Trading Port,{city}帆船碼頭|{city}商港
-arab,palace,{city}卡斯尔宫,{city} Qasr,{city}卡斯爾宮
-arab,modern_ward,椰林公寓|新月住宅区|泉门花园|香料庭院|绿洲公寓|银匠住宅区,Palm Apartments|Crescent Estate|Spring Gate Gardens|Spice Court|Oasis Apartments|Silversmith Estate,椰林公寓|新月住宅區|泉門花園|香料庭院|綠洲公寓|銀匠住宅區
-persia,ward,蔷薇马哈拉|工匠马哈拉|柏树街区|石榴庭院区|织毯街区|泉边马哈拉|蓝顶街区|花园街区,Rose Mahalla|Artisan Mahalla|Cypress Quarter|Pomegranate Quarter|Carpet Quarter|Spring Mahalla|Blue Dome Quarter|Garden Quarter,薔薇馬哈拉|工匠馬哈拉|柏樹街區|石榴庭院區|織毯街區|泉邊馬哈拉|藍頂街區|花園街區
-persia,civic,{city}迪万|书记官署|王室粮仓|商队驿馆,{city} Divan|Scribes Hall|Royal Granary|Caravanserai,{city}迪萬|書記官署|王室糧倉|商隊驛館
-persia,market,蔷薇巴扎|宝石巴扎|丝路商馆|石榴巴扎,Rose Bazaar|Gem Bazaar|Silk Road Trading House|Pomegranate Bazaar,薔薇巴扎|寶石巴扎|絲路商館|石榴巴扎
-persia,industry,波斯织毯坊|彩釉砖窑|银器工坊|丝织作坊|细密画工坊,Persian Carpet Workshop|Glazed Tile Kiln|Silver Workshop|Silk Workshop|Miniature Workshop,波斯織毯坊|彩釉磚窯|銀器工坊|絲織作坊|細密畫工坊
-persia,temple,圣火祠|晨光火庙|柏树火祠,Fire Sanctuary|Dawn Fire Temple|Cypress Fire Temple,聖火祠|晨光火廟|柏樹火祠
-persia,barracks,{city}禁卫营|{city}骑兵营,{city} Royal Guard Barracks|{city} Cavalry Camp,{city}禁衛營|{city}騎兵營
-persia,docks,{city}商船码头|{city}渡口,{city} Merchant Wharf|{city} Ferry,{city}商船碼頭|{city}渡口
-persia,palace,{city}王庭,{city} Royal Court,{city}王庭
-persia,modern_ward,柏树公寓|蔷薇花园|石榴庭院|蓝顶住宅区|泉边公寓|织毯住宅区,Cypress Apartments|Rose Gardens|Pomegranate Court|Blue Dome Estate|Spring Apartments|Carpet Estate,柏樹公寓|薔薇花園|石榴庭院|藍頂住宅區|泉邊公寓|織毯住宅區
-egypt,ward,尼罗街区|莲花街区|纸草街区|芦苇街区|白鹭住区|石匠街区|圣甲虫区|棕榈住区,Nile Quarter|Lotus Quarter|Papyrus Quarter|Reed Quarter|Heron Quarter|Stonecutters Quarter|Scarab Quarter|Palm Quarter,尼羅街區|蓮花街區|紙草街區|蘆葦街區|白鷺住區|石匠街區|聖甲蟲區|棕櫚住區
-egypt,civic,书记官署|{city}王室粮仓|生命之屋|{city}法庭,Scribes Office|{city} Royal Granary|House of Life|{city} Court,書記官署|{city}王室糧倉|生命之屋|{city}法庭
-egypt,market,尼罗河集市|纸草商铺|棕榈集市|亚麻商馆,Nile Market|Papyrus Shops|Palm Market|Linen Trading House,尼羅河集市|紙草商鋪|棕櫚集市|亞麻商館
-egypt,industry,亚麻织坊|纸草工坊|石雕工坊|彩陶作坊|青铜作坊,Linen Workshop|Papyrus Workshop|Stone Carving Workshop|Faience Workshop|Bronze Workshop,亞麻織坊|紙草工坊|石雕工坊|彩陶作坊|青銅作坊
-egypt,temple,拉神庙|伊西斯神庙|荷鲁斯神庙,Temple of Ra|Temple of Isis|Temple of Horus,拉神廟|伊西斯神廟|荷魯斯神廟
-egypt,barracks,{city}战车营|{city}王室卫营,{city} Chariot Barracks|{city} Royal Guard Barracks,{city}戰車營|{city}王室衛營
-egypt,docks,{city}尼罗河埠|{city}芦船码头,{city} Nile Landing|{city} Reed Boat Wharf,{city}尼羅河埠|{city}蘆船碼頭
-egypt,palace,{city}法老宫,{city} Pharaoh Palace,{city}法老宮
-egypt,modern_ward,莲花公寓|尼罗花园|白鹭住宅区|棕榈公寓|纸草庭院|芦苇住宅区,Lotus Apartments|Nile Gardens|Heron Estate|Palm Apartments|Papyrus Court|Reed Estate,蓮花公寓|尼羅花園|白鷺住宅區|棕櫚公寓|紙草庭院|蘆葦住宅區
-india,ward,莲花普拉|芒果普拉|织工街区|榕树街区|孔雀住区|香料街区|菩提住区|檀香普拉,Lotus Pura|Mango Pura|Weavers Quarter|Banyan Quarter|Peacock Quarter|Spice Quarter|Bodhi Quarter|Sandalwood Pura,蓮花普拉|芒果普拉|織工街區|榕樹街區|孔雀住區|香料街區|菩提住區|檀香普拉
-india,civic,{city}议事堂|学舍|王室粮仓|{city}裁判所,{city} Sabha|Gurukula|Royal Granary|{city} Court,{city}議事堂|學舍|王室糧倉|{city}裁判所
-india,market,香料哈特|棉布市集|莲花巴扎|芒果哈特,Spice Haat|Cotton Market|Lotus Bazaar|Mango Haat,香料哈特|棉布市集|蓮花巴扎|芒果哈特
-india,industry,棉织工坊|靛蓝染坊|珠宝工坊|檀香雕坊|乌兹钢作坊,Cotton Workshop|Indigo Dyehouse|Jewelry Workshop|Sandalwood Workshop|Wootz Steel Workshop,棉織工坊|靛藍染坊|珠寶工坊|檀香雕坊|烏茲鋼作坊
-india,temple,毗湿奴神庙|湿婆神庙|莲花佛寺,Vishnu Mandir|Shiva Mandir|Lotus Vihara,毗溼奴神廟|溼婆神廟|蓮花佛寺
-india,barracks,{city}战象营|{city}王室卫营,{city} Elephant Barracks|{city} Royal Guard Barracks,{city}戰象營|{city}王室衛營
-india,docks,{city}河埠|{city}商船码头,{city} River Ghat|{city} Merchant Wharf,{city}河埠|{city}商船碼頭
-india,palace,{city}王公宫,{city} Maharaja Palace,{city}王公宮
-india,modern_ward,莲花公寓|榕树住宅区|芒果花园|孔雀公寓|檀香庭院|菩提住宅区,Lotus Apartments|Banyan Estate|Mango Gardens|Peacock Apartments|Sandalwood Court|Bodhi Estate,蓮花公寓|榕樹住宅區|芒果花園|孔雀公寓|檀香庭院|菩提住宅區
-aztec,ward,羽蛇住区|黑曜石住区|玉米卡尔普利|玉石住区|美洲豹住区|鹰之卡尔普利|芦苇住区|可可卡尔普利,Feathered Serpent Quarter|Obsidian Quarter|Maize Calpulli|Jade Quarter|Jaguar Quarter|Eagle Calpulli|Reed Quarter|Cacao Calpulli,羽蛇住區|黑曜石住區|玉米卡爾普利|玉石住區|美洲豹住區|鷹之卡爾普利|蘆葦住區|可可卡爾普利
-aztec,civic,{city}议事宫|卡尔梅卡克学舍|公共粮仓|特尔波奇卡利学舍,{city} Council Palace|Calmecac School|Common Granary|Telpochcalli School,{city}議事宮|卡爾梅卡克學舍|公共糧倉|特爾波奇卡利學舍
-aztec,market,可可提安吉斯|玉石集市|羽饰集市|玉米提安吉斯,Cacao Tianquiztli|Jade Market|Feather Market|Maize Tianquiztli,可可提安吉斯|玉石集市|羽飾集市|玉米提安吉斯
-aztec,industry,黑曜石作坊|羽饰作坊|玉器工坊|彩陶作坊|棉织工坊,Obsidian Workshop|Featherwork House|Jade Workshop|Painted Pottery Workshop|Cotton Workshop,黑曜石作坊|羽飾作坊|玉器工坊|彩陶作坊|棉織工坊
-aztec,temple,羽蛇神庙|雨神庙|太阳神庙,Feathered Serpent Temple|Rain Temple|Sun Temple,羽蛇神廟|雨神廟|太陽神廟
-aztec,barracks,{city}鹰武士营|{city}豹武士营,{city} Eagle Warrior House|{city} Jaguar Warrior House,{city}鷹武士營|{city}豹武士營
-aztec,docks,{city}独木舟埠|{city}湖岸码头,{city} Canoe Landing|{city} Lakeside Wharf,{city}獨木舟埠|{city}湖岸碼頭
-aztec,palace,{city}特拉托阿尼宫,{city} Tlatoani Palace,{city}特拉托阿尼宮
-aztec,modern_ward,玉石公寓|太阳住宅区|可可花园|美洲豹公寓|鹰之庭院|芦苇住宅区,Jade Apartments|Sun Estate|Cacao Gardens|Jaguar Apartments|Eagle Court|Reed Estate,玉石公寓|太陽住宅區|可可花園|美洲豹公寓|鷹之庭院|蘆葦住宅區
-nomad,ward,白狼营|乌兰艾里|青鹰营|长河艾里|白毡营|金帐住区|察罕营|牧马艾里,White Wolf Camp|Ulan Ail|Blue Eagle Camp|River Ail|White Felt Camp|Golden Tent Quarter|Chagan Camp|Horseherd Ail,白狼營|烏蘭艾裏|青鷹營|長河艾裏|白氈營|金帳住區|察罕營|牧馬艾裏
-nomad,civic,议事大帐|书记帐|粮秣帐|使者驿帐,Council Tent|Scribes Tent|Provision Tent|Envoys Relay Tent,議事大帳|書記帳|糧秣帳|使者驛帳
-nomad,market,马市|皮毛互市|驼队集市|羊毛互市,Horse Market|Fur Trading Ground|Caravan Market|Wool Trading Ground,馬市|皮毛互市|駝隊集市|羊毛互市
-nomad,industry,毡制作坊|马具作坊|角弓作坊|皮革作坊|银饰作坊,Felt Workshop|Saddlery|Horn Bow Workshop|Leather Workshop|Silver Ornament Workshop,氈制作坊|馬具作坊|角弓作坊|皮革作坊|銀飾作坊
-nomad,temple,腾格里祭帐|祖灵祭帐|白山祭场,Tengri Sacred Tent|Ancestor Spirit Tent|White Mountain Sanctuary,騰格裏祭帳|祖靈祭帳|白山祭場
-nomad,barracks,{city}怯薛营|{city}骑兵营,{city} Keshig Camp|{city} Cavalry Camp,{city}怯薛營|{city}騎兵營
-nomad,docks,{city}渡马口|{city}皮筏渡口,{city} Horse Ford|{city} Hide Raft Ferry,{city}渡馬口|{city}皮筏渡口
-nomad,palace,{city}汗帐,{city} Khans Ordo,{city}汗帳
-nomad,modern_ward,乌兰公寓|白狼住宅区|青鹰花园|察罕住宅区|牧马公寓|长河庭院,Ulan Apartments|White Wolf Estate|Blue Eagle Gardens|Chagan Estate|Horseherd Apartments|River Court,烏蘭公寓|白狼住宅區|青鷹花園|察罕住宅區|牧馬公寓|長河庭院
-woodland,ward,红枫氏族营|白桦长屋营|河狸氏族营|松林住区|鹤之氏族营|湖岸长屋营|熊之氏族营|野米住区,Red Maple Clan Camp|Birch Lodge Camp|Beaver Clan Camp|Pine Quarter|Crane Clan Camp|Lakeside Lodge Camp|Bear Clan Camp|Wild Rice Quarter,紅楓氏族營|白樺長屋營|河狸氏族營|松林住區|鶴之氏族營|湖岸長屋營|熊之氏族營|野米住區
-woodland,civic,长屋议堂|氏族粮仓|传习长屋|公共熏屋,Council Lodge|Clan Granary|Teaching Lodge|Common Smokehouse,長屋議堂|氏族糧倉|傳習長屋|公共燻屋
-woodland,market,湖岸集市|皮毛交换场|野米集市|松林交换场,Lakeside Market|Fur Trading Ground|Wild Rice Market|Pine Trading Ground,湖岸集市|皮毛交換場|野米集市|松林交換場
-woodland,industry,白桦舟工坊|皮工作坊|珠饰工坊|木雕工坊|编篮作坊,Birchbark Canoe Workshop|Hide Workshop|Beadwork Lodge|Woodcarving Workshop|Basket Workshop,白樺舟工坊|皮工作坊|珠飾工坊|木雕工坊|編籃作坊
-woodland,temple,祭祀长屋|圣林祭场|祖灵小屋,Ceremonial Lodge|Sacred Grove|Ancestor Lodge,祭祀長屋|聖林祭場|祖靈小屋
-woodland,barracks,{city}战士长屋|{city}猎手营,{city} Warrior Lodge|{city} Hunters Camp,{city}戰士長屋|{city}獵手營
-woodland,docks,{city}独木舟埠|{city}湖岸渡口,{city} Canoe Landing|{city} Lakeside Ferry,{city}獨木舟埠|{city}湖岸渡口
-woodland,palace,{city}酋长议屋,{city} Chiefs Council Lodge,{city}酋長議屋
-woodland,modern_ward,红枫公寓|白桦住宅区|湖岸花园|鹤之庭院|松林公寓|野米住宅区,Red Maple Apartments|Birch Estate|Lakeside Gardens|Crane Court|Pine Apartments|Wild Rice Estate,紅楓公寓|白樺住宅區|湖岸花園|鶴之庭院|松林公寓|野米住宅區
-Kosher,ward,橄榄街区|石榴街区|大卫街区|锡安住区|葡萄园区|会堂街区,Olive Quarter|Pomegranate Quarter|David Quarter|Zion Quarter|Vineyard Quarter|Synagogue Quarter,橄欖街區|石榴街區|大衛街區|錫安住區|葡萄園區|會堂街區
-Kosher,civic,{city}长老议堂|经学堂|公共粮仓,{city} Elders Council|Beit Midrash|Common Granary,{city}長老議堂|經學堂|公共糧倉
-Kosher,market,橄榄集市|葡萄酒商铺|石榴集市,Olive Market|Wine Shops|Pomegranate Market,橄欖集市|葡萄酒商鋪|石榴集市
-Kosher,industry,经卷抄写坊|银器工坊|织布作坊|橄榄油坊,Torah Scribes Workshop|Silver Workshop|Weaving Workshop|Olive Press,經卷抄寫坊|銀器工坊|織布作坊|橄欖油坊
-Kosher,temple,橄榄会堂|大卫会堂|锡安会堂,Olive Synagogue|David Synagogue|Zion Synagogue,橄欖會堂|大衛會堂|錫安會堂
-Kosher,barracks,{city}守卫营|{city}盾兵营,{city} Guard Barracks|{city} Shield Barracks,{city}守衛營|{city}盾兵營
-Kosher,docks,{city}商船码头|{city}渡口,{city} Merchant Wharf|{city} Ferry,{city}商船碼頭|{city}渡口
-Kosher,palace,{city}王宫,{city} Royal Palace,{city}王宮
-Kosher,modern_ward,橄榄公寓|石榴花园|锡安住宅区|葡萄园公寓,Olive Apartments|Pomegranate Gardens|Zion Estate|Vineyard Apartments,橄欖公寓|石榴花園|錫安住宅區|葡萄園公寓
-Frankish,ward,圣马丁区|百合街区|圣德尼区|王桥区|葡萄园区|圣雷米区,St Martin Quarter|Lily Quarter|St Denis Quarter|Kingsbridge Quarter|Vineyard Quarter|St Remy Quarter,聖馬丁區|百合街區|聖德尼區|王橋區|葡萄園區|聖雷米區
-Frankish,industry,高卢织坊|百合铁匠铺|葡萄酒作坊|圣马丁陶坊,Gallic Weaving House|Lily Smithy|Wine Workshop|St Martin Pottery,高盧織坊|百合鐵匠鋪|葡萄酒作坊|聖馬丁陶坊
-Frankish,temple,圣马丁教堂|圣德尼修道院|圣雷米礼拜堂,St Martin Church|St Denis Abbey|St Remy Chapel,聖馬丁教堂|聖德尼修道院|聖雷米禮拜堂
-Germanic,ward,铁匠巷区|椴树街区|城堡街区|汉萨街区|橡木区|磨坊巷区,Schmiedegasse Quarter|Linden Quarter|Burg Quarter|Hanse Quarter|Oak Quarter|Mill Lane Quarter,鐵匠巷區|椴樹街區|城堡街區|漢薩街區|橡木區|磨坊巷區
-Germanic,industry,汉萨铁匠铺|椴树酿坊|呢绒工坊|木刻工坊,Hanse Smithy|Linden Brewery|Wool Workshop|Woodcut Workshop,漢薩鐵匠鋪|椴樹釀坊|呢絨工坊|木刻工坊
-Germanic,temple,圣米迦勒教堂|圣乌尔里希修道院|圣彼得礼拜堂,St Michael Church|St Ulrich Abbey|St Peter Chapel,聖米迦勒教堂|聖烏爾裏希修道院|聖彼得禮拜堂
-Slavonic,ward,白桦斯洛博达|铁匠斯洛博达|河湾波萨德|圣像街区|椴树波萨德|木堡街区,Birch Sloboda|Smiths Sloboda|River Posad|Icon Quarter|Linden Posad|Timber Fort Quarter,白樺斯洛博達|鐵匠斯洛博達|河灣波薩德|聖像街區|椴樹波薩德|木堡街區
-Slavonic,civic,{city}维彻议堂|{city}官署|公共粮仓,{city} Veche Hall|{city} Chancery|Public Granary,{city}維徹議堂|{city}官署|公共糧倉
-Slavonic,industry,圣像画坊|白桦铁匠铺|蜂蜜酒酿坊|木器工坊,Icon Workshop|Birch Smithy|Mead Brewery|Woodworking Shop,聖像畫坊|白樺鐵匠鋪|蜂蜜酒釀坊|木器工坊
-Slavonic,temple,圣尼古拉教堂|金顶修道院|圣索菲亚教堂,St Nicholas Church|Golden Dome Monastery|St Sophia Church,聖尼古拉教堂|金頂修道院|聖索菲亞教堂
-ElfFancy,ward,银叶林居|星辉庭院|月泉住区|翡翠树庭|晨露林居|白鹿住区,Silverleaf Glade|Starlight Court|Moonspring Quarter|Emerald Bower|Dew Glade|White Stag Quarter,銀葉林居|星輝庭院|月泉住區|翡翠樹庭|晨露林居|白鹿住區
-ElfFancy,civic,{city}长老树庭|星辉学舍|月泉藏书阁,{city} Elder Bower|Starlight Academy|Moonspring Library,{city}長老樹庭|星輝學舍|月泉藏書閣
-ElfFancy,market,月泉市集|银叶商馆|星光集市,Moonspring Market|Silverleaf Trading House|Starlight Market,月泉市集|銀葉商館|星光集市
-ElfFancy,industry,星银工坊|月纹织坊|翠木弓坊|琉光工坊,Starsilver Workshop|Moonweave Workshop|Greenwood Bowyer|Gleamglass Workshop,星銀工坊|月紋織坊|翠木弓坊|琉光工坊
-ElfFancy,temple,月泉圣所|星辉神殿|古树祭庭,Moonspring Sanctuary|Starlight Temple|Elder Tree Sanctuary,月泉聖所|星輝神殿|古樹祭庭
-ElfFancy,barracks,{city}游侠营|{city}银弓卫所,{city} Ranger Lodge|{city} Silverbow Guardhouse,{city}遊俠營|{city}銀弓衛所
-ElfFancy,docks,{city}月泉渡口|{city}银叶舟埠,{city} Moonspring Ferry|{city} Silverleaf Landing,{city}月泉渡口|{city}銀葉舟埠
-ElfFancy,palace,{city}星冠殿,{city} Starcrown Palace,{city}星冠殿
-ElfFancy,modern_ward,银叶公寓|月泉花园|星辉住宅区|翡翠庭院,Silverleaf Apartments|Moonspring Gardens|Starlight Estate|Emerald Court,銀葉公寓|月泉花園|星輝住宅區|翡翠庭院
-Emperor,ward,金鹰区|紫袍区|帝冠区|禁卫区|凯旋区|紫宸住区,Golden Eagle Quarter|Purple Robe Quarter|Imperial Crown Quarter|Guard Quarter|Triumph Quarter|Purple Palace Quarter,金鷹區|紫袍區|帝冠區|禁衛區|凱旋區|紫宸住區
-Emperor,civic,{city}帝国官署|{city}枢密院|帝国学馆,{city} Imperial Chancery|{city} Privy Council|Imperial Academy,{city}帝國官署|{city}樞密院|帝國學館
-Emperor,temple,帝国圣堂|金鹰圣殿|紫冠礼拜堂,Imperial Cathedral|Golden Eagle Sanctuary|Purple Crown Chapel,帝國聖堂|金鷹聖殿|紫冠禮拜堂
-Emperor,palace,{city}帝宫,{city} Imperial Palace,{city}帝宮
-Corporate,ward,职员住宅区|商社住区|交易所街区|仓储区|总部住区|工商业街区,Clerks Estate|Company Quarter|Exchange Quarter|Warehouse Quarter|Headquarters Estate|Commerce Quarter,職員住宅區|商社住區|交易所街區|倉儲區|總部住區|工商業街區
-Corporate,civic,{city}董事会馆|商事仲裁所|商业学馆,{city} Board Hall|Commercial Arbitration Hall|Commercial Academy,{city}董事會館|商事仲裁所|商業學館
-Corporate,market,商社交易所|中央商场|联合商馆,Company Exchange|Central Store|Union Trading House,商社交易所|中央商場|聯合商館
-Corporate,industry,联合工坊|商社制造所|精工制造所,Union Workshop|Company Manufactury|Precision Manufactury,聯合工坊|商社制造所|精工制造所
-Corporate,temple,商社礼拜堂|职员祈祷所|中央礼拜堂,Company Chapel|Workers Prayer House|Central Chapel,商社禮拜堂|職員祈禱所|中央禮拜堂
-Corporate,barracks,{city}商社警备队|{city}护商队营房,{city} Company Guardhouse|{city} Trade Escort Barracks,{city}商社警備隊|{city}護商隊營房
-Corporate,docks,{city}货运码头|{city}商社船埠,{city} Cargo Wharf|{city} Company Landing,{city}貨運碼頭|{city}商社船埠
-Corporate,palace,{city}商社总部,{city} Company Headquarters,{city}商社總部
-Corporate,modern_ward,职员公寓|总部住宅区|商社花园|联合住宅区,Staff Apartments|Headquarters Estate|Company Gardens|Union Estate,職員公寓|總部住宅區|商社花園|聯合住宅區
-Frankish,modern_ward,百合公寓|圣马丁花园|王桥住宅区|葡萄园公寓,Lily Apartments|St Martin Gardens|Kingsbridge Estate|Vineyard Apartments,百合公寓|聖馬丁花園|王橋住宅區|葡萄園公寓
-Germanic,modern_ward,椴树公寓|橡木住宅区|汉萨花园|城堡公寓,Linden Apartments|Oak Estate|Hanse Gardens|Burg Apartments,椴樹公寓|橡木住宅區|漢薩花園|城堡公寓
-Slavonic,modern_ward,白桦公寓|河湾住宅区|金顶庭院|椴树花园,Birch Apartments|River Estate|Golden Dome Court|Linden Gardens,白樺公寓|河灣住宅區|金頂庭院|椴樹花園
-Emperor,modern_ward,金鹰公寓|帝冠住宅区|凯旋花园|紫袍庭院,Golden Eagle Apartments|Imperial Crown Estate|Triumph Gardens|Purple Robe Court,金鷹公寓|帝冠住宅區|凱旋花園|紫袍庭院
-common,heritage,{city}故宫|{city}旧宫,{city} Old Palace|{city} Palace Museum,{city}故宮|{city}舊宮
-huaxia,heritage,{city}故宫|{city}故宫博物院,{city} Forbidden City|{city} Palace Museum,{city}故宮|{city}故宮博物院
-western,heritage,{city}旧王宫,{city} Old Royal Palace,{city}舊王宮
-roma,heritage,{city}旧皇宫,{city} Old Palatium,{city}舊皇宮
-japan,heritage,{city}御所旧址,{city} Old Gosho,{city}御所舊址
-common,government,{city}政府大楼|{city}国会大厦,{city} Government House|{city} Parliament,{city}政府大樓|{city}國會大廈
-Aosong,government,{city}元老院大楼,{city} Senate House,{city}元老院大樓
-common,garden,{city}花园|{city}御苑,{city} Gardens|{city} Pleasure Garden,{city}花園|{city}御苑
-huaxia,garden,{city}园|{city}别苑|{city}山庄,{city} Garden|{city} Villa Garden|{city} Mountain Retreat,{city}園|{city}別苑|{city}山莊
-japan,garden,{city}庭园|{city}回游园,{city} Teien|{city} Stroll Garden,{city}庭園|{city}回遊園
-persia,garden,{city}四分园|{city}天堂园,{city} Charbagh|{city} Paradise Garden,{city}四分園|{city}天堂園
-arab,garden,{city}四分园|{city}天堂园,{city} Charbagh|{city} Paradise Garden,{city}四分園|{city}天堂園
-india,garden,{city}四分园|{city}莫卧儿园,{city} Charbagh|{city} Mughal Garden,{city}四分園|{city}莫臥兒園
-common,hilltemple,{city}山祠|{city}山上圣祠,{city} Hill Shrine|{city} Hilltop Sanctuary,{city}山祠|{city}山上聖祠
-huaxia,hilltemple,{city}山寺|{city}塔寺,{city} Hill Temple|{city} Pagoda Temple,{city}山寺|{city}塔寺
-japan,hilltemple,{city}山寺|{city}五重塔,{city} Yamadera|{city} Five-Storey Pagoda,{city}山寺|{city}五重塔
-india,hilltemple,{city}山寺|{city}窣堵波,{city} Hill Temple|{city} Stupa,{city}山寺|{city}窣堵波
-western,hilltemple,{city}修道院|{city}山上修院,{city} Abbey|{city} Priory,{city}修道院|{city}山上修院
-roma,hilltemple,{city}修道院|{city}山上修院,{city} Abbey|{city} Priory,{city}修道院|{city}山上修院
-viking,hilltemple,{city}修道院|{city}山上教堂,{city} Abbey|{city} Hill Church,{city}修道院|{city}山上教堂
-common,park,{city}公园|{city}中央公园|人民公园|湖滨公园,{city} Park|{city} Central Park|People's Park|Lakeside Park,{city}公園|{city}中央公園|人民公園|湖濱公園
-common,stadium,{city}体育场|{city}奥林匹克体育场,{city} Stadium|{city} Olympic Stadium,{city}體育場|{city}奧林匹克體育場
-common,tvtower,{city}电视塔|{city}广播电视塔,{city} TV Tower|{city} Broadcasting Tower,{city}電視塔|{city}廣播電視塔
-common,monument,{city}纪念碑广场|英雄纪念碑,{city} Memorial Square|Heroes' Monument,{city}紀念碑廣場|英雄紀念碑
-common,airport,{city}国际机场|{city}机场,{city} International Airport|{city} Airport,{city}國際機場|{city}機場
-common,golf,{city}高尔夫球场|{city}乡村俱乐部,{city} Golf Club|{city} Country Club,{city}高爾夫球場|{city}鄉村俱樂部
+family,kind,cz,en,ch,es,ko
+common,ward,河畔住区|山麓住区|花园住区|工匠住区,Riverside Quarter|Hill Quarter|Garden Quarter|Artisan Quarter,河畔住區|山麓住區|花園住區|工匠住區,Distrito Ribereño|Distrito de la Colina|Distrito del Jardín|Distrito de los artesanos,강변 구역|언덕 구역|정원 구역|장인 구역
+common,civic,{city}议事厅|公共粮仓|城镇学堂,{city} Council Hall|Public Granary|Town School,{city}議事廳|公共糧倉|城鎮學堂,Sala del Consejo de {city}|Granero público|Escuela municipal,{city} 의회당|공공 곡창|마을 학당
+common,market,河畔集市|城门商铺|工匠集市,Riverside Market|Gate Shops|Artisan Market,河畔集市|城門商鋪|工匠集市,Mercado Ribereño|Tiendas de la Puerta|Mercado de artesanos,강변 시장|성문 상점가|장인 시장
+common,industry,陶工作坊|织工作坊|铁工作坊,Pottery Workshop|Weaving Workshop|Smithy,陶工作坊|織工作坊|鐵工作坊,Taller de alfarería|Taller de tejeduría|Herrería,도자기 공방|직조 공방|대장간
+common,temple,祭祀堂|祈祷所,Sanctuary|House of Prayer,祭祀堂|祈禱所,Santuario|Casa de oración,성소|기도의 집
+common,barracks,{city}兵营|{city}守备所,{city} Barracks|{city} Garrison,{city}兵營|{city}守備所,Cuartel de {city}|Guarnición de {city},{city} 병영|{city} 수비대
+common,docks,{city}码头|{city}渡口,{city} Wharf|{city} Ferry,{city}碼頭|{city}渡口,Muelle de {city}|Transbordador de {city},{city} 부두|{city} 나루터
+common,palace,{city}宫殿,{city} Palace,{city}宮殿,Palacio de {city},{city} 궁전
+common,modern_ward,河畔公寓|花园住宅区|山麓公寓|湖滨住宅区,Riverside Apartments|Garden Estate|Hill Apartments|Lakeside Estate,河畔公寓|花園住宅區|山麓公寓|湖濱住宅區,Residencial Ribereño|Finca del Jardín|Residencial de la Colina|Finca del Lago,강변 아파트|정원 저택|언덕 아파트|호반 저택
+common,modern_civic,{city}市政厅|{city}图书馆|{city}医院|{city}中学|{city}邮局|{city}法院,{city} City Hall|{city} Library|{city} Hospital|{city} High School|{city} Post Office|{city} Court,{city}市政廳|{city}圖書館|{city}醫院|{city}中學|{city}郵局|{city}法院,Ayuntamiento de {city}|Biblioteca de {city}|Hospital de {city}|Instituto de {city}|Oficina de correos de {city}|Tribunal de {city},{city} 시청|{city} 도서관|{city} 병원|{city} 고등학교|{city} 우체국|{city} 법원
+common,modern_market,中央百货|河畔商场|城南商店|湖滨酒店,Central Department Store|Riverside Mall|Southside Store|Lakeside Hotel,中央百貨|河畔商場|城南商店|湖濱酒店,Gran almacén central|Centro comercial ribereño|Tienda del sur|Hotel del lago,중앙 백화점|강변 쇼핑몰|남쪽 상점|호반 호텔
+common,modern_industry,机械厂|纺织厂|钢铁厂|食品厂|造船厂,Machine Works|Textile Mill|Steelworks|Food Factory|Shipyard,機械廠|紡織廠|鋼鐵廠|食品廠|造船廠,Taller de maquinaria|Fábrica textil|Acería|Fábrica de alimentos|Astillero,기계 공장|방직 공장|제철소|식품 공장|조선소
+common,modern_barracks,{city}军营|{city}军械库,{city} Barracks|{city} Armory,{city}軍營|{city}軍械庫,Cuartel de {city}|Armería de {city},{city} 병영|{city} 무기고
+common,modern_docks,{city}港|{city}客运码头,{city} Port|{city} Ferry Terminal,{city}港|{city}客運碼頭,Puerto de {city}|Terminal de transbordadores de {city},{city} 항구|{city} 여객선 터미널
+huaxia,ward,安仁坊|崇义坊|永宁里|宣阳坊|敦化坊|修德里|积庆坊|嘉禾里|平康坊|兴道坊|永和里|长寿坊,Anren Ward|Chongyi Ward|Yongning Quarter|Xuanyang Ward|Dunhua Ward|Xiude Quarter|Jiqing Ward|Jiahe Quarter|Pingkang Ward|Xingdao Ward|Yonghe Quarter|Changshou Ward,安仁坊|崇義坊|永寧裏|宣陽坊|敦化坊|修德裏|積慶坊|嘉禾裏|平康坊|興道坊|永和裏|長壽坊,Barrio Anren|Barrio Chongyi|Distrito Yongning|Barrio Xuanyang|Barrio Dunhua|Distrito Xiude|Barrio Jiqing|Distrito Jiahe|Barrio Pingkang|Barrio Xingdao|Distrito Yonghe|Barrio Changshou,안인방|숭의방|영녕방|선양방|돈화방|수덕방|길경방|가화방|평강방|흥도방|영화방|장수방
+huaxia,civic,{city}县衙|{city}府衙|学宫|书院|官仓|驿站,{city} Magistrate Office|{city} Prefecture Office|Confucian Academy|Scholars Academy|State Granary|Post Station,{city}縣衙|{city}府衙|學宮|書院|官倉|驛站,Oficina del magistrado de {city}|Oficina de la prefectura de {city}|Academia confuciana|Academia de eruditos|Granero estatal|Estación de postas,{city} 관아|{city} 부청|향교|학자 서원|국가 곡창|역참
+huaxia,market,东市|西市|同丰粮行|锦绣布庄|春和茶肆|望江酒楼,East Market|West Market|Tongfeng Grain Shop|Jinxiu Cloth Shop|Chunhe Tea House|Wangjiang Inn,東市|西市|同豐糧行|錦繡布莊|春和茶肆|望江酒樓,Mercado del Este|Mercado del Oeste|Tienda de granos Tongfeng|Tienda de telas Jinxiu|Casa de té Chunhe|Posada Wangjiang,동시|서시|통풍 곡물가게|금수 포목점|춘화 찻집|망강 객잔
+huaxia,industry,织造坊|青瓷窑|通济铁铺|染绫坊|漆器作坊|玉器作坊,Silk Weaving Workshop|Celadon Kiln|Tongji Smithy|Silk Dyehouse|Lacquer Workshop|Jade Workshop,織造坊|青瓷窯|通濟鐵鋪|染綾坊|漆器作坊|玉器作坊,Taller de tejido de seda|Horno de celadón|Herrería Tongji|Tintorería de seda|Taller de laca|Taller de jade,비단 직조 공방|청자 가마|동제 대장간|비단 염색소|칠기 공방|옥 공방
+huaxia,temple,兴福寺|玄真观|城隍庙|宗祠,Xingfu Temple|Xuanzhen Taoist Temple|City God Temple|Ancestral Hall,興福寺|玄真觀|城隍廟|宗祠,Templo Xingfu|Templo taoísta Xuanzhen|Templo del Dios de la Ciudad|Salón ancestral,흥복사|현진 도관|성황당|사당
+huaxia,barracks,{city}卫所|{city}校场,{city} Guard Station|{city} Drill Ground,{city}衛所|{city}校場,Puesto de guardia de {city}|Campo de instrucción de {city},{city} 경비소|{city} 연병장
+huaxia,docks,{city}漕运码头|{city}渡口,{city} Canal Wharf|{city} Ferry,{city}漕運碼頭|{city}渡口,Embarcadero del Canal de {city}|Transbordador de {city},{city} 운하 부두|{city} 나루터
+huaxia,palace,{city}宫城,{city} Palace Enclosure,{city}宮城,Recinto del palacio de {city},{city} 궁성
+huaxia,modern_ward,锦绣家园|嘉禾新村|梧桐公寓|春晖花园|碧水小区|永和家园,Jinxiu Estate|Jiahe Estate|Wutong Apartments|Chunhui Gardens|Bishui Estate|Yonghe Estate,錦繡家園|嘉禾新村|梧桐公寓|春暉花園|碧水小區|永和家園,Finca Jinxiu|Finca Jiahe|Residencial Wutong|Jardines Chunhui|Finca Bishui|Finca Yonghe,금수 저택|가화 저택|오동 아파트|춘휘 정원|벽수 저택|영화 저택
+japan,ward,樱町|松叶町|染屋町|锻冶町|桥本町|寺前町|柳町|本町,Sakura-machi|Matsuba-machi|Someya-machi|Kaji-machi|Hashimoto-machi|Teramae-machi|Yanagi-machi|Honmachi,櫻町|松葉町|染屋町|鍛冶町|橋本町|寺前町|柳町|本町,Sakura-machi|Matsuba-machi|Someya-machi|Kaji-machi|Hashimoto-machi|Teramae-machi|Yanagi-machi|Honmachi,사쿠라마치|마쓰바마치|소메야마치|가지마치|하시모토마치|데라마에마치|야나기마치|혼마치
+japan,civic,{city}奉行所|寺子屋|御米藏|{city}评定所,{city} Magistrate Office|Terakoya School|Rice Storehouse|{city} Council Chamber,{city}奉行所|寺子屋|御米藏|{city}評定所,Oficina del magistrado de {city}|Escuela Terakoya|Almacén de arroz|Sala del consejo de {city},{city} 관아|데라코야 학교|쌀 창고|{city} 평의소
+japan,market,乐市|米问屋|越后屋|樱花茶屋,Rakuichi Market|Rice Merchant|Echigoya Shop|Sakura Teahouse,樂市|米問屋|越後屋|櫻花茶屋,Mercado Rakuichi|Mercader de arroz|Tienda Echigoya|Casa de té Sakura,라쿠이치 시장|쌀 상인|에치고야 상점|사쿠라 찻집
+japan,industry,锻冶屋|西阵织工房|染屋|陶工房|漆器工房,Kajiya Smithy|Nishijin Weaving House|Someya Dyehouse|Pottery Studio|Lacquer Studio,鍛冶屋|西陣織工房|染屋|陶工房|漆器工房,Herrería Kajiya|Casa de tejidos Nishijin|Tintorería Someya|Estudio de cerámica|Estudio de laca,가지야 대장간|니시진 직조소|소메야 염색소|도자기 공방|칠기 공방
+japan,temple,八幡社|稻荷社|莲华寺|春日社,Hachiman Shrine|Inari Shrine|Renge Temple|Kasuga Shrine,八幡社|稻荷社|蓮華寺|春日社,Santuario de Hachiman|Santuario de Inari|Templo Renge|Santuario de Kasuga,하치만 신사|이나리 신사|렌게지|가스가 신사
+japan,barracks,{city}番所|{city}武家屋敷,{city} Guardhouse|{city} Samurai Quarters,{city}番所|{city}武家屋敷,Cuerpo de guardia de {city}|Barrio de samuráis de {city},{city} 경비소|{city} 사무라이 거처
+japan,docks,{city}船着场|{city}渡船场,{city} Funatsukiba|{city} Ferry Landing,{city}船着場|{city}渡船場,Funatsukiba de {city}|Embarcadero del transbordador de {city},{city} 후나쓰키바|{city} 나루터
+japan,palace,{city}御所,{city} Gosho,{city}御所,Gosho de {city},{city} 고쇼
+japan,modern_ward,樱丘公寓|松风团地|青叶住宅区|若叶台|旭丘团地|高砂公寓,Sakuragaoka Apartments|Matsukaze Danchi|Aoba Estate|Wakabadai Estate|Asahigaoka Danchi|Takasago Apartments,櫻丘公寓|松風團地|青葉住宅區|若葉臺|旭丘團地|高砂公寓,Residencial Sakuragaoka|Danchi Matsukaze|Finca Aoba|Finca Wakabadai|Danchi Asahigaoka|Residencial Takasago,사쿠라가오카 아파트|마쓰카제 단지|아오바 저택|와카바다이 저택|아사히가오카 단지|다카사고 아파트
+western,ward,橡树街区|钟楼区|行会街区|磨坊区|玫瑰区|石桥区|修道院区|城堡区,Oak Quarter|Belfry Quarter|Guild Quarter|Mill Quarter|Rose Quarter|Stonebridge Quarter|Abbey Quarter|Castle Quarter,橡樹街區|鍾樓區|行會街區|磨坊區|玫瑰區|石橋區|修道院區|城堡區,Distrito del Roble|Distrito del Campanario|Distrito del Gremio|Distrito del Molino|Distrito de la Rosa|Distrito del Puente de Piedra|Distrito de la Abadía|Distrito del Castillo,참나무 구역|종탑 구역|길드 구역|방앗간 구역|장미 구역|돌다리 구역|수도원 구역|성 구역
+western,civic,{city}市政厅|行会大厅|{city}法庭|抄写学校,{city} Town Hall|Guildhall|{city} Courthouse|Scribes School,{city}市政廳|行會大廳|{city}法庭|抄寫學校,Ayuntamiento de {city}|Casa del gremio|Juzgado de {city}|Escuela de escribas,{city} 시청|길드 회관|{city} 법원|서기 학교
+western,market,市集广场|金狮旅店|羊毛市场|老桥商铺,Market Square|Golden Lion Inn|Wool Market|Old Bridge Shops,市集廣場|金獅旅店|羊毛市場|老橋商鋪,Plaza del Mercado|Posada del León Dorado|Mercado de lana|Tiendas del Puente Viejo,시장 광장|황금 사자 여관|양모 시장|옛 다리 상점가
+western,industry,行会铁匠铺|磨坊|呢绒工坊|彩绘玻璃工坊|制桶工坊,Guild Smithy|Watermill|Wool Workshop|Stained Glass Workshop|Coopers Workshop,行會鐵匠鋪|磨坊|呢絨工坊|彩繪玻璃工坊|制桶工坊,Herrería del gremio|Molino de agua|Taller de lana|Taller de vidrieras|Taller de toneleros,길드 대장간|물레방앗간|양모 공방|스테인드글라스 공방|통 제조 공방
+western,temple,圣乔治教堂|钟楼礼拜堂|白石修道院,St George Church|Belfry Chapel|Whitestone Abbey,聖喬治教堂|鍾樓禮拜堂|白石修道院,Iglesia de San Jorge|Capilla del Campanario|Abadía de Piedra Blanca,성 조지 교회|종탑 예배당|백석 수도원
+western,barracks,{city}守卫营|{city}骑士营房,{city} Watch Barracks|{city} Knights Quarters,{city}守衛營|{city}騎士營房,Cuartel de la guardia de {city}|Alojamientos de los caballeros de {city},{city} 경비 병영|{city} 기사 숙소
+western,docks,{city}商船码头|{city}渡口,{city} Merchant Wharf|{city} Ferry,{city}商船碼頭|{city}渡口,Muelle de mercaderes de {city}|Transbordador de {city},{city} 상인 부두|{city} 나루터
+western,palace,{city}王宫,{city} Royal Palace,{city}王宮,Palacio real de {city},{city} 왕궁
+western,modern_ward,玫瑰花园公寓|橡树住宅区|常春藤公寓|石桥公寓|榆树庭院|磨坊住宅区,Rose Gardens|Oak Estate|Ivy Apartments|Stonebridge Apartments|Elm Court|Mill Estate,玫瑰花園公寓|橡樹住宅區|常春藤公寓|石橋公寓|榆樹庭院|磨坊住宅區,Jardines de Rosas|Finca del Roble|Residencial Hiedra|Residencial del Puente de Piedra|Patio del Olmo|Finca del Molino,장미 정원|참나무 저택|담쟁이 아파트|돌다리 아파트|느릅나무 안뜰|방앗간 저택
+roma,ward,朱庇特区|密涅瓦区|台伯街区|橄榄街区|浴场区|陶匠区|月桂区|广场区,Jupiter Vicus|Minerva Vicus|Tiber Vicus|Olive Vicus|Baths Quarter|Potters Vicus|Laurel Vicus|Forum Quarter,朱庇特區|密涅瓦區|臺伯街區|橄欖街區|浴場區|陶匠區|月桂區|廣場區,Vicus de Júpiter|Vicus de Minerva|Vicus del Tíber|Vicus del Olivo|Distrito de los baños|Vicus de los alfareros|Vicus del Laurel|Distrito del Foro,유피테르 비쿠스|미네르바 비쿠스|티베리스 비쿠스|올리브 비쿠스|욕장 구역|도공 비쿠스|월계수 비쿠스|포룸 구역
+roma,civic,{city}元老院|公共浴场|{city}法庭|公共粮仓,{city} Curia|Public Baths|{city} Basilica|Public Granary,{city}元老院|公共浴場|{city}法庭|公共糧倉,Curia de {city}|Baños públicos|Basílica de {city}|Granero público,{city} 쿠리아|공중목욕탕|{city} 바실리카|공공 곡창
+roma,market,中央广场|图拉真市场|橄榄商铺|酒商会馆,Forum Market|Trajan Market|Olive Shops|Wine Merchants Hall,中央廣場|圖拉真市場|橄欖商鋪|酒商會館,Mercado del Foro|Mercado de Trajano|Tiendas de aceitunas|Salón de los mercaderes de vino,포룸 시장|트라야누스 시장|올리브 가게|포도주 상인 회관
+roma,industry,陶罐工坊|军械工坊|马赛克工坊|铁匠作坊|染布工坊,Amphora Workshop|Armory Workshop|Mosaic Workshop|Fabrica Smithy|Dye Workshop,陶罐工坊|軍械工坊|馬賽克工坊|鐵匠作坊|染布工坊,Taller de ánforas|Taller de armería|Taller de mosaicos|Herrería Fabrica|Taller de tintes,암포라 공방|무기 공방|모자이크 공방|파브리카 대장간|염색 공방
+roma,temple,朱庇特神庙|密涅瓦神庙|维斯塔神庙,Temple of Jupiter|Temple of Minerva|Temple of Vesta,朱庇特神廟|密涅瓦神廟|維斯塔神廟,Templo de Júpiter|Templo de Minerva|Templo de Vesta,유피테르 신전|미네르바 신전|베스타 신전
+roma,barracks,{city}军团营|{city}禁卫营,{city} Castra|{city} Praetorian Barracks,{city}軍團營|{city}禁衛營,Castra de {city}|Cuartel pretoriano de {city},{city} 카스트라|{city} 근위대 병영
+roma,docks,{city}商港|{city}河港,{city} Emporium|{city} River Port,{city}商港|{city}河港,Emporio de {city}|Puerto fluvial de {city},{city} 교역소|{city} 강항
+roma,palace,{city}皇宫,{city} Palatium,{city}皇宮,Palatium de {city},{city} 팔라티움
+roma,modern_ward,月桂公寓|橄榄花园|台伯公寓|密涅瓦住宅区|朱庇特公寓|广场住宅区,Laurel Apartments|Olive Gardens|Tiber Apartments|Minerva Estate|Jupiter Apartments|Forum Estate,月桂公寓|橄欖花園|臺伯公寓|密涅瓦住宅區|朱庇特公寓|廣場住宅區,Residencial Laurel|Jardines del Olivo|Residencial del Tíber|Finca de Minerva|Residencial de Júpiter|Finca del Foro,월계수 아파트|올리브 정원|티베리스 아파트|미네르바 저택|유피테르 아파트|포룸 저택
+viking,ward,渡鸦聚落|长船营|白桦住区|盾牌住区|峡湾住区|榛木聚落|熊爪聚落|橡木长屋区,Raven Stead|Longship Stead|Birch Quarter|Shield Quarter|Fjord Quarter|Hazel Stead|Bearclaw Stead|Oak Longhouse Quarter,渡鴉聚落|長船營|白樺住區|盾牌住區|峽灣住區|榛木聚落|熊爪聚落|橡木長屋區,Granja del Cuervo|Granja del Drakkar|Distrito del Abedul|Distrito del Escudo|Distrito del Fiordo|Granja del Avellano|Granja de la Garra de Oso|Distrito de la Casa Larga del Roble,까마귀 농장|롱쉽 농장|자작나무 구역|방패 구역|피오르 구역|개암 농장|곰발톱 농장|참나무 롱하우스 구역
+viking,civic,庭议长屋|领主大厅|符文书屋|公共粮仓,Thing Hall|Jarls Hall|Rune House|Common Granary,庭議長屋|領主大廳|符文書屋|公共糧倉,Sala del Thing|Salón de los jarls|Casa de las runas|Granero comunal,민회당|야를 회관|룬 집|공동 곡창
+viking,market,峡湾集市|琥珀商摊|蜂蜜酒馆|长船市集,Fjord Market|Amber Stalls|Mead Hall|Longship Market,峽灣集市|琥珀商攤|蜂蜜酒館|長船市集,Mercado del Fiordo|Puestos de ámbar|Salón del hidromiel|Mercado del Drakkar,피오르 시장|호박 노점|벌꿀술 홀|롱쉽 시장
+viking,industry,长船船坞|乌尔夫铁匠铺|盾牌工坊|琥珀工坊|皮革工坊,Longship Yard|Ulf Smithy|Shield Workshop|Amber Workshop|Leather Workshop,長船船塢|烏爾夫鐵匠鋪|盾牌工坊|琥珀工坊|皮革工坊,Astillero del Drakkar|Herrería de Ulf|Taller de escudos|Taller de ámbar|Taller de curtidos,롱쉽 조선소|울프 대장간|방패 공방|호박 공방|가죽 공방
+viking,temple,奥丁祭殿|托尔祭殿|圣林祭场,Odin Hof|Thor Hof|Sacred Grove,奧丁祭殿|托爾祭殿|聖林祭場,Hof de Odín|Hof de Thor|Bosque sagrado,오딘 호프|토르 호프|신성한 숲
+viking,barracks,{city}侍卫长屋|{city}盾墙营地,{city} Hird Longhouse|{city} Shieldwall Camp,{city}侍衛長屋|{city}盾牆營地,Casa larga del hird de {city}|Campamento del muro de escudos de {city},{city} 히르드 롱하우스|{city} 방패벽 야영지
+viking,docks,{city}长船码头|{city}峡湾渡口,{city} Longship Landing|{city} Fjord Ferry,{city}長船碼頭|{city}峽灣渡口,Desembarcadero de drakkares de {city}|Transbordador del fiordo de {city},{city} 롱쉽 선착장|{city} 피오르 나루
+viking,palace,{city}王者大厅,{city} Kings Hall,{city}王者大廳,Salón del Rey de {city},{city} 왕의 전당
+viking,modern_ward,峡湾公寓|白桦住宅区|渡鸦庭院|北星花园|榛木公寓|长船住宅区,Fjord Apartments|Birch Estate|Raven Court|North Star Gardens|Hazel Apartments|Longship Estate,峽灣公寓|白樺住宅區|渡鴉庭院|北星花園|榛木公寓|長船住宅區,Residencial Fiordo|Finca del Abedul|Patio del Cuervo|Jardines de la Estrella Polar|Residencial Avellano|Finca del Drakkar,피오르 아파트|자작나무 저택|까마귀 안뜰|북극성 정원|개암 아파트|롱쉽 저택
+arab,ward,铜匠哈拉|椰林马哈拉|驼队街区|泉门巷|香料哈拉|银匠哈拉|玫瑰庭院区|老城马哈拉,Coppersmith Hara|Palm Mahalla|Caravan Quarter|Spring Gate Lane|Spice Hara|Silversmith Hara|Rose Courtyard Quarter|Old City Mahalla,銅匠哈拉|椰林馬哈拉|駝隊街區|泉門巷|香料哈拉|銀匠哈拉|玫瑰庭院區|老城馬哈拉,Hara de los caldereros|Mahalla de las palmeras|Distrito de las caravanas|Callejón de la Puerta de la Fuente|Hara de las especias|Hara de los plateros|Distrito del Patio de las Rosas|Mahalla de la ciudad vieja,구리 세공인 하라|야자 마할라|대상 구역|봄문 골목|향신료 하라|은세공인 하라|장미 뜰 구역|구시가 마할라
+arab,civic,{city}迪万|经学院|公共粮仓|商队客栈,{city} Diwan|Madrasa|Public Granary|Caravanserai,{city}迪萬|經學院|公共糧倉|商隊客棧,Diwan de {city}|Madrasa|Granero público|Caravasar,{city} 디완|마드라사|공공 곡창|카라반사라이
+arab,market,香料苏克|椰枣苏克|铜器苏克|驼队巴扎,Spice Souk|Date Souk|Copper Souk|Caravan Bazaar,香料蘇克|椰棗蘇克|銅器蘇克|駝隊巴扎,Zoco de las especias|Zoco de dátiles|Zoco del cobre|Bazar de caravanas,향신료 수크|대추야자 수크|구리 수크|대상 바자르
+arab,industry,大马士革钢作坊|铜匠工坊|织毯工坊|皮革作坊|彩釉陶坊,Damascene Steel Workshop|Coppersmith Workshop|Carpet Workshop|Leather Workshop|Glazed Pottery Workshop,大馬士革鋼作坊|銅匠工坊|織毯工坊|皮革作坊|彩釉陶坊,Taller de acero damasquino|Taller de calderería|Taller de alfombras|Taller de curtidos|Taller de cerámica vidriada,다마스쿠스강 공방|구리 세공 공방|양탄자 공방|가죽 공방|유약 도기 공방
+arab,temple,聚礼清真寺|新月清真寺|椰林清真寺,Friday Mosque|Crescent Mosque|Palm Mosque,聚禮清真寺|新月清真寺|椰林清真寺,Mezquita del Viernes|Mezquita de la Media Luna|Mezquita de las Palmeras,금요 모스크|초승달 모스크|야자 모스크
+arab,barracks,{city}卫队营|{city}骑兵营,{city} Guard Barracks|{city} Cavalry Camp,{city}衛隊營|{city}騎兵營,Cuartel de la guardia de {city}|Campamento de caballería de {city},{city} 근위 병영|{city} 기병 야영지
+arab,docks,{city}帆船码头|{city}商港,{city} Dhow Wharf|{city} Trading Port,{city}帆船碼頭|{city}商港,Muelle de dhows de {city}|Puerto comercial de {city},{city} 다우선 부두|{city} 무역항
+arab,palace,{city}卡斯尔宫,{city} Qasr,{city}卡斯爾宮,Qasr de {city},{city} 카스르
+arab,modern_ward,椰林公寓|新月住宅区|泉门花园|香料庭院|绿洲公寓|银匠住宅区,Palm Apartments|Crescent Estate|Spring Gate Gardens|Spice Court|Oasis Apartments|Silversmith Estate,椰林公寓|新月住宅區|泉門花園|香料庭院|綠洲公寓|銀匠住宅區,Residencial de las Palmeras|Finca de la Media Luna|Jardines de la Puerta de la Fuente|Patio de las Especias|Residencial del Oasis|Finca de los Plateros,야자 아파트|초승달 저택|봄문 정원|향신료 안뜰|오아시스 아파트|은세공인 저택
+persia,ward,蔷薇马哈拉|工匠马哈拉|柏树街区|石榴庭院区|织毯街区|泉边马哈拉|蓝顶街区|花园街区,Rose Mahalla|Artisan Mahalla|Cypress Quarter|Pomegranate Quarter|Carpet Quarter|Spring Mahalla|Blue Dome Quarter|Garden Quarter,薔薇馬哈拉|工匠馬哈拉|柏樹街區|石榴庭院區|織毯街區|泉邊馬哈拉|藍頂街區|花園街區,Mahalla de las Rosas|Mahalla de los artesanos|Distrito del Ciprés|Distrito del Granado|Distrito de las Alfombras|Mahalla de la Primavera|Distrito de la Cúpula Azul|Distrito del Jardín,장미 마할라|장인 마할라|편백 구역|석류 구역|양탄자 구역|봄 마할라|푸른 돔 구역|정원 구역
+persia,civic,{city}迪万|书记官署|王室粮仓|商队驿馆,{city} Divan|Scribes Hall|Royal Granary|Caravanserai,{city}迪萬|書記官署|王室糧倉|商隊驛館,Diván de {city}|Sala de escribas|Granero real|Caravasar,{city} 디반|서기관 회관|왕실 곡창|카라반사라이
+persia,market,蔷薇巴扎|宝石巴扎|丝路商馆|石榴巴扎,Rose Bazaar|Gem Bazaar|Silk Road Trading House|Pomegranate Bazaar,薔薇巴扎|寶石巴扎|絲路商館|石榴巴扎,Bazar de las Rosas|Bazar de gemas|Casa comercial de la Ruta de la Seda|Bazar del Granado,장미 바자르|보석 바자르|비단길 상관|석류 바자르
+persia,industry,波斯织毯坊|彩釉砖窑|银器工坊|丝织作坊|细密画工坊,Persian Carpet Workshop|Glazed Tile Kiln|Silver Workshop|Silk Workshop|Miniature Workshop,波斯織毯坊|彩釉磚窯|銀器工坊|絲織作坊|細密畫工坊,Taller de alfombras persas|Horno de azulejos vidriados|Taller de plata|Taller de seda|Taller de miniaturas,페르시아 양탄자 공방|유약 타일 가마|은 공방|비단 공방|세밀화 공방
+persia,temple,圣火祠|晨光火庙|柏树火祠,Fire Sanctuary|Dawn Fire Temple|Cypress Fire Temple,聖火祠|晨光火廟|柏樹火祠,Santuario del Fuego|Templo del Fuego del Alba|Templo del Fuego del Ciprés,불의 성소|새벽 불 신전|편백 불 신전
+persia,barracks,{city}禁卫营|{city}骑兵营,{city} Royal Guard Barracks|{city} Cavalry Camp,{city}禁衛營|{city}騎兵營,Cuartel de la guardia real de {city}|Campamento de caballería de {city},{city} 왕실 근위 병영|{city} 기병 야영지
+persia,docks,{city}商船码头|{city}渡口,{city} Merchant Wharf|{city} Ferry,{city}商船碼頭|{city}渡口,Muelle de mercaderes de {city}|Transbordador de {city},{city} 상인 부두|{city} 나루터
+persia,palace,{city}王庭,{city} Royal Court,{city}王庭,Corte real de {city},{city} 왕실 조정
+persia,modern_ward,柏树公寓|蔷薇花园|石榴庭院|蓝顶住宅区|泉边公寓|织毯住宅区,Cypress Apartments|Rose Gardens|Pomegranate Court|Blue Dome Estate|Spring Apartments|Carpet Estate,柏樹公寓|薔薇花園|石榴庭院|藍頂住宅區|泉邊公寓|織毯住宅區,Residencial Ciprés|Jardines de Rosas|Patio del Granado|Finca de la Cúpula Azul|Residencial Primavera|Finca de las Alfombras,편백 아파트|장미 정원|석류 안뜰|푸른 돔 저택|봄 아파트|양탄자 저택
+egypt,ward,尼罗街区|莲花街区|纸草街区|芦苇街区|白鹭住区|石匠街区|圣甲虫区|棕榈住区,Nile Quarter|Lotus Quarter|Papyrus Quarter|Reed Quarter|Heron Quarter|Stonecutters Quarter|Scarab Quarter|Palm Quarter,尼羅街區|蓮花街區|紙草街區|蘆葦街區|白鷺住區|石匠街區|聖甲蟲區|棕櫚住區,Distrito del Nilo|Distrito del Loto|Distrito del Papiro|Distrito del Junco|Distrito de la Garza|Distrito de los canteros|Distrito del Escarabajo|Distrito de las Palmeras,나일 구역|연꽃 구역|파피루스 구역|갈대 구역|왜가리 구역|석공 구역|스카라베 구역|야자 구역
+egypt,civic,书记官署|{city}王室粮仓|生命之屋|{city}法庭,Scribes Office|{city} Royal Granary|House of Life|{city} Court,書記官署|{city}王室糧倉|生命之屋|{city}法庭,Oficina de escribas|Granero real de {city}|Casa de la Vida|Tribunal de {city},서기관청|{city} 왕실 곡창|생명의 집|{city} 법정
+egypt,market,尼罗河集市|纸草商铺|棕榈集市|亚麻商馆,Nile Market|Papyrus Shops|Palm Market|Linen Trading House,尼羅河集市|紙草商鋪|棕櫚集市|亞麻商館,Mercado del Nilo|Tiendas de papiro|Mercado de las Palmeras|Casa comercial del lino,나일 시장|파피루스 가게|야자 시장|아마포 상관
+egypt,industry,亚麻织坊|纸草工坊|石雕工坊|彩陶作坊|青铜作坊,Linen Workshop|Papyrus Workshop|Stone Carving Workshop|Faience Workshop|Bronze Workshop,亞麻織坊|紙草工坊|石雕工坊|彩陶作坊|青銅作坊,Taller de lino|Taller de papiro|Taller de cantería|Taller de fayenza|Taller de bronce,아마포 공방|파피루스 공방|석조각 공방|파이앙스 공방|청동 공방
+egypt,temple,拉神庙|伊西斯神庙|荷鲁斯神庙,Temple of Ra|Temple of Isis|Temple of Horus,拉神廟|伊西斯神廟|荷魯斯神廟,Templo de Ra|Templo de Isis|Templo de Horus,라 신전|이시스 신전|호루스 신전
+egypt,barracks,{city}战车营|{city}王室卫营,{city} Chariot Barracks|{city} Royal Guard Barracks,{city}戰車營|{city}王室衛營,Cuartel de carros de {city}|Cuartel de la guardia real de {city},{city} 전차 병영|{city} 왕실 근위 병영
+egypt,docks,{city}尼罗河埠|{city}芦船码头,{city} Nile Landing|{city} Reed Boat Wharf,{city}尼羅河埠|{city}蘆船碼頭,Desembarcadero del Nilo de {city}|Muelle de barcas de junco de {city},{city} 나일 선착장|{city} 갈대배 부두
+egypt,palace,{city}法老宫,{city} Pharaoh Palace,{city}法老宮,Palacio del Faraón de {city},{city} 파라오 궁전
+egypt,modern_ward,莲花公寓|尼罗花园|白鹭住宅区|棕榈公寓|纸草庭院|芦苇住宅区,Lotus Apartments|Nile Gardens|Heron Estate|Palm Apartments|Papyrus Court|Reed Estate,蓮花公寓|尼羅花園|白鷺住宅區|棕櫚公寓|紙草庭院|蘆葦住宅區,Residencial Loto|Jardines del Nilo|Finca de la Garza|Residencial de las Palmeras|Patio del Papiro|Finca del Junco,연꽃 아파트|나일 정원|왜가리 저택|야자 아파트|파피루스 안뜰|갈대 저택
+india,ward,莲花普拉|芒果普拉|织工街区|榕树街区|孔雀住区|香料街区|菩提住区|檀香普拉,Lotus Pura|Mango Pura|Weavers Quarter|Banyan Quarter|Peacock Quarter|Spice Quarter|Bodhi Quarter|Sandalwood Pura,蓮花普拉|芒果普拉|織工街區|榕樹街區|孔雀住區|香料街區|菩提住區|檀香普拉,Pura del Loto|Pura del Mango|Distrito de los tejedores|Distrito del Baniano|Distrito del Pavo Real|Distrito de las especias|Distrito del Bodhi|Pura del Sándalo,연꽃 푸라|망고 푸라|직조공 구역|반얀 구역|공작 구역|향신료 구역|보리수 구역|백단향 푸라
+india,civic,{city}议事堂|学舍|王室粮仓|{city}裁判所,{city} Sabha|Gurukula|Royal Granary|{city} Court,{city}議事堂|學舍|王室糧倉|{city}裁判所,Sabha de {city}|Gurukula|Granero real|Tribunal de {city},{city} 사바|구루쿨라|왕실 곡창|{city} 법정
+india,market,香料哈特|棉布市集|莲花巴扎|芒果哈特,Spice Haat|Cotton Market|Lotus Bazaar|Mango Haat,香料哈特|棉布市集|蓮花巴扎|芒果哈特,Haat de las especias|Mercado de algodón|Bazar del Loto|Haat del Mango,향신료 하트|면화 시장|연꽃 바자르|망고 하트
+india,industry,棉织工坊|靛蓝染坊|珠宝工坊|檀香雕坊|乌兹钢作坊,Cotton Workshop|Indigo Dyehouse|Jewelry Workshop|Sandalwood Workshop|Wootz Steel Workshop,棉織工坊|靛藍染坊|珠寶工坊|檀香雕坊|烏茲鋼作坊,Taller de algodón|Tintorería de añil|Taller de joyería|Taller de sándalo|Taller de acero wootz,면직 공방|쪽빛 염색소|보석 공방|백단향 공방|우츠강 공방
+india,temple,毗湿奴神庙|湿婆神庙|莲花佛寺,Vishnu Mandir|Shiva Mandir|Lotus Vihara,毗溼奴神廟|溼婆神廟|蓮花佛寺,Mandir de Visnú|Mandir de Shiva|Vihara del Loto,비슈누 만디르|시바 만디르|연꽃 비하라
+india,barracks,{city}战象营|{city}王室卫营,{city} Elephant Barracks|{city} Royal Guard Barracks,{city}戰象營|{city}王室衛營,Cuartel de elefantes de {city}|Cuartel de la guardia real de {city},{city} 코끼리 병영|{city} 왕실 근위 병영
+india,docks,{city}河埠|{city}商船码头,{city} River Ghat|{city} Merchant Wharf,{city}河埠|{city}商船碼頭,Ghat fluvial de {city}|Muelle de mercaderes de {city},{city} 강 가트|{city} 상인 부두
+india,palace,{city}王公宫,{city} Maharaja Palace,{city}王公宮,Palacio del Maharajá de {city},{city} 마하라자 궁전
+india,modern_ward,莲花公寓|榕树住宅区|芒果花园|孔雀公寓|檀香庭院|菩提住宅区,Lotus Apartments|Banyan Estate|Mango Gardens|Peacock Apartments|Sandalwood Court|Bodhi Estate,蓮花公寓|榕樹住宅區|芒果花園|孔雀公寓|檀香庭院|菩提住宅區,Residencial Loto|Finca del Baniano|Jardines del Mango|Residencial Pavo Real|Patio del Sándalo|Finca del Bodhi,연꽃 아파트|반얀 저택|망고 정원|공작 아파트|백단향 안뜰|보리수 저택
+aztec,ward,羽蛇住区|黑曜石住区|玉米卡尔普利|玉石住区|美洲豹住区|鹰之卡尔普利|芦苇住区|可可卡尔普利,Feathered Serpent Quarter|Obsidian Quarter|Maize Calpulli|Jade Quarter|Jaguar Quarter|Eagle Calpulli|Reed Quarter|Cacao Calpulli,羽蛇住區|黑曜石住區|玉米卡爾普利|玉石住區|美洲豹住區|鷹之卡爾普利|蘆葦住區|可可卡爾普利,Distrito de la Serpiente Emplumada|Distrito de la Obsidiana|Calpulli del maíz|Distrito del Jade|Distrito del Jaguar|Calpulli del Águila|Distrito del Junco|Calpulli del cacao,깃털 달린 뱀 구역|흑요석 구역|옥수수 칼풀리|옥 구역|재규어 구역|독수리 칼풀리|갈대 구역|카카오 칼풀리
+aztec,civic,{city}议事宫|卡尔梅卡克学舍|公共粮仓|特尔波奇卡利学舍,{city} Council Palace|Calmecac School|Common Granary|Telpochcalli School,{city}議事宮|卡爾梅卡克學舍|公共糧倉|特爾波奇卡利學舍,Palacio del Consejo de {city}|Escuela Calmecac|Granero comunal|Escuela Telpochcalli,{city} 평의회 궁|칼메칵 학교|공동 곡창|텔포치칼리 학교
+aztec,market,可可提安吉斯|玉石集市|羽饰集市|玉米提安吉斯,Cacao Tianquiztli|Jade Market|Feather Market|Maize Tianquiztli,可可提安吉斯|玉石集市|羽飾集市|玉米提安吉斯,Tianquiztli del cacao|Mercado de jade|Mercado de plumas|Tianquiztli del maíz,카카오 티앙키스틀리|옥 시장|깃털 시장|옥수수 티앙키스틀리
+aztec,industry,黑曜石作坊|羽饰作坊|玉器工坊|彩陶作坊|棉织工坊,Obsidian Workshop|Featherwork House|Jade Workshop|Painted Pottery Workshop|Cotton Workshop,黑曜石作坊|羽飾作坊|玉器工坊|彩陶作坊|棉織工坊,Taller de obsidiana|Casa de plumaria|Taller de jade|Taller de cerámica pintada|Taller de algodón,흑요석 공방|깃털 공예소|옥 공방|채색 도기 공방|면직 공방
+aztec,temple,羽蛇神庙|雨神庙|太阳神庙,Feathered Serpent Temple|Rain Temple|Sun Temple,羽蛇神廟|雨神廟|太陽神廟,Templo de la Serpiente Emplumada|Templo de la Lluvia|Templo del Sol,깃털 달린 뱀 신전|비의 신전|태양 신전
+aztec,barracks,{city}鹰武士营|{city}豹武士营,{city} Eagle Warrior House|{city} Jaguar Warrior House,{city}鷹武士營|{city}豹武士營,Casa de los guerreros águila de {city}|Casa de los guerreros jaguar de {city},{city} 독수리 전사의 집|{city} 재규어 전사의 집
+aztec,docks,{city}独木舟埠|{city}湖岸码头,{city} Canoe Landing|{city} Lakeside Wharf,{city}獨木舟埠|{city}湖岸碼頭,Desembarcadero de canoas de {city}|Muelle del lago de {city},{city} 카누 선착장|{city} 호반 부두
+aztec,palace,{city}特拉托阿尼宫,{city} Tlatoani Palace,{city}特拉托阿尼宮,Palacio del Tlatoani de {city},{city} 틀라토아니 궁전
+aztec,modern_ward,玉石公寓|太阳住宅区|可可花园|美洲豹公寓|鹰之庭院|芦苇住宅区,Jade Apartments|Sun Estate|Cacao Gardens|Jaguar Apartments|Eagle Court|Reed Estate,玉石公寓|太陽住宅區|可可花園|美洲豹公寓|鷹之庭院|蘆葦住宅區,Residencial Jade|Finca del Sol|Jardines de Cacao|Residencial Jaguar|Patio del Águila|Finca del Junco,옥 아파트|태양 저택|카카오 정원|재규어 아파트|독수리 안뜰|갈대 저택
+nomad,ward,白狼营|乌兰艾里|青鹰营|长河艾里|白毡营|金帐住区|察罕营|牧马艾里,White Wolf Camp|Ulan Ail|Blue Eagle Camp|River Ail|White Felt Camp|Golden Tent Quarter|Chagan Camp|Horseherd Ail,白狼營|烏蘭艾裏|青鷹營|長河艾裏|白氈營|金帳住區|察罕營|牧馬艾裏,Campamento del Lobo Blanco|Ail Ulan|Campamento del Águila Azul|Ail del Río|Campamento del Fieltro Blanco|Distrito de la Tienda Dorada|Campamento Chagan|Ail de los Pastores de Caballos,흰 늑대 야영지|울란 아일|푸른 독수리 야영지|강 아일|흰 펠트 야영지|황금 천막 구역|차간 야영지|말치기 아일
+nomad,civic,议事大帐|书记帐|粮秣帐|使者驿帐,Council Tent|Scribes Tent|Provision Tent|Envoys Relay Tent,議事大帳|書記帳|糧秣帳|使者驛帳,Tienda del consejo|Tienda de los escribas|Tienda de provisiones|Tienda de relevo de enviados,회의 천막|서기 천막|보급 천막|사절 중계 천막
+nomad,market,马市|皮毛互市|驼队集市|羊毛互市,Horse Market|Fur Trading Ground|Caravan Market|Wool Trading Ground,馬市|皮毛互市|駝隊集市|羊毛互市,Mercado de caballos|Lonja de pieles|Mercado de caravanas|Lonja de lana,말 시장|모피 거래장|대상 시장|양모 거래장
+nomad,industry,毡制作坊|马具作坊|角弓作坊|皮革作坊|银饰作坊,Felt Workshop|Saddlery|Horn Bow Workshop|Leather Workshop|Silver Ornament Workshop,氈制作坊|馬具作坊|角弓作坊|皮革作坊|銀飾作坊,Taller de fieltro|Guarnicionería|Taller de arcos de cuerno|Taller de curtidos|Taller de adornos de plata,펠트 공방|안장 공방|뿔활 공방|가죽 공방|은 장신구 공방
+nomad,temple,腾格里祭帐|祖灵祭帐|白山祭场,Tengri Sacred Tent|Ancestor Spirit Tent|White Mountain Sanctuary,騰格裏祭帳|祖靈祭帳|白山祭場,Tienda sagrada de Tengri|Tienda de los espíritus ancestrales|Santuario de la Montaña Blanca,텡그리 신성 천막|조상령 천막|백산 성소
+nomad,barracks,{city}怯薛营|{city}骑兵营,{city} Keshig Camp|{city} Cavalry Camp,{city}怯薛營|{city}騎兵營,Campamento keshig de {city}|Campamento de caballería de {city},{city} 케식 야영지|{city} 기병 야영지
+nomad,docks,{city}渡马口|{city}皮筏渡口,{city} Horse Ford|{city} Hide Raft Ferry,{city}渡馬口|{city}皮筏渡口,Vado de los caballos de {city}|Transbordador de balsas de cuero de {city},{city} 말 여울|{city} 가죽배 나루
+nomad,palace,{city}汗帐,{city} Khans Ordo,{city}汗帳,Ordo del Kan de {city},{city} 칸의 오르도
+nomad,modern_ward,乌兰公寓|白狼住宅区|青鹰花园|察罕住宅区|牧马公寓|长河庭院,Ulan Apartments|White Wolf Estate|Blue Eagle Gardens|Chagan Estate|Horseherd Apartments|River Court,烏蘭公寓|白狼住宅區|青鷹花園|察罕住宅區|牧馬公寓|長河庭院,Residencial Ulan|Finca del Lobo Blanco|Jardines del Águila Azul|Finca Chagan|Residencial de los Pastores de Caballos|Patio del Río,울란 아파트|흰 늑대 저택|푸른 독수리 정원|차간 저택|말치기 아파트|강 안뜰
+woodland,ward,红枫氏族营|白桦长屋营|河狸氏族营|松林住区|鹤之氏族营|湖岸长屋营|熊之氏族营|野米住区,Red Maple Clan Camp|Birch Lodge Camp|Beaver Clan Camp|Pine Quarter|Crane Clan Camp|Lakeside Lodge Camp|Bear Clan Camp|Wild Rice Quarter,紅楓氏族營|白樺長屋營|河狸氏族營|松林住區|鶴之氏族營|湖岸長屋營|熊之氏族營|野米住區,Campamento del clan Arce Rojo|Campamento de la Cabaña del Abedul|Campamento del clan Castor|Distrito del Pino|Campamento del clan Grulla|Campamento de la Cabaña del Lago|Campamento del clan Oso|Distrito del Arroz Silvestre,단풍 씨족 야영지|자작나무 오두막 야영지|비버 씨족 야영지|소나무 구역|학 씨족 야영지|호반 오두막 야영지|곰 씨족 야영지|야생 쌀 구역
+woodland,civic,长屋议堂|氏族粮仓|传习长屋|公共熏屋,Council Lodge|Clan Granary|Teaching Lodge|Common Smokehouse,長屋議堂|氏族糧倉|傳習長屋|公共燻屋,Casa del consejo|Granero del clan|Casa de enseñanza|Ahumadero comunal,회의 오두막|씨족 곡창|교육 오두막|공동 훈제소
+woodland,market,湖岸集市|皮毛交换场|野米集市|松林交换场,Lakeside Market|Fur Trading Ground|Wild Rice Market|Pine Trading Ground,湖岸集市|皮毛交換場|野米集市|松林交換場,Mercado del Lago|Lonja de pieles|Mercado del arroz silvestre|Lonja del pino,호반 시장|모피 거래장|야생 쌀 시장|소나무 거래장
+woodland,industry,白桦舟工坊|皮工作坊|珠饰工坊|木雕工坊|编篮作坊,Birchbark Canoe Workshop|Hide Workshop|Beadwork Lodge|Woodcarving Workshop|Basket Workshop,白樺舟工坊|皮工作坊|珠飾工坊|木雕工坊|編籃作坊,Taller de canoas de corteza|Taller de pieles|Casa de abalorios|Taller de talla en madera|Taller de cestas,자작나무껍질 카누 공방|가죽 공방|구슬 세공 오두막|목조각 공방|바구니 공방
+woodland,temple,祭祀长屋|圣林祭场|祖灵小屋,Ceremonial Lodge|Sacred Grove|Ancestor Lodge,祭祀長屋|聖林祭場|祖靈小屋,Casa ceremonial|Bosque sagrado|Casa de los ancestros,의례 오두막|신성한 숲|조상 오두막
+woodland,barracks,{city}战士长屋|{city}猎手营,{city} Warrior Lodge|{city} Hunters Camp,{city}戰士長屋|{city}獵手營,Casa de los guerreros de {city}|Campamento de cazadores de {city},{city} 전사 오두막|{city} 사냥꾼 야영지
+woodland,docks,{city}独木舟埠|{city}湖岸渡口,{city} Canoe Landing|{city} Lakeside Ferry,{city}獨木舟埠|{city}湖岸渡口,Desembarcadero de canoas de {city}|Transbordador del lago de {city},{city} 카누 선착장|{city} 호반 나루터
+woodland,palace,{city}酋长议屋,{city} Chiefs Council Lodge,{city}酋長議屋,Casa del consejo de jefes de {city},{city} 족장 회의 오두막
+woodland,modern_ward,红枫公寓|白桦住宅区|湖岸花园|鹤之庭院|松林公寓|野米住宅区,Red Maple Apartments|Birch Estate|Lakeside Gardens|Crane Court|Pine Apartments|Wild Rice Estate,紅楓公寓|白樺住宅區|湖岸花園|鶴之庭院|松林公寓|野米住宅區,Residencial Arce Rojo|Finca del Abedul|Jardines del Lago|Patio de la Grulla|Residencial del Pino|Finca del Arroz Silvestre,단풍 아파트|자작나무 저택|호반 정원|학 안뜰|소나무 아파트|야생 쌀 저택
+Kosher,ward,橄榄街区|石榴街区|大卫街区|锡安住区|葡萄园区|会堂街区,Olive Quarter|Pomegranate Quarter|David Quarter|Zion Quarter|Vineyard Quarter|Synagogue Quarter,橄欖街區|石榴街區|大衛街區|錫安住區|葡萄園區|會堂街區,Distrito del Olivo|Distrito del Granado|Distrito de David|Distrito de Sión|Distrito de la Viña|Distrito de la Sinagoga,올리브 구역|석류 구역|다윗 구역|시온 구역|포도밭 구역|회당 구역
+Kosher,civic,{city}长老议堂|经学堂|公共粮仓,{city} Elders Council|Beit Midrash|Common Granary,{city}長老議堂|經學堂|公共糧倉,Consejo de ancianos de {city}|Beit Midrash|Granero comunal,{city} 장로 회의|베이트 미드라시|공동 곡창
+Kosher,market,橄榄集市|葡萄酒商铺|石榴集市,Olive Market|Wine Shops|Pomegranate Market,橄欖集市|葡萄酒商鋪|石榴集市,Mercado de aceitunas|Tiendas de vino|Mercado de granadas,올리브 시장|포도주 가게|석류 시장
+Kosher,industry,经卷抄写坊|银器工坊|织布作坊|橄榄油坊,Torah Scribes Workshop|Silver Workshop|Weaving Workshop|Olive Press,經卷抄寫坊|銀器工坊|織布作坊|橄欖油坊,Taller de escribas de la Torá|Taller de plata|Taller de tejeduría|Almazara,토라 필경사 공방|은 공방|직조 공방|올리브 압착소
+Kosher,temple,橄榄会堂|大卫会堂|锡安会堂,Olive Synagogue|David Synagogue|Zion Synagogue,橄欖會堂|大衛會堂|錫安會堂,Sinagoga del Olivo|Sinagoga de David|Sinagoga de Sión,올리브 회당|다윗 회당|시온 회당
+Kosher,barracks,{city}守卫营|{city}盾兵营,{city} Guard Barracks|{city} Shield Barracks,{city}守衛營|{city}盾兵營,Cuartel de la guardia de {city}|Cuartel de los escudos de {city},{city} 근위 병영|{city} 방패 병영
+Kosher,docks,{city}商船码头|{city}渡口,{city} Merchant Wharf|{city} Ferry,{city}商船碼頭|{city}渡口,Muelle de mercaderes de {city}|Transbordador de {city},{city} 상인 부두|{city} 나루터
+Kosher,palace,{city}王宫,{city} Royal Palace,{city}王宮,Palacio real de {city},{city} 왕궁
+Kosher,modern_ward,橄榄公寓|石榴花园|锡安住宅区|葡萄园公寓,Olive Apartments|Pomegranate Gardens|Zion Estate|Vineyard Apartments,橄欖公寓|石榴花園|錫安住宅區|葡萄園公寓,Residencial Olivo|Jardines del Granado|Finca de Sión|Residencial de la Viña,올리브 아파트|석류 정원|시온 저택|포도밭 아파트
+Frankish,ward,圣马丁区|百合街区|圣德尼区|王桥区|葡萄园区|圣雷米区,St Martin Quarter|Lily Quarter|St Denis Quarter|Kingsbridge Quarter|Vineyard Quarter|St Remy Quarter,聖馬丁區|百合街區|聖德尼區|王橋區|葡萄園區|聖雷米區,Distrito de San Martín|Distrito del Lirio|Distrito de San Dionisio|Distrito del Puente del Rey|Distrito de la Viña|Distrito de San Remigio,성 마르탱 구역|백합 구역|성 드니 구역|킹스브리지 구역|포도밭 구역|성 레미 구역
+Frankish,industry,高卢织坊|百合铁匠铺|葡萄酒作坊|圣马丁陶坊,Gallic Weaving House|Lily Smithy|Wine Workshop|St Martin Pottery,高盧織坊|百合鐵匠鋪|葡萄酒作坊|聖馬丁陶坊,Casa de tejidos gala|Herrería del Lirio|Taller de vino|Alfarería de San Martín,갈리아 직조소|백합 대장간|포도주 공방|성 마르탱 도기 공방
+Frankish,temple,圣马丁教堂|圣德尼修道院|圣雷米礼拜堂,St Martin Church|St Denis Abbey|St Remy Chapel,聖馬丁教堂|聖德尼修道院|聖雷米禮拜堂,Iglesia de San Martín|Abadía de San Dionisio|Capilla de San Remigio,성 마르탱 교회|성 드니 수도원|성 레미 예배당
+Germanic,ward,铁匠巷区|椴树街区|城堡街区|汉萨街区|橡木区|磨坊巷区,Schmiedegasse Quarter|Linden Quarter|Burg Quarter|Hanse Quarter|Oak Quarter|Mill Lane Quarter,鐵匠巷區|椴樹街區|城堡街區|漢薩街區|橡木區|磨坊巷區,Distrito Schmiedegasse|Distrito del Tilo|Distrito del Burgo|Distrito de la Hansa|Distrito del Roble|Distrito del Callejón del Molino,슈미데가세 구역|피나무 구역|성곽 구역|한자 구역|참나무 구역|방앗간 골목 구역
+Germanic,industry,汉萨铁匠铺|椴树酿坊|呢绒工坊|木刻工坊,Hanse Smithy|Linden Brewery|Wool Workshop|Woodcut Workshop,漢薩鐵匠鋪|椴樹釀坊|呢絨工坊|木刻工坊,Herrería de la Hansa|Cervecería del Tilo|Taller de lana|Taller de xilografía,한자 대장간|피나무 양조장|양모 공방|목판화 공방
+Germanic,temple,圣米迦勒教堂|圣乌尔里希修道院|圣彼得礼拜堂,St Michael Church|St Ulrich Abbey|St Peter Chapel,聖米迦勒教堂|聖烏爾裏希修道院|聖彼得禮拜堂,Iglesia de San Miguel|Abadía de San Ulrico|Capilla de San Pedro,성 미카엘 교회|성 울리히 수도원|성 베드로 예배당
+Slavonic,ward,白桦斯洛博达|铁匠斯洛博达|河湾波萨德|圣像街区|椴树波萨德|木堡街区,Birch Sloboda|Smiths Sloboda|River Posad|Icon Quarter|Linden Posad|Timber Fort Quarter,白樺斯洛博達|鐵匠斯洛博達|河灣波薩德|聖像街區|椴樹波薩德|木堡街區,Sloboda del Abedul|Sloboda de los Herreros|Posad del Río|Distrito de los Iconos|Posad del Tilo|Distrito del Fuerte de Madera,자작나무 슬로보다|대장장이 슬로보다|강변 포사드|이콘 구역|피나무 포사드|목책 요새 구역
+Slavonic,civic,{city}维彻议堂|{city}官署|公共粮仓,{city} Veche Hall|{city} Chancery|Public Granary,{city}維徹議堂|{city}官署|公共糧倉,Sala del Veche de {city}|Cancillería de {city}|Granero público,{city} 베체 회관|{city} 문서청|공공 곡창
+Slavonic,industry,圣像画坊|白桦铁匠铺|蜂蜜酒酿坊|木器工坊,Icon Workshop|Birch Smithy|Mead Brewery|Woodworking Shop,聖像畫坊|白樺鐵匠鋪|蜂蜜酒釀坊|木器工坊,Taller de iconos|Herrería del Abedul|Cervecería de hidromiel|Carpintería,이콘 공방|자작나무 대장간|벌꿀술 양조장|목공방
+Slavonic,temple,圣尼古拉教堂|金顶修道院|圣索菲亚教堂,St Nicholas Church|Golden Dome Monastery|St Sophia Church,聖尼古拉教堂|金頂修道院|聖索菲亞教堂,Iglesia de San Nicolás|Monasterio de la Cúpula Dorada|Iglesia de Santa Sofía,성 니콜라스 교회|황금 돔 수도원|성 소피아 교회
+ElfFancy,ward,银叶林居|星辉庭院|月泉住区|翡翠树庭|晨露林居|白鹿住区,Silverleaf Glade|Starlight Court|Moonspring Quarter|Emerald Bower|Dew Glade|White Stag Quarter,銀葉林居|星輝庭院|月泉住區|翡翠樹庭|晨露林居|白鹿住區,Claro Hoja de Plata|Patio Luz de Estrellas|Distrito Manantial de Luna|Enramada Esmeralda|Claro del Rocío|Distrito del Ciervo Blanco,은잎 숲속 빈터|별빛 안뜰|달샘 구역|에메랄드 정자|이슬 빈터|흰 사슴 구역
+ElfFancy,civic,{city}长老树庭|星辉学舍|月泉藏书阁,{city} Elder Bower|Starlight Academy|Moonspring Library,{city}長老樹庭|星輝學舍|月泉藏書閣,Enramada de los ancianos de {city}|Academia Luz de Estrellas|Biblioteca Manantial de Luna,{city} 원로 정자|별빛 학원|달샘 도서관
+ElfFancy,market,月泉市集|银叶商馆|星光集市,Moonspring Market|Silverleaf Trading House|Starlight Market,月泉市集|銀葉商館|星光集市,Mercado Manantial de Luna|Casa comercial Hoja de Plata|Mercado Luz de Estrellas,달샘 시장|은잎 상관|별빛 시장
+ElfFancy,industry,星银工坊|月纹织坊|翠木弓坊|琉光工坊,Starsilver Workshop|Moonweave Workshop|Greenwood Bowyer|Gleamglass Workshop,星銀工坊|月紋織坊|翠木弓坊|琉光工坊,Taller Plata Estelar|Taller Tejeluna|Arquero del Bosque Verde|Taller Vidrio Reluciente,별은 공방|달직조 공방|푸른숲 활 공방|광채유리 공방
+ElfFancy,temple,月泉圣所|星辉神殿|古树祭庭,Moonspring Sanctuary|Starlight Temple|Elder Tree Sanctuary,月泉聖所|星輝神殿|古樹祭庭,Santuario Manantial de Luna|Templo Luz de Estrellas|Santuario del Árbol Anciano,달샘 성소|별빛 신전|원로 나무 성소
+ElfFancy,barracks,{city}游侠营|{city}银弓卫所,{city} Ranger Lodge|{city} Silverbow Guardhouse,{city}遊俠營|{city}銀弓衛所,Casa de los guardabosques de {city}|Cuerpo de guardia Arco de Plata de {city},{city} 순찰대 오두막|{city} 은활 경비소
+ElfFancy,docks,{city}月泉渡口|{city}银叶舟埠,{city} Moonspring Ferry|{city} Silverleaf Landing,{city}月泉渡口|{city}銀葉舟埠,Transbordador Manantial de Luna de {city}|Desembarcadero Hoja de Plata de {city},{city} 달샘 나루|{city} 은잎 선착장
+ElfFancy,palace,{city}星冠殿,{city} Starcrown Palace,{city}星冠殿,Palacio Corona Estelar de {city},{city} 별관 궁전
+ElfFancy,modern_ward,银叶公寓|月泉花园|星辉住宅区|翡翠庭院,Silverleaf Apartments|Moonspring Gardens|Starlight Estate|Emerald Court,銀葉公寓|月泉花園|星輝住宅區|翡翠庭院,Residencial Hoja de Plata|Jardines Manantial de Luna|Finca Luz de Estrellas|Patio Esmeralda,은잎 아파트|달샘 정원|별빛 저택|에메랄드 안뜰
+Emperor,ward,金鹰区|紫袍区|帝冠区|禁卫区|凯旋区|紫宸住区,Golden Eagle Quarter|Purple Robe Quarter|Imperial Crown Quarter|Guard Quarter|Triumph Quarter|Purple Palace Quarter,金鷹區|紫袍區|帝冠區|禁衛區|凱旋區|紫宸住區,Distrito del Águila Dorada|Distrito de la Túnica Púrpura|Distrito de la Corona Imperial|Distrito de la Guardia|Distrito del Triunfo|Distrito del Palacio Púrpura,황금 독수리 구역|자줏빛 예복 구역|제관 구역|근위 구역|개선 구역|자줏빛 궁전 구역
+Emperor,civic,{city}帝国官署|{city}枢密院|帝国学馆,{city} Imperial Chancery|{city} Privy Council|Imperial Academy,{city}帝國官署|{city}樞密院|帝國學館,Cancillería imperial de {city}|Consejo privado de {city}|Academia imperial,{city} 황실 문서청|{city} 추밀원|제국 학술원
+Emperor,temple,帝国圣堂|金鹰圣殿|紫冠礼拜堂,Imperial Cathedral|Golden Eagle Sanctuary|Purple Crown Chapel,帝國聖堂|金鷹聖殿|紫冠禮拜堂,Catedral imperial|Santuario del Águila Dorada|Capilla de la Corona Púrpura,황제 대성당|황금 독수리 성소|자줏빛 왕관 예배당
+Emperor,palace,{city}帝宫,{city} Imperial Palace,{city}帝宮,Palacio imperial de {city},{city} 황궁
+Corporate,ward,职员住宅区|商社住区|交易所街区|仓储区|总部住区|工商业街区,Clerks Estate|Company Quarter|Exchange Quarter|Warehouse Quarter|Headquarters Estate|Commerce Quarter,職員住宅區|商社住區|交易所街區|倉儲區|總部住區|工商業街區,Finca de los escribientes|Distrito de la Compañía|Distrito de la Bolsa|Distrito de los almacenes|Finca de la sede central|Distrito comercial,서기관 저택|회사 구역|거래소 구역|창고 구역|본사 저택|상업 구역
+Corporate,civic,{city}董事会馆|商事仲裁所|商业学馆,{city} Board Hall|Commercial Arbitration Hall|Commercial Academy,{city}董事會館|商事仲裁所|商業學館,Sala de la Junta de {city}|Sala de arbitraje comercial|Academia de comercio,{city} 이사회관|상사 중재소|상업 학교
+Corporate,market,商社交易所|中央商场|联合商馆,Company Exchange|Central Store|Union Trading House,商社交易所|中央商場|聯合商館,Bolsa de la Compañía|Almacén central|Casa comercial de la Unión,회사 거래소|중앙 상점|연합 상관
+Corporate,industry,联合工坊|商社制造所|精工制造所,Union Workshop|Company Manufactury|Precision Manufactury,聯合工坊|商社制造所|精工制造所,Taller de la Unión|Manufactura de la Compañía|Manufactura de precisión,연합 공방|회사 매뉴팩처|정밀 매뉴팩처
+Corporate,temple,商社礼拜堂|职员祈祷所|中央礼拜堂,Company Chapel|Workers Prayer House|Central Chapel,商社禮拜堂|職員祈禱所|中央禮拜堂,Capilla de la Compañía|Casa de oración de los obreros|Capilla central,회사 예배당|노동자 기도소|중앙 예배당
+Corporate,barracks,{city}商社警备队|{city}护商队营房,{city} Company Guardhouse|{city} Trade Escort Barracks,{city}商社警備隊|{city}護商隊營房,Cuerpo de guardia de la Compañía de {city}|Cuartel de escolta comercial de {city},{city} 회사 경비소|{city} 상단 호위 병영
+Corporate,docks,{city}货运码头|{city}商社船埠,{city} Cargo Wharf|{city} Company Landing,{city}貨運碼頭|{city}商社船埠,Muelle de carga de {city}|Desembarcadero de la Compañía de {city},{city} 화물 부두|{city} 회사 선착장
+Corporate,palace,{city}商社总部,{city} Company Headquarters,{city}商社總部,Sede de la Compañía de {city},{city} 회사 본부
+Corporate,modern_ward,职员公寓|总部住宅区|商社花园|联合住宅区,Staff Apartments|Headquarters Estate|Company Gardens|Union Estate,職員公寓|總部住宅區|商社花園|聯合住宅區,Residencial del Personal|Finca de la Sede central|Jardines de la Compañía|Finca de la Unión,직원 아파트|본사 저택|회사 정원|연합 저택
+Frankish,modern_ward,百合公寓|圣马丁花园|王桥住宅区|葡萄园公寓,Lily Apartments|St Martin Gardens|Kingsbridge Estate|Vineyard Apartments,百合公寓|聖馬丁花園|王橋住宅區|葡萄園公寓,Residencial Lirio|Jardines de San Martín|Finca del Puente del Rey|Residencial de la Viña,백합 아파트|성 마르탱 정원|킹스브리지 저택|포도밭 아파트
+Germanic,modern_ward,椴树公寓|橡木住宅区|汉萨花园|城堡公寓,Linden Apartments|Oak Estate|Hanse Gardens|Burg Apartments,椴樹公寓|橡木住宅區|漢薩花園|城堡公寓,Residencial Tilo|Finca del Roble|Jardines de la Hansa|Residencial del Burgo,피나무 아파트|참나무 저택|한자 정원|성곽 아파트
+Slavonic,modern_ward,白桦公寓|河湾住宅区|金顶庭院|椴树花园,Birch Apartments|River Estate|Golden Dome Court|Linden Gardens,白樺公寓|河灣住宅區|金頂庭院|椴樹花園,Residencial Abedul|Finca del Río|Patio de la Cúpula Dorada|Jardines del Tilo,자작나무 아파트|강변 저택|황금 돔 안뜰|피나무 정원
+Emperor,modern_ward,金鹰公寓|帝冠住宅区|凯旋花园|紫袍庭院,Golden Eagle Apartments|Imperial Crown Estate|Triumph Gardens|Purple Robe Court,金鷹公寓|帝冠住宅區|凱旋花園|紫袍庭院,Residencial Águila Dorada|Finca de la Corona Imperial|Jardines del Triunfo|Patio de la Túnica Púrpura,황금 독수리 아파트|제관 저택|개선 정원|자줏빛 예복 안뜰
+common,heritage,{city}故宫|{city}旧宫,{city} Old Palace|{city} Palace Museum,{city}故宮|{city}舊宮,Palacio viejo de {city}|Museo del Palacio de {city},{city} 옛 궁전|{city} 고궁 박물관
+huaxia,heritage,{city}故宫|{city}故宫博物院,{city} Forbidden City|{city} Palace Museum,{city}故宮|{city}故宮博物院,Ciudad Prohibida de {city}|Museo del Palacio de {city},{city} 자금성|{city} 고궁 박물원
+western,heritage,{city}旧王宫,{city} Old Royal Palace,{city}舊王宮,Palacio real viejo de {city},{city} 옛 왕궁
+roma,heritage,{city}旧皇宫,{city} Old Palatium,{city}舊皇宮,Palatium viejo de {city},{city} 옛 팔라티움
+japan,heritage,{city}御所旧址,{city} Old Gosho,{city}御所舊址,Gosho viejo de {city},{city} 옛 고쇼
+common,government,{city}政府大楼|{city}国会大厦,{city} Government House|{city} Parliament,{city}政府大樓|{city}國會大廈,Casa de Gobierno de {city}|Parlamento de {city},{city} 정부 청사|{city} 의회
+Aosong,government,{city}元老院大楼,{city} Senate House,{city}元老院大樓,Casa del Senado de {city},{city} 원로원 회관
+common,garden,{city}花园|{city}御苑,{city} Gardens|{city} Pleasure Garden,{city}花園|{city}御苑,Jardines de {city}|Jardín de recreo de {city},{city} 정원|{city} 유원
+huaxia,garden,{city}园|{city}别苑|{city}山庄,{city} Garden|{city} Villa Garden|{city} Mountain Retreat,{city}園|{city}別苑|{city}山莊,Jardín de {city}|Jardín de la villa de {city}|Retiro de montaña de {city},{city} 정원|{city} 별장 정원|{city} 산중 별서
+japan,garden,{city}庭园|{city}回游园,{city} Teien|{city} Stroll Garden,{city}庭園|{city}回遊園,Teien de {city}|Jardín de paseo de {city},{city} 일본 정원|{city} 회유식 정원
+persia,garden,{city}四分园|{city}天堂园,{city} Charbagh|{city} Paradise Garden,{city}四分園|{city}天堂園,Charbagh de {city}|Jardín del Paraíso de {city},{city} 차르바그|{city} 낙원 정원
+arab,garden,{city}四分园|{city}天堂园,{city} Charbagh|{city} Paradise Garden,{city}四分園|{city}天堂園,Charbagh de {city}|Jardín del Paraíso de {city},{city} 차르바그|{city} 낙원 정원
+india,garden,{city}四分园|{city}莫卧儿园,{city} Charbagh|{city} Mughal Garden,{city}四分園|{city}莫臥兒園,Charbagh de {city}|Jardín mogol de {city},{city} 차르바그|{city} 무굴 정원
+common,hilltemple,{city}山祠|{city}山上圣祠,{city} Hill Shrine|{city} Hilltop Sanctuary,{city}山祠|{city}山上聖祠,Santuario de la colina de {city}|Santuario de la cima de {city},{city} 언덕 신사|{city} 언덕 위 성소
+huaxia,hilltemple,{city}山寺|{city}塔寺,{city} Hill Temple|{city} Pagoda Temple,{city}山寺|{city}塔寺,Templo de la colina de {city}|Templo de la pagoda de {city},{city} 언덕 사찰|{city} 탑사
+japan,hilltemple,{city}山寺|{city}五重塔,{city} Yamadera|{city} Five-Storey Pagoda,{city}山寺|{city}五重塔,Yamadera de {city}|Pagoda de cinco pisos de {city},{city} 야마데라|{city} 오층탑
+india,hilltemple,{city}山寺|{city}窣堵波,{city} Hill Temple|{city} Stupa,{city}山寺|{city}窣堵波,Templo de la colina de {city}|Estupa de {city},{city} 언덕 사찰|{city} 스투파
+western,hilltemple,{city}修道院|{city}山上修院,{city} Abbey|{city} Priory,{city}修道院|{city}山上修院,Abadía de {city}|Priorato de {city},{city} 수도원|{city} 소수도원
+roma,hilltemple,{city}修道院|{city}山上修院,{city} Abbey|{city} Priory,{city}修道院|{city}山上修院,Abadía de {city}|Priorato de {city},{city} 수도원|{city} 소수도원
+viking,hilltemple,{city}修道院|{city}山上教堂,{city} Abbey|{city} Hill Church,{city}修道院|{city}山上教堂,Abadía de {city}|Iglesia de la Colina de {city},{city} 수도원|{city} 언덕 교회
+common,park,{city}公园|{city}中央公园|人民公园|湖滨公园,{city} Park|{city} Central Park|People's Park|Lakeside Park,{city}公園|{city}中央公園|人民公園|湖濱公園,Parque de {city}|Parque Central de {city}|Parque del Pueblo|Parque del Lago,{city} 공원|{city} 중앙 공원|인민 공원|호반 공원
+common,stadium,{city}体育场|{city}奥林匹克体育场,{city} Stadium|{city} Olympic Stadium,{city}體育場|{city}奧林匹克體育場,Estadio de {city}|Estadio Olímpico de {city},{city} 경기장|{city} 올림픽 경기장
+common,tvtower,{city}电视塔|{city}广播电视塔,{city} TV Tower|{city} Broadcasting Tower,{city}電視塔|{city}廣播電視塔,Torre de TV de {city}|Torre de radiodifusión de {city},{city} 텔레비전 탑|{city} 방송탑
+common,monument,{city}纪念碑广场|英雄纪念碑,{city} Memorial Square|Heroes' Monument,{city}紀念碑廣場|英雄紀念碑,Plaza Conmemorativa de {city}|Monumento a los Héroes,{city} 기념 광장|영웅 기념비
+common,airport,{city}国际机场|{city}机场,{city} International Airport|{city} Airport,{city}國際機場|{city}機場,Aeropuerto internacional de {city}|Aeropuerto de {city},{city} 국제공항|{city} 공항
+common,golf,{city}高尔夫球场|{city}乡村俱乐部,{city} Golf Club|{city} Country Club,{city}高爾夫球場|{city}鄉村俱樂部,Club de golf de {city}|Club campestre de {city},{city} 골프 클럽|{city} 컨트리클럽

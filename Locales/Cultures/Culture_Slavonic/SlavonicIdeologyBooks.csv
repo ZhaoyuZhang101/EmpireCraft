@@ -1,17 +1,17 @@
-key,cz,en,ch
-Any_Slavonic_1,{0}与时代,{0} and the Age,{0}與時代
-Any_Slavonic_2,致{2}工人的信,A Letter to the Workers of {2},致{2}工人的信
-Any_Slavonic_3,{2}火花报,The {2} Iskra,{2}火花報
-Any_Slavonic_4,{0}地下刊物,An Underground {0} Leaflet,{0}地下刊物
-Any_Slavonic_5,{1}札记,The Notes of {1},{1}札記
-Any_Slavonic_6,{0}与村社,{0} and the Village Commune,{0}與村社
-Any_Slavonic_7,{0}与土地,{0} and the Land,{0}與土地
-Any_Slavonic_8,{2}的冬天,Winter in {2},{2}的冬天
-Any_Slavonic_9,谁之罪？——一个{0}者的追问,Who Is to Blame? A {0} Inquiry,誰之罪？——一個{0}者的追問
-Any_Slavonic_10,{0}与人民,{0} and the People,{0}與人民
-Any_Slavonic_11,{0}者的流放,The Exile of a {0} Believer,{0}者的流放
-Any_Slavonic_12,{0}与知识分子,{0} and the Intelligentsia,{0}與知識分子
-Communism_Slavonic_1,星星之火,From a Spark,星星之火
-Communism_Slavonic_2,土地与工厂,Land and Factory,土地與工廠
-Anarchism_Slavonic_1,国家与无政府,Statehood and Anarchy,國家與無政府
-Conservatism_Slavonic_1,东正、君主与民族,Orthodoxy Autocracy Nationality,東正、君主與民族
+key,cz,en,ch,es,ko
+Any_Slavonic_1,{0}与时代,{0} and the Age,{0}與時代,{0} y la época,{0}·시대
+Any_Slavonic_2,致{2}工人的信,A Letter to the Workers of {2},致{2}工人的信,Una carta a los trabajadores de {2},{2}의 노동자에게 보내는 편지
+Any_Slavonic_3,{2}火花报,The {2} Iskra,{2}火花報,La Iskra de {2},{2} 이스크라
+Any_Slavonic_4,{0}地下刊物,An Underground {0} Leaflet,{0}地下刊物,Un panfleto clandestino de {0},지하 {0} 유인물
+Any_Slavonic_5,{1}札记,The Notes of {1},{1}札記,Las notas de {1},{1}의 수기
+Any_Slavonic_6,{0}与村社,{0} and the Village Commune,{0}與村社,{0} y la comuna aldeana,{0}·마을 공동체
+Any_Slavonic_7,{0}与土地,{0} and the Land,{0}與土地,{0} y la tierra,{0}·땅
+Any_Slavonic_8,{2}的冬天,Winter in {2},{2}的冬天,Invierno en {2},{2}의 겨울
+Any_Slavonic_9,谁之罪？——一个{0}者的追问,Who Is to Blame? A {0} Inquiry,誰之罪？——一個{0}者的追問,¿De quién es la culpa? Una indagación de {0},누구의 죄인가 {0} 탐구
+Any_Slavonic_10,{0}与人民,{0} and the People,{0}與人民,{0} y el pueblo,{0}·민중
+Any_Slavonic_11,{0}者的流放,The Exile of a {0} Believer,{0}者的流放,El exilio de un creyente de {0},{0} 신자의 유배
+Any_Slavonic_12,{0}与知识分子,{0} and the Intelligentsia,{0}與知識分子,{0} y la intelectualidad,{0}·지식인
+Communism_Slavonic_1,星星之火,From a Spark,星星之火,De una chispa,불꽃 하나에서
+Communism_Slavonic_2,土地与工厂,Land and Factory,土地與工廠,Tierra y fábrica,토지와 공장
+Anarchism_Slavonic_1,国家与无政府,Statehood and Anarchy,國家與無政府,Estatismo y anarquía,국가와 무정부
+Conservatism_Slavonic_1,东正、君主与民族,Orthodoxy Autocracy Nationality,東正、君主與民族,Ortodoxia; autocracia; nacionalidad,정교 전제 민족

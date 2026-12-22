@@ -1,5 +1,5 @@
-key,cz,en,ch
-youmu_yurt_village_suffix_1,营,_Camp,營
-youmu_yurt_village_suffix_2,帐,_Tents,帳
-youmu_yurt_village_suffix_3,艾里,_Ail,艾里
-youmu_yurt_village_suffix_4,营子,_Yurts,營子
+key,cz,en,ch,es,ko
+youmu_yurt_village_suffix_1,营,_Camp,營,_Campamento,영
+youmu_yurt_village_suffix_2,帐,_Tents,帳,_Tiendas,장
+youmu_yurt_village_suffix_3,艾里,_Ail,艾里,_Aíl,애리
+youmu_yurt_village_suffix_4,营子,_Yurts,營子,_Yurtas,영자

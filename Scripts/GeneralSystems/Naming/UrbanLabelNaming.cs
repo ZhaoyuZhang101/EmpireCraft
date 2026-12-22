@@ -17,7 +17,7 @@ public static class UrbanLabelNaming
     public static Names For(City city)
     {
         string language = OverallHelperFunc.ContentLanguage(LocalizedTextManager.instance?.language ?? "cz");
-        Load(language);
+        Load(OverallHelperFunc.WordColumn(LocalizedTextManager.instance?.language ?? "cz"), language);
         string culture = CultureService.GetMainCulture(city, initialize: false);
         if (string.IsNullOrEmpty(culture) && city?.kingdom != null)
             culture = CultureService.GetRealmCulture(city.kingdom);
@@ -36,7 +36,7 @@ public static class UrbanLabelNaming
         }
 
         // 改名、文化同化或切换界面语言时，即使建筑布局没变也要重排标注。
-        public string Key => _culture + "\n" + _family + "\n" + _language + "\n" + _city;
+        public string Key => _culture + "\n" + _family + "\n" + _language + "\n" + OverallHelperFunc.WordColumn() + "\n" + _city;
 
         public string Residence(bool modern, long seed) => Name(modern ? "modern_ward" : "ward", seed);
 
@@ -61,7 +61,7 @@ public static class UrbanLabelNaming
 
         private string Name(string kind, long seed)
         {
-            Load(_language);
+            Load(OverallHelperFunc.WordColumn(LocalizedTextManager.instance?.language ?? "cz"), _language);
             // 个别文化可覆盖其建筑家族的词库(例如犹太文化的会堂，不能借用阿拉伯清真寺)。
             if (!Pools.TryGetValue(_culture + "/" + kind, out string[] pool) &&
                 !Pools.TryGetValue(_family + "/" + kind, out pool) &&
@@ -77,10 +77,11 @@ public static class UrbanLabelNaming
     }
 
     // family,kind,cz,en,ch；同格内以 | 分隔。空语言列依次退回英文、简体。
-    private static void Load(string language)
+    // column：先读的一栏(韩语读韩语栏)；language：内容语言，那一栏空着再退回它、英文、简体
+    private static void Load(string column, string language)
     {
-        if (_language == language) return;
-        _language = language;
+        if (_language == column) return;
+        _language = column;
         Pools.Clear();
         string path = Path.Combine(ModClass._declare.FolderPath, "Locales", "Cultures", "UrbanLabels", "Labels.csv");
         try
@@ -88,7 +89,7 @@ public static class UrbanLabelNaming
             string[] lines = File.ReadAllLines(path);
             if (lines.Length == 0) return;
             string[] header = lines[0].Split(',');
-            int[] columns = new[] { Array.IndexOf(header, language), Array.IndexOf(header, "en"), Array.IndexOf(header, "cz") }
+            int[] columns = new[] { Array.IndexOf(header, column), Array.IndexOf(header, language), Array.IndexOf(header, "en"), Array.IndexOf(header, "cz") }
                 .Where(index => index >= 2).Distinct().ToArray();
             foreach (string line in lines.Skip(1))
             {

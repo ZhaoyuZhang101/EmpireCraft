@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_japan_mathbook_1,和算,Native Mathematics,和算
-book_japan_mathbook_2,发微算法,Subtle Methods of Reckoning,發微算法
-book_japan_mathbook_3,算额集,Temple Geometry Tablets,算額集
-book_japan_mathbook_4,$city$历书,Almanac of $city$,$city$曆書
-book_japan_mathbook_5,圆理,Principles of the Circle,圓理
-book_japan_mathbook_6,算法少女,The Girl Who Computed,算法少女
+key,cz,en,ch,es,ko
+book_japan_mathbook_1,和算,Native Mathematics,和算,Matemática autóctona,고유 수학
+book_japan_mathbook_2,发微算法,Subtle Methods of Reckoning,發微算法,Métodos sutiles de cómputo,미묘한 산법
+book_japan_mathbook_3,算额集,Temple Geometry Tablets,算額集,Tablillas de geometría del templo,신전 기하 석판
+book_japan_mathbook_4,$city$历书,Almanac of $city$,$city$曆書,Almanaque de $city$,$city$의 역서
+book_japan_mathbook_5,圆理,Principles of the Circle,圓理,Principios del círculo,원의 원리
+book_japan_mathbook_6,算法少女,The Girl Who Computed,算法少女,La muchacha que calculaba,계산하는 소녀

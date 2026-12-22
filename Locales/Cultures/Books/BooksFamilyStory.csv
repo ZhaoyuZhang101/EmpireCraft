@@ -1,7 +1,7 @@
-key,cz,en,ch
-book_default_family_story_1,$clan$家事,Tales of the $clan$,$clan$家事
-book_default_family_story_2,炉边往事,Stories by the Hearth,爐邊往事
-book_default_family_story_3,祖屋记,The Old House,祖屋記
-book_default_family_story_4,三代人,Three Generations,三代人
-book_default_family_story_5,家书,Letters Home,家書
-book_default_family_story_6,$city$人家,A Family of $city$,$city$人家
+key,cz,en,ch,es,ko
+book_default_family_story_1,$clan$家事,Tales of the $clan$,$clan$家事,Cuentos del clan $clan$,$clan$의 이야기
+book_default_family_story_2,炉边往事,Stories by the Hearth,爐邊往事,Historias junto al hogar,화롯가 이야기
+book_default_family_story_3,祖屋记,The Old House,祖屋記,La casa vieja,오래된 집
+book_default_family_story_4,三代人,Three Generations,三代人,Tres generaciones,삼대
+book_default_family_story_5,家书,Letters Home,家書,Cartas al hogar,고향에 보내는 편지
+book_default_family_story_6,$city$人家,A Family of $city$,$city$人家,Una familia de $city$,$city$의 한 가족
