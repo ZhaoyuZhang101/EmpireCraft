@@ -210,7 +210,7 @@ public static class FrameProfiler
             listed++;
             SpikeDetail.Append($"{pair.Key} {ms:0.0}，");
         }
-        // 嵌套计时(年度扫描在城市钩子内)会重复累计，这里只取下界
+        // 嵌套计时(各项年度扫描在"后台·年度扫描"内)会重复累计，这里只取下界
         double outside = System.Math.Max(0d, frameMs - accounted);
         SpikeDetail.Append(listed == 0 ? $"模组计时段合计 <1 ms，几乎全部在计时段外(原版或 GC)"
             : $"计时段外约 {outside:0.0} ms");

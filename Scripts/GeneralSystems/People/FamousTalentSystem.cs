@@ -369,7 +369,7 @@ public static class FamousTalentSystem
 
     #region 每年
 
-    // 每年一次(CityPatch 的全世界年度扫描挂着)：名臣记政绩、候选衰减、成名与晋档、清理
+    // 每年一次(全世界的年度扫描挂着，见 WorldYearlyScans)：名臣记政绩、候选衰减、成名与晋档、清理
     public static void TryYearlyScan()
     {
         if (World.world == null || ModClass.EMPIRE_MANAGER == null) return;

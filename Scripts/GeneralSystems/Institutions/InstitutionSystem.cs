@@ -856,7 +856,7 @@ public static partial class InstitutionSystem
     }
 
     // 世界级的接触/吸收结算一年一次。以前由当年第一个更新的帝国顺带触发，没有帝国的年份(部落时代、天下大乱)
-    // 就不结算；现在登记在城市钩子的年度扫描里(见 CityPatch.WorldYearlyScans"制度接触")，有没有帝国都照常结算
+    // 就不结算；现在登记在全世界的年度扫描里(见 WorldYearlyScans"制度接触")，有没有帝国都照常结算
     public static void TryYearlyWorldPass()
     {
         if (World.world == null || ModClass.IS_CLEAR) return;

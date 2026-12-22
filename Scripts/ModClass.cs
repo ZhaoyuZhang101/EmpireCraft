@@ -176,6 +176,8 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         {
             EmpireCraft.Scripts.HelperFunc.SimulationFrameBudget.BeginFrame();
             using var normalWork = EmpireCraft.Scripts.HelperFunc.SimulationFrameBudget.Measure();
+            // 全世界的年度扫描(以前挂在第一座城的更新里，见 WorldYearlyScans)：排在别的后台活前头，跑重了的那一帧后面的低档先让
+            using (FrameProfiler.Measure("后台·年度扫描")) EmpireCraft.Scripts.GeneralSystems.WorldYearlyScans.Tick();
             DecisionSystem.Tick();
             // 战略调度暂停时也要走(剧本进世界后的安排，见 WorldMapScenario.TickAfterLoad)：不进队列
             EmpireCraftStrategicScheduler.Tick();
@@ -192,6 +194,7 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         using var frameWork = EmpireCraft.Scripts.HelperFunc.SimulationFrameBudget.Measure();
         // 军团战线排最前：行军每帧都要走，月度结算自带每帧 3 毫秒的切片；不进队列，但时间记进共享预算，后面的低档会让
         using (FrameProfiler.Measure("后台·军团战线")) EmpireCraft.Scripts.GeneralSystems.CorpsSystem.Update();
+        using (FrameProfiler.Measure("后台·年度扫描")) EmpireCraft.Scripts.GeneralSystems.WorldYearlyScans.Tick();
         DecisionSystem.Tick();
         EmpireCraft.Scripts.HelperFunc.FrameJobs.Run("后台·战略调度", EmpireCraft.Scripts.HelperFunc.FrameJobs.Priority.High,
             EmpireCraftStrategicScheduler.Tick);

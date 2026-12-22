@@ -263,7 +263,7 @@ public static class LegacyInstitutionSystem
 
     #region 年度：新文化追上了、或帝国之制够了，就改行新制
 
-    // 登记在城市钩子的年度扫描里(见 CityPatch.WorldYearlyScans"旧制")；只看存着制度文化的国家
+    // 登记在全世界的年度扫描里(见 WorldYearlyScans"旧制")；只看存着制度文化的国家
     public static void TryYearlyScan()
     {
         if (World.world?.kingdoms == null || ModClass.IS_CLEAR) return;

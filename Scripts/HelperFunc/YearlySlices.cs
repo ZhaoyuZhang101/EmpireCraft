@@ -12,7 +12,8 @@ namespace EmpireCraft.Scripts.HelperFunc;
 //   · 每段(step)只做一小块，返回"还有没有"；推进途中各国各城可能灭亡易主，各段自己做存活判断；
 //   · 换了世界(读档时各系统的 ResetWorldState 也会 Cancel)就作废没做完的；
 //   · 独立核心(EC_SERVER)照旧到期一次做完；
-//   · selfPumped：由所属系统自己每帧调 Pump，PumpAll 不管。PumpAll 在原版逐城更新的途中跑，会建国、亡国、整国易主的活不能放在那里做。
+//   · selfPumped：由所属系统自己每帧调 Pump，PumpAll 不管。PumpAll 以前在原版逐城更新的途中跑，会建国、亡国、整国易主的活当时都改成了自己推
+//     (现在 PumpAll 由 WorldYearlyScans 在模组每帧的入口调，不在逐城更新里了)。
 public sealed class YearlySlices
 {
     // 所有分帧年度扫描每帧共用的预算(毫秒)
@@ -141,7 +142,7 @@ public sealed class YearlySlices
 
     private static double Elapsed(long start) => (Stopwatch.GetTimestamp() - start) * 1000d / Stopwatch.Frequency;
 
-    // 每帧调一次(CityPatch.RunWorldYearlyScans)：推进所有做到一半的年度扫描
+    // 每帧调一次(WorldYearlyScans.Tick)：推进所有做到一半的年度扫描
     public static void PumpAll()
     {
         for (int i = 0; i < All.Count; i++)

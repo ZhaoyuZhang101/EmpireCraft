@@ -157,7 +157,7 @@ public static class NameCultureRepair
         return true;
     }
 
-    // 年度扫描(CityPatch.WorldYearlyScans)
+    // 年度扫描(WorldYearlyScans)
     public static void TryYearlyScan()
     {
         if (World.world?.kingdoms == null || ModClass.IS_CLEAR) return;

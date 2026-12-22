@@ -1370,79 +1370,10 @@ public class CityPatch : GamePatch
     }
 
 
-    // 全世界的年度扫描：以前挂在每座城的更新里，第一座城一到期就七个一起跑，叠成大顿挫。
-    // 现在每帧只轮到其中一个(各扫描自己仍按"一年一次"判断是否到期)，到期的扫描最多晚几帧执行
-    // 名字与扫描写在一起(以前分两张表，加扫描漏加名字就错位越界)
-    private static readonly (string label, Action scan)[] WorldYearlyScans =
-    {
-        ("年度扫描·宗族分支", ClanBranchSystem.TryYearlyScan),
-        ("年度扫描·兼属", DeJureShareSystem.TryYearlyScan),
-        ("年度扫描·荒漠冻土", BarrenLandSystem.TryMonthlyScan),
-        ("年度扫描·理念传播", IdeologySpreadSystem.TryYearlyScan),
-        ("年度扫描·科技", TechnologySystem.TryYearlyScan),
-        ("年度扫描·制度漂移", InstitutionSystem.TryYearlyCultureDrift),
-        ("年度扫描·苛政", HarshRuleSystem.TryYearlyKingdomScan),
-        ("年度扫描·核威慑", EmpireCraft.Scripts.Compatibility.NuclearDoctrineSystem.TryYearlyScan),
-        ("年度扫描·文化近代化", CultureModernizationSystem.TryYearlyRealmTransitionScan),
-        ("年度扫描·失都改称", CapitalLossNamingSystem.TryYearlyScan),
-        ("年度扫描·战后分配", WartimeCustodySystem.TryMonthlyScan),
-        ("年度扫描·羁縻边防", JimiSystem.TryMonthlyScan),
-        ("年度扫描·行政区划界", InternalBoundarySystem.TryYearlyScan),
-        ("年度扫描·法理亲疏", TitleAffinitySystem.TryYearlyScan),
-        ("年度扫描·国债", StateDebtSystem.TryMonthlyScan),
-        ("年度扫描·还于旧都", CoreCapitalRestorationSystem.TryMonthlyScan),
-        ("年度扫描·战争赔款", WarReparationsSystem.TryMonthlyScan),
-        ("年度扫描·海上商路", TradeRouteSystem.TryMonthlyScan),
-        ("年度扫描·附庸描边", VassalColorService.TickReassert),
-        ("年度扫描·封建贡赋", FeudalVassalService.TryYearlyTribute),
-        ("年度扫描·名将名臣", FamousTalentSystem.TryYearlyScan),
-        ("年度扫描·和亲互市", FrontierRelations.TryYearlyScan),
-        ("年度扫描·兼领称号", CoTitleSystem.TryYearlyScan),
-        ("年度扫描·都督", CommandAreaSystem.TryYearlyScan),
-        ("年度扫描·边镇", BorderPostSystem.TryYearlyScan),
-        ("年度扫描·宗教", ReligiousTension.TryYearlyScan),
-        // 原版写书、新文化、文化分裂、宗教分裂、新语言、新宗教、宗教仪式这几项谋划改按国家年结触发(见 KingdomIdentityEvents)
-        ("年度扫描·国家文教", KingdomIdentityEvents.TryYearlyScan),
-        ("年度扫描·大国通好", GreatPowerDiplomacy.TryYearlyScan),
-        ("年度扫描·世界格局", WorldOrderSystem.TryYearlyScan),
-        ("年度扫描·近代外交", ModernDiplomacySystem.TryMonthlyScan),
-        ("年度扫描·制度接触", InstitutionSystem.TryYearlyWorldPass),
-        ("年度扫描·制度·王国", InstitutionSystem.TryYearlyKingdomScan),
-        ("年度扫描·教廷诊断", PapacySystem.TryYearlyDiagnose),
-        ("年度扫描·旧制", LegacyInstitutionSystem.TryYearlyScan),
-        ("年度扫描·游牧劫掠", NomadRaidSystem.TryMonthlyScan),
-        ("年度扫描·远战清理", WarReach.TryMonthlyScan),
-        ("年度扫描·国号文化", NameCultureRepair.TryYearlyScan),
-        ("年度扫描·历年城数", NationAnnals.YearlyMarks),
-        ("年度扫描·人生事件", LifeEvents.TryYearlyScan)
-    };
-    private static int _worldScanFrame = -1;
+    // 兵力峰值这一帧记过了(见 SamplePeakWarriors)。全世界的年度扫描以前也挂在这里，已挪到模组每帧的入口(见 WorldYearlyScans)
+    private static int _peakFrame = -1;
     private const int SurrenderCheckEvery = 10;
     private const int SlowHookCitiesPerFrame = 3;
-
-    // 一帧轮一项(按虚拟帧号，见 SimTicks)：原版模拟几帧并一遍时，这几帧轮到的几项依次都做，一项一个世界年里查的次数不变
-    private static void RunWorldYearlyScans()
-    {
-        int frame = EmpireCraft.Scripts.HelperFunc.SimTicks.Frame;
-        if (frame == _worldScanFrame) return;
-#if EC_SERVER
-        // 独立核心隔几十帧才更新一遍城，只做当帧那一项的话，间隔与项数有公约数时一半的项永远轮不到：隔过去的帧都补上
-        int span = Math.Min(_worldScanFrame < 0 ? 1 : Math.Max(1, frame - _worldScanFrame), WorldYearlyScans.Length);
-#else
-        int span = Math.Min(EmpireCraft.Scripts.HelperFunc.SimTicks.Span, WorldYearlyScans.Length);
-#endif
-        int from = _worldScanFrame < 0 || frame < _worldScanFrame ? frame - span + 1 : Math.Max(_worldScanFrame + 1, frame - span + 1);
-        _worldScanFrame = frame;
-        for (int at = from; at <= frame; at++)
-        {
-            int index = ((at % WorldYearlyScans.Length) + WorldYearlyScans.Length) % WorldYearlyScans.Length;
-            using (FrameProfiler.Measure(WorldYearlyScans[index].label)) WorldYearlyScans[index].scan();
-        }
-        // 名册上没有实体的人的名望年入：开轮后每帧推进(同族谱年度身故队列)，不跟上面轮流——轮一圈三十多帧，一轮常跨年少记(见 RenownSystem)
-        using (FrameProfiler.Measure("年度扫描·名册名望")) RenownSystem.TryYearlyScan();
-        // 到期后分帧推进的年度扫描(宗教、科技、制度漂移)：每帧在共用预算内接着做(见 YearlySlices)
-        EmpireCraft.Scripts.HelperFunc.YearlySlices.PumpAll();
-    }
 
     // 按帧号轮转的钩子这一遍轮不轮到这座城：原版模拟几帧并一遍(span 帧)时，这几帧里只要有一帧轮到就做
     // (span 为 1 时就是 (key + frame) % every == 0)
@@ -1485,10 +1416,10 @@ public class CityPatch : GamePatch
         // 这两项几乎每遍都是空跑：真轮到才开计时段(诊断日志开着时，几百座城逐遍空记比活本身还贵)
         if (CityPopulationSystem.LeaderCheckDue(__instance))
             using (FrameProfiler.Measure("城市钩子·城主补位")) CityPopulationSystem.EnsureLeader(__instance, spread: true);
-        if (_worldScanFrame != frame)
+        if (_peakFrame != frame)
         {
+            _peakFrame = frame;
             using (FrameProfiler.Measure("城市钩子·兵力峰值")) SamplePeakWarriors();
-            using (FrameProfiler.Measure("城市钩子·年度扫描")) RunWorldYearlyScans();
         }
 
         /*

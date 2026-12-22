@@ -302,7 +302,7 @@ public static class RenownSystem
     #region 名册年结(没有实体的人)
 
     // 每个世界年开一轮(读档后马上开一轮：记过的年份存在族谱身份上，今年记过的不重记)，把族谱排成队，开轮后每帧推进
-    // (CityPatch.RunWorldYearlyScans 每帧调，不跟全图年度扫描轮流：那边轮一圈三十多帧，一轮常跨年、少记)，每帧至多 ScanBudgetMs 毫秒。
+    // (WorldYearlyScans.Tick 每帧调，不跟全图年度扫描轮流：那边轮一圈三十多帧，一轮常跨年、少记)，每帧至多 ScanBudgetMs 毫秒。
     // 逐人先粗筛(只查表、读字段)，可能在名册上的才细算。名册：任上的数据官员(官职表挂的是他，同 OfficeObject.GetHolder)、
     // 派系成员(各朝派系名单)、挂名统领、名将名臣、储君与宗室近支(君主的子女、父母、同父同母的兄弟；远支不收)、有爵者、世家族人
     private const double ScanBudgetMs = 1.5d;

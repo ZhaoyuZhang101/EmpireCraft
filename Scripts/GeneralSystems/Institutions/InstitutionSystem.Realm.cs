@@ -11,7 +11,7 @@ using NeoModLoader.services;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 王国推制度(简化朝堂)。以前只有帝国推制度，部落时代只好把每个独立部落都建成帝国：
-//   · 独立王国、部落(见 InstitutionRealm.IsSovereignKingdom)每年随城市钩子的年度扫描推一次(登记为"制度·王国")，
+//   · 独立王国、部落(见 InstitutionRealm.IsSovereignKingdom)每年随全世界的年度扫描推一次(登记为"制度·王国")，
 //     分帧排队，每帧至多 KingdomScanBudgetMs 毫秒；
 //   · 朝堂从简：没有奏议、内阁与诉求，君主一人提议定夺(AI 用 TryStartAiReform)；倡议者取支持派里占比最高的，没有就是君主；
 //   · 支持度与帝国同一套(CalculatePoliticalBalance)：阶层按本国人口，派系按本国占比；占比全为零时按阶层势力播种(合计六成)，
