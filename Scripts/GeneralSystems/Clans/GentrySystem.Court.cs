@@ -83,10 +83,7 @@ public static partial class GentrySystem
     public static (float support, float opposition) ReformLean(InstitutionRealm realm, InstitutionNodeConfig node)
     {
         if (realm == null || node?.politics == null) return (0f, 0f);
-        IEnumerable<SpecificClan> clans = realm.IsEmpire
-            ? Of(realm.Empire)
-            : GentryIds.Select(SpecificClanManager.Get).Where(clan => clan != null && clan.gentry && Seat(clan)?.kingdom == realm.Kingdom);
-        float weight = Mathf.Min(LeanWeightCap, Influence(clans) / LeanPer);
+        float weight = LeanWeight(realm);
         if (weight <= 0f) return (0f, 0f);
         bool hurts = node.id == ExamNode || node.id == EqualFieldNode ||
                      node.politics.oppose_classes.TryGetValue(SocialClass.Noble, out float noble) && noble >= 0.3f ||
@@ -96,5 +93,25 @@ public static partial class GentrySystem
                        node.politics.support_classes.TryGetValue(SocialClass.Noble, out float nobleSupport) && nobleSupport >= 0.5f ||
                        node.politics.support_classes.TryGetValue(SocialClass.Landlord, out float landlordSupport) && landlordSupport >= 0.5f;
         return pleases ? (Mathf.Min(LeanSupportCap, weight * LeanSupport), 0f) : (0f, 0f);
+    }
+
+    // 世家的分量只看政权、不看是哪一项。AI 推改革一趟逐个节点问(一百多项)，帝国那一支每问一回都把全部宗族扫一遍再排序(后期四万族)，
+    // 一趟一百多毫秒。同一帧、同一时刻、同一政权记一份，只在主线程记
+    private static (object realm, int frame, double at, float weight) _leanWeight;
+
+    private static float LeanWeight(InstitutionRealm realm)
+    {
+        object key = realm.IsEmpire ? realm.Empire : realm.Kingdom;
+        double at = World.world != null ? World.world.getCurWorldTime() : -1d;
+        int frame = EmpireCraft.Scripts.HelperFunc.FrameStamp.Current;
+        bool main = EmpireCraft.Scripts.HelperFunc.FrameStamp.OnMainThread;
+        if (main && key != null && ReferenceEquals(_leanWeight.realm, key) && _leanWeight.frame == frame && _leanWeight.at == at)
+            return _leanWeight.weight;
+        IEnumerable<SpecificClan> clans = realm.IsEmpire
+            ? Of(realm.Empire)
+            : GentryIds.Select(SpecificClanManager.Get).Where(clan => clan != null && clan.gentry && Seat(clan)?.kingdom == realm.Kingdom);
+        float weight = Mathf.Min(LeanWeightCap, Influence(clans) / LeanPer);
+        if (main) _leanWeight = (key, frame, at, weight);
+        return weight;
     }
 }

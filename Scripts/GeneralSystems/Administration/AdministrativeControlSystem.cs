@@ -98,6 +98,8 @@ public static class AdministrativeControlSystem
     {
         Pending.Clear();
         _cursor = 0;
+        Passes.Cancel();
+        Heap.Clear();
     }
 
     private static Kingdom Realm(Kingdom kingdom) => kingdom?.GetEmpire()?.CoreKingdom ?? kingdom;
@@ -363,12 +365,20 @@ public static class AdministrativeControlSystem
         return $"{data.admin_control * 100f:0}% · {where}";
     }
 
-    // 每帧最多处理一国；同一国一年一次
+    // 一国一趟、同一国一年一次。一趟分帧做(见 Pass)：大国一趟最短路一次一百多毫秒(明清后期最多 125)，
+    // 现在每帧在年度分帧的预算里做一段，做完下一帧才排下一国；独立核心照旧当场做完(见 YearlySlices)
+    private static readonly YearlySlices Passes = new("行政控制力", selfPumped: true);
+
     public static void Tick()
     {
         if (World.world?.kingdoms == null || ModClass.IS_CLEAR) return;
         if (Config.game_loaded && !SmoothLoader.isLoading()) EmpireCraft.Scripts.GamePatches.CityExpansionPatch.CheckAbandonOnLoad();
         if (!SimulationFrameBudget.HasTime) return;
+        if (Passes.Running)
+        {
+            Passes.Pump();
+            return;
+        }
         if (Pending.Count == 0) Refill();
         if (Pending.Count == 0) return;
         Kingdom realm = World.world.kingdoms.get(Pending.Dequeue());
@@ -377,27 +387,44 @@ public static class AdministrativeControlSystem
         // 降频时(见 HelperFunc.SimulationStretch)隔几年重算：控制力是重算出来的状态，不是累积量
         if (data.admin_pass_at >= 0d && World.world.getCurWorldTime() >= data.admin_pass_at &&
             Date.getYearsSince(data.admin_pass_at) < EmpireCraft.Scripts.HelperFunc.SimulationStretch.Months) return;
-        try
+        data.admin_pass_at = World.world.getCurWorldTime();
+        IEnumerator<bool> pass = Pass(realm).GetEnumerator();
+        Passes.Start(null, () =>
         {
             using (FrameProfiler.Measure("行政控制力"))
             {
-                data.admin_pass_at = World.world.getCurWorldTime();
-                List<City> cities = Cities(realm);
-                // 分项计时(嵌在"行政控制力"里)：最短路(含地形阻力、港口)与其余各步
-                using (FrameProfiler.Measure("行政控制力·最短路")) Compute(realm, cities);
-                using (FrameProfiler.Measure("行政控制力·其余"))
+                try
                 {
-                    UpdateCapacity(realm, cities);
-                    if (!realm.hasEnemies()) Defect(realm, cities);
-                    ReleaseOverreach(realm, cities);
+                    // 一段做到 YearlySlices.StepMs 就停，留给下一帧
+                    while (pass.MoveNext())
+                        if (YearlySlices.StepDue()) return true;
+                }
+                catch (Exception error)
+                {
+                    LogService.LogWarning($"[EmpireCraft][行政控制力] {realm.id}: {error.Message}");
                 }
             }
-        }
-        catch (Exception error)
+            return false;
+        });
+    }
+
+    // 一国一趟：最短路(含地形阻力、港口)算出各城的控制力，再算直辖容量、归附、放弃管不到的新地。
+    // 最短路做到一半各段之间可能隔着几帧：算完才去写容量这些，到时候按眼下的城重新点名单；这国到时没了就不写
+    private static IEnumerable<bool> Pass(Kingdom realm)
+    {
+        foreach (bool _ in Compute(realm, Cities(realm))) yield return true;
+        if (!Valid(realm) || Realm(realm) != realm) yield break;
+        using (FrameProfiler.Measure("行政控制力·其余"))
         {
-            LogService.LogWarning($"[EmpireCraft][行政控制力] {realm.id}: {error.Message}");
+            List<City> cities = Cities(realm);
+            UpdateCapacity(realm, cities);
+            if (!realm.hasEnemies()) Defect(realm, cities);
+            ReleaseOverreach(realm, cities);
         }
     }
+
+    // 最短路每推这么多块地看一回时限
+    private const int PassChunk = 32;
 
     // 一次排进最多 16 国，轮着来
     private static void Refill()
@@ -574,15 +601,18 @@ public static class AdministrativeControlSystem
         return step;
     }
 
-    // 从都城那块起，经本国(连同本帝国成员)的地、本国水师辐射内港口间的海路走得到的地块。
+    // 从都城那块起，经本国(连同本帝国成员)的地、本国水师辐射内港口间的海路走得到的地块(记进 seen)。
     // 本国的无人区算本国的地，过不过得去都算连着(只隔着它的不算飞地、成员国的治所照样连得上都城)；路程另按过得去的算
-    private static HashSet<int> Linked(TileZone home, Dictionary<TileZone, (City city, HashSet<int> basins)> ports, float radius)
+    private static IEnumerable<bool> Linked(TileZone home, Dictionary<TileZone, (City city, HashSet<int> basins)> ports, float radius,
+        HashSet<int> seen)
     {
-        var seen = new HashSet<int> { home.id };
+        seen.Add(home.id);
         var frontier = new Queue<TileZone>();
         frontier.Enqueue(home);
+        int walked = 0;
         while (frontier.Count > 0)
         {
+            if (++walked % PassChunk == 0) yield return true;
             TileZone zone = frontier.Dequeue();
             foreach (TileZone next in zone.neighbours ?? Array.Empty<TileZone>())
                 if (next != null && Land(next) && seen.Add(next.id)) frontier.Enqueue(next);
@@ -594,10 +624,10 @@ public static class AdministrativeControlSystem
                     frontier.Enqueue(to.Key);
             }
         }
-        return seen;
     }
 
-    private static void Compute(Kingdom realm, List<City> cities)
+    // 分段做(见 Pass)：每 yield 一回，调用方看一回时限
+    private static IEnumerable<bool> Compute(Kingdom realm, List<City> cities)
     {
         BeginPass();
         _passRealm = realm;
@@ -623,10 +653,14 @@ public static class AdministrativeControlSystem
         // 隔着别国的远方成员以前从自己的都城起算，控制力照样满(用户 2026-10-27 问"怎么判断的控制力高于0.45，
         // 首先他们就不接壤，然后中间还隔了那么大的国家")，现在按陆路不通的飞地折算
         TileZone home = realm.capital != null && cities.Contains(realm.capital) ? CenterZone(realm.capital) : null;
-        HashSet<int> linked = home != null ? Linked(home, ports, radius) : null;
+        HashSet<int> linked = home != null ? new HashSet<int>() : null;
+        if (home != null)
+            foreach (bool _ in Linked(home, ports, radius, linked)) yield return true;
         var seats = new List<(TileZone zone, float offset)>();
         foreach (City city in cities)
         {
+            // 都城连片是分段走的，走完时这座城可能已经没了、易主了
+            if (!Valid(city) || Realm(city.kingdom) != realm) continue;
             Kingdom owner = city.kingdom;
             if (owner.capital != city) continue;
             TileZone zone = CenterZone(city);
@@ -640,7 +674,7 @@ public static class AdministrativeControlSystem
             TileZone zone = jing.kingdom != null && cities.Contains(jing) ? CenterZone(jing) : null;
             if (zone != null && (linked == null || linked.Contains(zone.id))) seats.Add((zone, 0));
         }
-        if (seats.Count == 0) return;
+        if (seats.Count == 0) yield break;
         // 多源最短路(按地形阻力)：都城从 0 起、成员国都城从 4 起；记下路上有没有走过海路。
         // 每块地的阻力一趟只算一次(以前四邻各推一次就现算一次)。
         // 走本国的地(连同本国的无人区)，本国过不去的无人区不走(见 WildernessPassage；有路的、惯走的照走)
@@ -648,8 +682,10 @@ public static class AdministrativeControlSystem
         int way = WildernessPassage.CivilWay(realm);
         Heap.Clear();
         foreach ((TileZone zone, float offset) in seats) Heap.Push(offset, (zone, false));
+        int popped = 0;
         while (Heap.Count > 0)
         {
+            if (++popped % PassChunk == 0) yield return true;
             (float cost, (TileZone zone, bool sea)) = Heap.Pop();
             if (zone.id < 0 || Reached(zone)) continue;
             if (zone.id >= _member.Length) GrowPass(zone.id + 1);
@@ -685,6 +721,8 @@ public static class AdministrativeControlSystem
         bool modern = TechnologySystem.GetEraTier(TechnologySystem.GetCultureOf(realm)) >= 7;
         foreach (City city in cities)
         {
+            // 分帧时最短路算到这里可能隔了几帧：这期间没了、易主的城不写(新主人那一趟会算)
+            if (!Valid(city) || Realm(city.kingdom) != realm) continue;
             var data = city.GetOrCreate();
             TileZone center = CenterZone(city);
             if (center == null) continue;
@@ -722,12 +760,16 @@ public static class AdministrativeControlSystem
             {
                 data.admin_distance = CutOff;
                 data.admin_control = MinControl;
-                continue;
             }
-            int far = Mathf.RoundToInt(best) + (own ? 0 : ExclavePenalty);
-            data.admin_distance = far;
-            float cap = overseas ? modern ? ModernOverseasCap : OverseasCap : own ? 1f : ExclaveCap;
-            data.admin_control = Mathf.Min(cap, Control(far, reach));
+            else
+            {
+                int far = Mathf.RoundToInt(best) + (own ? 0 : ExclavePenalty);
+                data.admin_distance = far;
+                float cap = overseas ? modern ? ModernOverseasCap : OverseasCap : own ? 1f : ExclaveCap;
+                data.admin_control = Mathf.Min(cap, Control(far, reach));
+            }
+            // 陆路不通的要按直线折算地形阻力，一城就几处治所各算一遍
+            yield return true;
         }
     }
 
