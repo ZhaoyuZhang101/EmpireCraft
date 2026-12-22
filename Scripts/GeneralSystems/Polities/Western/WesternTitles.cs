@@ -188,7 +188,8 @@ public static class WesternTitles
         foreach (var pair in held)
         {
             if (!totals.TryGetValue(pair.Key, out int total) || total <= 0) continue;
-            if (pair.Value * 2 >= total && pair.Value >= Math.Min(2, total)) count++;
+            // 过半且至少两座(整块只一座的握全)，不看首府
+            if (DeJureOccupationRules.Occupies(pair.Value, total, false)) count++;
         }
         return count;
     }

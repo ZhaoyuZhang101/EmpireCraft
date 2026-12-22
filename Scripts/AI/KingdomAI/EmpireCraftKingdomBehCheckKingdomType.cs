@@ -38,7 +38,8 @@ public enum ConditionType
     None,
     zhili, // 内阁阶段归储君的第二直隶(见 MultiCapitalSystem.Zhili)
     march_border, // 替主君守着异文化、异教之国的边(见 WesternMarch)
-    knight_order // 骑士团立的国(见 PapacySystem.OrderStates)
+    knight_order, // 骑士团立的国(见 PapacySystem.OrderStates)
+    realm_titles // 名下的法理头衔与实占的法理取大(见 DeJureOccupationRules)
 }
 public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
 {
@@ -121,6 +122,26 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
                         _ => false
                     };
                     if (!ok) return false;
+                    break;
+                }
+                case ConditionType.realm_titles:
+                {
+                    // "realm_titles:>=|2|0.5"：名下头衔与实占法理取大再比，第三段是实占要握的城数比例(省略按过半)。
+                    // 打下来还没取到头衔的地也算：以前只数头衔，常年打仗取不了头衔的大国一直叫伯爵领
+                    if (string.IsNullOrEmpty(val)) return false;
+                    var segs = val.Split('|');
+                    if (segs.Length < 2 || !int.TryParse(segs[1], out var n)) return false;
+                    double share = DeJureOccupationRules.DefaultShare;
+                    if (segs.Length > 2 && !double.TryParse(segs[2], global::System.Globalization.NumberStyles.Float,
+                            global::System.Globalization.CultureInfo.InvariantCulture, out share)) return false;
+                    var op = segs[0];
+                    int held = kingdom.GetControlledTitles().Count;
+                    // 往上比的(>=、>)名下头衔已够就不必再数地盘
+                    bool rising = op == ">=" || op == ">";
+                    int c = rising && Compare(op, held, n)
+                        ? held
+                        : DeJureOccupationRules.RankTitles(held, CountOccupiedTitles(kingdom, share));
+                    if (!Compare(op, c, n)) return false;
                     break;
                 }
                 case ConditionType.cities_count:
@@ -278,6 +299,45 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
         }
         return true;
     }
+
+    private static bool Compare(string op, int actual, int n) => op switch
+    {
+        ">=" => actual >= n,
+        ">" => actual > n,
+        "<=" => actual <= n,
+        "<" => actual < n,
+        "==" => actual == n,
+        "=" => actual == n,
+        _ => false
+    };
+
+    // 本国实占几块法理(见 DeJureOccupationRules)：本国的城按所属法理归堆，每块再和整块的城数、首府比
+    private static int CountOccupiedTitles(Kingdom kingdom, double share)
+    {
+        if (kingdom?.cities == null) return 0;
+        var heldByTitle = new Dictionary<KingdomTitle, int>();
+        foreach (City city in kingdom.cities)
+        {
+            if (city?.data == null || city.isRekt() || !city.hasTitle()) continue;
+            KingdomTitle title = city.GetTitle();
+            if (title?.data == null || title.isRekt()) continue;
+            heldByTitle.TryGetValue(title, out int held);
+            heldByTitle[title] = held + 1;
+        }
+        int count = 0;
+        foreach (var pair in heldByTitle)
+        {
+            KingdomTitle title = pair.Key;
+            int total = 0;
+            if (title.city_list != null)
+                foreach (City city in title.city_list)
+                    if (city != null && !city.isRekt()) total++;
+            bool capital = title.title_capital != null && !title.title_capital.isRekt() && title.title_capital.kingdom == kingdom;
+            if (DeJureOccupationRules.Occupies(pair.Value, total, capital, share)) count++;
+        }
+        return count;
+    }
+
     public override BehResult execute(Kingdom pKingdom)
     {
         if (pKingdom.isRekt()) return BehResult.Continue;
@@ -446,19 +506,24 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
         var kingdomBack = aliasBack ?? LM.Get(DynastyNaming.KingdomTypeKey(pKingdom, newkingdomType));
         string cultureName = pKingdom.GetEmpireCraftCulture() ?? "Western";
         string kingdomName = OverallHelperFunc.FormatCountryTypeName(kingdomFront, kingdomBack, cultureName);
+        string usedFront = kingdomFront;
         // 同名去重：法理省名可能被两个政权同时用上(自持法理的行政区不经过省名归属判定；交战中改不了名的政权
         // 失去法理后还留着旧名)，地图上就出现两个"荆湖北军"。已有别的政权叫这个名字、而自己又没控制该法理的
         // 首府时，改用自己首府的城名。
         if (!alias && !pKingdom.IsEmpire() && IsNameTaken(pKingdom, kingdomName) && !HoldsTitleCapital(pKingdom) &&
             pKingdom.capital != null && !pKingdom.capital.isRekt())
-            kingdomName = OverallHelperFunc.FormatCountryTypeName(pKingdom.capital.GetCityName(), kingdomBack, cultureName);
+        {
+            usedFront = pKingdom.capital.GetCityName();
+            kingdomName = OverallHelperFunc.FormatCountryTypeName(usedFront, kingdomBack, cultureName);
+        }
         // 未组建政府的现代势力(某系军阀、工农红军……)：存下的国名与地图铭牌一致，王国窗口和翻页栏才不会显示成"某某直辖市(首都)"。
         // 直接写显示名，不经 SetKingdomName——那会把"蜀系军阀"记成本国核心名，日后组建政府时国号就成了"蜀系军阀民国"
         if (WarlordEraSystem.TryGetNonGovernmentKingdomName(pKingdom, out string armedName) &&
             !string.IsNullOrWhiteSpace(armedName))
             pKingdom.data.name = armedName.UseLocalizedNameSeparator();
         else
-            pKingdom.SetKingdomName(kingdomName, afterIndependence);
+            pKingdom.SetKingdomName(kingdomName, afterIndependence ||
+                                                 RankOnlyRename(pKingdom, regime, originalKingdomType, newkingdomType, usedFront));
         // 名字变了：这一帧列好的国名表作废(见 EnsureNameIndex)
         if (!string.Equals(pKingdom.data.name, nameBefore, StringComparison.Ordinal)) _nameIndexFrame = -1;
         CityType currentCityType = CalcCityType(pKingdom);
@@ -469,6 +534,12 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
             city.SetCityType(currentCityType);
         }
     }
+
+    // 交战中的独立国不改国名(防名号乱跳，见 SetKingdomName)；西方封建国只是爵号升降、国名前半没变的照改：
+    // 打仗打下来的地盘不必等停战才改称公国、王国。叛乱中的仍由 SetKingdomName 挡着
+    private static bool RankOnlyRename(Kingdom kingdom, Regime regime, KingdomType before, KingdomType after, string front) =>
+        before != after && regime.type == RegimeType.Feudalism && !kingdom.IsInEmpire() && !string.IsNullOrWhiteSpace(front) &&
+        string.Equals(front.UseLocalizedNameSeparator().Trim(), kingdom.GetOrCreate().core_name, StringComparison.Ordinal);
 
     // 各国眼下的名字(分隔符规整后) → 叫这个名字的有几国、其中一国。一帧里只列一回(这一帧里有国在这里改了名就作废重列)：
     // 以前每定一国的类别就把全世界的国名逐个规整、逐个比一遍，四百国的世界里一个月是十六万次字符串处理

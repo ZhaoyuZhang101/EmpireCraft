@@ -188,6 +188,8 @@
           "condition": ["empire_center:false", "succession:false", "allow_diplomacy:false"],
           "city_type": "Feudalism_city"
         },
+        // 大公国、王国、公国按法理块数定级：realm_titles 取名下头衔与实占法理的大者(实占 = 握着那块法理的首府或过半的城，
+        // 且至少两座；第三段是过半的比例，见 DeJureOccupationRules)。打下来还没取到头衔的地也算，免得十几座城的国还叫伯爵领
         "Feudalism_grand_duchy": {
           "pre": "",
           "type": 9,
@@ -198,7 +200,7 @@
           "select_from_local": false,
           "leader_select_method": "Default",
           "require_traits": [],
-          "condition": ["empire_royal:true", "controlled_titles:>=|1", "empire_center:false"],
+          "condition": ["empire_center:false", "empire_royal:true", "realm_titles:>=|1|0.5"],
           "city_type": "Feudalism_city"
         },
         "Feudalism_kingdom": {
@@ -211,7 +213,7 @@
           "select_from_local": false,
           "leader_select_method": "Default",
           "require_traits": [],
-          "condition": ["controlled_titles:>=|2", "empire_center:false"],
+          "condition": ["empire_center:false", "realm_titles:>=|2|0.5"],
           "city_type": "Feudalism_city"
         },
         "Feudalism_duchy": {
@@ -224,7 +226,7 @@
           "select_from_local": false,
           "leader_select_method": "Default",
           "require_traits": [],
-          "condition": ["controlled_titles:>=|1", "cities_count:>=|3", "empire_center:false"],
+          "condition": ["empire_center:false", "cities_count:>=|3", "realm_titles:>=|1|0.5"],
           "city_type": "Feudalism_city"
         },
         "Feudalism_march": {
