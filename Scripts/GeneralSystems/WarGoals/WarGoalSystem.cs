@@ -95,7 +95,8 @@ public static class WarGoalSystem
     }
 
     // 别的系统开战时直接定了目标(天下统一、雄主统一、圣战、帝国禁令)：照样落到具体目标上、起名、记宣战
-    public static void Preset(War war, WarGoal goal)
+    // aim：点名的目标城；pick：夺城、争法理没点名时自动挑城(剧本没写城的仗不挑，要打到后面的事件，见 DiplomacyActions)
+    public static void Preset(War war, WarGoal goal, City aim = null, bool pick = true)
     {
         if (war?.data == null) return;
         var data = war.GetOrCreate();
@@ -103,7 +104,7 @@ public static class WarGoalSystem
         Kingdom attacker = war.main_attacker, defender = war.main_defender;
         if (attacker?.data == null || defender?.data == null || attacker.isRekt() || defender.isRekt()) return;
         data.war_goal_capital_id = defender.capital?.data != null ? defender.capital.id : -1L;
-        WarObjective.Refine(war, attacker, defender, WarSituation.StrengthRatio(defender, attacker), substitute: false);
+        WarObjective.Refine(war, attacker, defender, WarSituation.StrengthRatio(defender, attacker), substitute: false, aim, pick);
         WarCatalog.ApplyName(war);
         WarChronicle.Declared(war);
     }
@@ -142,7 +143,7 @@ public static class WarGoalSystem
             goal = strength >= ConquestStrength ? small ? WarGoal.吞并 : WarGoal.割地 : WarGoal.赔款;
         // 迫使附庸与吞并的兵力门槛现在都是两倍(以前行分封的一倍半就迫使附庸；周制照旧一倍半)：吞不下的、不是帝国的，迫其为附庸
         else goal = !borders ? OverseasGoal(attacker, defender, strength, small)
-            : Claimed(attacker, defender.cities).Count > 0 ? WarGoal.收复
+            : ClaimGoal(attacker, defender, strength >= AnnexStrength && annexable, theirs) is var claim && claim != WarGoal.None ? claim
             : strength >= AnnexStrength && annexable ? WarGoal.吞并
             : strength >= vassalAt && !defender.IsEmpire() ? WarGoal.迫使附庸
             : strength >= ConquestStrength ? WarGoal.割地
@@ -437,7 +438,8 @@ public static class WarGoalSystem
         Kingdom attacker = war?.main_attacker, defender = war?.main_defender;
         if (war?.data == null || attacker?.data == null || defender?.data == null || attacker.isRekt() || defender.isRekt()) return;
         var data = war.GetOrCreate();
-        data.war_goal = Coarse(data.war_goal);
+        // 夺城仍是夺城，在新的对手那里另挑城(剧本的仗照旧按大方向)
+        if (data.war_goal != WarGoal.夺城 || data.scripted_war) data.war_goal = Coarse(data.war_goal);
         WarObjective.Refine(war, attacker, defender, WarSituation.StrengthRatio(defender, attacker), substitute: false);
         if (data.goal_named) WarCatalog.ApplyName(war, force: true);
     }
@@ -510,6 +512,34 @@ public static class WarGoalSystem
         }
         return result;
     }
+
+    // 宣称的城里本来就是自家的那些(见 CaptureRules)；西方之国的宣称只有血缘与旧领地，都算
+    internal static List<City> Reclaimable(Kingdom claimant, IEnumerable<City> cities)
+    {
+        List<City> claimed = Claimed(claimant, cities);
+        if (claimed.Count == 0 || WesternRealm.Applies(claimant)) return claimed;
+        Kingdom realm = FrontSystem.Realm(claimant);
+        var titles = new Dictionary<long, bool>();
+        return claimed.Where(city =>
+        {
+            if (DeJureShareSystem.ClaimedBy(city, realm) || WesternTitles.CountyClaimedBy(city, realm)) return true;
+            KingdomTitle title = city.GetTitle();
+            if (title == null || title.isRekt()) return false;
+            if (!titles.TryGetValue(title.id, out bool ours))
+                titles[title.id] = ours = CaptureRules.Reclaims(HoldsTitle(realm, title) ? "dejure" : HuaxiaClaims.Source(realm, title, out _));
+            return ours;
+        }).ToList();
+    }
+
+    // 收复之仗战后要回的城；旧档里凭别的宣称定成收复的，照旧按全部宣称算
+    internal static List<City> ReclaimTargets(Kingdom claimant, List<City> cities)
+    {
+        List<City> ours = Reclaimable(claimant, cities);
+        return ours.Count > 0 ? ours : Claimed(claimant, cities);
+    }
+
+    private static WarGoal ClaimGoal(Kingdom attacker, Kingdom defender, bool annexable, int theirs) =>
+        CaptureRules.Goal(Reclaimable(attacker, defender.cities).Count, Claimed(attacker, defender.cities).Count, annexable, theirs);
 
     // 这一方(帝国按整个帝国算)对这个王国法理有宣称(用户 2026-10-26 "感觉所有国家都没有按照法理扩张"，
     // 问答选"握都城或过半就宣称整个法理"；以前只认法理主国，全图多半法理没有主国，宣称几乎没有)：
@@ -950,7 +980,7 @@ public static class WarGoalSystem
     // 收复：我方法理的城里占了一半以上的归还占领者；占了法理城的一半以上时全部归还主攻方。对方手里没有我方法理的城时按割地
     private static void Reclaim(War war, Kingdom attacker, Kingdom defender)
     {
-        List<City> claimed = Claimed(attacker, war._list_defenders.Where(kingdom => kingdom?.cities != null)
+        List<City> claimed = ReclaimTargets(attacker, war._list_defenders.Where(kingdom => kingdom?.cities != null)
             .SelectMany(kingdom => kingdom.cities).ToList());
         if (claimed.Count == 0)
         {

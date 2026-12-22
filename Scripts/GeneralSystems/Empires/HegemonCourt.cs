@@ -752,8 +752,7 @@ public static partial class HegemonCourt
         Kingdom front = ours.First(member => member.IsNeighbourWith(target));
         War war = World.world.diplomacy.startWar(front, target, WarTypeLibrary.normal);
         if (war?.data == null) return;
-        WarGoalSystem.Preset(war, WarGoal.夺城);
-        WarObjective.Aim(war, target.capital);
+        WarGoalSystem.Preset(war, WarGoal.夺城, target.capital);
         foreach (Kingdom member in ours) ZhouEraSystem.JoinSide(war, member, true);
         empire.data.hegemon_edict_war_id = war.data.id;
         Say(empire, holder.RulerPerson(), holder, "hegemon_edict_history", true, holder.RulerPerson().Name, target.GetKingdomName());
@@ -774,8 +773,7 @@ public static partial class HegemonCourt
             SouthernGarrisonSystem.Declaring = false;
         }
         if (war?.data == null) return null;
-        WarGoalSystem.Preset(war, WarGoal.夺城);
-        WarObjective.Aim(war, target.capital);
+        WarGoalSystem.Preset(war, WarGoal.夺城, target.capital);
         foreach (Kingdom member in ours) ZhouEraSystem.JoinSide(war, member, true);
         foreach (Kingdom member in theirs) ZhouEraSystem.JoinSide(war, member, false);
         return war;

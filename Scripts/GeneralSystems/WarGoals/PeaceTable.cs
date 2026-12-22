@@ -267,7 +267,7 @@ public static class PeaceTable
                 foreach (City city in defender.cities.ToList()) Cede(city);
                 break;
             case WarGoal.收复:
-                foreach (City city in WarGoalSystem.Claimed(attacker, defender.cities)) Cede(city);
+                foreach (City city in WarGoalSystem.ReclaimTargets(attacker, defender.cities)) Cede(city);
                 break;
             case WarGoal.割地:
             case WarGoal.夺城:

@@ -64,11 +64,11 @@ public static class DiplomacyActions
                     if (war == null) return "diplomacy_reason_failed";
                     // 剧本点名的劫掠(清军入塞)：只抢不占，抢够或满一年就退(见 NomadRaidSystem.War)
                     if (_applyingScenario && goal == WarGoal.劫掠) war.SetEmpireWarType(EmpireWarType.劫掠);
-                    WarGoalSystem.Preset(war, goal);
+                    // 剧本点名了城的打下就算赢；没写城的要打到后面的事件，不自动挑城
+                    WarGoalSystem.Preset(war, goal, _applyingScenario ? _scenarioTarget : null, pick: !_applyingScenario);
                     // 上帝视角点名的目标不被每年的重算改掉(见 WarGoalSystem.Review)
                     war.GetOrCreate().war_goal_locked = true;
                     if (_applyingScenario) war.GetOrCreate().scripted_war = true;
-                    if (_applyingScenario && _scenarioTarget != null) WarObjective.Aim(war, _scenarioTarget);
                     return null;
                 }, DeclareWarning),
                 Make("diplomacy_act_peace", (a, b) => a.isInWarWith(b) ? null : "diplomacy_reason_not_at_war", (a, b, _) =>

@@ -14,7 +14,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 具体战争目标(用户 2026-10-27："应该多添加更多战争类型，比如某个法理，吞并某个城市，战争目标要清楚"，看过示意图定稿
 // Tasks/ui-mockups/war-wide.png)：开战定目标时(见 WarGoalSystem.Ensure)把目标落到具体的城、法理上，写进战争名——
 //   · 争法理：攻方宣称的王国法理里有对方接壤的城——要这个法理里归对方一边的城，主城池是法理都城(不在对方手里就挑其中最大的)；
-//   · 夺城：接壤城里有攻方宣称的——要其中一两座；侵略：没有宣称——挑一两座最大的接壤城；主城池是头一座；
+//   · 夺城：接壤城里有攻方宣称的——要其中一两座(凭一统、同系法理等去要的，本来是自家的算收复，见 CaptureRules)；侵略：没有宣称——挑一两座最大的接壤城；主城池是头一座；
 //   · 争夺资源：接壤城里有攻方境内没有的矿藏(挑最值钱、开采得了的)，或游牧缺草场时的大片牧场——要这座城；
 //   · 吞并：对方全境，主城池是都城；收复：对方一边手里本方法理的城，主城池是法理都城或最大的一座；
 //   · 臣服(原迫使附庸)、扶立、改宗：主城池是对方都城；
@@ -28,7 +28,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 public static class WarObjective
 {
     private const float HeldShare = 0.5f;
-    private const int MaxTargets = 2;
+    private const int MaxTargets = CaptureRules.MaxTargets;
     private const int JimiMaxCities = 3;
     private const float JimiStrength = 1.5f, SuccessionStrength = 0.8f;
     // 每场仗隔多久查一次主城池(世界时间秒，约一个月)
@@ -55,7 +55,8 @@ public static class WarObjective
 
     // 开战定下大方向(WarGoalSystem.Ensure)之后落到具体目标上。substitute：按形势改成继承、羁縻
     // (别的系统直接定的目标、窗口里轮换的目标不改，免得圣战、禁令变成继承之战，轮换卡在继承上)
-    internal static void Refine(War war, Kingdom attacker, Kingdom defender, float strength, bool substitute = true)
+    internal static void Refine(War war, Kingdom attacker, Kingdom defender, float strength, bool substitute = true,
+        City aim = null, bool pick = true)
     {
         WarExtension.WarExtraData data = war.GetOrCreate();
         data.goal_city_ids ??= new List<long>();
@@ -63,6 +64,14 @@ public static class WarObjective
         data.goal_main_city_id = data.goal_title_id = data.goal_claimant_id = -1L;
         data.goal_resource = "";
         data.goal_achieved = false;
+        // 点名的城：夺城，主城池就是它
+        if (aim?.data != null && !aim.isRekt())
+        {
+            data.goal_city_ids.Add(aim.id);
+            SetMain(data, aim);
+            data.war_goal = WarGoal.夺城;
+            return;
+        }
         WarGoal goal = data.war_goal;
         // 圣战收复圣地：主城池就是圣地
         if (goal == WarGoal.割地 && war.GetEmpireWarType() == EmpireWarType.神圣 && data.crusade_city_id >= 0 &&
@@ -83,6 +92,15 @@ public static class WarObjective
         data.war_goal = goal;
         switch (goal)
         {
+            case WarGoal.夺城:
+                // 直接定的夺城也要落到具体的城上(以前目标城是空的，打下城也不算赢)
+                if (pick && data.goal_main_city_id < 0 && !Capture(war, attacker, defender, data)) data.war_goal = WarGoal.赔款;
+                break;
+            case WarGoal.争法理:
+                // 直接定的争法理(兴兵讨伐、外交窗口)也落到一块法理上；无法理可争的改夺城
+                if (!pick || data.goal_main_city_id >= 0 || ContestAny(war, attacker, defender, data)) break;
+                data.war_goal = Capture(war, attacker, defender, data) ? WarGoal.夺城 : WarGoal.赔款;
+                break;
             case WarGoal.吞并:
                 foreach (City city in defender.cities ?? new List<City>())
                     if (city?.data != null && !city.isRekt()) data.goal_city_ids.Add(city.id);
@@ -173,7 +191,10 @@ public static class WarObjective
     private static bool SetReclaim(War war, Kingdom attacker, WarExtension.WarExtraData data)
     {
         // 西方之国的君主一代只取一块王国法理，已取过的只认那一块(见 WesternRealm.MayTake)
-        List<City> claimed = WesternRealm.Takeable(attacker, DefenderCities(war));
+        // 别的国只收本来是自家的(见 CaptureRules)
+        List<City> claimed = WesternRealm.Applies(attacker)
+            ? WesternRealm.Takeable(attacker, DefenderCities(war))
+            : WarGoalSystem.Reclaimable(attacker, DefenderCities(war));
         if (claimed.Count == 0) return false;
         // 西方之国一仗只收一块法理(宣称的城最多的那块，含法理都城的在先；见 WesternRealm)
         if (WesternRealm.Applies(attacker))
@@ -200,32 +221,8 @@ public static class WarObjective
         var defenders = new HashSet<Kingdom>(war._list_defenders.Where(kingdom => kingdom?.data != null));
         // 争法理(同属一个帝国的两家，法理都算在帝国名下，不争)
         bool sameRealm = FrontSystem.Realm(defender) == realm;
-        KingdomTitle bestTitle = null;
-        List<City> bestCities = null;
-        float bestScore = 0f;
-        foreach (KingdomTitle title in border.Select(city => city.GetTitle()).Where(title => !sameRealm && title != null && !title.isRekt())
-                     .Distinct())
-        {
-            if (!WarGoalSystem.ClaimsTitle(realm, title)) continue;
-            List<City> theirs = title.getCities().Where(city => city?.data != null && !city.isRekt() && city.kingdom != null &&
-                                                                 defenders.Contains(city.kingdom)).ToList();
-            // 城多的在前，重要的法理抵得上多几座城(见 TitleImportanceSystem)
-            float score = theirs.Count * (1f + TitleImportanceSystem.Of(title) / 50f);
-            if (score > bestScore)
-            {
-                bestScore = score;
-                bestTitle = title;
-                bestCities = theirs;
-            }
-        }
-        if (bestTitle != null)
-        {
-            data.goal_title_id = bestTitle.id;
-            foreach (City city in bestCities) data.goal_city_ids.Add(city.id);
-            City capital = bestTitle.title_capital;
-            SetMain(data, capital != null && bestCities.Contains(capital) ? capital : bestCities.OrderByDescending(Size).First());
+        if (!sameRealm && Contest(data, border.Select(city => city.GetTitle()).Where(title => WarGoalSystem.ClaimsTitle(realm, title)), defenders))
             return WarGoal.争法理;
-        }
         // 夺城
         List<City> claimed = WarGoalSystem.Claimed(attacker, border);
         if (claimed.Count > 0)
@@ -244,6 +241,72 @@ public static class WarObjective
         }
         Pick(data, border, border);
         return WarGoal.侵略;
+    }
+
+    // 在这些王国法理里挑一块来争，要其中归守方一边的城；主城池是法理都城，不在守方手里就挑最大的。一块都没有返回 false。
+    // only：只要这里面的城(西方之国只取自己有宣称的)
+    private static bool Contest(WarExtension.WarExtraData data, IEnumerable<KingdomTitle> titles, HashSet<Kingdom> defenders,
+        HashSet<City> only = null)
+    {
+        KingdomTitle bestTitle = null;
+        List<City> bestCities = null;
+        float bestScore = 0f;
+        foreach (KingdomTitle title in titles.Where(title => title != null && !title.isRekt()).Distinct())
+        {
+            List<City> theirs = title.getCities().Where(city => city?.data != null && !city.isRekt() && city.kingdom != null &&
+                                                                 defenders.Contains(city.kingdom) && (only == null || only.Contains(city))).ToList();
+            // 城多的在前，重要的法理抵得上多几座城(见 TitleImportanceSystem)
+            float score = theirs.Count * (1f + TitleImportanceSystem.Of(title) / 50f);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestTitle = title;
+                bestCities = theirs;
+            }
+        }
+        if (bestTitle == null) return false;
+        data.goal_title_id = bestTitle.id;
+        foreach (City city in bestCities) data.goal_city_ids.Add(city.id);
+        City capital = bestTitle.title_capital;
+        SetMain(data, capital != null && bestCities.Contains(capital) ? capital : bestCities.OrderByDescending(Size).First());
+        return true;
+    }
+
+    // 直接定的争法理：接壤城里有宣称的法理在先，再是不接壤的；一座有宣称的城都没有(外交窗口点名要争)就争接壤城所在的法理。
+    // 同属一个帝国的两家不争法理
+    private static bool ContestAny(War war, Kingdom attacker, Kingdom defender, WarExtension.WarExtraData data)
+    {
+        Kingdom realm = FrontSystem.Realm(attacker);
+        if (FrontSystem.Realm(defender) == realm) return false;
+        bool western = WesternRealm.Applies(attacker);
+        var defenders = new HashSet<Kingdom>(war._list_defenders.Where(kingdom => kingdom?.data != null));
+        List<City> border = BorderCities(war, attacker, defender);
+        List<City> claimed = WesternRealm.Takeable(attacker, defender.cities);
+        if (claimed.Count == 0) return Contest(data, border.Select(city => city.GetTitle()), defenders);
+        var set = new HashSet<City>(claimed);
+        // 城有宣称、整块法理没有的(兼属、失地)不在此列，按夺城只要那一两座
+        foreach (IEnumerable<City> cities in new[] { border.Where(set.Contains), claimed })
+            if (Contest(data, cities.Select(city => city.GetTitle())
+                    .Where(title => western || WarGoalSystem.ClaimsTitle(realm, title)), defenders, western ? set : null)) return true;
+        return false;
+    }
+
+    // 夺城挑城：接壤又有宣称的在先，再是有宣称的，都没有就挑接壤的；对方都城排在最后，只剩它时才要
+    private static bool Capture(War war, Kingdom attacker, Kingdom defender, WarExtension.WarExtraData data)
+    {
+        List<City> border = BorderCities(war, attacker, defender);
+        foreach (List<City> cities in new[]
+                 {
+                     WesternRealm.Takeable(attacker, border), WesternRealm.Takeable(attacker, defender.cities), border
+                 })
+        {
+            if (cities.Count == 0) continue;
+            List<City> outer = cities.Where(city => city != defender.capital).ToList();
+            List<City> pool = outer.Count > 0 ? outer : cities;
+            Pick(data, pool, pool);
+            return true;
+        }
+        return false;
     }
 
     // 头一座挑最大的，第二座挑挨着它的(没有就挑次大的)

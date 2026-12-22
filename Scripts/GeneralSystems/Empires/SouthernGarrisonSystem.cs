@@ -169,8 +169,7 @@ public static class SouthernGarrisonSystem
                 Declaring = false;
             }
             if (war?.data == null) continue;
-            WarGoalSystem.Preset(war, WarGoal.夺城);
-            WarObjective.Aim(war, target.capital);
+            WarGoalSystem.Preset(war, WarGoal.夺城, target.capital);
             HegemonCourt.RallyBlocs(empire, war, attacker, target);
             wars++;
             string text = string.Format(LM.Get("southern_garrison_feud_history"), attacker.GetKingdomName(), target.GetKingdomName(),

@@ -123,8 +123,7 @@ public static partial class HegemonCourt
             if (aim.capital != null) war = World.world.diplomacy.startWar(front, aim, WarTypeLibrary.normal);
             if (war?.data != null)
             {
-                WarGoalSystem.Preset(war, WarGoal.夺城);
-                WarObjective.Aim(war, aim.capital);
+                WarGoalSystem.Preset(war, WarGoal.夺城, aim.capital);
             }
         }
         if (war?.data == null)
