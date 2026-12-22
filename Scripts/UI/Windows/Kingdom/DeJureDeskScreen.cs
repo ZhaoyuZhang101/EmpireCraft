@@ -634,6 +634,7 @@ public static class DeJureDeskScreen
         bool centre = TitleImportanceSystem.IsCentre(title);
         var key = new StringBuilder($"{_layer}|{Id(_selected)}|{GroupName(_selected)}|{title?.data.province_name}|{title?.data.prefecture_name}|{PrefectureNaming.AutoName(title)}|{seat?.GetCityName()}|{AboveName(above)}|{_palette}|{place}/{rank.Count}|{centre}");
         if (_selected != null) key.Append(ShellColors.Tag(ColorOf(_layer, _selected)));
+        key.Append(SubKey());
         foreach (object unit in units.Concat(shared).Concat(Pending)) key.Append('|').Append(Id(unit)).Append(DeJureEditing.UnitName(unit));
         key.Append('#').Append(units.Count).Append('#').Append(shared.Count);
         foreach ((KingdomTitle other, TitleAffinitySystem.Parts parts) in _links)
@@ -671,7 +672,12 @@ public static class DeJureDeskScreen
         const float inner = RightWidth - 22f;
         object group = _selected;
         DeJureLayer layer = _layer;
-        float height = title != null ? 295f : layer == DeJureLayer.Core ? 196f : 120f, y = 45f;
+        var core = layer == DeJureLayer.Core ? group as EmpireCore : null;
+        bool sub = !string.IsNullOrEmpty(core?.sub_tianxia_name);
+        List<EmpireCore> fellows = sub ? SubTianxia.Fellows(core).Where(other => other != core).ToList() : new List<EmpireCore>();
+        List<string> joins = sub && fellows.Count == 0 && above != null
+            ? SubTianxia.NamesIn(above).Where(name => name != core.sub_tianxia_name).ToList() : new List<string>();
+        float height = title != null ? 295f : core != null ? 230f + (sub ? 33f : 0f) + (fellows.Count + joins.Count > 0 ? 32f : 0f) : 120f, y = 45f;
         Pane card = side.WholeCard(0f, 0f, RightWidth, height, T("selected", LayerName), Layers[(int)layer].icon);
         Pane swatch = card.Sub(RightWidth - 46f, 8f, 32f, 24f, "Color");
         Swatch(swatch, 0f, 0f, 32f, 24f, ColorOf(layer, group));
@@ -734,6 +740,7 @@ public static class DeJureDeskScreen
             }, LM.Get(centre ? "title_centre_unset" : "title_centre_set") + " · " + LM.Get("title_centre_note"));
             y += 34f;
         }
+        if (core != null) y = SubRows(card, core, above, sub, fellows, joins, y);
         const float half = (inner - 8f) / 2f;
         card.Button(T("locate"), 11f, y, half, 32f, Locate, true, size: 15f);
         card.Button(T("destroy"), 19f + half, y, half, 32f, () =>
@@ -743,6 +750,70 @@ public static class DeJureDeskScreen
             Changed();
         }, true, size: 15f);
         return height;
+    }
+
+    // 子天下(见 SubTianxia)：开关、子天下名，同名的其他几片(点了跳过去)或同一天下里已有的子天下(点了并进去)；返回下一行的 y
+    private static float SubRows(Pane card, EmpireCore core, EmpireCore above, bool sub, List<EmpireCore> fellows, List<string> joins, float y)
+    {
+        const float inner = RightWidth - 22f;
+        string realm = AboveName(above), name = GroupName(core);
+        bool lead = above == core;
+        card.Icon("envoy", 11f, y + 1f);
+        card.Text(T("sub"), 44f, y, 84f, 30f, null, 15f);
+        Pane toggle = card.Sub(261f, y + 4f, 44f, 22f, "Sub");
+        toggle.Toggle(0f, 0f, sub, null);
+        string rules = T("sub_rules", realm);
+        if (lead && !sub) Tap(toggle, null, T("sub_lead", realm));
+        else
+            Tap(toggle, () =>
+            {
+                bool done = DeJureEditing.SetSubTianxia(core, sub ? "" : name);
+                Say(!done ? T("say_failed") : sub ? T("say_sub_off", name) : T("say_sub_on", name, realm));
+                Changed();
+            }, sub ? T("sub_on", core.sub_tianxia_name, realm, rules) : T("sub_off", realm, rules));
+        y += 34f;
+        if (!sub) return y;
+        card.Icon("tablet", 11f, y + 1f);
+        card.Text(T("sub_name"), 44f, y, 84f, 30f, null, 15f);
+        card.Input(116f, y, inner - 105f, 30f, core.sub_tianxia_name, name, text =>
+        {
+            DeJureEditing.SetSubTianxia(core, string.IsNullOrWhiteSpace(text) ? name : text);
+            if (_root != null) Changed();
+        });
+        y += 33f;
+        if (fellows.Count + joins.Count == 0) return y;
+        card.Text(T(fellows.Count > 0 ? "sub_fellows" : "sub_join"), 44f, y, 70f, 30f, ShellColors.Muted, 14f);
+        float x = 116f;
+        foreach (EmpireCore other in fellows)
+            x = SubChip(card, x, y, GroupName(other), false, () => Select(other), T("sub_go", GroupName(other)));
+        foreach (string target in joins)
+            x = SubChip(card, x, y, target, true, () =>
+            {
+                Say(DeJureEditing.SetSubTianxia(core, target) ? T("say_sub_joined", name, target) : T("say_failed"));
+                Changed();
+            }, T("sub_join_tip", target));
+        return y + 32f;
+    }
+
+    // 一枚小签，放不下就不放；返回下一枚的 x
+    private static float SubChip(Pane card, float x, float y, string text, bool join, UnityAction action, string tip)
+    {
+        float width = Pane.TextWidth(text, 14f) + (join ? 32f : 18f);
+        if (x + width > RightWidth - 11f) return x;
+        Pane chip = card.Sub(x, y + 2f, width, 26f, "SubChip").Style(join ? ShellStyle.ChipOn : ShellStyle.Chip);
+        chip.Text(text, 8f, 0f, width - (join ? 24f : 10f), 26f, join ? ShellColors.Gold : ShellColors.Text, 14f);
+        if (join) chip.Text("+", width - 20f, 0f, 14f, 26f, ShellColors.Gold, 14f, TextAnchor.MiddleCenter);
+        Tap(chip, action, tip);
+        return x + width + 6f;
+    }
+
+    // 右栏重画的依据里加上子天下：名字、同名的几片、天下里已有的子天下名
+    private static string SubKey()
+    {
+        if (_layer != DeJureLayer.Core || _selected is not EmpireCore core) return "";
+        EmpireCore lead = TianxiaSystem.Lead(core);
+        return "|sub:" + core.sub_tianxia_name + "|" + (lead == core) + "|" + string.Join(",", SubTianxia.Fellows(core).Select(other => other.id + GroupName(other))) +
+               "|" + (lead == null ? "" : string.Join(",", SubTianxia.NamesIn(lead)));
     }
 
     private static void Lock(Pane pane, float x, float y, Action release)

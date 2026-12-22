@@ -111,7 +111,10 @@ public static class DynastyNaming
         if (TitleStyle(kingdom) is string style && LM.Has(key + style)) return key + style;
         // 子天下之国改称帝国以后(见 SubTianxia)：不再用本文化称王的称谓，照华夏本来的(朝廷称帝国)
         if (SubTianxia.Imperial(kingdom)) return LM.Has(key + SubTianxia.ImperialSuffix) ? key + SubTianxia.ImperialSuffix : null;
-        return CultureVariant(key, CultureService.GetRealmCulture(kingdom));
+        string variant = CultureVariant(key, CultureService.GetRealmCulture(kingdom));
+        // 法理台按地设的子天下、本文化没有专属称谓的：称王的通用称谓(国、国王、王后)
+        if (variant == null && LM.Has(key + SubTianxia.KingSuffix) && SubTianxia.StyledAsKing(kingdom)) variant = key + SubTianxia.KingSuffix;
+        return variant;
     }
 
     // 多元帝国称帝国(见 MultiethnicTitleRules)：本称不是帝国的君主制各线——哈里发国、汗国、至高王国、日本的朝廷；

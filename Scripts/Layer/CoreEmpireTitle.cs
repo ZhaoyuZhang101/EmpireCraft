@@ -51,6 +51,9 @@ public class EmpireCore
     public string tianxia_base_name { get; set; } = "";
     // 玩家用神力并入、退出过天下：自动并分不再动它
     public bool tianxia_locked { get; set; }
+    // 子天下名(法理台设，见 SubTianxia)：这片帝国法理是所在天下的子天下，同一天下里同名的几片连成一个；空 = 不是
+    public string sub_tianxia_name { get; set; } = "";
+    public bool ShouldSerializesub_tianxia_name() => !string.IsNullOrEmpty(sub_tianxia_name);
     // 天下共主(受天命的国家)；-1 = 未有天命或天下无主
     public long mandate_kingdom_id { get; set; } = -1L;
     public double mandate_at { get; set; } = -1d;
