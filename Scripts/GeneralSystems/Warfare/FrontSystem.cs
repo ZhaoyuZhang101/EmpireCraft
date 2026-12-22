@@ -98,6 +98,10 @@ public static partial class FrontSystem
         public List<BattleMonth> history;
         public int attack_break = -1, defend_break = -1;
         public float storm_ratio = -1f, city_food = -1f;
+        // 接战正面：两边各上得了几成人(见 BattleRules.Front)；城墙还剩几成(没到城下为 -1)；退守城里、这个月没打到他们的兵(见 FrontSystem.Garrison)
+        public float attack_front = 1f, defend_front = 1f, wall_left = -1f, shut_men;
+        // 正在城下和援军野战
+        public bool relief;
     }
 
     public static readonly Dictionary<long, BattleView> Battles = new();
@@ -2066,9 +2070,22 @@ public static partial class FrontSystem
         List<CorpsData> spearheads = attackers.Select(entry => entry.corps).ToList();
         FlankZones.Clear();
         foreach (var entry in holders) FlankZones.Add(entry.corps.zone_id);
+        // 下一块就是城池：守方有城防；攻方强攻还是围困每月定。守军占着上风时出城来战，不讲城防
+        bool contested = attackers.Any(entry => Stands(entry.corps)) && holders.Any(entry => Stands(entry.corps));
+        TileZone aim = AdvanceTarget(city, attacker, spearheads, contested);
+        // 城外的地都丢了，只剩城池(一块地的小城一开头就是)：守军还站着也照城下的规矩打——守方有城防，攻方强攻或围困。
+        // 以前守军在就一律"留最后一块"，挑不出这一块，城下的强攻、围困都轮不上，非得等守军退走的下个月才攻得进
+        if (aim == null && contested) aim = AdvanceTarget(city, attacker, spearheads, false);
+        bool atSeat = aim != null && CityDistricts.SameDistrict(city, aim, city.getTile()?.zone);
+        // 城里的守军与城外的援军分开打(见 FrontSystem.Garrison)：present 是在场的全部，holders 只留这个月真打到的
+        List<(Kingdom kingdom, CorpsData corps)> present = holders;
+        holders = Fighting(city, present, atSeat, out bool relief, out float shutMen);
         // 地形：攻方要推进的那块地(城中心那块是城池)；时令叠在地形上(见 WarWeather)
         TileZone battleZone = FrontZone(city, attacker, spearheads);
-        FrontTerrain terrain = TerrainSystem.OfBattle(city, battleZone);
+        // 和援军打在城外：看援军脚下的地
+        if (relief) battleZone = CorpsSystem.Zone(holders.OrderByDescending(entry => entry.corps.strength).First().corps) ?? battleZone;
+        FrontTerrain terrain = relief ? TerrainSystem.Of(battleZone) : TerrainSystem.OfBattle(city, battleZone);
+        string field = terrain.ToString();
         TerrainEffect ground = WarWeather.Apply(TerrainSystem.Effect(terrain), terrain, attacker);
         // 水土：离草的游牧在非旱地、不服水土的定居政权在旱地上交战，攻守都打折(按那块地的格子构成，见 ShuiTuSystem.CombatFactor)
         bool dryGround = TerrainSystem.IsDry(battleZone);
@@ -2083,7 +2100,8 @@ public static partial class FrontSystem
         // 终端模式里君主御驾亲征的加成(见 TerminalHost.CampaignFactor；没开终端、没人亲征时是 1)
         // 手令里定的打法(见 CorpsTactics)
         // 各军统领的才能(见 GeneralFactor)
-        float attack = attackers.Sum(entry => Effective(entry.corps) * CorpsTactics.Power(entry.corps, true) * GeneralFactor(entry.corps) * Firepower(entry.kingdom, entry.corps) *
+        // 兵种合不合地形(见 BattleRules.Match)
+        float attack = attackers.Sum(entry => Effective(entry.corps) * MatchFactor(entry.corps, field) * CorpsTactics.Power(entry.corps, true) * GeneralFactor(entry.corps) * Firepower(entry.kingdom, entry.corps) *
                                               WarCommandSystem.Factor(entry.kingdom) * LogisticsSystem.AttackFactor(entry.corps) *
                                               PapacySystem.OrderFactor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
                                               TransmigrantSystem.CombatFactor(entry.kingdom) *
@@ -2102,7 +2120,7 @@ public static partial class FrontSystem
         if (vanguard && walled) attack *= VanguardWall;
         // 困守一隅的守军战力打折(见 RemnantFactor)
         float remnant = RemnantFactor(city);
-        float defend = holders.Sum(entry => Effective(entry.corps) * CorpsTactics.Power(entry.corps, false) * GeneralFactor(entry.corps) * Firepower(entry.kingdom, entry.corps) *
+        float defend = holders.Sum(entry => Effective(entry.corps) * MatchFactor(entry.corps, field) * CorpsTactics.Power(entry.corps, false) * GeneralFactor(entry.corps) * Firepower(entry.kingdom, entry.corps) *
                                             WarCommandSystem.Factor(entry.kingdom) * LogisticsSystem.AttackFactor(entry.corps) *
                                             PapacySystem.OrderFactor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
                                             TransmigrantSystem.CombatFactor(entry.kingdom) *
@@ -2112,7 +2130,7 @@ public static partial class FrontSystem
                                             (breach ? BreachedDefenderBonus + Entrench(entry.kingdom, entry.corps) * BreachedEntrench
                                                 : DefenderBonus + Entrench(entry.kingdom, entry.corps)) *
                                             MusterSystem.DefenseFactor(entry.kingdom, attacker)) * remnant;
-        float militia = holders.Count == 0
+        float militia = present.Count == 0
             ? Militia(city, attacker) * (breach ? BreachedMilitia : 1f) * NativeDefenseSystem.CombatFactor(owner, attacker, city)
             : 0f;
         defend += militia;
@@ -2127,25 +2145,33 @@ public static partial class FrontSystem
         if (manor > 1f) defend *= breach ? 1f + (manor - 1f) * 0.5f : manor;
         // 城中粮尽，守势逐月减弱(见 FrontSystem.Siege)
         defend *= SiegeDefence(city);
+        // 接战正面：人多的一边铺不开，多出来的只当后备(见 BattleRules.Front)
+        float attackMen = attackers.Sum(entry => entry.corps.strength), holdMen = holders.Sum(entry => entry.corps.strength);
+        float attackFront = BattleRules.Config.Front(attackMen, holdMen, field), holdFront = BattleRules.Config.Front(holdMen, attackMen, field);
+        attack *= BattleRules.Config.FrontPower(attackFront);
+        defend *= BattleRules.Config.FrontPower(holdFront);
         float ratio = attack + defend <= 0f ? 0.5f : attack / (attack + defend);
         // 两边都有站得住的军就是一场会战，打完再推进(见 FrontSystem.Engagements)
-        Engagement battle = Engage(city, battleZone, attackers, holders, now);
+        Engagement stand = Engage(city, battleZone, attackers, present, now);
+        // 守军都退在城里、还没打到城下：这个月没有仗打，攻方只管收城外的地
+        Engagement battle = holders.Count > 0 ? stand : null;
+        if (battle == null && stand != null) stand.Months = 0;
         if (holders.Count == 0) Undefended.Add(city.id);
         else Undefended.Remove(city.id);
-        // 下一块就是城池：守方有城防；攻方强攻还是围困每月定。守军占着上风时出城来战，不讲城防
-        TileZone aim = AdvanceTarget(city, attacker, spearheads, battle != null);
-        // 城外的地都丢了，只剩城池(一块地的小城一开头就是)：守军还站着也照城下的规矩打——守方有城防，攻方强攻或围困。
-        // 以前守军在就一律"留最后一块"，挑不出这一块，城下的强攻、围困都轮不上，非得等守军退走的下个月才攻得进
-        if (aim == null && battle != null) aim = AdvanceTarget(city, attacker, spearheads, false);
-        bool core = aim != null && CityDistricts.SameDistrict(city, aim, city.getTile()?.zone), storm = false, invest = false;
-        float field = ratio, stormOdds = -1f;
+        // 援军还在城外时先打援军，城下的强攻、围困都放着
+        bool core = atSeat && !relief, storm = false, invest = false;
+        float open = ratio, stormOdds = -1f, wall = 1f;
         if (core)
         {
-            float walls = defend * SiegeRules.Config.storm_defence;
+            // 城防看城墙厚薄、毁了几成；攻方每月接着毁(见 FrontSystem.Garrison)
+            wall = WallFactor(city);
+            float walls = defend * wall;
+            Batter(city, attackers);
             float stormRatio = attack + walls <= 0f ? 0.5f : attack / (attack + walls);
             stormOdds = stormRatio;
-            invest = Invests(city, attacker, stormRatio, field, breach, spearheads, holders);
-            storm = !invest && (battle == null || field > 1f - BattleRules.Config.decisive);
+            invest = Invests(city, attacker, stormRatio, open, breach, spearheads, holders);
+            storm = !invest && (battle == null || open > 1f - BattleRules.Config.decisive);
+            if (battle != null) battle.Storming = storm ? battle.Storming + 1 : 0;
             if (storm)
             {
                 defend = walls;
@@ -2155,7 +2181,8 @@ public static partial class FrontSystem
         else Investing.Remove(city.id);
         if (walled) LogWall(city, attacker, owner, breach, fort, ratio);
         // 界面看的胜算拆账与折损(只记，不影响结算)
-        BattleAccount account = AccountOf(attackers, holders, militia, breach, landing, walled, vanguard, storm, ground.Attack,
+        BattleAccount account = AccountOf(attackers, holders, militia, breach, landing, walled, vanguard, storm ? wall : 1f, ground.Attack, field,
+            BattleRules.Config.FrontPower(attackFront), BattleRules.Config.FrontPower(holdFront),
             (fort > 1f ? breach ? 1f + (fort - 1f) * 0.5f : fort : 1f) * (manor > 1f ? breach ? 1f + (manor - 1f) * 0.5f : manor : 1f), SiegeDefence(city), attack, defend);
         List<float> attackOrgs = attackers.Select(entry => entry.corps.org).ToList(), holdOrgs = holders.Select(entry => entry.corps.org).ToList();
         // 校验平衡用：一方是游牧或阿拉伯政体时记一行战况分解(交战前的兵力，限频，见 WarBalanceDiagnostics)
@@ -2168,7 +2195,8 @@ public static partial class FrontSystem
         // 打法：各军自己的伤亡增减，对面的伤亡随这一边的打法增减；诱敌得手的另折对面的组织度
         float byAttackers = CorpsTactics.FoeLoss(attackers.Select(entry => entry.corps)), byHolders = CorpsTactics.FoeLoss(holders.Select(entry => entry.corps));
         float routHolders = CorpsTactics.Rout(attackers.Select(entry => entry.corps), ratio), routAttackers = CorpsTactics.Rout(holders.Select(entry => entry.corps), 1f - ratio);
-        float attackLoss = CasualtyRate * (1f - ratio) * (defend > 0f ? 1f : 0.2f) * byHolders, holdLoss = CasualtyRate * ratio * byAttackers;
+        // 只有上了阵的受折损
+        float attackLoss = CasualtyRate * (1f - ratio) * (defend > 0f ? 1f : 0.2f) * byHolders * attackFront, holdLoss = CasualtyRate * ratio * byAttackers * holdFront;
         // 围而不攻：伤亡、组织度都耗得慢
         float orgPace = 1f;
         if (invest)
@@ -2186,14 +2214,14 @@ public static partial class FrontSystem
             // 先锋营是敢死之士，伤亡加倍
             CorpsSystem.Casualties(entry.corps, entry.corps.strength * attackLoss * CorpsTactics.OwnLoss(entry.corps) *
                                                 (entry.corps.vanguard ? VanguardLoss : 1f));
-            entry.corps.org = Mathf.Max(0f, entry.corps.org - (8f + 20f * (1f - ratio) + ground.AttackerOrg + routAttackers) * orgPace * CorpsVeterancy.OrgLossFactor(entry.corps));
+            entry.corps.org = Mathf.Max(0f, entry.corps.org - (8f + 20f * (1f - ratio) + ground.AttackerOrg + routAttackers) * orgPace * BattleRules.FrontTire(attackFront) * CorpsVeterancy.OrgLossFactor(entry.corps));
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, ratio);
             EngagedNow.Add(entry.corps.id);
         }
         foreach (var entry in holders)
         {
             CorpsSystem.Casualties(entry.corps, entry.corps.strength * holdLoss * CorpsTactics.OwnLoss(entry.corps));
-            entry.corps.org = Mathf.Max(0f, entry.corps.org - (6f + 20f * ratio + ground.DefenderOrg + (vanguard ? VanguardHarass : 0f) + routHolders) * orgPace *
+            entry.corps.org = Mathf.Max(0f, entry.corps.org - (6f + 20f * ratio + ground.DefenderOrg + (vanguard ? VanguardHarass : 0f) + routHolders) * orgPace * BattleRules.FrontTire(holdFront) *
                                                 CorpsVeterancy.OrgLossFactor(entry.corps));
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, 1f - ratio);
             EngagedNow.Add(entry.corps.id);
@@ -2211,7 +2239,9 @@ public static partial class FrontSystem
         if (battle != null)
         {
             bool attackersStand = attackers.Any(entry => Stands(entry.corps));
-            verdict = invest && attackersStand && standing && battle.Months < BattleRules.Config.max_months ? 0 : BattleRules.Config.Verdict(ratio, attackersStand, standing, battle.Months);
+            // 退守城里的不因为围久了就弃城：等粮尽、墙破
+            verdict = invest && attackersStand && standing && (BattleRules.Config.use_garrison || battle.Months < BattleRules.Config.max_months) ? 0
+                : BattleRules.Config.Verdict(ratio, attackersStand, standing, storm ? battle.Storming : battle.Months);
         }
         else verdict = ratio >= 0.55f ? 1 : ratio <= 0.4f && standing ? -1 : 0;
         // 围着城、城外已没有地可拿：只是耗着，不算得胜
@@ -2219,7 +2249,8 @@ public static partial class FrontSystem
         int months = battle?.Months ?? 0;
         if (battle != null && verdict != 0)
         {
-            Settle(battle, city, verdict > 0 ? attacker : owner, verdict > 0 ? owner : attacker, verdict > 0 ? holders : attackers, verdict > 0 ? attackers : holders, account, verdict > 0);
+            float chased = Settle(battle, city, verdict > 0 ? attacker : owner, verdict > 0 ? owner : attacker, verdict > 0 ? holders : attackers, verdict > 0 ? attackers : holders, account, verdict > 0, storm, field);
+            month = verdict > 0 ? new BattleMonth(month.Attack, month.Defend + chased, ratio) : new BattleMonth(month.Attack + chased, month.Defend, ratio);
             standing = verdict < 0;
         }
         // 记功、统领下场按结果算：相持的月份不算谁得胜
@@ -2275,6 +2306,11 @@ public static partial class FrontSystem
             view.defend_break = holdBreak;
             view.storm_ratio = stormOdds;
             view.city_food = core ? _cityFood : -1f;
+            view.attack_front = attackFront;
+            view.defend_front = holdFront;
+            view.wall_left = core ? WallLeft(city) : -1f;
+            view.shut_men = shutMen;
+            view.relief = relief;
         }
         // 大败、溃散一方的统领：阵亡、被俘、突围(见 BattleDrama)
         BattleDrama.AfterBattle(city, attackers, holders, outcome);

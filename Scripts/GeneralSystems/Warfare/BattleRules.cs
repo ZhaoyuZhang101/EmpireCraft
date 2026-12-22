@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using NeoModLoader.services;
 using Newtonsoft.Json;
@@ -33,6 +34,64 @@ public sealed class BattleRules
     public float general_max = 0.25f;
     // 不到四城的小国，住满了几成才谋划对外开战(原版六成，见 NoCommonersPatch.WarNeedScaled)
     public float small_war_fill = 0.35f;
+
+    // 接战正面(用户 2026-12-23 选定)：人多的一边至多上到人少一边的几倍，按地形；其余是后备，战力只算 front_reserve 成、不受折损，
+    // 轮换着上，全军组织度掉得慢。各场仗大小差几十倍，所以按倍数定，不定死人数
+    public bool use_front = true;
+    public float front_reserve = 0.25f;
+    public Dictionary<string, float> front_width = new()
+    {
+        ["Plains"] = 2.5f, ["Desert"] = 2.5f, ["Plateau"] = 2.2f, ["Snow"] = 2f, ["Forest"] = 1.8f, ["Hills"] = 1.8f, ["Urban"] = 1.8f,
+        ["River"] = 1.6f, ["Jungle"] = 1.5f, ["Swamp"] = 1.5f, ["Mountain"] = 1.3f
+    };
+    // 兵种合不合地形(没写的按 1)：mounted 骑兵、战车、装甲，foot 步兵、火枪、步枪，missile 弓兵；民兵、火炮、飞机不分地形
+    public bool use_match = true;
+    public Dictionary<string, Dictionary<string, float>> match = new()
+    {
+        ["mounted"] = new()
+        {
+            ["Plains"] = 1.15f, ["Desert"] = 1.15f, ["Plateau"] = 1.05f, ["Snow"] = 0.95f, ["Hills"] = 0.9f, ["River"] = 0.85f, ["Forest"] = 0.8f,
+            ["Mountain"] = 0.7f, ["Urban"] = 0.7f, ["Jungle"] = 0.65f, ["Swamp"] = 0.65f
+        },
+        ["foot"] = new() { ["Mountain"] = 1.1f, ["Hills"] = 1.05f, ["Forest"] = 1.05f, ["Urban"] = 1.05f },
+        ["missile"] = new() { ["River"] = 1.1f, ["Hills"] = 1.05f, ["Mountain"] = 1.05f, ["Forest"] = 0.9f, ["Jungle"] = 0.9f }
+    };
+    // 追击：溃退的一边再折 chase_base，胜方骑兵(抵掉败方骑兵 chase_cover 成)与败兵一样多时再加 chase_mounted；地越崎岖折得越少(没写的按 1)
+    public bool use_chase = true;
+    public float chase_base = 0.08f, chase_mounted = 0.22f, chase_cover = 0.7f;
+    public Dictionary<string, float> chase_open = new()
+    {
+        ["Plateau"] = 0.9f, ["Snow"] = 0.7f, ["Hills"] = 0.7f, ["River"] = 0.7f, ["Forest"] = 0.6f, ["Urban"] = 0.5f, ["Mountain"] = 0.4f,
+        ["Jungle"] = 0.4f, ["Swamp"] = 0.4f
+    };
+    // 守军与援军分开：城外打输、还站得住的军退进城里守着，不跟着溃退；城里装得下百姓的 garrison_room 成，离城心 garrison_reach 块地以内的才退得进。
+    // 打到城下时城外还有援军，先在野外分胜负(没有城防)，城里的不动；援军退了才轮到攻城
+    public bool use_garrison = true;
+    public float garrison_room = 0.15f, garrison_reach = 3f;
+
+    private static float Of(Dictionary<string, float> table, string key, float other) =>
+        table != null && key != null && table.TryGetValue(key, out float value) ? value : other;
+
+    // 这一边上得了几成人(0~1)
+    public float Front(float men, float foes, string terrain) =>
+        !use_front || men <= 0f || foes <= 0f ? 1f : Math.Min(1f, Of(front_width, terrain, 2f) * Math.Min(men, foes) / men);
+
+    // 上得了 share 成时战力剩几成
+    public float FrontPower(float share) => share + front_reserve * (1f - share);
+
+    // 上得了 share 成时全军组织度掉得多快：后备轮换
+    public static float FrontTire(float share) => 0.5f + 0.5f * share;
+
+    public float Match(string arm, string terrain) =>
+        use_match && arm != null && match != null && match.TryGetValue(arm, out Dictionary<string, float> table) ? Of(table, terrain, 1f) : 1f;
+
+    // 溃退的一边被追上再折几成
+    public float Chase(float mounted, float foeMounted, float beaten, string terrain)
+    {
+        if (!use_chase || beaten <= 0f) return 0f;
+        float riders = Math.Max(0f, mounted - foeMounted * chase_cover);
+        return (chase_base + chase_mounted * Math.Min(1f, riders / beaten)) * Of(chase_open, terrain, 1f);
+    }
 
     // 这一仗打成什么样：1 攻方胜、-1 守方胜、0 接着打。ratio 攻方占几成
     public int Verdict(float ratio, bool attackersStand, bool holdersStand, int months)

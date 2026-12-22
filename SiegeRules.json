@@ -23,5 +23,14 @@
   "invest_tightness": 0.7,
   "pocket_months": 1,
   "pocket_garrison_months": 3,
-  "pocket_cities": 5
+  "pocket_cities": 5,
+  "use_walls": true,
+  "wall_thick": [0.05, 0.1, 0.25, 0.4, 0.65],
+  "wall_capital": 0.5,
+  "wall_bare": 0.08,
+  "wall_ram": 0.16,
+  "wall_stone": 0.25,
+  "wall_cannon": 0.35,
+  "wall_heavy": 0.5,
+  "wall_repair": 0.1
 }

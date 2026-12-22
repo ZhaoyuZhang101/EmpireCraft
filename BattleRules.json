@@ -12,5 +12,22 @@
   "win_org": 35,
   "general_per_warfare": 0.012,
   "general_max": 0.25,
-  "small_war_fill": 0.35
+  "small_war_fill": 0.35,
+  "use_front": true,
+  "front_reserve": 0.25,
+  "front_width": { "Plains": 2.5, "Desert": 2.5, "Plateau": 2.2, "Snow": 2.0, "Forest": 1.8, "Hills": 1.8, "Urban": 1.8, "River": 1.6, "Jungle": 1.5, "Swamp": 1.5, "Mountain": 1.3 },
+  "use_match": true,
+  "match": {
+    "mounted": { "Plains": 1.15, "Desert": 1.15, "Plateau": 1.05, "Snow": 0.95, "Hills": 0.9, "River": 0.85, "Forest": 0.8, "Mountain": 0.7, "Urban": 0.7, "Jungle": 0.65, "Swamp": 0.65 },
+    "foot": { "Mountain": 1.1, "Hills": 1.05, "Forest": 1.05, "Urban": 1.05 },
+    "missile": { "River": 1.1, "Hills": 1.05, "Mountain": 1.05, "Forest": 0.9, "Jungle": 0.9 }
+  },
+  "use_chase": true,
+  "chase_base": 0.08,
+  "chase_mounted": 0.22,
+  "chase_cover": 0.7,
+  "chase_open": { "Plateau": 0.9, "Snow": 0.7, "Hills": 0.7, "River": 0.7, "Forest": 0.6, "Urban": 0.5, "Mountain": 0.4, "Jungle": 0.4, "Swamp": 0.4 },
+  "use_garrison": true,
+  "garrison_room": 0.15,
+  "garrison_reach": 3
 }

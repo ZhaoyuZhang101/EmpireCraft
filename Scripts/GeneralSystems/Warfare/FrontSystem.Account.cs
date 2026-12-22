@@ -18,7 +18,7 @@ public static partial class FrontSystem
     private static float _cityFood = -1f;
 
     private static BattleAccount AccountOf(List<(Kingdom kingdom, CorpsData corps)> attackers, List<(Kingdom kingdom, CorpsData corps)> holders, float militia,
-        bool breach, bool landing, bool walled, bool vanguard, bool storm, float ground, float fort, float famine, float attack, float defend)
+        bool breach, bool landing, bool walled, bool vanguard, float wall, float ground, string field, float attackFront, float holdFront, float fort, float famine, float attack, float defend)
     {
         // 按兵力取平均；没有军的一边(只有团练)按 1
         float Mean(List<(Kingdom kingdom, CorpsData corps)> side, Func<(Kingdom kingdom, CorpsData corps), float> factor)
@@ -43,6 +43,8 @@ public static partial class FrontSystem
         Both(BattleAccount.Factor.Supply, entry => LogisticsSystem.AttackFactor(entry.corps));
         account.Note(BattleAccount.Factor.Tactics, Mean(attackers, entry => CorpsTactics.Power(entry.corps, true)), Mean(holders, entry => CorpsTactics.Power(entry.corps, false)));
         account.Note(BattleAccount.Factor.Terrain, ground, 1f);
+        Both(BattleAccount.Factor.Match, entry => MatchFactor(entry.corps, field));
+        account.Note(BattleAccount.Factor.Front, attackFront, holdFront);
         if (walled) account.Note(BattleAccount.Factor.Wall, WallAttackFactor(breach) * (vanguard ? VanguardWall : 1f), 1f);
         if (landing) account.Note(BattleAccount.Factor.Landing, LandingAttack, 1f);
         if (holders.Count > 0)
@@ -50,7 +52,7 @@ public static partial class FrontSystem
                 ? BreachedDefenderBonus + Entrench(entry.kingdom, entry.corps) * BreachedEntrench : DefenderBonus + Entrench(entry.kingdom, entry.corps)));
         account.Note(BattleAccount.Factor.Fort, 1f, fort);
         account.Note(BattleAccount.Factor.Famine, 1f, famine);
-        if (storm) account.Note(BattleAccount.Factor.CityWall, 1f, SiegeRules.Config.storm_defence);
+        account.Note(BattleAccount.Factor.CityWall, 1f, wall);
         return account.Close(attack, defend) ? account : null;
     }
 

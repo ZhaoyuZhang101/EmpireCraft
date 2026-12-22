@@ -26,7 +26,8 @@ public static class BattleText
     public static string Hex(int leader) => leader > 0 ? AttackHex : leader < 0 ? DefendHex : EvenHex;
 
     public static string State(FrontSystem.BattleView battle) => LM.Get(
-        battle.invest ? "battle_state_invest" : battle.storm ? "battle_state_storm" : battle.defend_corps == 0 ? "battle_state_open"
+        battle.invest ? "battle_state_invest" : battle.storm ? "battle_state_storm" : battle.relief ? "battle_state_relief"
+        : battle.defend_corps == 0 && battle.shut_men >= 1f ? "battle_state_shut" : battle.defend_corps == 0 ? "battle_state_open"
         : Leader(battle) switch { > 0 => "battle_state_attacker", < 0 => "battle_state_defender", _ => "battle_state_even" });
 
     public static string StateHex(FrontSystem.BattleView battle) => battle.invest || battle.storm || battle.defend_corps == 0 ? AttackHex : Hex(Leader(battle));
@@ -53,6 +54,16 @@ public static class BattleText
         return data.siege_famine_months > 0 ? string.Format(LM.Get("battle_city_starving"), data.siege_famine_months)
             : string.Format(LM.Get("battle_city_food"), Mathf.Max(1, Mathf.CeilToInt(battle.city_food)));
     }
+
+    // 接战正面：两边各有几成人上了阵；都全上了的为空
+    public static string Front(FrontSystem.BattleView battle) => battle.attack_front >= 0.995f && battle.defend_front >= 0.995f ? null
+        : string.Format(LM.Get("corps_tip_versus"), Percent(battle.attack_front) + "%", Percent(battle.defend_front) + "%");
+
+    // 城墙还剩几成；没到城下的为空
+    public static string Wall(FrontSystem.BattleView battle) => battle.wall_left < 0f ? null : Percent(battle.wall_left) + "%";
+
+    // 退守城里、这个月没打到的兵
+    public static string Shut(FrontSystem.BattleView battle) => battle.shut_men < 1f ? null : CorpsSystem.ShortStrength(battle.shut_men);
 
     // 整句：谁占优、因为什么
     public static string Headline(FrontSystem.BattleView battle, City city)

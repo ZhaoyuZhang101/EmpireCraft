@@ -70,6 +70,7 @@ public static partial class FrontSystem
         float need = CityPopulationSystem.Households(city) / 12f;
         if (!Besieged(data))
         {
+            data.wall_damage = data.siege_at < 0d || now < data.siege_at ? 0f : Mathf.Max(0f, data.wall_damage - rules.wall_repair * WarMonthsSince(data.siege_at));
             data.siege_months = 0;
             data.siege_famine_months = 0;
             data.siege_stores = rules.Stores(MarketSystem.Stock(city, MarketSystem.Good.Food), need);

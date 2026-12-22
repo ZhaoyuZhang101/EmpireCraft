@@ -20,6 +20,10 @@ public static partial class FrontSystem
     {
         public long City, Owner;
         public int Zone, Months;
+        // 强攻了几个月(围困的月份不算)
+        public int Storming;
+        // 退守城里的军(见 FrontSystem.Garrison)
+        public readonly HashSet<long> Shut = new();
         public double Fought;
         // 开打以来两边各折了多少人(战报用)
         public float LostAttack, LostDefend;
@@ -317,15 +321,28 @@ public static partial class FrontSystem
         (won.winner == side.id || Friendly(side, World.world.kingdoms.get(won.winner))) ? BattleRules.Config.pursuit_pace : 1f);
 
     // 分出胜负：败的一边溃退(被围的退不出去，就地溃散)，胜的一边放开
-    private static void Settle(Engagement battle, City city, Kingdom winner, Kingdom loser, List<(Kingdom kingdom, CorpsData corps)> beaten,
-        List<(Kingdom kingdom, CorpsData corps)> won, BattleAccount account, bool attackersWon)
+    // 返回败方溃退时又被追杀了多少人
+    private static float Settle(Engagement battle, City city, Kingdom winner, Kingdom loser, List<(Kingdom kingdom, CorpsData corps)> beaten,
+        List<(Kingdom kingdom, CorpsData corps)> won, BattleAccount account, bool attackersWon, bool storm, string terrain)
     {
         foreach (var entry in won)
             if (Stands(entry.corps)) entry.corps.org = Mathf.Min(100f, entry.corps.org + BattleRules.Config.win_org);
-        Close(battle);
+        // 城外打输了，站得住的退进城里守着；破了城的无处可退
+        HashSet<long> inside = attackersWon && !storm ? Withdraw(battle, city, beaten) : null;
+        List<(Kingdom kingdom, CorpsData corps)> routed = inside == null || inside.Count == 0 ? beaten : beaten.Where(entry => !inside.Contains(entry.corps.id)).ToList();
+        float chased = Pursue(won, routed, terrain);
+        if (attackersWon) battle.LostDefend += chased;
+        else battle.LostAttack += chased;
+        if (attackersWon && !storm && battle.Shut.Count > 0)
+        {
+            // 城里还守着：这一场接着打，攻方转去收城外的地、攻城
+            battle.Months = battle.Storming = 0;
+            foreach (var entry in routed) Leave(entry.corps.id);
+        }
+        else Close(battle);
         if (loser == city.kingdom) Pursuits[city.id] = (winner.id, World.world.getCurWorldTime());
         else Pursuits.Remove(city.id);
-        foreach (var entry in beaten)
+        foreach (var entry in routed)
         {
             entry.corps.org = Mathf.Min(entry.corps.org, RetreatOrg);
             if (entry.corps.pocket_months <= 0 && !CorpsAttachment.Attached(entry.corps)) Retreat(entry.kingdom, entry.corps);
@@ -334,6 +351,7 @@ public static partial class FrontSystem
                       WonBecause(account, attackersWon, winner, loser, attackersWon ? battle.LostAttack : battle.LostDefend, attackersWon ? battle.LostDefend : battle.LostAttack);
         Log(winner, text);
         Log(loser, text);
+        return chased;
     }
 
     // 打到城下，这个月强攻还是围困。没有城中存粮账的模式只有强攻

@@ -31,6 +31,30 @@ public sealed class SiegeRules
 
     // 强攻：守方靠城防战力乘多少
     public float storm_defence = 1.25f;
+    // 城墙(用户 2026-12-23 选定；use_walls 关掉时城防一律按 storm_defence)：城防 = 1 + 墙厚 × 还剩几成。墙厚按城的规模五档(赤贫到富庶主城)，
+    // 都城至少 wall_capital。攻方每月毁掉几成，看器械：没有器械、冲车云梯(石工)、投石机(算学)、火炮(火药且有炮兵)、重炮营；解围后每月修回 wall_repair
+    public bool use_walls = true;
+    public float[] wall_thick = { 0.05f, 0.1f, 0.25f, 0.4f, 0.65f };
+    public float wall_capital = 0.5f;
+    public float wall_bare = 0.08f;
+    public float wall_ram = 0.16f;
+    public float wall_stone = 0.25f;
+    public float wall_cannon = 0.35f;
+    public float wall_heavy = 0.5f;
+    public float wall_repair = 0.1f;
+
+    // damage 是毁掉的几成(0~1)
+    public float Wall(int tier, bool capital, float damage)
+    {
+        if (!use_walls || wall_thick == null || wall_thick.Length == 0) return storm_defence;
+        float thick = wall_thick[Math.Max(0, Math.Min(wall_thick.Length - 1, tier))];
+        if (capital) thick = Math.Max(thick, wall_capital);
+        return 1f + thick * (1f - Math.Max(0f, Math.Min(1f, damage)));
+    }
+
+    public float Batter(bool masonry, bool mathematics, bool cannon, bool heavy) =>
+        heavy ? wall_heavy : cannon ? wall_cannon : mathematics ? wall_stone : masonry ? wall_ram : wall_bare;
+
     // 强攻的胜算(攻方占几成)到这里就强攻；不到 storm_min 不强攻。两者之间看存粮
     public float storm_sure = 0.7f;
     public float storm_min = 0.5f;

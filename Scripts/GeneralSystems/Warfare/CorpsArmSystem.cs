@@ -217,6 +217,15 @@ public static class CorpsArmSystem
 
     public static float Speed(Arm arm) => Specs[arm].Speed;
 
+    // 地形相性分的几类(见 BattleRules.match)；民兵、火炮、飞机不分地形
+    public static string Kind(CorpsData corps) => corps == null || corps.militia ? null : Of(corps) switch
+    {
+        Arm.Cavalry or Arm.Chariot or Arm.Mechanized or Arm.Tank => "mounted",
+        Arm.Infantry or Arm.Musket or Arm.Rifle => "foot",
+        Arm.Archer => "missile",
+        _ => null
+    };
+
     // 破城：重炮营(红夷大炮)攻城
     public static bool Breaches(CorpsData corps) => corps != null && !corps.militia && Of(corps) == Arm.HeavyArtillery;
 

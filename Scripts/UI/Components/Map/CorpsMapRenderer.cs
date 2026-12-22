@@ -1885,6 +1885,9 @@ public static partial class CorpsMapRenderer
                     forAttack ? BattleText.AttackHex : BattleText.DefendHex);
             }
         if (BattleText.Outlook(battle, out string hex) is { } outlook) Line("battle_tip_outlook", outlook, hex);
+        if (BattleText.Front(battle) is { } front) Line("battle_tip_front", front, "#E6DCA8");
+        if (BattleText.Shut(battle) is { } shut) Line("battle_tip_shut", shut, BattleText.DefendHex);
+        if (BattleText.Wall(battle) is { } wall) Line("battle_tip_wall", wall, "#E6C8A8");
         if (battle.storm_ratio >= 0f)
         {
             if (battle.invest)

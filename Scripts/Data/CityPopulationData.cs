@@ -156,5 +156,7 @@ public class CityPopulationData
     public double siege_at = -1d;
     public int siege_months;
     public float siege_stores;
+    // 城墙毁掉几成(0~1，见 SiegeRules.Wall)：攻城时一月月毁，解围后修回
+    public float wall_damage;
     public float last_tax_income;
 }

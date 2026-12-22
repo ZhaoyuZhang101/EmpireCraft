@@ -26,8 +26,10 @@ public sealed partial class MilitaryPage
         BattleAccount.Factor.Arm => "sword",
         BattleAccount.Factor.General => "sun",
         BattleAccount.Factor.Supply => "wheat",
-        BattleAccount.Factor.Tactics => "title",
+        BattleAccount.Factor.Tactics => "edict",
         BattleAccount.Factor.Terrain => "peaks",
+        BattleAccount.Factor.Match => "compass",
+        BattleAccount.Factor.Front => "people",
         BattleAccount.Factor.Landing => "sailboat",
         BattleAccount.Factor.Dug => "shield",
         BattleAccount.Factor.Fort => "tower",
@@ -174,6 +176,9 @@ public sealed partial class MilitaryPage
         if (battle.invest && battle.storm_ratio >= 0f)
             Fact("swords", "battle_tip_storm", TextOf("battle_storm_need", BattleText.Percent(battle.storm_ratio), BattleText.Percent(SiegeRules.Config.storm_sure)), ShellColors.Orange);
         Fact("wheat", "battle_tip_food", BattleText.CityFood(battle, city), ShellColors.Orange);
+        Fact("wall", "battle_tip_wall", BattleText.Wall(battle), battle.wall_left >= 0.5f ? ShellColors.Text : ShellColors.Orange);
+        Fact("tower", "battle_tip_shut", BattleText.Shut(battle), ShellColors.Text);
+        Fact("people", "battle_tip_front", BattleText.Front(battle), ShellColors.Text);
         (Kingdom kingdom, CorpsData corps) lead = Lead(battle, KingdomOf(battle.attacker_id), "attack");
         if (lead.corps != null)
             Fact("wheat", "battle_attack_supply", BattleText.Percent(lead.corps.supply) + "%",
