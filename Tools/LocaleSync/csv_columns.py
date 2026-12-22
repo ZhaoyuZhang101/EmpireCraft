@@ -9,7 +9,7 @@
 #   es：人名地名国号这类专名照抄英文栏；普通词(书名、模板、地形荒野、宗教、党名……)照英文翻成西语。
 #   ko：汉字文化(HANZI_CULTURES)和各文化的汉字词(地形、荒野、宗教……)照读音表(KoreanReading.Data.cs)把繁体栏转成韩文，
 #       名字的后半(名)不按词首改；别的文化的专名照原文发音音译成韩文，书名和书名模板照英文按意思翻。
-#       别的文化的荒野名、未定名党名、词根名、姓氏和城堡后缀，和通用荒野词库的真实地名，也照发音音译(TRANSLIT_LIB、WILD_LIB)。
+#       别的文化的荒野名、未定名党名、词根名、姓氏和城堡后缀、宗教名，和通用荒野词库的真实地名，也照发音音译(TRANSLIT_LIB、WILD_LIB)。
 #
 # 用法(工作目录放在仓库外)：
 #   python Tools/LocaleSync/csv_columns.py status                    各类要填多少、还缺多少
@@ -41,12 +41,16 @@ HANZI_CULTURES = {"Huaxia", "China", "Shanhai", "Aosong", "Korea"}
 NAME_LIB = re.compile(r"^(CityNames|UnitNames(?!Rootword)|Unit(Male|Female)Names|ClanNames|FamilyNames|CountryNames|KingdomNames|Surnames|"
                       r"VillageNames|TownNames|MiddenClanNames|Ancient(Male|Female)Names|AncientTribes|AncientSurnames|AncientKuni|"
                       r"GrandNames|AncestralDynasties|GreekLetters|EnglishLetters|YurtWords)")
-# 别的文化里照发音起的名字(荒野名、未定名的党和武装、词根名、姓氏和城堡后缀)：西语照旧，韩语照发音音译。
-# 12-22 以前这些按繁体逐字读(阿爾卑斯 아이비사、dorf 多夫 다부)，已改过一轮；描述性的英文照 ko_translit 的说明按意思翻
+# 别的文化里照发音起的名字(荒野名、未定名的党和武装、词根名、姓氏和城堡后缀、宗教名)：西语照旧，韩语照发音音译。
+# 12-22 以前这些按繁体逐字读(阿爾卑斯 아이비사、dorf 多夫 다부)，已改过一轮；描述性的英文照 ko_translit 的说明按意思翻。
+# 宗教名意译、音译混着：意译的(森林崇拜 삼림숭배)汉字音就对，音译的(遜尼派 손니파、濕婆 습파)不成话，12-22 也改过一轮；
+# 新行交给 ko_translit，由译的人分辨
 TRANSLIT_LIB = re.compile(r"^(Wild(Mountain|Desert|Tundra|Jungle|Swamp|Lava|Plateau)|Untitled[A-Za-z]+|Provisional[A-Za-z]+|"
-                          r"UnitNamesRootword|SurnameSuffix|FortSuffix)$")
+                          r"UnitNamesRootword|SurnameSuffix|FortSuffix|ReligionNames)$")
 # 汉字文化圈的文化：上面这些词库照旧按汉字读音
 HANZI_PLACE_CULTURES = {"Japan", "Ryukyu", "Viet", "Manzhou", "Youmu", "Xizang", "ElfFancy"}
+# 其中游牧、藏、满洲的宗教名大多是音译(騰格里 등격리、寧瑪 영마、薩滿 살만)，照汉字读不成话，12-22 改过一轮；新行也交给 ko_translit
+RELIGION_TRANSLIT_CULTURES = {"Manzhou", "Youmu", "Xizang"}
 # 通用荒野词库(Cultures/Wilderness)的名字是世界各地的真实地名(Sahara 撒哈拉)，韩语照通行写法音译；后缀、方位、大某某照汉字读音
 WILD_LIB = re.compile(r"^Wild(Mountain|Desert|Tundra|Jungle|Swamp|Lava|Plateau)$")
 # 名(姓后面那段)：韩语不按词首改(诸葛亮 제갈량、张辽 장료)；朝鲜文化的名照朝鲜人名的习惯，头一个字按词首改(禮 예、蓮 연)，第二个字起不改
@@ -78,7 +82,10 @@ TASK_NOTES = {
                    "Persepolis 照波斯语，India 照印地/梵语，Egypt 照古埃及名的通行韩文写法，Kosher 照希伯来语，Aztec 照纳瓦特尔语，"
                    "Zulu/Bantu/Swahili/Ojibwe 照原语，ElfFancy 是奇幻名照英文读音，Western/Corporate 照英语，"
                    "Wilderness 是世界各地的真实地名，照韩语通行写法(Sahara 사하라、Himalayas 히말라야)，中国地名照汉字音(天山 천산)，日本地名照日语)。"
-                   "en 若是描述性的英文短语(如 Trade Zone)就按意思翻成韩语。只用韩文和必要的空格，不许有汉字、半角逗号；"
+                   "en 若是描述性的英文短语(如 Trade Zone)就按意思翻成韩语。"
+                   "宗教名(lib 是 ReligionNames)：神名、教派名照原文发音(Sunni 수니파、Shiva Religion 시바 신앙、Mormonism 모르몬교)，"
+                   "意译的照韩语通行说法(Forest Worship 삼림숭배、Christianity 기독교、Catholicism 천주교)，"
+                   "佛教部派照韩国佛教的汉字音(Sautrāntika 經量部 경량부、Sarvāstivāda 說一切有部 설일체유부)。只用韩文和必要的空格，不许有汉字、半角逗号；"
                    "原文里的 _ 开头、| 分隔、结尾的 !(表示整名)原样保留。",
     "ko_title": "把称谓译成韩语(한글)：官职、爵位、国家与行政区类别、后妃称号。culture 是政体(LvLing 律令制、ZhouFeudalism 周制分封、"
                 "HuaxiaOrigin 华夏上古、Banner 八旗、Transmigrant 澳宋穿越、Republic 共和、ClassicalRepublic 古典共和、Colonial 殖民地、"
@@ -243,7 +250,8 @@ def plan(c, cells):
     elif not c.culture and (BOOK_LIB.match(c.lib) or LABEL_LIB.match(c.lib)) and en and not special(en):
         ko = ("task", f"ko_translate||{en}|")
     elif en and not special(en) and HAN.search(ch) and (
-            c.culture and not hanzi and c.culture not in HANZI_PLACE_CULTURES and TRANSLIT_LIB.match(c.lib)
+            c.culture and not hanzi and TRANSLIT_LIB.match(c.lib) and (
+                c.culture not in HANZI_PLACE_CULTURES or c.lib == "ReligionNames" and c.culture in RELIGION_TRANSLIT_CULTURES)
             or c.rel.startswith("Cultures/Wilderness/") and WILD_LIB.match(c.lib)):
         ko = ("task", f"ko_translit|{c.culture or 'Wilderness'}|{en}|{ch}")
     elif hanzi or not (is_name(c) or BOOK_LIB.match(c.lib)):

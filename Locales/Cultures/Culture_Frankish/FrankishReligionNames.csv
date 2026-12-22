@@ -1,51 +1,51 @@
 key,cz,en,ch,es,ko
 frankish_religion_christianity,基督教,Christianity,基督教,Cristianismo,기독교
 frankish_religion_catholicism,天主教,Catholicism,天主教,Catolicismo,천주교
-frankish_religion_roman_catholic,罗马天主教,Roman Catholicism,羅馬天主教,Catolicismo romano,나마천주교
-frankish_religion_orthodox_christianity,东正教,Orthodox Christianity,東正教,Cristianismo ortodoxo,동정교
+frankish_religion_roman_catholic,罗马天主教,Roman Catholicism,羅馬天主教,Catolicismo romano,로마 가톨릭
+frankish_religion_orthodox_christianity,东正教,Orthodox Christianity,東正教,Cristianismo ortodoxo,정교회
 frankish_religion_eastern_orthodox,东方正教会,Eastern Orthodox Church,東方正教會,Iglesia ortodoxa oriental,동방정교회
-frankish_religion_greek_orthodox,希腊正教,Greek Orthodox,希臘東正教,Ortodoxa griega,희납동정교
-frankish_religion_russian_orthodox,俄国正教,Russian Orthodox,俄國東正教,Ortodoxa rusa,아국동정교
+frankish_religion_greek_orthodox,希腊正教,Greek Orthodox,希臘東正教,Ortodoxa griega,그리스 정교회
+frankish_religion_russian_orthodox,俄国正教,Russian Orthodox,俄國東正教,Ortodoxa rusa,러시아 정교회
 frankish_religion_protestantism,新教,Protestantism,新教,Protestantismo,신교
-frankish_religion_lutheranism,路德宗,Lutheranism,路德宗,Luteranismo,노덕종
+frankish_religion_lutheranism,路德宗,Lutheranism,路德宗,Luteranismo,루터교
 frankish_religion_anglicanism,圣公会,Anglicanism,聖公會,Anglicanismo,성공회
-frankish_religion_methodism,循道宗,Methodism,循道宗,Metodismo,순도종
-frankish_religion_baptist,浸信会,Baptist,浸信會,Bautista,침신회
-frankish_religion_presbyterianism,长老宗,Presbyterianism,長老宗,Presbiterianismo,장로종
-frankish_religion_reformed,归正宗,Reformed,歸正宗,Reformada,귀정종
-frankish_religion_pentecostalism,灵恩派,Pentecostalism,靈恩派,Pentecostalismo,영은파
-frankish_religion_adventism,复临宗,Adventism,復臨宗,Adventismo,복림종
-frankish_religion_mormonism,摩门教,Mormonism,摩門教,Mormonismo,마문교
-frankish_religion_latter_day_saints,耶稣基督后期圣徒,Latter-day Saint,耶穌基督後期聖徒,Santos de los Últimos Días,야소기독후기성도
-frankish_religion_jehovahs_witness,耶和华见证人,Jehovah's Witness,耶和華見證人,Testigos de Jehová,야화화견증인
-frankish_religion_seventh_day_adventist,基督复临安息日会,Seventh-day Adventist,基督復臨安息日會,Adventista del Séptimo Día,기독복림안식일회
-frankish_religion_quaker,贵格会,Quaker,貴格會,Cuáquero,귀격회
-frankish_religion_unitarian_universalism,一神论普世主义,Unitarian Universalism,一神論普世主義,Universalismo unitario,일신론보세주의
+frankish_religion_methodism,循道宗,Methodism,循道宗,Metodismo,감리교
+frankish_religion_baptist,浸信会,Baptist,浸信會,Bautista,침례교
+frankish_religion_presbyterianism,长老宗,Presbyterianism,長老宗,Presbiterianismo,장로교
+frankish_religion_reformed,归正宗,Reformed,歸正宗,Reformada,개혁교회
+frankish_religion_pentecostalism,灵恩派,Pentecostalism,靈恩派,Pentecostalismo,오순절교
+frankish_religion_adventism,复临宗,Adventism,復臨宗,Adventismo,재림교
+frankish_religion_mormonism,摩门教,Mormonism,摩門教,Mormonismo,모르몬교
+frankish_religion_latter_day_saints,耶稣基督后期圣徒,Latter-day Saint,耶穌基督後期聖徒,Santos de los Últimos Días,예수 그리스도 후기 성도
+frankish_religion_jehovahs_witness,耶和华见证人,Jehovah's Witness,耶和華見證人,Testigos de Jehová,여호와의 증인
+frankish_religion_seventh_day_adventist,基督复临安息日会,Seventh-day Adventist,基督復臨安息日會,Adventista del Séptimo Día,제칠일 안식일 재림교
+frankish_religion_quaker,贵格会,Quaker,貴格會,Cuáquero,퀘이커교
+frankish_religion_unitarian_universalism,一神论普世主义,Unitarian Universalism,一神論普世主義,Universalismo unitario,유니테리언 보편주의
 frankish_religion_evangelicalism,福音派,Evangelicalism,福音派,Evangelicalismo,복음파
 frankish_religion_non_denomination,无宗派,Non-denominational,無宗派,No denominacional,무종파
-frankish_religion_judaism,犹太教,Judaism,猶太教,Judaísmo,유태교
-frankish_religion_reform_judaism,改革犹太教,Reform Judaism,改革猶太教,Judaísmo reformista,개혁유태교
-frankish_religion_conservative_judaism,保守犹太教,Conservative Judaism,保守猶太教,Judaísmo conservador,보수유태교
-frankish_religion_orthodox_judaism,正统犹太教,Orthodox Judaism,正統猶太教,Judaísmo ortodoxo,정통유태교
-frankish_religion_chasidism,哈西德派,Hasidism,哈西德派,Jasidismo,합서덕파
-frankish_religion_reconstructionist_judaism,重建主义犹太教,Reconstructionist Judaism,重建主義猶太教,Judaísmo reconstruccionista,중건주의유태교
-frankish_religion_scientology,科学教,Scientology,科學教,Cienciología,과학교
+frankish_religion_judaism,犹太教,Judaism,猶太教,Judaísmo,유대교
+frankish_religion_reform_judaism,改革犹太教,Reform Judaism,改革猶太教,Judaísmo reformista,개혁 유대교
+frankish_religion_conservative_judaism,保守犹太教,Conservative Judaism,保守猶太教,Judaísmo conservador,보수 유대교
+frankish_religion_orthodox_judaism,正统犹太教,Orthodox Judaism,正統猶太教,Judaísmo ortodoxo,정통 유대교
+frankish_religion_chasidism,哈西德派,Hasidism,哈西德派,Jasidismo,하시드파
+frankish_religion_reconstructionist_judaism,重建主义犹太教,Reconstructionist Judaism,重建主義猶太教,Judaísmo reconstruccionista,재건주의 유대교
+frankish_religion_scientology,科学教,Scientology,科學教,Cienciología,사이언톨로지
 frankish_religion_christian_science,基督教科学派,Christian Science,基督教科學派,Ciencia Cristiana,기독교과학파
 frankish_religion_paganism,异教,Paganism,異教,Paganismo,이교
 frankish_religion_neo_paganism,新异教,Neo-Paganism,新異教,Neopaganismo,신이교
-frankish_religion_wicca,威卡,Wicca,威卡,Wicca,위잡
-frankish_religion_druidism,德鲁伊,Druidism,德魯伊,Druidismo,덕노이
-frankish_religion_odinism,奥丁信仰,Odinism,奧丁信仰,Odinismo,오정신앙
+frankish_religion_wicca,威卡,Wicca,威卡,Wicca,위카
+frankish_religion_druidism,德鲁伊,Druidism,德魯伊,Druidismo,드루이드교
+frankish_religion_odinism,奥丁信仰,Odinism,奧丁信仰,Odinismo,오딘 신앙
 frankish_religion_heathenry,异教徒信仰,Heathenry,異教徒信仰,Paganismo nórdico,이교도신앙
-frankish_religion_celtic_paganism,塞尔特异教,Celtic Paganism,凱爾特異教,Paganismo celta,개이특이교
+frankish_religion_celtic_paganism,塞尔特异教,Celtic Paganism,凱爾特異教,Paganismo celta,켈트 이교
 frankish_religion_nature_frankish_religion,自然宗教,Nature frankish_religion,自然宗教,Naturaleza frankish_religion,자연종교
-frankish_religion_gnostic_christianity,诺斯替基督教,Gnostic Christianity,諾斯底基督教,Cristianismo gnóstico,낙사저기독교
-frankish_religion_christian_reformed,归正会,Christian Reformed,歸正會,Reformada cristiana,귀정회
-frankish_religion_open_brethren,开放弟兄会,Open Brethren,開放弟兄會,Hermanos abiertos,개방제형회
-frankish_religion_brethren,弟兄会,Brethren,弟兄會,Hermanos,제형회
-frankish_religion_marcionism,马良派,Marcionism,馬良派,Marcionismo,마량파
-frankish_religion_montanism,门徒派,Montanism,門徒派,Montanismo,문도파
-frankish_religion_victorian_spiritualism,维多利亚神秘主义,Victorian Spiritualism,維多利亞神秘主義,Espiritismo victoriano,유다리아신비주의
+frankish_religion_gnostic_christianity,诺斯替基督教,Gnostic Christianity,諾斯底基督教,Cristianismo gnóstico,영지주의 기독교
+frankish_religion_christian_reformed,归正会,Christian Reformed,歸正會,Reformada cristiana,기독교 개혁교회
+frankish_religion_open_brethren,开放弟兄会,Open Brethren,開放弟兄會,Hermanos abiertos,개방 형제단
+frankish_religion_brethren,弟兄会,Brethren,弟兄會,Hermanos,형제단
+frankish_religion_marcionism,马良派,Marcionism,馬良派,Marcionismo,마르키온파
+frankish_religion_montanism,门徒派,Montanism,門徒派,Montanismo,몬타누스파
+frankish_religion_victorian_spiritualism,维多利亚神秘主义,Victorian Spiritualism,維多利亞神秘主義,Espiritismo victoriano,빅토리아 신비주의
 frankish_religion_religious_humanism,宗教人文主义,Religious Humanism,宗教人文主義,Humanismo religioso,종교인문주의
 frankish_religion_secular_humanism,世俗人文主义,Secular Humanism,世俗人文主義,Humanismo secular,세속인문주의
 frankish_religion_newthought,新思想派,New Thought,新思想派,Nuevo Pensamiento,신사상파
