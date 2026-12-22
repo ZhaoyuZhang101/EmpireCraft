@@ -242,8 +242,19 @@ public static class EmpirePartitionSystem
         newCore.LoadRegime();
         newCore.SetSuccessionLaw(sourceCore.GetSuccessionLaw());
         PrinceStruggleSystem.Note(newCore, ruler, note);
-        Empire twin = ModClass.EMPIRE_MANAGER.NewEmpire(newCore, isSplit: true, allowCultureRival: true, forceNewCore: true,
-            suppressFoundingLog: true);
+        // 国号：同一国号，各加方位。新朝从立国那一刻就用它(见 Empire.ScriptedFoundingName)：以前先按选号规则起个名、立完才改回，
+        // 开国记载、新君即位、宗族记的祖上帝国都写成那个一闪而过的名字——唐室在岭南另立东唐，宗族记成"越"，后人复国打的是越号
+        string name = string.IsNullOrWhiteSpace(dynastyName) ? source.data.core_name : dynastyName;
+        SpecificClan house = ruler.GetSpecificClan();
+        var ancestral = AncestralRecord(house);
+        Empire twin;
+        Empire.ScriptedFoundingName = name;
+        try
+        {
+            twin = ModClass.EMPIRE_MANAGER.NewEmpire(newCore, isSplit: true, allowCultureRival: true, forceNewCore: true,
+                suppressFoundingLog: true);
+        }
+        finally { Empire.ScriptedFoundingName = null; }
         if (twin?.data == null)
         {
             LogService.LogWarning($"[EmpireCraft][分裂] {source.GetEmpireFullName()} 分立失败：{newCore.name} 未能称帝");
@@ -257,10 +268,9 @@ public static class EmpirePartitionSystem
                 twin.join(kingdom, pRecalc: false, pForce: true, pLegitimacyTransfer: true);
         foreach (City city in plan.CoreCities)
             if (city?.data != null && !city.isRekt() && city.kingdom == sourceCore) city.joinAnotherKingdom(newCore);
-        // 国号：同一国号，各加方位
-        string name = string.IsNullOrWhiteSpace(dynastyName) ? source.data.core_name : dynastyName;
         twin.data.directPre = side;
         twin.SetEmpireName(name);
+        KeepAncestralRecord(house, ancestral, twin.GetEmpireName());
         if (renameSource)
         {
             source.data.directPre = Opposite(side);
@@ -281,6 +291,24 @@ public static class EmpirePartitionSystem
         source.recalculate();
         World.world.zone_calculator?.dirtyAndClear();
         return twin;
+    }
+
+    // 新君宗族记的祖上帝国(见 SpecificClan.RecordHistoryEmpire)，立国前先记下
+    private static (string name, long core, long city, float x, float y) AncestralRecord(SpecificClan clan) =>
+        clan == null ? default
+            : (clan.empire_name, clan.history_empire_core_id, clan.capital_city_id, clan.capital_city_pos_x, clan.capital_city_pos_y);
+
+    // 立国时宗族改记了这一朝；原来记的就是同一国号的，分立不算另开一朝，照旧记原朝(复国按原朝都城定方位、认原朝的帝国法理)。
+    // 另立新号的、原来没记的，就记这一朝
+    private static void KeepAncestralRecord(SpecificClan clan, (string name, long core, long city, float x, float y) kept, string dynasty)
+    {
+        if (clan == null || string.IsNullOrWhiteSpace(kept.name) ||
+            EmpireCoreManager.NormalizeCoreName(kept.name) != EmpireCoreManager.NormalizeCoreName(dynasty)) return;
+        clan.empire_name = kept.name;
+        clan.history_empire_core_id = kept.core;
+        clan.capital_city_id = kept.city;
+        clan.capital_city_pos_x = kept.x;
+        clan.capital_city_pos_y = kept.y;
     }
 
     // 另一朝换一个和原朝相差最大的颜色(以前新朝多半沿用受封王国的颜色，跟原朝同一色系，地图上分不清)

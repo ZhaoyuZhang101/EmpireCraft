@@ -531,7 +531,7 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         }
         else
         {
-            EmpireCoreManager.newEmpireCore(empire, RealmNamingSystem.FreshCoreName(empire));
+            EmpireCoreManager.newEmpireCore(empire, RealmNamingSystem.FreshCoreName(empire) ?? empire.SplitCoreName);
         }
     }
 

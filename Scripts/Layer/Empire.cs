@@ -497,8 +497,10 @@ public class Empire : MetaObject<EmpireData>
 
     // 剧本的国号(见 WorldMapScenario.BuildEmpires)，下一个立的帝国从头就用它、用完清空。以前先按法理定国号再改回剧本的，
     // 第一位皇帝的在位记录、即位记载都写成法理名，世系里李隆基是"雍"、李亨才是"唐"，同一家族像是改了国号
-    // (用户 2026-11-04 转玩家"国号也给换了""哪怕是同一个家族的也会有问题")
+    // (用户 2026-11-04 转玩家"国号也给换了""哪怕是同一个家族的也会有问题")。分立沿用原朝国号的也走这里(见 EmpirePartitionSystem.Split)
     internal static string ScriptedFoundingName;
+    // 分立另立的帝国法理仍按选号规则起的名命名(见 EmpireManager.BindFoundingCore)：国号沿用原朝，法理不跟原朝的同名
+    internal string SplitCoreName { get; private set; }
 
     private EmpireFoundingNameChoice SelectFoundingEmpireName(Kingdom kingdom, EmpireCore riseCore)
     {
@@ -1619,8 +1621,9 @@ public class Empire : MetaObject<EmpireData>
         string scriptedName = ScriptedFoundingName;
         ScriptedFoundingName = null;
         bool scripted = !string.IsNullOrWhiteSpace(scriptedName);
+        if (isSplit && scripted) SplitCoreName = foundingName?.Name;
         SetEmpireName(scripted ? scriptedName : foundingName.Name);
-        AssignWesternOrdinal(data.core_name);
+        AssignWesternOrdinal(SplitCoreName ?? data.core_name);
         if (data.western_ordinal >= 2) SetEmpireName(data.core_name);
         try
         {
