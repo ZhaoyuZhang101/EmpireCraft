@@ -1774,9 +1774,10 @@ public class Empire : MetaObject<EmpireData>
         return true;
     }
 
-    // 能不能在阁：在朝(纯净地图下没有实体的也算)、能任官
+    // 能不能在阁：在朝(纯净地图下没有实体的也算)、能任官，不是内廷的人(后宫位号也算官身，以前妃嫔凭它入阁、当首辅)
     private bool CabinetFit(PersonView person) =>
-        person.Alive && person.Id > 0 && CourtSystem.Present(person) && person.CanServeOffice(CoreKingdom);
+        person.Alive && person.Id > 0 && CourtSystem.Present(person) && person.CanServeOffice(CoreKingdom) &&
+        !EmpireCraft.Scripts.HelperFunc.OfficeSelector.InnerPalace(person);
 
     // 首辅的实体(首辅没有实体时为空，要名字、派系的用 GetCabinetLeaderPerson)
     public Actor GetCabinetLeader() => GetCabinetLeaderPerson().Body;

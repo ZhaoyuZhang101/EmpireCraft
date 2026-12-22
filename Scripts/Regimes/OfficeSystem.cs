@@ -427,7 +427,7 @@ public class OfficeObject
             return !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(meta_object);
         }
         if (!person.Adult || !person.CanServeOffice(GetOfficeKingdom(null) ?? person.Kingdom)) return false;
-        if (leader_select_method == LeaderSelectMethod.Harem ? !OfficeSelector.HaremAccepts(this, person) : IsConsort(person.Identity)) return false;
+        if (leader_select_method == LeaderSelectMethod.Harem ? !OfficeSelector.HaremAccepts(this, person) : OfficeSelector.InnerPalace(person)) return false;
         return !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(meta_object);
     }
 
@@ -438,20 +438,12 @@ public class OfficeObject
         // 君主之位不是任官：在世就还是君主(幼主、被禁锢过的照旧在位；废立走 KingdomRulers.Vacate)
         if (ThroneRealm != null) return person.Alive;
         if (!person.Alive || person.Identity == null || !person.Adult || !person.CanServeOffice(person.Kingdom)) return false;
-        return leader_select_method == LeaderSelectMethod.Harem || !IsConsort(person.Identity);
+        return leader_select_method == LeaderSelectMethod.Harem || !OfficeSelector.InnerPalace(person);
     }
 
     // 官位本身收不收没有实体的新人(选官先判这一层再记新人入谱，免得谁都任不上的官缺每轮记一位)：不要实体、不归古战争兼容模组管
     [JsonIgnore]
     public bool OpenToRecruits => !RequiresBody && !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(meta_object);
-
-    // 妃嫔，或在位君主的配偶(族谱上)
-    private static bool IsConsort(PersonalClanIdentity identity)
-    {
-        if (identity.is_concubine) return true;
-        PersonalClanIdentity spouse = identity.hasLover() ? SpecificClanManager.getPerson(identity.lover.identity) : null;
-        return spouse != null && spouse.is_alive && PersonView.Of(spouse).IsKing;
-    }
 
     // 这是世袭国家本国的君主之位，来的是本国的继承人
     private bool InheritsThrone(Actor actor) =>

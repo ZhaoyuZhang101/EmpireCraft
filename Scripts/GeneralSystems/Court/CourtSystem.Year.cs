@@ -483,7 +483,7 @@ public static partial class CourtSystem
         {
             if (!person.Alive || person.Id <= 0 || !seen.Add(person.Id)) continue;
             if (!Present(person) || !person.Adult || person.Id == emperorId || person.Body?.IsWarMachine() == true ||
-                person.GetIdentity() == null || !person.CanServeOffice(core)) continue;
+                person.GetIdentity() == null || !person.CanServeOffice(core) || HelperFunc.OfficeSelector.InnerPalace(person)) continue;
             yield return person;
         }
     }

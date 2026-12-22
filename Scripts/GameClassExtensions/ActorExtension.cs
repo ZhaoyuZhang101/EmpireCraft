@@ -871,18 +871,15 @@ public static class ActorExtension
         return id != null && id.StartsWith("warbox_", StringComparison.Ordinal);
     }
 
-    // 妃嫔(记为妾室的)或在位君主的配偶：不出任后宫以外的官职
+    // 妃嫔(记为妾室的)、君主的配偶、先君的遗孀：不出任后宫以外的官职(见 OfficeSelector.InnerPalace)
     public static bool IsHaremOrConsort(this Actor a)
     {
         if (a?.data == null || a.isRekt() || a.IsRulerPerson()) return false;
         if (a.GetPersonalIdentity()?.is_concubine == true) return true;
         Actor spouse = a.lover;
         if (spouse != null && !spouse.isRekt() && spouse.isAlive() && spouse.IsRulerPerson()) return true;
-        // 配偶是没有实体的君主(君主改纯数据的国，见 KingdomRulers)：按族谱上的配偶判
-        if (!EmpireCraft.Scripts.GeneralSystems.KingdomRulers.Active) return false;
-        PersonalClanIdentity me = a.GetPersonalIdentity();
-        PersonalClanIdentity mate = me != null && me.hasLover() ? SpecificClanManager.getPerson(me.lover.identity) : null;
-        return mate != null && mate.is_alive && EmpireCraft.Scripts.GeneralSystems.PersonView.Of(mate).IsKing;
+        // 配偶没有实体(君主改纯数据的国，见 KingdomRulers)、已故的：按族谱上的配偶判
+        return EmpireCraft.Scripts.HelperFunc.OfficeSelector.InnerPalace(EmpireCraft.Scripts.GeneralSystems.PersonView.Of(a));
     }
 
     public static bool CanServeOffice(this Actor a, Kingdom kingdom)

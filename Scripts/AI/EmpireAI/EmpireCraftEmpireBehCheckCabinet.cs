@@ -111,7 +111,7 @@ public class EmpireCraftEmpireBehCheckCabinet : GameAIEmpireBase
 
         PersonView cabinetLeader = dominateFaction.Members.ToList()
             .Select(id => PersonView.Of(id, -1L))
-            .Where(person => CourtSystem.Present(person) && person.GetIdentity() != null)
+            .Where(person => CourtSystem.Present(person) && person.GetIdentity() != null && !OfficeSelector.InnerPalace(person))
             .OrderByDescending(person => FactionPeople.Preferred(person, empire.CoreKingdom))
             .ThenByDescending(person => person.GetIdentity()?.TotalPerformance ?? double.MinValue)
             .FirstOrDefault();
@@ -130,7 +130,7 @@ public class EmpireCraftEmpireBehCheckCabinet : GameAIEmpireBase
                 .Where(faction => faction?.Members != null)
                 .SelectMany(faction => faction.Members.ToList())
                 .Select(id => PersonView.Of(id, -1L))
-                .Where(person => CourtSystem.Present(person) && person.GetIdentity() != null &&
+                .Where(person => CourtSystem.Present(person) && person.GetIdentity() != null && !OfficeSelector.InnerPalace(person) &&
                                  !empire.data.CabinetMembers.Contains(person.Id))
                 .OrderByDescending(person => FactionPeople.Preferred(person, empire.CoreKingdom))
                 .ThenByDescending(person => person.GetIdentity()?.TotalPerformance ?? double.MinValue)

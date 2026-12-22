@@ -501,6 +501,43 @@ public static class OfficeSelector
     private static PersonView Sovereign(OfficeObject office) =>
         office?.meta_object is Kingdom realm && realm.data != null && !realm.isRekt() ? realm.RulerPerson() : default;
 
+    // 内廷的人：妃嫔(记为妾室的)、君主的配偶、先君的遗孀，不任后宫以外的官，也不入阁(2026-12-23 用户："很多妃子有时候就当上官")。
+    // 本人就是君主的不算。以前只认在位君主的配偶：先帝一死，皇后就成了"前任官员"，凭后位攒下的官身排在候补前头
+    public static bool InnerPalace(PersonView person)
+    {
+        PersonalClanIdentity self = person.Identity;
+        if (self == null || person.IsKing) return false;
+        if (self.is_concubine) return true;
+        PersonalClanIdentity spouse = self.hasLover() ? SpecificClanManager.getPerson(self.lover.identity) : null;
+        if (spouse == null) return false;
+        return spouse.is_alive ? PersonView.Of(spouse).IsKing : LateRuler(spouse, person.Kingdom);
+    }
+
+    // 已故的这位是不是本国、本朝的先君(只看君主国；共和国的元首遗孀照常任官)
+    private static bool LateRuler(PersonalClanIdentity late, Kingdom realm)
+    {
+        if (realm?.data == null || realm.isRekt()) return false;
+        Empire empire = realm.GetEmpire();
+        Kingdom head = empire?.CoreKingdom ?? realm;
+        if (!RegimeManager.IsMonarchy(head.GetRegime()?.type)) return false;
+        return realm.GetOrCreate().last_ruler_identity_id == late.id || head.GetOrCreate().last_ruler_identity_id == late.id ||
+               empire?.data?.history?.Any(reign => EmpireCraft.Scripts.Layer.Empire.ReignPerson(reign)?.id == late.id) == true;
+    }
+
+    // 入宫前原任的官先卸下(后宫位号、君位不动)
+    private static void LeavePost(PersonView person)
+    {
+        OfficeObject post = person.CurrentOffice;
+        if (post == null || post.IsHarem() || post.ThroneRealm != null) return;
+        if (post.is_local && post.meta_object is City city)
+        {
+            if (CityLeaders.DataMode(city)) CityLeaders.Vacate(city);
+            else city.removeLeader();
+        }
+        else if (person.Body == null) post.ReleaseVirtualHolder();
+        else post.RemoveActor();
+    }
+
     // 后宫官位收不收这个人：与君主异性，没有别的在世配偶。君主空缺时不判
     public static bool HaremAccepts(OfficeObject office, PersonView person)
     {
@@ -604,6 +641,7 @@ public static class OfficeSelector
     // 按族谱纳妾(同 PersonalClanIdentity.setLover 的妾室一支)：妾的配偶记君主，君主的妾室名单记妾，两边各记生平
     public static void TakeConsort(PersonView lord, PersonView bride)
     {
+        LeavePost(bride);
         PersonalClanIdentity self = lord.Identity, consort = bride.Identity;
         consort.lover = (self.specific_clan_id, self.id);
         consort.is_main = false;
