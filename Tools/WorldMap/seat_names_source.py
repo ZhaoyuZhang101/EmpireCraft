@@ -9,6 +9,9 @@ Tools/WorldMap/anchors/*.py 里的州府名，换成该时代当年的名字，�
 · 只有州、府、军、监、郡、国这一级建城；属县(名字里注了"属县"、以"县"结尾，或写成"某郡·某县"的边缘县)仍只当锚点，不建城。
   (anchors/han_sanguo.py 文件头原写"只用来划界，不建城"，用户 2026-12-11 要一比一刻画，郡国治所也建城。)
 · 改名表 RENAMES：(旧名, 新名, 改名年份)，按该时代年份取当时的名字(依据见 anchors/song_ming.py 文件头)。
+· 每个名字写 [简体, 繁体, 英文, 西语, 韩语]：英文是拼音(地名和通名分开写：Zunyi Fu)、西语照抄、韩语照繁体转读音，
+  见 place_names.py(要装 pypinyin)。
+  游戏里旧的两栏写法照读，缺的英文、西语退回简体，韩语退回繁体。
 
 用法：python -I -X utf8 seat_names_source.py <模组目录>
 """
@@ -19,6 +22,9 @@ import re
 import sys
 
 from zhconv import convert
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import place_names  # noqa: E402
 
 RENAMES = [
     # 南宋：1190 以前已改的
@@ -99,13 +105,14 @@ def main():
                     if name is None:
                         continue
                     name = in_year(name, year)
-                    table[key(lon, lat)] = [name, convert(name, "zh-tw")]
+                    tw = convert(name, "zh-tw")
+                    table[key(lon, lat)] = [name, tw] + place_names.langs(name, tw, split=True)
                     cities += 1
         if table:
             out[era] = table
     with open(os.path.join(root, "WorldMaps", "seat_names.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write("{\n")
-        f.write(' "_note": "州府治所城名(坐标 → [简体, 繁体])，由 Tools/WorldMap/seat_names_source.py 生成，勿手改",\n')
+        f.write(' "_note": "州府治所城名(坐标 → [简体, 繁体, 英文, 西语, 韩语])，由 Tools/WorldMap/seat_names_source.py 生成，勿手改",\n')
         items = list(out.items())
         for i, (era, table) in enumerate(items):
             f.write(' "%s": %s%s\n' % (era, json.dumps(table, ensure_ascii=False, sort_keys=True), "," if i < len(items) - 1 else ""))

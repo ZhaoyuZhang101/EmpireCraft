@@ -293,7 +293,7 @@ public static class WorldMapScenario
                 {
                     if (seat == null || seat.Length < 2) continue;
                     float lon = seat[0], lat = seat[1];
-                    if (!WorldMapData.SeatName(era.id, lon, lat, out string zh, out string tw)) continue;
+                    if (!WorldMapData.SeatName(era.id, lon, lat, out string zh, out string tw, out string en, out string es, out string ko)) continue;
                     string id = $"seat:{polity.data.id}:{lon.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture)},{lat.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture)}";
                     if (!taken.Add(id)) continue;
                     Vector2Int tile = EarthTerrain.TileOf(frame, size, lon, lat);
@@ -321,10 +321,11 @@ public static class WorldMapScenario
                     WorldMapRegion local = UsesTitleAreas ? WorldMapData.Region(WorldMapTitleAreas.At(lon, lat) ?? "") : null;
                     if (local != null && _eraTitled.Contains(local.id)) local = null;
                     WorldMapRegion region = local ?? near.region;
-                    var data = new WorldMapCity { id = id, zh = zh, tw = tw, en = zh, lon = lon, lat = lat, region = region.id, rank = SeatRank };
+                    // 英文是拼音，西语照抄，韩语照繁体转读音(seat_names.json 后三栏；旧数据没有，英文用简体)
+                    var data = new WorldMapCity { id = id, zh = zh, tw = tw, en = en, es = es, ko = ko, lon = lon, lat = lat, region = region.id, rank = SeatRank };
                     var planned = new PlannedCity
                     {
-                        data = data, region = region, rank = SeatRank, name = WorldMapData.Pick(zh, tw, zh), tile = tile,
+                        data = data, region = region, rank = SeatRank, name = WorldMapData.Pick(zh, tw, en, es, ko), tile = tile,
                         culture = near.culture, species = near.species, owner = polity, seatDivision = division
                     };
                     _cities.Add(planned);
@@ -377,10 +378,14 @@ public static class WorldMapScenario
             if (local != null && _eraTitled.Contains(local.id)) local = null;
             WorldMapRegion region = local ?? near.region;
             string id = $"county:{county.lon.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture)},{county.lat.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture)}";
-            var data = new WorldMapCity { id = id, zh = county.zh, tw = county.tw, en = county.zh, lon = county.lon, lat = county.lat, region = region.id, rank = SeatRank };
+            string en = string.IsNullOrEmpty(county.en) ? county.zh : county.en;
+            var data = new WorldMapCity
+            {
+                id = id, zh = county.zh, tw = county.tw, en = en, es = county.es, ko = county.ko, lon = county.lon, lat = county.lat, region = region.id, rank = SeatRank
+            };
             var planned = new PlannedCity
             {
-                data = data, region = region, rank = SeatRank, name = WorldMapData.Pick(county.zh, county.tw, county.zh), tile = tile,
+                data = data, region = region, rank = SeatRank, name = county.Name, tile = tile,
                 culture = near.culture, species = near.species, owner = polity, seatDivision = DivisionOf(polity, near), county = true
             };
             _cities.Add(planned);

@@ -456,11 +456,14 @@ public sealed class WorldMapColony
     public string Name => WorldMapData.PickParts(name);
 }
 
-// 县级治所：经纬度、当年县名(简繁)
+// 县级治所：经纬度、当年县名(简繁、英文拼音、西语、韩语；旧数据只有简繁，英文、西语退回简体，韩语退回繁体)
 public sealed class WorldMapCounty
 {
     public float lon, lat;
-    public string zh = "", tw = "";
+    public string zh = "", tw = "", en = "";
+    public string es, ko;
+
+    public string Name => WorldMapData.Pick(zh, tw, en, es, ko);
 }
 
 public sealed class WorldMapEra
@@ -685,7 +688,8 @@ public static class WorldMapData
 
     private static DemographyFile _demography;
 
-    // 州府治所城名(WorldMaps/seat_names.json，由 Tools/WorldMap/seat_names_source.py 生成)：时代 id → "经度,纬度"(两位小数) → [简体, 繁体]。
+    // 州府治所城名(WorldMaps/seat_names.json，由 Tools/WorldMap/seat_names_source.py 生成)：时代 id → "经度,纬度"(两位小数) →
+    // [简体, 繁体, 英文, 西语, 韩语](旧数据只有前两栏)。
     // 只收州、府、军、监、郡这一级；属县、边缘县没有名字，不建城(见 WorldMapScenario.AddSeatCities)
     private static readonly Dictionary<string, Dictionary<string, string[]>> _seatNames = new();
 
@@ -700,9 +704,13 @@ public static class WorldMapData
         return id != null && _counties.TryGetValue(id, out List<WorldMapCounty> list) ? list : NoCounties;
     }
 
-    public static bool SeatName(string era, float lon, float lat, out string zh, out string tw)
+    public static bool SeatName(string era, float lon, float lat, out string zh, out string tw) =>
+        SeatName(era, lon, lat, out zh, out tw, out _, out _, out _);
+
+    // 连英文(拼音)、西语、韩语一起取：旧的两栏写法没有这三栏，英文给简体(同以前)，西语、韩语给 null(Pick 退回英文、繁体)
+    public static bool SeatName(string era, float lon, float lat, out string zh, out string tw, out string en, out string es, out string ko)
     {
-        zh = tw = null;
+        zh = tw = en = es = ko = null;
         string key = lon.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture) + "," +
                      lat.ToString("0.00", global::System.Globalization.CultureInfo.InvariantCulture);
         // 复制的剧本时代 id 不同、治所照抄：本时代没有就在各时代里找
@@ -710,8 +718,41 @@ public static class WorldMapData
             : _seatNames.Values.Select(other => other.TryGetValue(key, out string[] found) ? found : null).FirstOrDefault(found => found != null);
         if (names == null || names.Length == 0 || string.IsNullOrWhiteSpace(names[0])) return false;
         zh = names[0];
-        tw = names.Length > 1 && !string.IsNullOrWhiteSpace(names[1]) ? names[1] : zh;
+        tw = Cell(names, 1) ?? zh;
+        en = Cell(names, 2) ?? zh;
+        es = Cell(names, 3);
+        ko = Cell(names, 4);
         return true;
+    }
+
+    private static string Cell(string[] names, int index) =>
+        names.Length > index && !string.IsNullOrWhiteSpace(names[index]) ? names[index] : null;
+
+    // 州府治所城名整份读进来(旧的两栏写法照读)
+    internal static void ReadSeatNames(string text)
+    {
+        _seatNames.Clear();
+        foreach (var pair in Newtonsoft.Json.Linq.JObject.Parse(text))
+            if (pair.Value is Newtonsoft.Json.Linq.JObject table)
+                _seatNames[pair.Key] = table.ToObject<Dictionary<string, string[]>>();
+    }
+
+    // 县级治所整份读进来：每行 [经度, 纬度, 简体, 繁体, 英文, 西语, 韩语]，旧数据只到繁体
+    internal static void ReadCounties(string text)
+    {
+        _counties.Clear();
+        foreach (var pair in Newtonsoft.Json.Linq.JObject.Parse(text))
+            if (pair.Value is Newtonsoft.Json.Linq.JArray rows)
+                _counties[pair.Key] = rows.OfType<Newtonsoft.Json.Linq.JArray>().Where(row => row.Count >= 4).Select(CountyOf).ToList();
+    }
+
+    private static WorldMapCounty CountyOf(Newtonsoft.Json.Linq.JArray row)
+    {
+        string Text(int index) => row.Count > index && row[index].Type == Newtonsoft.Json.Linq.JTokenType.String ? (string)row[index] : null;
+        return new WorldMapCounty
+        {
+            lon = (float)row[0], lat = (float)row[1], zh = Text(2) ?? "", tw = Text(3) ?? "", en = Text(4) ?? "", es = Text(5), ko = Text(6)
+        };
     }
 
     // 某地区某年的人口(人)：表上两年之间按前后插值，表外取两端；没有数据为 0
@@ -1014,17 +1055,10 @@ public static class WorldMapData
                 _demography = JsonConvert.DeserializeObject<DemographyFile>(File.ReadAllText(demographyPath));
             _seatNames.Clear();
             string seatNamesPath = Path.Combine(Folder, "seat_names.json");
-            if (File.Exists(seatNamesPath))
-                foreach (var pair in Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(seatNamesPath)))
-                    if (pair.Value is Newtonsoft.Json.Linq.JObject table)
-                        _seatNames[pair.Key] = table.ToObject<Dictionary<string, string[]>>();
+            if (File.Exists(seatNamesPath)) ReadSeatNames(File.ReadAllText(seatNamesPath));
             _counties.Clear();
             string countyPath = Path.Combine(Folder, "county_seats.json");
-            if (File.Exists(countyPath))
-                foreach (var pair in Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(countyPath)))
-                    if (pair.Value is Newtonsoft.Json.Linq.JArray rows)
-                        _counties[pair.Key] = rows.OfType<Newtonsoft.Json.Linq.JArray>().Where(row => row.Count >= 4)
-                            .Select(row => new WorldMapCounty { lon = (float)row[0], lat = (float)row[1], zh = (string)row[2], tw = (string)row[3] }).ToList();
+            if (File.Exists(countyPath)) ReadCounties(File.ReadAllText(countyPath));
             var eras = new List<WorldMapEra>();
             string eraFolder = Path.Combine(Folder, "eras");
             if (Directory.Exists(eraFolder))

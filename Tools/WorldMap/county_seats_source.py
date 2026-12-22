@@ -1,4 +1,4 @@
-"""县级治所：大图开局在州府城之外另建的大县城，写进 WorldMaps/county_seats.json(时代 id → [[经度, 纬度, 简体, 繁体], ...])。
+"""县级治所：大图开局在州府城之外另建的大县城，写进 WorldMaps/county_seats.json(时代 id → [[经度, 纬度, 简体, 繁体, 英文, 西语, 韩语], ...])。
 游戏里由 WorldMapScenario.AddCountyCities 用(用户 2026-12-15 转群友"大幅的不应该更细节呢"，问答定"华夏各朝都补，只摆望县紧县")。
 
 · 汉、三国(roman_empire、three_kingdoms)：anchors/han_sanguo.py 里写成"某郡·某县"的属县，坐标照抄(那份本来就按《续汉书·郡国志》逐县找过今地)。
@@ -12,10 +12,13 @@
   在 0.8° 以内才算(坐标走中文维基百科条目对到的维基数据)；对不上的(古县名今已不用的)不收。古今同名而换了地方的会对错，按大县多沿用至今来取舍。
 
 原文取自维基文库(各史点校本，公有领域)，坐标取自维基数据(CC0)。原始下载不进仓库，存在 --cache 指的目录里。
+英文是拼音、西语照抄、韩语照繁体转读音，见 place_names.py(要装 pypinyin)；游戏里旧的四栏写法照读，缺的英文、西语退回简体，韩语退回繁体。
 
 用法：python -I -X utf8 county_seats_source.py <模组目录> --cache <下载目录>
   下载目录里要有 raw/*.txt(维基文库各卷 wikitext，文件名为页面名去空格、斜杠换下划线)与 places.json(维基数据地名表)，
   取法见同目录的 county_fetch.py(先取原文，跑本脚本加 --names 列县名，再跑一遍 county_fetch.py 取坐标)。
+只补语言：python -I -X utf8 county_seats_source.py <模组目录> --langs
+  不用下载目录：读现有的 county_seats.json，坐标和简繁照旧，英文、西语、韩语按 place_names.py 重写(改了读音表以后跑这个)。
 """
 import glob
 import importlib.util
@@ -27,6 +30,11 @@ import sys
 from collections import Counter
 
 from zhconv import convert
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import place_names  # noqa: E402
+
+NOTE = "县级治所(大图开局另建城)：时代 → [经度, 纬度, 简体, 繁体, 英文, 西语, 韩语]，由 Tools/WorldMap/county_seats_source.py 生成，勿手改"
 
 TOP = {"赤", "次赤", "畿", "次畿", "望", "紧", "本畿", "本次赤", "本赤", "本望", "本紧"}
 LINE = re.compile(r"^([^\s，。、{}<>=|\[\]（）()：:]{1,5})[，。]\{\{\*\|(.*)$")
@@ -218,7 +226,7 @@ def resolve(rows, seats, table, label):
         if at is None:
             missing_place += 1
             continue
-        out.append([at[0], at[1], name, convert(name, "zh-tw")])
+        out.append(county_row(at[0], at[1], name))
     # 同一个点只留一份
     uniq = {}
     for row in out:
@@ -242,14 +250,48 @@ def han(mod):
                     name = re.split(r"[(（]", raw.split("·", 1)[1], 1)[0].strip()
                     if not name or name.endswith("县") and len(name) > 4:
                         continue
-                    rows.setdefault((round(lon, 2), round(lat, 2)), [round(lon, 2), round(lat, 2), name, convert(name, "zh-tw")])
+                    rows.setdefault((round(lon, 2), round(lat, 2)), county_row(round(lon, 2), round(lat, 2), name))
         result[era] = list(rows.values())
         print("%s：锚点属县 %d" % (era, len(rows)))
     return result
 
 
+def county_row(lon, lat, name, tw=None):
+    """[经度, 纬度, 简体, 繁体, 英文, 西语, 韩语]"""
+    tw = tw or convert(name, "zh-tw")
+    return [lon, lat, name, tw] + place_names.langs(name, tw)
+
+
+def write(mod, out):
+    path = os.path.join(mod, "WorldMaps", "county_seats.json")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("{\n")
+        keys = list(out.keys())
+        for i, key in enumerate(keys):
+            value = json.dumps(out[key], ensure_ascii=False, separators=(",", ":"))
+            f.write(' %s: %s%s\n' % (json.dumps(key, ensure_ascii=False), value, "," if i < len(keys) - 1 else ""))
+        f.write("}\n")
+    print("写出", path)
+
+
+def relang(mod):
+    """只补语言：现有各行(旧的四栏或新的七栏)取前四栏，英文、西语、韩语重写"""
+    path = os.path.join(mod, "WorldMaps", "county_seats.json")
+    old = json.load(open(path, encoding="utf-8"))
+    out = {"_note": NOTE}
+    for key, rows in old.items():
+        if key.startswith("_"):
+            continue
+        out[key] = [county_row(r[0], r[1], r[2], r[3] if len(r) > 3 else None) for r in rows if len(r) >= 3]
+        print("%s：%d 县" % (key, len(out[key])))
+    write(mod, out)
+
+
 def main():
     mod = sys.argv[1]
+    if "--langs" in sys.argv:
+        relang(mod)
+        return
     cache = sys.argv[sys.argv.index("--cache") + 1]
     if "--names" in sys.argv:
         tang = graded(read(cache, "新唐書*卷0[34]*.txt"))
@@ -261,7 +303,7 @@ def main():
         print("县名", len(names))
         return
     table = places(cache)
-    out = {"_note": "县级治所(大图开局另建城)：时代 → [经度, 纬度, 简体, 繁体]，由 Tools/WorldMap/county_seats_source.py 生成，勿手改"}
+    out = {"_note": NOTE}
     out.update(han(mod))
 
     tang = [r for r in graded(read(cache, "新唐書*卷0[34]*.txt")) if r[2] in TOP]
@@ -284,15 +326,7 @@ def main():
     for era in MING:
         out[era] = ming_rows
 
-    path = os.path.join(mod, "WorldMaps", "county_seats.json")
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write("{\n")
-        keys = list(out.keys())
-        for i, key in enumerate(keys):
-            value = json.dumps(out[key], ensure_ascii=False, separators=(",", ":"))
-            f.write(' %s: %s%s\n' % (json.dumps(key, ensure_ascii=False), value, "," if i < len(keys) - 1 else ""))
-        f.write("}\n")
-    print("写出", path)
+    write(mod, out)
 
 
 if __name__ == "__main__":
