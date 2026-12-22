@@ -28,7 +28,7 @@ public static class CourtIssues
         TemporaryFactionType.特开恩科, TemporaryFactionType.严查科场,
         // 末年诸事的对策(见 LateDynasty)：到了那一步才议得上
         TemporaryFactionType.限宗禄, TemporaryFactionType.整顿钱法, TemporaryFactionType.治河, TemporaryFactionType.裁驿裁兵,
-        TemporaryFactionType.招抚流寇
+        TemporaryFactionType.招抚流寇, TemporaryFactionType.撤矿监税使, TemporaryFactionType.海禁, TemporaryFactionType.招抚海寇
     };
 
     // 朋党朝廷里也是国是的议题(用户 2026-10-20 定)：谋求统一以前只有派系类型带它的几派(天子派、变法派、武官派)能上奏，
@@ -86,6 +86,11 @@ public static class CourtIssues
         (TemporaryFactionType.招募新军, TemporaryFactionType.裁驿裁兵),
         // 主剿与主抚
         (TemporaryFactionType.整军经武, TemporaryFactionType.招抚流寇),
+        (TemporaryFactionType.整军经武, TemporaryFactionType.招抚海寇),
+        // 派与撤矿监税使；海禁与开海
+        (TemporaryFactionType.派矿监税使, TemporaryFactionType.撤矿监税使),
+        (TemporaryFactionType.开放互市, TemporaryFactionType.海禁),
+        (TemporaryFactionType.通商减税, TemporaryFactionType.海禁),
         (TemporaryFactionType.兴兵讨伐, TemporaryFactionType.罢兵议和),
         (TemporaryFactionType.兴兵讨伐, TemporaryFactionType.和亲),
         (TemporaryFactionType.对外扩张, TemporaryFactionType.罢兵议和),

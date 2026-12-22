@@ -76,6 +76,12 @@ public static class EmpireCraftStrategicScheduler
         FrameJobs.Run("流寇", FrameJobs.Priority.Normal, RovingBands.Tick);
         // 大疫：起疫、沿官道和行军传开(每月，见 EpidemicSystem)
         FrameJobs.Run("大疫", FrameJobs.Priority.Normal, EpidemicSystem.Tick);
+        // 矿监税使收税、罢市；海寇造船、分据点、出海劫掠、被剿(每月，见 MiningCommissioners、PirateSystem)
+        FrameJobs.Run("矿监与海寇", FrameJobs.Priority.Normal, () =>
+        {
+            MiningCommissioners.Tick();
+            PirateSystem.Tick();
+        });
         FrameJobs.Run("天下大势", FrameJobs.Priority.Normal, UnificationSystem.Tick);
         // 本土帝国抵御异族入侵：号召同族来援(每月，见 NativeDefenseSystem)
         FrameJobs.Run("御侮", FrameJobs.Priority.Normal, NativeDefenseSystem.Tick);

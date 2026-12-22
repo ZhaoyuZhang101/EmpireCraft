@@ -194,6 +194,29 @@ public static class CityExtension
         public double troop_abuse_at = -1d;
         public bool ShouldSerializetroop_abuse() => troop_abuse > 0f;
         public bool ShouldSerializetroop_abuse_at() => troop_abuse > 0f;
+        // 矿监税使激起罢市(见 MiningCommissioners)：罢到什么时候；旧档没有，按没罢
+        public double mine_strike_until = -1d;
+        public bool ShouldSerializemine_strike_until() => mine_strike_until >= 0d;
+        // 海寇据点(见 PirateSystem)：哪一股(-1 不是据点)、这处的人与船、据了多久、首领(族谱身份与地图上的人)；
+        // 上回被海寇劫掠的时候；旧档没有，按没有海寇
+        public long pirate_band = -1L;
+        public float pirate_men;
+        public int pirate_ships;
+        public double pirate_since = -1d;
+        public long pirate_leader = -1L, pirate_leader_actor = -1L;
+        public double pirate_raided_at = -1d;
+        public bool ShouldSerializepirate_band() => pirate_band >= 0L;
+        public bool ShouldSerializepirate_men() => pirate_band >= 0L;
+        public bool ShouldSerializepirate_ships() => pirate_band >= 0L;
+        public bool ShouldSerializepirate_since() => pirate_band >= 0L;
+        public bool ShouldSerializepirate_leader() => pirate_band >= 0L;
+        public bool ShouldSerializepirate_leader_actor() => pirate_band >= 0L;
+        public bool ShouldSerializepirate_raided_at() => pirate_raided_at >= 0d;
+        // 前朝故地(见 LoyalistSystem)：哪一朝的皇族(宗族 id)、亡于何时；旧档没有，按没有
+        public long loyalist_clan = -1L;
+        public double loyalist_since = -1d;
+        public bool ShouldSerializeloyalist_clan() => loyalist_clan >= 0L;
+        public bool ShouldSerializeloyalist_since() => loyalist_clan >= 0L;
         // 城市肌理(纯净地图，见 UrbanFabric)：格局的随机种子(0 = 用城的编号)、工业化那时的旧城半径
         public long urban_seed;
         // 营建页「建城」手动建的(见 CityPlacementSystem)：部落、城邦的"一城"规矩不把它分出去

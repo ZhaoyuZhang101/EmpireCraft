@@ -371,6 +371,10 @@ public static class FactionClassSystem
             TemporaryFactionType.治河 => Effects((SocialClass.Peasant, 10), (SocialClass.Landlord, 6)),
             TemporaryFactionType.裁驿裁兵 => Effects((SocialClass.Officer, 6), (SocialClass.Army, -12), (SocialClass.Peasant, -4)),
             TemporaryFactionType.招抚流寇 => Effects((SocialClass.Peasant, 6), (SocialClass.Officer, 4), (SocialClass.Army, -6), (SocialClass.Landlord, -6)),
+            TemporaryFactionType.派矿监税使 => Effects((SocialClass.Noble, 4), (SocialClass.Merchant, -14), (SocialClass.Labour, -6), (SocialClass.Officer, -6)),
+            TemporaryFactionType.撤矿监税使 => Effects((SocialClass.Merchant, 12), (SocialClass.Labour, 4), (SocialClass.Officer, 4)),
+            TemporaryFactionType.海禁 => Effects((SocialClass.Landlord, 4), (SocialClass.Army, 2), (SocialClass.Merchant, -14), (SocialClass.Labour, -4)),
+            TemporaryFactionType.招抚海寇 => Effects((SocialClass.Merchant, 6), (SocialClass.Peasant, 4), (SocialClass.Army, -6)),
             _ => new Dictionary<SocialClass, float>()
         };
     }

@@ -385,6 +385,18 @@ public class EmpireData : MetaObjectData
     public string prophecy_text { get; set; } = "";
     public double prophecy_at { get; set; } = -1d;
     public double prophecy_purge_at { get; set; } = -1d;
+    // 末年诸事续(见 LateDynasty)：矿监税使派到什么时候、派在哪几座城；盐铁专营起于何时、私盐几成、上回私盐进史书；
+    // 海禁管到什么时候；灾异攒了多少、去年的京城与城数(看京师失陷、丢了几成城)、上回罪己或策免
+    public double mine_envoys_until { get; set; } = -1d;
+    public List<long> mine_envoy_cities { get; set; }
+    public double salt_monopoly_at { get; set; } = -1d;
+    public float salt_smuggling { get; set; }
+    public double salt_noted_at { get; set; } = -1d;
+    public double sea_ban_until { get; set; } = -1d;
+    public float calamity { get; set; }
+    public long calamity_capital { get; set; } = -1L;
+    public int calamity_cities { get; set; }
+    public double penance_at { get; set; } = -1d;
     // 帝国分裂(见 EmpirePartitionSystem)：另一朝的帝国 id、分裂方式(will 遗诏分治 / minister 权臣分立 /
     // restoration 宗室另立)、时间；amity 兄弟之国(互不征伐)；claimant 为分出来的一朝(日后互争正统时是争正统者)
     public long partition_twin_id { get; set; } = -1L;

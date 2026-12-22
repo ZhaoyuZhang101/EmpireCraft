@@ -319,6 +319,10 @@ public static class ConstitutionalEconomySystem
         // 受抚各镇的抚饷与复叛、律令制帝国的地方募兵与督抚坐大(见 Pacification、ProvincialLevy)
         ("帝国·年结·Pacification", (empire, state) => Pacification.Yearly(empire)),
         ("帝国·年结·CourtLevy", (empire, state) => ProvincialLevy.Court.Update(empire)),
+        // 私盐、海寇起事、灾异之后的罪己与策免(见 SaltSmuggling、PirateSystem、PenanceSystem)
+        ("帝国·年结·SaltSmuggling", (empire, state) => SaltSmuggling.Yearly(empire)),
+        ("帝国·年结·Pirate", (empire, state) => PirateSystem.Yearly(empire)),
+        ("帝国·年结·Penance", (empire, state) => PenanceSystem.Yearly(empire)),
         // 荒淫之君的宫廷开支；诛外戚
         ("帝国·年结·RulerQuality", (empire, state) => RulerQualitySystem.Yearly(empire)),
         ("帝国·年结·ConsortKin", (empire, state) => ConsortKinSystem.Yearly(empire)),

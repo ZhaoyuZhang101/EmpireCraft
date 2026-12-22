@@ -353,6 +353,8 @@ public static class EmpireFormationService
         double now = World.world.getCurWorldTime();
         SpecificClan clan = empire.EmpireSpecificClan;
         if (clan != null) clan.empire_fall_timestamp = now;
+        // 忠臣殉国、前朝故地不仕新朝(见 LoyalistSystem)
+        if (clan != null) LoyalistSystem.OnFall(empire, clan);
         string culture = CultureService.GetEmpireDefaultCulture(empire);
         if (CultureService.IsValidCulture(culture) && !CultureService.HasActiveEmpireForCulture(culture, empire))
             ModClass.CULTURE_NO_EMPIRE_SINCE[culture] = now;

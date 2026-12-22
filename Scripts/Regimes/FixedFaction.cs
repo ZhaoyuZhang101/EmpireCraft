@@ -171,7 +171,7 @@ public static class FactionManager
                 new List<TemporaryFactionType>
                 {
                     TemporaryFactionType.宦官掌兵, TemporaryFactionType.恢复世袭皇权, TemporaryFactionType.颁布帝国治安令,
-                    TemporaryFactionType.提高赋税
+                    TemporaryFactionType.提高赋税, TemporaryFactionType.派矿监税使
                 }
             }
         };

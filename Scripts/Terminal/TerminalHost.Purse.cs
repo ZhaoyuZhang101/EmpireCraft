@@ -15,7 +15,8 @@ namespace EmpireCraft.Scripts.Terminal;
 public static partial class TerminalHost
 {
     private const int MaxLandCities = 6, MaxSellOffices = 8;
-    private static readonly string[] PurseSources = { PrivyPurse.Allowance, PrivyPurse.Estates, PrivyPurse.Offices, PrivyPurse.Taken, PrivyPurse.Graft };
+    private static readonly string[] PurseSources = { PrivyPurse.Allowance, PrivyPurse.Estates, PrivyPurse.Offices, PrivyPurse.Taken, PrivyPurse.Graft,
+        MiningCommissioners.PurseSource };
 
     private static JObject PurseJson(Seat seat)
     {

@@ -194,5 +194,13 @@ public enum TemporaryFactionType
     [Description("修复河堤")]
     治河,
     [Description("招抚势穷的流寇")]
-    招抚流寇
+    招抚流寇,
+    [Description("派宦官分赴有矿、有市之城收矿税、商税进内帑")]
+    派矿监税使,
+    [Description("撤回各城的矿监税使")]
+    撤矿监税使,
+    [Description("禁民间出海，绝海寇接济")]
+    海禁,
+    [Description("招抚据着沿海的海寇")]
+    招抚海寇
 }

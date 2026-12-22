@@ -160,6 +160,18 @@ public static partial class NavySystem
         return fleet;
     }
 
+    // 现成的船编成一支舰队(受抚的海寇带来的船，见 PirateSystem)：不花钱、不等下水；不是港口返回空
+    public static FleetData GrantFleet(Kingdom kingdom, City port, int warships, int transports = 0)
+    {
+        if (kingdom?.data == null || port?.data == null || warships + transports <= 0 || !IsPort(port)) return null;
+        SeaRegionSystem.Region water = SeaRegionSystem.RegionsAround(port).FirstOrDefault();
+        if (water == null) return null;
+        FleetData fleet = NewFleet(kingdom, port, water);
+        fleet.warships = warships;
+        fleet.transports = transports;
+        return fleet;
+    }
+
     private static FleetData NewFleet(Kingdom kingdom, City port, SeaRegionSystem.Region water)
     {
         var fleet = new FleetData

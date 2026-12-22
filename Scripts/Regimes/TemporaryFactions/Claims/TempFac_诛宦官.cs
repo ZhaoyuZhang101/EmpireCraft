@@ -30,8 +30,14 @@ public class TempFac_诛宦官 : TemporaryFaction
         Empire empire = GetEmpire();
         if (empire?.CoreKingdom != null)
         {
-            string name = CliqueSystem.PurgeEunuchs(empire);
-            if (!string.IsNullOrEmpty(name)) CompletionOutcome = string.Format(LM.Get("claim_outcome_诛宦官_done"), name);
+            // 宦官掌着禁军的可能抢先动手(见 EunuchCoup)
+            string struck = EunuchCoup.StrikeFirst(empire, ProposerFaction);
+            if (struck != null) CompletionOutcome = struck;
+            else
+            {
+                string name = CliqueSystem.PurgeEunuchs(empire);
+                if (!string.IsNullOrEmpty(name)) CompletionOutcome = string.Format(LM.Get("claim_outcome_诛宦官_done"), name);
+            }
         }
         End();
     }

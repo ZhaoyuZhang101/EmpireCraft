@@ -36,6 +36,8 @@ public class TempFac_盐铁专营 : TemporaryFaction
             empire.CoreKingdom.AddMoney(money, TreasuryCategory.Policy);
             ClaimPolicySystem.AddGrievance(empire, SocialClass.Merchant, 8f);
             ClaimPolicySystem.AddGrievance(empire, SocialClass.Peasant, 2f);
+            // 专营起后若干年私盐更盛(见 SaltSmuggling)
+            SaltSmuggling.OnMonopoly(empire);
             CompletionOutcome = string.Format(LM.Get("claim_outcome_盐铁专营_done"), MoneyDisplay.Format(money));
         }
         End();

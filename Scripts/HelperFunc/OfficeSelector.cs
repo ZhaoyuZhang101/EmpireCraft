@@ -239,7 +239,9 @@ public static class OfficeSelector
             using (global::FrameProfiler.Measure("选官·记新人")) fresh = RecruitFor(office, kingdom);
             if (fresh.Exists && office.Accepts(fresh)) pick = fresh;
         }
-        if (!pick.Exists && recruits) using (global::FrameProfiler.Measure("选官·记新人")) pick = RecruitFor(office, kingdom);
+        // 前朝故地的名士不肯出仕新朝(见 LoyalistSystem)
+        if (!pick.Exists && recruits && !LoyalistSystem.Refuses(office, kingdom))
+            using (global::FrameProfiler.Measure("选官·记新人")) pick = RecruitFor(office, kingdom);
         if (pick.Exists) using (global::FrameProfiler.Measure("选官·上任")) office.SetPerson(pick);
     }
 

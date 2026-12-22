@@ -48,7 +48,8 @@ public static class ClaimPolicySystem
     {
         int level = FinancePolicy(kingdom?.GetEmpire());
         // 钱法败坏，商旅裹足(见 CoinageSystem)
-        return (level > 0 ? 1.15f : level < 0 ? 0.9f : 1f) * CoinageSystem.TradeFactor(kingdom);
+        // 海禁，沿海贸易也少(见 PirateSystem)
+        return (level > 0 ? 1.15f : level < 0 ? 0.9f : 1f) * CoinageSystem.TradeFactor(kingdom) * PirateSystem.TradeFactor(kingdom);
     }
 
     public static void UpdateYear(Empire empire, ConstitutionalEconomyState state)

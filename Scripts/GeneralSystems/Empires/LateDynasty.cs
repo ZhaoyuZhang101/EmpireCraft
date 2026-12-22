@@ -24,7 +24,11 @@ public static class LateDynasty
     public static float StrainDelta(Empire empire) =>
         CoinageSystem.StrainDelta(empire) + EpidemicSystem.Share(empire) * Rules.epidemic.strain;
 
-    // 城的安定度另扣(见 CityStabilitySystem.LocalPressures)：大疫、河决、钱法、官军扰民
+    // 城的税收不上来的(见 TreasurySystem)：矿监激起罢市、私盐、海寇据点
+    public static float TaxFactor(City city, TreasuryCategory category) =>
+        MiningCommissioners.TaxFactor(city, category) * SaltSmuggling.TaxFactor(city, category) * PirateSystem.TaxFactor(city, category);
+
+    // 城的安定度另扣(见 CityStabilitySystem.LocalPressures)：大疫、河决、钱法、官军扰民、矿监、海寇
     public static float StabilityLoss(City city, out string detail)
     {
         detail = "";
@@ -41,6 +45,8 @@ public static class LateDynasty
         Add(DikeSystem.StabilityLoss(city), "dike_stability_detail");
         Add(CoinageSystem.StabilityLoss(city), "coinage_stability_detail");
         Add(TroopConduct.StabilityLoss(city), "troop_abuse_stability_detail");
+        Add(MiningCommissioners.StabilityLoss(city), "mine_envoy_stability_detail");
+        Add(PirateSystem.StabilityLoss(city), "pirate_stability_detail");
         detail = text;
         return total;
     }
@@ -53,6 +59,10 @@ public static class LateDynasty
         TemporaryFactionType.治河 => DikeSystem.Dike(empire) is float dike && dike < Rules.dike.works_line ? 6f + (1f - dike) * 20f : 0f,
         TemporaryFactionType.裁驿裁兵 => GarrisonMutiny.Tight(empire) ? EmpireBankruptcySystem.IsBankrupt(empire) ? 18f : 10f : 0f,
         TemporaryFactionType.招抚流寇 => Pacification.Urgency(empire),
+        TemporaryFactionType.派矿监税使 => MiningCommissioners.DispatchUrgency(empire),
+        TemporaryFactionType.撤矿监税使 => MiningCommissioners.RecallUrgency(empire),
+        TemporaryFactionType.海禁 => PirateSystem.BanUrgency(empire),
+        TemporaryFactionType.招抚海寇 => PirateSystem.PacifyUrgency(empire),
         _ => 0f
     };
 
@@ -107,6 +117,8 @@ public static class LateDynasty
             Empire origin = cause.origin_empire_id >= 0 ? ModClass.EMPIRE_MANAGER?.get(cause.origin_empire_id) : null;
             float bonus = ProphecySystem.RebelBonus(origin, rebel) + GarrisonMutiny.LaidOffBonus(origin, cause.reason_key);
             if (bonus > 0f) RebellionStartupService.RaiseUprisingMilitia(rebel, bonus);
+            // 产盐之城的民变由盐枭领头(见 SaltSmuggling)
+            SaltSmuggling.OnRebellion(rebel, cause, origin);
         }
         catch (Exception exception)
         {

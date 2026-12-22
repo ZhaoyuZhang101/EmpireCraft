@@ -387,6 +387,9 @@ public static class SuccessionCouncilSystem
     {
         PersonView dowager = empire != null ? empire.EmpressDowagerForCouncil() : default;
         if (dowager.Alive) return (dowager, "dowager");
+        // 宦官掌着禁军的由他定策，偏立年幼的(见 EunuchCoup)
+        PersonView eunuch = empire != null ? EunuchCoup.Commander(empire) : default;
+        if (eunuch.Alive) return (eunuch, "eunuch");
         // 权臣、议程官按人认(纯净地图下没有实体的也定得了策；有小人的模式只认地图上的，同以前)
         PersonView minister = empire != null ? CourtSystem.MinisterPerson(empire) : default;
         if (minister.Alive) return (minister, "minister");
@@ -420,9 +423,12 @@ public static class SuccessionCouncilSystem
             CourtSuccessionCandidate candidate = council.candidates[index];
             float score = Support(council, index) + Random.Range(0f, 10f);
             bool young = candidate.basis is Kin or Elder or Worthy or Young && candidate.age < AdultAge;
-            if (candidate.basis == Union && role is "dowager" or "minister") score -= 15f;
+            if (candidate.basis == Union && role is "dowager" or "minister" or "eunuch") score -= 15f;
             switch (role)
             {
+                case "eunuch":
+                    if (young) score += EunuchCoup.YoungBonus;
+                    break;
                 case "dowager":
                     // 立幼主便于太后临朝称制；贤后从众
                     if (!benevolent && young) score += 25f;

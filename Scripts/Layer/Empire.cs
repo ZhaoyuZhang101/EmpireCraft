@@ -882,6 +882,8 @@ public class Empire : MetaObject<EmpireData>
                 LogService.LogInfo($"合法继承人: {EmpireSpecificClan?.all_valid_members.Count??0}");
                 // 被篡也算前朝亡了：同一个帝国换了姓，不走解散，亡国时间要在这里记，宗室才打得了旧号(见 RealmNamingSystem.OldDynastyHeir)
                 if (previousRoyalClan != null) previousRoyalClan.empire_fall_timestamp = World.world.getCurWorldTime();
+                // 忠臣殉国、前朝故地不仕新朝(见 LoyalistSystem)；改国号之前办，史书写的是旧号
+                if (previousRoyalClan != null) LoyalistSystem.OnFall(this, previousRoyalClan, actor);
                 // 先朝宗室可能在离篡位者都城最远的那一半另立朝廷(看原来的法统，下个月起事，见 EmpirePartitionSystem)
                 if (previousRoyalClan != null)
                     EmpirePartitionSystem.QueueRestoration(this, previousRoyalClan, data.core_name, Mandate,

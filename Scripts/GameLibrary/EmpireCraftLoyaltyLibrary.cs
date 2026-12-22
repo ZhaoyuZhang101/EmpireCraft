@@ -124,6 +124,13 @@ public static class EmpireCraftLoyaltyLibrary
             translation_key = "troop_abuse_loyalty",
             calc = pCity => EmpireCraft.Scripts.GeneralSystems.TroopConduct.LoyaltyPenalty(pCity)
         });
+        // 前朝故地：易代以后若干年人心思旧，忠诚下降，逐年淡去(见 LoyalistSystem)
+        lib.add(new LoyaltyAsset()
+        {
+            id = "loyalist_land",
+            translation_key = "loyalist_land_loyalty",
+            calc = pCity => EmpireCraft.Scripts.GeneralSystems.LoyalistSystem.LoyaltyPenalty(pCity)
+        });
         // 现代国家治理能力：城市忠诚加成(见 ModernStability)
         lib.add(new LoyaltyAsset()
         {

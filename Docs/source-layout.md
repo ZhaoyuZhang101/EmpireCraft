@@ -33,23 +33,23 @@
 | `Naming` | 国号、王朝、地名的起名与修复，议国号的凭据与改奉主法理(`RealmNamingSystem.Council`)；谥号、庙号、谥议、追尊、改谥(规则在根目录 `PosthumousRules.json`)；前朝之君与宗室的下场(`FallenDynastySystem`，受禅/篡弑/征服分路，规则在根目录 `FallenDynastyRules.json`)；窗口里原地改名(人物 `PersonRename`、国与帝国 `RealmRename`、宗族 `ClanRename`、原版各类对象 `MetaRename`) |
 | `People` | 人物表、身故、征召、寿数、名将名臣、人生事件(规则在根目录 `LifeEvents.json`) |
 | `Clans` | 宗族、世家、族谱、姓氏 |
-| `Rulers` | 君主、权威、玉玺、巡幸、内帑、积弊、兼领称号(规则在根目录 `CoTitleRules.json`)、AI 执政(规则在根目录 `AiRuler.json`；名册两边都编，发问与执行只编进游戏)、召见问对(`Audience*`，规则在根目录 `Audience.json`；规则与旧录两边都编，其余只编进游戏；页面在 `UI/Shell/Pages/Audience*`) |
+| `Rulers` | 君主、权威、玉玺、巡幸、内帑、积弊、罪己诏与策免(`PenanceSystem`)、兼领称号(规则在根目录 `CoTitleRules.json`)、AI 执政(规则在根目录 `AiRuler.json`；名册两边都编，发问与执行只编进游戏)、召见问对(`Audience*`，规则在根目录 `Audience.json`；规则与旧录两边都编，其余只编进游戏；页面在 `UI/Shell/Pages/Audience*`) |
 | `Succession` | 继承、后宫、宗室、联姻、摄政空位 |
-| `Court` | 朝堂、清议、朋党、官阶、科举、腐败 |
+| `Court` | 朝堂、清议、朋党、官阶、科举、腐败；宦官掌禁军定策、先下手(`EunuchCoup`) |
 | `EmpireLaw` | 律法、量刑、罪案 |
 | `Factions` | 派系与诉求 |
 | `Classes` | 阶级势力、时代潮、平日的闹法与联合、安抚(数在根目录 `ClassRules.json`) |
 | `Decisions` | 决议与大政 |
-| `Empires` | 立国称帝、天下、法理、统一、分治、南渡、多京、霸府时局(`HegemonCourt.*`，规则在根目录 `HegemonRules.json`)、区域霸业(`UnificationSystem.Hegemony`，规则在根目录 `RegionHegemonyRules.json`)；末年诸事的共用部分(`LateDynasty*`，规则在根目录 `LateDynastyRules.json`；大疫、河工在 `Livelihood`，宗禄在 `Succession`，钱法在 `Finance`，戍卒哗变在 `Warfare`，谶语、遗民复国在 `Rebellion`) |
+| `Empires` | 立国称帝、天下、法理、统一、分治、南渡、多京、霸府时局(`HegemonCourt.*`，规则在根目录 `HegemonRules.json`)、区域霸业(`UnificationSystem.Hegemony`，规则在根目录 `RegionHegemonyRules.json`)；末年诸事的共用部分(`LateDynasty*`，规则在根目录 `LateDynastyRules.json`；大疫、河工在 `Livelihood`，宗禄在 `Succession`，钱法、矿监税使、私盐在 `Finance`，戍卒哗变在 `Warfare`，谶语、遗民复国、海寇在 `Rebellion`，罪己诏在 `Rulers`，宦官定策在 `Court`；殉国与不仕新朝在本目录 `LoyalistSystem`) |
 | `Vassals` | 附庸、分封、羁縻、朝贡，高寒高原之国的称臣受封(规则在根目录 `PlateauRules.json`) |
 | `Administration` | 行政区划、控制力、飞地、异族之地；省与省之间孤悬的城怎么并(规则在根目录 `ProvinceRules.json`) |
 | `Diplomacy` | 邦交、同盟、质子、世界格局；`Modern` 近代的邦交、条约、危机、公会表决、谍报 |
 | `Dependencies` | 殖民地、傀儡国、流亡政府 |
 | `WarGoals` | 开战理由、目标、战局、议和、战后、存亡关头的死战与请降(规则在根目录 `SurrenderRules.json`) |
 | `Warfare` | 军团、战线、都督区与附编、边镇(规则在根目录 `BorderPostRules.json`)、平叛分级调兵(`Suppression*`，规则在根目录 `SuppressionRules.json`)、后勤、海军、空袭、屠戮；地方募兵与督抚坐大(`ProvincialLevy`，八旗勇营也继承它)、官军扰民(`TroopConduct`)，规则在根目录 `LateDynastyRules.json` |
-| `Rebellion` | 叛乱、自立、革命、复辟、军阀；流寇(`RovingBands`)与招抚复叛(`Pacification`) |
+| `Rebellion` | 叛乱、自立、革命、复辟、军阀；流寇(`RovingBands`)与招抚复叛(`Pacification`)；海寇据点、海禁与招抚(`PirateSystem`) |
 | `Polities` | 各文明特有体制：`Western` `Huaxia` `Nomads` `Banners` `Japan` `Arab` `Aosong` `Tribal` |
-| `Finance` | 国库、预算、税、国债、钱包 |
+| `Finance` | 国库、预算、税、国债、钱包；矿监税使(`MiningCommissioners`)、私盐与盐枭(`SaltSmuggling`) |
 | `Trade` | 商品、市场、商路、船队、经济圈 |
 | `Companies` | 公司与财团 |
 | `Livelihood` | 农牧、粮仓、矿产、厂区、灾年 |

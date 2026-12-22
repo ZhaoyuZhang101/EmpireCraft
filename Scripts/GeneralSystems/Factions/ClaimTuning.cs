@@ -40,7 +40,9 @@ public static class ClaimTuning
             TemporaryFactionType.重农抑商 or TemporaryFactionType.封禅 or TemporaryFactionType.裁省用度 or
             TemporaryFactionType.独尊官学 or TemporaryFactionType.国语骑射 or TemporaryFactionType.罢兵议和 or
             TemporaryFactionType.和亲 or TemporaryFactionType.通商减税 or TemporaryFactionType.开放互市 or
-            TemporaryFactionType.增设官署 or TemporaryFactionType.限宗禄 or TemporaryFactionType.裁驿裁兵 or TemporaryFactionType.招抚流寇 => LightMonths,
+            TemporaryFactionType.增设官署 or TemporaryFactionType.限宗禄 or TemporaryFactionType.裁驿裁兵 or TemporaryFactionType.招抚流寇 or
+            TemporaryFactionType.派矿监税使 or TemporaryFactionType.撤矿监税使 or TemporaryFactionType.海禁 or
+            TemporaryFactionType.招抚海寇 => LightMonths,
         TemporaryFactionType.土地改革 or TemporaryFactionType.游牧化 or TemporaryFactionType.颁布金玺诏书 or
             TemporaryFactionType.恢复世袭皇权 or TemporaryFactionType.建立共和 or TemporaryFactionType.复辟帝制 or
             TemporaryFactionType.转周制 => HeavyMonths,

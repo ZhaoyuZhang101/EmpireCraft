@@ -1510,7 +1510,8 @@ public static partial class FrontSystem
                 if (other?.data == null || other == kingdom) continue;
                 worst = Mathf.Max(worst, BorderThreat(kingdom, other));
             }
-            return worst;
+            // 海寇据点、刚被海寇劫过的城也要驻军(见 PirateSystem)
+            return Mathf.Max(worst, PirateSystem.Threat(kingdom, city));
         }
         foreach (TileZone zone in city.zones)
             foreach (TileZone next in zone?.neighbours_all ?? Array.Empty<TileZone>())
@@ -1519,7 +1520,7 @@ public static partial class FrontSystem
                 if (other?.data == null || other == kingdom) continue;
                 worst = Mathf.Max(worst, BorderThreat(kingdom, other));
             }
-        return worst;
+        return Mathf.Max(worst, PirateSystem.Threat(kingdom, city));
     }
 
     // 各城外缘：城的地块表(按原顺序记一份)与挨着城、又不在城里的邻块(去重)。地块表一变(得失地块、换了次序)就重算；

@@ -18,6 +18,12 @@ public sealed class LateDynastyRules
     public PacifyRules pacify = new();
     public LevyRules levy = new();
     public ConductRules conduct = new();
+    public MineRules mines = new();
+    public SaltRules salt = new();
+    public PirateRules pirate = new();
+    public PenanceRules penance = new();
+    public EunuchRules eunuch = new();
+    public LoyalistRules loyalist = new();
 
     // 大疫(见 EpidemicSystem)
     public sealed class EpidemicRules
@@ -294,6 +300,177 @@ public sealed class LateDynastyRules
         public float Fade(float level, float years) => years >= memory_years ? 0f : Clamp01(level) * (1f - Math.Max(0f, years) / memory_years);
     }
 
+    // 矿监税使(见 MiningCommissioners)
+    public sealed class MineRules
+    {
+        public bool enabled = true;
+        // 内帑紧：君主的私财不到国库几个月的进项
+        public float purse_months = 3f;
+        // 派到几座城、管几年
+        public int cities = 8, years = 10;
+        // 每月从城库里拿几成、一城一月至多多少
+        public float take_share = 0.03f;
+        public int take_max = 400;
+        // 派去的城：安定扣多少；每城每年商人怨望涨多少
+        public float stability = 6f, grievance = 0.6f;
+        // 每城每年罢市、打死税监的机会(商人怨望满了乘几倍)；罢了几年，那几年商税、工税收不上来几成
+        public float riot = 0.12f, riot_grievance = 1f, strike_loss = 0.6f;
+        public int strike_years = 2;
+        // 撤回：商人怨望降多少
+        public float recall_relief = 6f;
+
+        public bool Tight(long purse, float monthly) => monthly > 0f && purse < monthly * purse_months;
+
+        public int Take(int cityMoney) => cityMoney <= 0 ? 0 : Math.Min(take_max, (int)(cityMoney * take_share));
+
+        public float MonthlyRiot(float grievance) => Clamp01(riot / 12f * (1f + Clamp01(grievance / 100f) * riot_grievance));
+    }
+
+    // 私盐与盐枭(见 SaltSmuggling)
+    public sealed class SaltRules
+    {
+        public bool enabled = true;
+        // 盐铁专营管几年
+        public int monopoly_years = 40;
+        // 私盐几成(0~1)：专营时的底子、不专营时的底子；苛捐杂税每成加几分；王朝积弊过了哪条线以后加几分
+        public float monopoly_base = 0.15f, free_base = 0.02f, levies_weight = 0.5f, late_weight = 0.3f, late_from = 50f;
+        // 产盐之城的税流失几成(乘私盐几成)
+        public float tax_loss = 0.5f;
+        // 私盐过几成，产盐之城起事的是盐枭：兵多几成(乘私盐几成)、另带多少钱
+        public float smuggler_line = 0.25f, smuggler_bonus = 0.8f;
+        public int smuggler_money = 300;
+        // 私盐过几成进史书(几年一条)
+        public float history_line = 0.4f;
+        public int history_years = 10;
+
+        public float Level(bool monopoly, float levies, float pressure)
+        {
+            float late = pressure <= late_from ? 0f : Clamp01((pressure - late_from) / Math.Max(1f, 100f - late_from));
+            return Clamp01((monopoly ? monopoly_base : free_base) + Clamp01(levies) * levies_weight + late * late_weight);
+        }
+
+        public float TaxFactor(float level) => 1f - Clamp01(level) * tax_loss;
+
+        public bool Smuggler(float level) => level >= smuggler_line;
+
+        public float Bonus(float level) => Smuggler(level) ? Clamp01(level) * smuggler_bonus : 0f;
+    }
+
+    // 海寇(见 PirateSystem)：不立国，据着沿海几处据点出海劫掠
+    public sealed class PirateRules
+    {
+        public bool enabled = true;
+        // 起：王朝积弊到多少以上，一个帝国一年起一股的机会；海禁时乘几成；一个帝国至多几股
+        public float pressure = 50f, rise = 0.12f, ban_rise = 0.4f;
+        public int max_bands = 2;
+        // 起时多少人、多少船；一股至多几处据点
+        public float start_men = 600f;
+        public int start_ships = 6, max_bases = 3;
+        // 每月从据点百姓里裹进几成人(海禁时乘几成)；每多少人养一条船、一月造几条、一处至多多少条
+        public float grow = 0.004f, ban_grow = 0.3f, men_per_ship = 120f, ship_build = 0.5f;
+        public int max_ships = 40;
+        // 一处的人到多少分出新据点，分走几成
+        public float split_men = 1500f, split_share = 0.35f;
+        // 每几个月出海劫掠一回；劫多远的城(格)：还要同在据点所在海区或邻海区
+        public int raid_months = 3;
+        public float reach = 160f;
+        // 劫掠成算：海寇的人 ÷ (海寇的人 + 城里官军 × 几倍)
+        public float defend = 1.5f;
+        // 劫成了：拿走城库几成钱、存粮几成、百姓几成；那城安定扣多少、记几个月
+        public float loot_money = 0.15f, loot_food = 0.1f, loot_people = 0.01f, raid_stability = 15f;
+        public int raid_months_memory = 6;
+        // 劫不成，海寇折几成人
+        public float repelled_loss = 0.15f;
+        // 水师截击：成算 = 战船 ÷ (战船 + 海寇船 × 几成)；截住了海寇折几成船、几成人，水师折几成战船
+        public float pirate_ship = 0.6f, intercept_ships = 0.3f, intercept_men = 0.15f, navy_loss = 0.1f;
+        // 剿：每月折掉 驻在据点的官军 × 几成 的人；人少于多少据点就拔了
+        public float suppress = 0.08f, clear_men = 150f;
+        // 据点那座城：税收不上来几成、安定扣多少；驻防看它的威胁(同虎视眈眈的强邻)
+        public float base_tax = 0.7f, base_stability = 15f, threat = 4f;
+        // 海禁：管几年；沿海之城的贸易少几成；商人怨望涨多少
+        public int ban_years = 15;
+        public float ban_trade = 0.4f, ban_grievance = 10f;
+        // 招抚：一股的人到多少以上带着据点安插成一镇(船成本镇水师)，不到的船并进官军水师、人散；
+        // 肯受抚的机会：照例、两年内丢过据点或人不到起时那么多的、首领有野心的乘几成
+        public float garrison_men = 2000f, accept = 0.5f, accept_cornered = 0.85f, ambitious_factor = 0.5f;
+        public int cornered_years = 2;
+
+        public float RiseChance(float pressureNow, bool banned) =>
+            pressureNow < pressure ? 0f : Clamp01(rise * (banned ? ban_rise : 1f));
+
+        public float Recruits(float background, bool banned) => Math.Max(0f, background) * grow * (banned ? ban_grow : 1f);
+
+        public int ShipRoom(float men) => Math.Min(max_ships, (int)(Math.Max(0f, men) / Math.Max(1f, men_per_ship)));
+
+        public float RaidOdds(float men, float garrison) => men <= 0f ? 0f : men / (men + Math.Max(0f, garrison) * defend);
+
+        public float InterceptOdds(int warships, int ships) =>
+            warships <= 0 ? 0f : warships / (warships + Math.Max(0, ships) * pirate_ship);
+
+        public float Suppressed(float troops) => Math.Max(0f, troops) * suppress;
+
+        public float AcceptChance(bool cornered, bool ambitious) =>
+            Clamp01((cornered ? accept_cornered : accept) * (ambitious ? ambitious_factor : 1f));
+
+        public bool Garrison(float men) => men >= garrison_men;
+    }
+
+    // 罪己诏与策免(见 PenanceSystem)：大灾、大败、京师失陷之后朝廷的应对
+    public sealed class PenanceRules
+    {
+        public bool enabled = true;
+        // 灾异的分量：疫城、饥荒之城、河决之城各占几成 × 多少；京师失陷、被围；一年丢了几成城 × 多少
+        public float epidemic = 40f, famine = 30f, flood = 40f, capital_lost = 40f, capital_besieged = 15f, land_lost = 80f;
+        // 攒到多少应对；每年淡去几成；应对过几年内不再
+        public float line = 30f, fade = 0.5f;
+        public int gap_years = 5;
+        // 罪己诏：各城安定 +多少、帝国威望少几成、民怨降多少
+        public float edict_stability = 8f, edict_renown = 0.05f, edict_grievance = 8f;
+        // 策免：那一派怨望 +多少、民怨降多少
+        public float dismiss_grievance = 20f, dismiss_relief = 4f;
+        // 置若罔闻：民怨 +多少
+        public float ignore_grievance = 8f;
+
+        public float Weight(float epidemicShare, float famineShare, float floodShare, bool capitalLost, bool besieged, float lostShare) =>
+            Clamp01(epidemicShare) * epidemic + Clamp01(famineShare) * famine + Clamp01(floodShare) * flood +
+            (capitalLost ? capital_lost : besieged ? capital_besieged : 0f) + Clamp01(lostShare) * land_lost;
+
+        public float Carry(float before, float added) => Math.Max(0f, before) * (1f - Clamp01(fade)) + Math.Max(0f, added);
+    }
+
+    // 宦官掌禁军：定策、先下手(见 EunuchCoup)
+    public sealed class EunuchRules
+    {
+        public bool enabled = true;
+        // 宦官定策：年幼的人选加多少分
+        public float young_bonus = 40f;
+        // 外朝请诛宦官时宦官先下手的机会：照例；禁军忠心(忠诚到多少)乘几倍；君主昏弱或年幼乘几倍；至多几成
+        public float strike = 0.35f, strike_loyal = 1.5f, loyal_line = 60f, strike_weak = 1.5f, strike_max = 0.85f;
+        // 先下手以后废立的机会(在位的是幼主不废)
+        public float depose = 0.4f;
+
+        public float StrikeChance(bool loyal, bool weakRuler) =>
+            Math.Min(strike_max, strike * (loyal ? strike_loyal : 1f) * (weakRuler ? strike_weak : 1f));
+    }
+
+    // 殉国与不仕新朝(见 LoyalistSystem)
+    public sealed class LoyalistRules
+    {
+        public bool enabled = true;
+        // 殉国：亡国时朝中正直之臣几成殉国、宽厚之臣几成；至多几人
+        public float martyr = 0.35f, martyr_kind = 0.12f;
+        public int martyr_max = 6;
+        // 不仕新朝：前朝故地几年里名士不肯出仕；补官推不出人的机会、城的忠诚扣多少(都逐年淡去)
+        public int years = 25;
+        public float refuse = 0.5f, loyalty = 15f;
+
+        public float Share(float yearsSince) => yearsSince < 0f || yearsSince >= years ? 0f : 1f - yearsSince / years;
+
+        public float RefuseChance(float yearsSince) => Clamp01(refuse * Share(yearsSince));
+
+        public float LoyaltyPenalty(float yearsSince) => loyalty * Share(yearsSince);
+    }
+
     private static float Clamp01(float value) => value < 0f ? 0f : value > 1f ? 1f : value;
 
     public const string FileName = "LateDynastyRules.json";
@@ -324,6 +501,12 @@ public sealed class LateDynastyRules
             _config.pacify ??= new PacifyRules();
             _config.levy ??= new LevyRules();
             _config.conduct ??= new ConductRules();
+            _config.mines ??= new MineRules();
+            _config.salt ??= new SaltRules();
+            _config.pirate ??= new PirateRules();
+            _config.penance ??= new PenanceRules();
+            _config.eunuch ??= new EunuchRules();
+            _config.loyalist ??= new LoyalistRules();
             return _config;
         }
     }
