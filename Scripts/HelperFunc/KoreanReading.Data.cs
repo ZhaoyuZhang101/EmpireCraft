@@ -5,7 +5,7 @@ namespace EmpireCraft.Scripts.HelperFunc;
 public static partial class KoreanReading
 {
     // 按词另有读法的：词和读音连写，空格隔开，读音一字一音(契丹 거란、單于 선우)
-    private const string Words = "契丹거란 韃靼달단 鞑靼달단 單于선우 单于선우 月氏월지 閼氏연지 阏氏연지 冒頓묵돌 冒顿묵돌 拓跋탁발 拓拔탁발 吐谷渾토욕혼 吐谷浑토욕혼 尉遲울지 尉迟울지 万俟묵기 莎車사차 莎车사차 金海김해 會寧회령 会宁회령 單父선보 单父선보 單州선주 单州선주 城父성보 父城보성 盱臺우이 盱台우이";
+    private const string Words = "契丹거란 韃靼달단 鞑靼달단 單于선우 单于선우 月氏월지 閼氏연지 阏氏연지 冒頓묵돌 冒顿묵돌 拓跋탁발 拓拔탁발 吐谷渾토욕혼 吐谷浑토욕혼 尉遲울지 尉迟울지 万俟묵기 莎車사차 莎车사차 金海김해 會寧회령 会宁회령 單父선보 单父선보 單州선주 单州선주 城父성보 父城보성 盱臺우이 盱台우이 牡丹모란";
 
     // 12766 个字
     private const string Pairs =
