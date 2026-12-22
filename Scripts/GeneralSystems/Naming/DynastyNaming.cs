@@ -109,6 +109,8 @@ public static class DynastyNaming
         if (CaliphateFaith.PreIslamic(kingdom) && LM.Has(key + CaliphateFaith.PreIslamicSuffix)) return key + CaliphateFaith.PreIslamicSuffix;
         // 剧本定下的称谓样式(奥斯曼称帝国、苏丹，萨法维称沙阿，见 EmpireData.title_style)
         if (TitleStyle(kingdom) is string style && LM.Has(key + style)) return key + style;
+        // 子天下之国改称帝国以后(见 SubTianxia)：不再用本文化称王的称谓，照华夏本来的(朝廷称帝国)
+        if (SubTianxia.Imperial(kingdom)) return LM.Has(key + SubTianxia.ImperialSuffix) ? key + SubTianxia.ImperialSuffix : null;
         return CultureVariant(key, CultureService.GetRealmCulture(kingdom));
     }
 

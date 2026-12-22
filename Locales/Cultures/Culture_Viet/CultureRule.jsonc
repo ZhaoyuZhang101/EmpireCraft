@@ -1,0 +1,136 @@
+{
+    "name": "Viet",
+    "color": "#3C8D5A",
+    "translate_cz": "越南",
+    "translate_en": "Vietnamese",
+    "translate_ch": "越南",
+    "setting": {
+        "regime": "LvLing",
+        // 制度照华夏(用户 2026-12-22 "制度还是用华夏的吧")：科举、年号、宗法都跟着华夏线走
+        "institution_line": "Huaxia",
+        // 子天下(见 Scripts/GeneralSystems/Empires/SubTianxia.cs)：本文化自成一个天下，算在华夏的势力范围里——
+        // 不入华夏的统一战争，君主称王、国号只称"某国"，主动向华夏的共主称藩，遭外敌时宗主援救、亡了帮着复国
+        "sub_tianxia": "Huaxia",
+        "start_institution": "",
+        "faith": "Sanjiao",
+        "surname_evolution": false,
+        "Constitution": {
+            "clauses": { "territory": "Unitary" }
+        },
+        // 改制共和后的国号后缀、军阀称呼借华夏的(民国、共和国……)；党名用通用词库
+        "Party": {
+            "suffix_groups": {
+                "Centrism": "Huaxia:SuffixCentrism",
+                "SocialLiberalism": "Huaxia:SuffixSocialLiberalism",
+                "ConservativeLiberalism": "Huaxia:SuffixConservativeLiberalism",
+                "Conservatism": "Huaxia:SuffixConservatism",
+                "Capitalism": "Huaxia:SuffixCapitalism",
+                "Libertarianism": "Huaxia:SuffixLibertarianism",
+                "SocialDemocracy": "Huaxia:SuffixSocialDemocracy",
+                "Socialism": "Huaxia:SuffixSocialism",
+                "Communism": "Huaxia:SuffixCommunism",
+                "Anarchism": "Huaxia:SuffixAnarchism",
+                "Authoritarianism": "Huaxia:SuffixAuthoritarianism",
+                "Fascism": "Huaxia:SuffixFascism",
+                "ReligiousDemocracy": "Huaxia:SuffixReligiousDemocracy"
+            },
+            "untitled_groups": {
+                "Centrism": "Huaxia:UntitledWarlord",
+                "SocialLiberalism": "Huaxia:UntitledSocialLiberalism",
+                "ConservativeLiberalism": "Huaxia:UntitledWarlord",
+                "Conservatism": "Huaxia:UntitledWarlord",
+                "Capitalism": "Huaxia:UntitledWarlord",
+                "Libertarianism": "Huaxia:UntitledLibertarianism",
+                "SocialDemocracy": "Huaxia:UntitledSocialDemocracy",
+                "Socialism": "Huaxia:UntitledSocialism",
+                "Communism": "Huaxia:UntitledCommunism",
+                "Anarchism": "Huaxia:UntitledAnarchism",
+                "Authoritarianism": "Huaxia:UntitledAuthoritarianism",
+                "Fascism": "Huaxia:UntitledFascism",
+                "ReligiousDemocracy": "Huaxia:UntitledReligiousDemocracy"
+            }
+        },
+        "traits": ["patriarchy"],
+        "Settlement": {
+            "village_modes": { "surname": 3, "terrain": 2, "words": 1 },
+            "town_modes": { "terrain": 1, "words": 2 },
+            "fort_modes": { "terrain": 1, "words": 1 },
+            "village_words": "Huaxia:VillageWords",
+            "village_suffix": "Huaxia:VillageSuffix",
+            "surname_suffix": "Huaxia:SurnameSuffix",
+            "town_words": "Huaxia:TownWords",
+            "town_suffix": "Huaxia:TownSuffix",
+            "fort_words": "Huaxia:TownWords",
+            "fort_suffix": "Huaxia:FortSuffix",
+            "terrain_prefix": "Huaxia:TerrainPrefix",
+            "terrain_suffix": "Huaxia:TerrainSuffix",
+            "terrain": { "mountain": "Huaxia:TerrainMountain", "hill": "Huaxia:TerrainHill", "water": "Huaxia:TerrainWater", "coast": "Huaxia:TerrainCoast", "forest": "Huaxia:TerrainForest", "plain": "Huaxia:TerrainPlain", "desert": "Huaxia:TerrainDesert", "swamp": "Huaxia:TerrainSwamp" }
+        },
+        "Wilderness": {
+            "words": { "mountain": "Huaxia:WildMountain", "desert": "Huaxia:WildDesert", "tundra": "Huaxia:WildTundra", "jungle": "Huaxia:WildJungle", "swamp": "Huaxia:WildSwamp" },
+            "suffix": { "mountain": "Huaxia:WildMountainSuffix", "jungle": "Huaxia:WildJungleSuffix", "swamp": "Huaxia:WildSwampSuffix" },
+            "great_suffix": { "jungle": "Huaxia:WildJungleGreat", "swamp": "Huaxia:WildSwampGreat" }
+        },
+        "City": {
+            "groups": {
+                "group_1": "CityNames"
+            },
+            "rule": [ "group_1" ],
+            "name_pos": 0
+        },
+        "Clan": {
+            "groups": {
+                "group_1": "Surnames",
+                "group_2": "\u200A",
+                "group_3": "Clan"
+            },
+            "rule": [ "group_1", "group_2", "group_3" ],
+            "name_pos": 0,
+            "has_sex_post": false,
+            "use_local_as_lastname": false,
+            "sex_post_Male": ["", "", ""],
+            "sex_post_Female": ["", "", ""]
+        },
+        "Family": {
+            "groups": {
+                "group_1": "Surnames",
+                "group_2": "\u200A",
+                "group_3": "Family"
+            },
+            "rule": [ "group_1", "group_2", "group_3" ],
+            "name_pos": 0,
+            "has_sex_post": false,
+            "use_local_as_lastname": false
+        },
+        "Unit": {
+            "groups": {
+                "group_1": "UnitNamesMale1",
+                "group_2": "UnitNamesMale2",
+                "group_3": "UnitNamesFemale1",
+                "group_4": "UnitNamesFemale2"
+            },
+            "rule": [
+                "group_1",
+                "sex_male",
+                "coin_flip",
+                "group_2",
+                "sex_male",
+                "group_3",
+                "sex_female",
+                "coin_flip",
+                "group_4",
+                "sex_female"
+            ],
+            "name_pos": 1,
+            "is_invert": false
+        },
+        "Kingdom": {
+            "groups": {
+                "group_1": "CountryNames"
+            },
+            "rule": [ "group_1" ],
+            "name_pos": 0,
+            "english_type_prefix": true
+        }
+    }
+}

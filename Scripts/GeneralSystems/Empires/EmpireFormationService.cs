@@ -562,6 +562,8 @@ public static class EmpireFormationService
         core?.data != null && !core.isRekt() && core.IsEmpire() && !PuppetStateSystem.IsPuppet(core) &&
         // 日本本就不称帝国，受册封、朝贡照旧奉天皇(见 JapanCourt)
         !JapanCourt.IsCourt(core) &&
+        // 子天下的朝廷本就称王；改称了帝国的从属于外国也照称帝国(见 SubTianxia)
+        !SubTianxia.Is(core) &&
         (FeudalVassalService.GetOverlord(core) != null || core.HasTakenAlliance() || ColonySystem.MetropoleOf(core) != null);
 
     private static bool MeetsBaseRequirements(Kingdom kingdom, bool requireNonNegativeTreasury)

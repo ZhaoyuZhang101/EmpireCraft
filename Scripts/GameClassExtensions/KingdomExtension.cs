@@ -452,6 +452,8 @@ public static class KingdomExtension
         public List<long> scripted_heir_identities;
         // 天下朝贡(见 TianxiaSystem.Tribute)：仰慕哪个天下的共主而来朝(主核心编号)；-1 = 不是
         public long tianxia_tributary_lead = -1L;
+        // 子天下之国已改称帝国(近代，或成了主天下以外国家的从属，见 SubTianxia)：此后照华夏称谓，不再称王、不再来朝
+        public bool sub_tianxia_imperial;
         // 下一位君主怎么继的位(废立、兵变、争位，见 PrinceStruggleSystem.Note)：新君即位时写进纪年
         public string succession_note = "";
         public long succession_note_actor = -1L;

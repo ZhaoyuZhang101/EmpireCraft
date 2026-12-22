@@ -534,6 +534,17 @@ public static class TianxiaSystem
             return;
         }
         if (Phase(lead) != Peace) return;
+        // 子天下之国仰慕主天下的共主(见 SubTianxia)：不论强弱，够得着的每年来朝称藩
+        string id = TianxiaId(lead);
+        foreach (Kingdom court in World.world.kingdoms.list)
+        {
+            if (court?.data == null || court.isRekt() || court.wild || court == holder || court.GetEmpire() == empire ||
+                !SubTianxia.Under(court, id) || !SubTianxia.StyledAsKing(court) ||
+                court.IsInEmpire() && !court.IsEmpire() || court.HasTakenAlliance() || EmpireCoreControl.Sovereign(court) != court ||
+                court.isInWarWith(holder) || UnityEngine.Random.value >= SubTianxia.TributeChance ||
+                !TributaryRelations.InReach(court, empire)) continue;
+            Enroll(lead, holder, empire, court, name);
+        }
         double power = WarSituation.Power(empire);
         foreach (Kingdom neighbour in empire.GetKingdomNeighbours().ToList())
         {
@@ -547,12 +558,17 @@ public static class TianxiaSystem
             if (WarSituation.Power(neighbour) > power * TributePowerRatio || UnityEngine.Random.value >= TributeChance) continue;
             // 天下共主的直辖之地够不着的不来朝(见 TributaryRelations.InReach)
             if (!TributaryRelations.InReach(neighbour, empire)) continue;
-            neighbour.JoinTakenAlliance(empire, pForce: true);
-            if (neighbour.GetTakenAllianceEmpire() != empire) continue;
-            neighbour.GetOrCreate().tianxia_tributary_lead = lead.id;
-            Record(holder, string.Format(LM.Get(Term(lead, "tianxia_tribute_history")), neighbour.GetKingdomName(), holder.GetKingdomName(), name));
-            InvalidateLegitimacy(holder);
+            Enroll(lead, holder, empire, neighbour, name);
         }
+    }
+
+    private static void Enroll(EmpireCore lead, Kingdom holder, Empire empire, Kingdom tributary, string name)
+    {
+        tributary.JoinTakenAlliance(empire, pForce: true);
+        if (tributary.GetTakenAllianceEmpire() != empire) return;
+        tributary.GetOrCreate().tianxia_tributary_lead = lead.id;
+        Record(holder, string.Format(LM.Get(Term(lead, "tianxia_tribute_history")), tributary.GetKingdomName(), holder.GetKingdomName(), name));
+        InvalidateLegitimacy(holder);
     }
 
     private static void DisperseTributaries(EmpireCore lead, Kingdom holder, string name, float chance)
@@ -561,6 +577,8 @@ public static class TianxiaSystem
         foreach (Kingdom kingdom in Tributaries(lead))
         {
             if (chance < 1f && UnityEngine.Random.value >= chance) continue;
+            // 子天下的藩属天下动荡也不散，失了天命才散(见 SubTianxia)
+            if (chance < 1f && SubTianxia.Is(kingdom)) continue;
             kingdom.GetOrCreate().tianxia_tributary_lead = -1L;
             if (kingdom.HasTakenAlliance()) kingdom.RemoveTakenAlliance();
             left.Add(kingdom.GetKingdomName());

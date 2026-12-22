@@ -70,9 +70,10 @@ public static class JapanCourt
     public static bool WantsKampaku(Empire empire) =>
         IsCourt(empire) && empire.CoreKingdom.GetRegime()?.type == RegimeType.LvLing && !DirectRule(empire);
 
-    // 可以受华夏册封朝贡
+    // 可以受华夏册封朝贡；子天下(朝鲜、越南)的朝廷向主天下称藩也走这里(见 SubTianxia)
     public static bool MaySubmit(Kingdom court, Empire suzerain) =>
-        suzerain?.data != null && suzerain.CoreKingdom != court && IsCourt(court) && RealmNamingSystem.IsHuaxia(suzerain);
+        suzerain?.data != null && suzerain.CoreKingdom != court && IsCourt(court) && RealmNamingSystem.IsHuaxia(suzerain) ||
+        SubTianxia.MaySubmit(court, suzerain);
 
     // 自愿来朝：连诸藩在内国力远不如宗主
     public static bool WillingToSubmit(Kingdom court, Empire suzerain) =>
@@ -82,7 +83,7 @@ public static class JapanCourt
     // 受了册封：记一笔(见 KingdomExtension.JoinTakenAlliance)
     public static void OnInvested(Kingdom court, Empire suzerain)
     {
-        if (!MaySubmit(court, suzerain)) return;
+        if (!IsCourt(court) || !MaySubmit(court, suzerain)) return;
         Empire empire = court.GetEmpire();
         Record(empire, string.Format(LM.Get("tenno_invested_history"), empire.GetEmpireFullName(), suzerain.GetEmpireFullName(), empire.GetEmpireName()));
     }

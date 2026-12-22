@@ -23,7 +23,7 @@ public static class NodeIconNames
         ("warlord", "wall"), ("new_army", "rifle_shells"), ("drilling", "banners"), ("gunpowder", "rifle_shells"), ("firearms", "rifle_shells"),
         ("mamluk", "sword"), ("samurai", "sword"), ("knight", "helmet"), ("military_revolution", "rifle_shells"), ("legion", "shield"), ("decimal", "list"),
         ("banners", "banners"), ("horse_archer", "swords"), ("keshig", "shield"), ("guard", "shield"), ("army", "military"), ("fubo", "sailboat"),
-        ("examination", "open_book"), ("recommend", "hu"), ("nine_rank", "gentry"), ("orthodoxy", "book"), ("registered", "list"), ("register", "list"),
+        ("examination", "open_book"), ("recommend", "hu"), ("nine_rank", "gentry"), ("yangban", "gentry"), ("orthodoxy", "book"), ("registered", "list"), ("register", "list"),
         ("patriarchal", "tablet"), ("patrilineal", "people"), ("hereditary", "gentry"), ("sacrifice", "ding"), ("guoye", "farmland"),
         ("kabane", "gentry"), ("shinbutsu", "temple"), ("sakoku", "lock"), ("religio", "temple"), ("reformation", "book"), ("concordat", "envoy"),
         ("secular", "flask"), ("enlightenment", "bulb"), ("roman_law", "sentencing"), ("steppe_law", "sentencing"), ("jurisprudence", "sentencing"),

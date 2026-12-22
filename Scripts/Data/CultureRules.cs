@@ -45,6 +45,10 @@ public class Setting
     // 天下标识(见 TianxiaSystem)：写了同一个标识的文化同属一个天下——相邻的帝国法理自动并成一个天下，
     // 还没有帝国法理的地方也按它连片。留空 = 本文化自成一个天下
     public string tianxia = "";
+    // 子天下(见 SubTianxia，用户 2026-12-22 定，朝鲜、越南用)：写主天下的标识。本文化自成一个天下，又算在主天下的势力范围里——
+    // 不入主天下的统一战争；君主称王、国号只称"某国"(近代或成了主天下以外国家的从属才称帝)；主动向主天下的共主朝贡称藩，
+    // 称藩后遭外敌攻打宗主出兵，亡了投奔宗主、等宗主打回旧城复国
+    public string sub_tianxia = "";
     // 列岛天下(见 TianxiaSystem.IsArchipelago，用户 2026-10-21 选"列岛天下")：标了的文化(日本)，隔着海峡、在水师辐射里的
     // 相邻天下也自动并成一个，帝国核心也收隔海的同文化法理；不标的照旧只认同一块陆地
     public bool archipelago;
@@ -313,6 +317,13 @@ public static class OnomasticsRule
             ? setting.tianxia.Trim()
             : culture;
     }
+
+    // 子天下从属的主天下标识；不是子天下为空
+    public static string GetMainTianxiaId(this string culture) =>
+        !string.IsNullOrEmpty(culture) && ALL_CULTURE_RULE.TryGetValue(culture, out Setting setting) &&
+        !string.IsNullOrWhiteSpace(setting?.sub_tianxia)
+            ? setting.sub_tianxia.Trim()
+            : "";
 
     // 文化配置里明写了天下标识
     public static bool HasExplicitTianxia(this string culture) =>

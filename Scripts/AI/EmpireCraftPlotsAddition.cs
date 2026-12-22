@@ -448,7 +448,8 @@ namespace EmpireCraft.Scripts.AI
                 Begin = ctx =>
                 {
                     if (WesternTitles.WouldFoundAsKingdom(ctx.Realm)) ctx.Label = LM.Get("plot_become_empire_king");
-                    else if (JapanCourt.FoundsCourt(ctx.Realm)) ctx.Label = LM.Get("plot_become_empire_tenno");
+                    // 日本、子天下之国(见 SubTianxia)写"立朝廷"
+                    else if (JapanCourt.FoundsCourt(ctx.Realm) || SubTianxia.StyledAsKing(ctx.Realm)) ctx.Label = LM.Get("plot_become_empire_tenno");
                     return true;
                 },
                 // 上帝强制也要本文化已推行称帝制度(见 EmpireFormationService.HasImperialRule)
@@ -466,7 +467,8 @@ namespace EmpireCraft.Scripts.AI
             {
                 Kingdom realm = plot?.getAuthor()?.kingdom ??
                                 (plot?.data != null ? World.world.kingdoms.get(plot.data.id_initiator_kingdom) : null);
-                if (JapanCourt.FoundsCourt(realm)) return LM.Get("plot_become_empire_info_tenno").Replace("$initiator_kingdom$", realm.name ?? "");
+                if (JapanCourt.FoundsCourt(realm) || SubTianxia.StyledAsKing(realm))
+                    return LM.Get("plot_become_empire_info_tenno").Replace("$initiator_kingdom$", realm.name ?? "");
                 if (!WesternTitles.WouldFoundAsKingdom(realm)) return genericDescription?.Invoke(plot) ?? "";
                 return LM.Get("plot_become_empire_info_king").Replace("$initiator_kingdom$", realm.name ?? "");
             };

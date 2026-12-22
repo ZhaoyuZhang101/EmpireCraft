@@ -1125,6 +1125,36 @@
       ]
     },
     {
+      "id": "huaxia_yangban",
+      "name_key": "institution_huaxia_yangban",
+      "description_key": "institution_huaxia_yangban_desc",
+      "cultures": ["Korea"],
+      "branch": "society",
+      "advancement": 6,
+      "requires": [
+        "huaxia_examination_officialdom"
+      ],
+      "reform": {
+        "base_progress_per_year": 8.0,
+        "minimum_years": 8,
+        "force_radicalism": 14.0
+      },
+      "resistance": {
+        "base_radicalism": 6.0,
+        "rebellion_threshold": 80.0
+      },
+      "politics": {
+        "support_classes": {
+          "Noble": 1.0,
+          "Landlord": 0.8,
+          "Officer": 0.4
+        },
+        "oppose_classes": {
+          "Peasant": 0.6
+        }
+      }
+    },
+    {
       "id": "huaxia_three_teachings", "requires_techs": ["canon_law"],
       "name_key": "institution_huaxia_three_teachings",
       "description_key": "institution_huaxia_three_teachings_desc",

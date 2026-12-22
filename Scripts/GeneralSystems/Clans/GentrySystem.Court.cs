@@ -11,7 +11,8 @@ using UnityEngine;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 世家在朝(用户 2026-10-27 问答选"朝堂话语权")：
-//   · 朝廷与世家(帝国的 gentry_favor，-100~100)：每年向选官之制定的底色靠一成——九品中正 30、察举 15、世卿世禄 5、科举 -20；
+//   · 朝廷与世家(帝国的 gentry_favor，-100~100)：每年向选官之制定的底色靠一成——九品中正 30、察举 15、世卿世禄 5、科举 -20、
+//     两班 20(朝鲜：科举只取士族子弟)；
 //     世家子弟补官 +0.5、修氏族志(升的家数×2 − 降的家数×3)、抑豪强 -25、世家女入宫 +10、篡位者出自世家 +10 / 起于寒门 -15、
 //     世家相争 -3。40 以上法统每年 +1，-40 以下 -1(世家势力合计每 500 再多 1，至多 3)；
 //   · 各家立场：看每家与本朝的恩义(朝廷关系折半 + 在任的人 + 恩怨，见 GentrySystem.Bonds)，30 以上亲附、-30 以下离心，其余中立；
@@ -21,7 +22,9 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 public static partial class GentrySystem
 {
     public const float FavorHigh = 40f, FavorLow = -40f;
-    private const float FavorDrift = 0.1f, FavorNineRank = 30f, FavorRecommendation = 15f, FavorHereditary = 5f, FavorExam = -20f;
+    private const float FavorDrift = 0.1f, FavorNineRank = 30f, FavorRecommendation = 15f, FavorHereditary = 5f, FavorExam = -20f,
+        FavorYangban = 20f;
+    private const string YangbanNode = "huaxia_yangban";
     public const float FavorAppoint = 0.5f, FavorCurb = -25f, FavorEmpress = 10f, FavorGentryUsurper = 10f, FavorUpstart = -15f,
         FavorFeud = -3f;
     private const float LeanOppose = 8f, LeanOpposeCap = 35f, LeanSupport = 6f, LeanSupportCap = 25f, LeanWeightCap = 4f,
@@ -44,6 +47,8 @@ public static partial class GentrySystem
     {
         string culture = CultureService.GetInstitutionCulture(core);
         if (!CultureService.IsValidCulture(culture)) return 0f;
+        // 两班(朝鲜，用户 2026-12-22)：科举照开，只取士族子弟，朝廷与世家亲睦
+        if (InstitutionSystem.IsEnacted(culture, YangbanNode)) return FavorYangban;
         if (InstitutionSystem.IsEnacted(culture, ExamNode)) return FavorExam;
         if (InstitutionSystem.IsEnacted(culture, NineRankNode)) return FavorNineRank;
         return InstitutionSystem.IsEnacted(culture, RecommendationNode) ? FavorRecommendation : FavorHereditary;

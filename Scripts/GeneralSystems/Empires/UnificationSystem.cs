@@ -273,7 +273,7 @@ public static partial class UnificationSystem
     // 外族据有这个天下四分之一以上的城也算天下一家(都城在草原也算，用户选"可受天命、本族可光复"，见 Tally)
     public static bool SameRealm(Kingdom a, Kingdom b)
     {
-        if (!Alive(a) || !Alive(b)) return false;
+        if (!Alive(a) || !Alive(b) || SubTianxia.Apart(a, b)) return false;
         EmpireCore la = TianxiaSystem.LeadOf(a.capital), lb = TianxiaSystem.LeadOf(b.capital);
         if (la != null && la == lb) return true;
         if (la != null && HoldsShare(b, la) || lb != null && HoldsShare(a, lb)) return true;
@@ -826,10 +826,19 @@ public static partial class UnificationSystem
     private static void Tally(Realm realm)
     {
         realm.total = realm.cities.Count;
+        // 子天下之国(朝鲜、越南，见 SubTianxia)：占的城不算进这个天下，它也不是天下的一家，统一战争不打它
+        string id = realm.lead != null ? TianxiaSystem.TianxiaId(realm.lead) : realm.line;
+        var apart = new Dictionary<Kingdom, bool>();
         foreach (City city in realm.cities)
         {
             Kingdom holder = Sovereign(city.kingdom);
             if (!Alive(holder)) continue;
+            if (!apart.TryGetValue(holder, out bool sub)) apart[holder] = sub = SubTianxia.Under(holder, id);
+            if (sub)
+            {
+                realm.total--;
+                continue;
+            }
             realm.held.TryGetValue(holder, out int count);
             realm.held[holder] = count + 1;
             if (FeudalVassalService.GetOverlord(city.kingdom) == null) continue;

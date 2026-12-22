@@ -93,7 +93,8 @@ public static class TributaryRelations
     {
         Empire empire = tributary?.GetTakenAllianceEmpire();
         Kingdom core = empire?.CoreKingdom;
-        if (core?.data == null || core.isRekt() || empire.IsArchived() || core.hasEnemies()) return;
+        // 子天下的藩属遭本天下以外的国家攻打(见 SubTianxia.Defends)：宗主正打着别的仗、兵力不如攻方也出兵
+        if (core?.data == null || core.isRekt() || empire.IsArchived() || core.hasEnemies() && SubTianxia.Suzerain(tributary) != core) return;
         War war = tributary.getWars().FirstOrDefault(candidate =>
             candidate?.data != null && candidate.isAlive() && !candidate.hasEnded() && candidate.isDefender(tributary) &&
             candidate.GetEmpireWarType() != EmpireWarType.劫掠 && !candidate.hasKingdom(core) &&
@@ -101,8 +102,10 @@ public static class TributaryRelations
                                                       kingdom?.GetTakenAllianceEmpire() == empire));
         Kingdom attacker = war?.main_attacker;
         if (attacker?.data == null || attacker.isRekt() || EmpirePeacePatch.HasLeft(core, war, joiningAttackers: false)) return;
+        bool bound = SubTianxia.Defends(tributary, core, attacker);
+        if (core.hasEnemies() && !bound) return;
         if (WarSituation.TooBusyForWar(core) || CorpsSystem.CannotFundWar(core) ||
-            WarSituation.Power(empire) <= WarSituation.Power(attacker) || !WarGate.CanDeclare(core, attacker)) return;
+            !bound && WarSituation.Power(empire) <= WarSituation.Power(attacker) || !WarGate.CanDeclare(core, attacker)) return;
         war.joinDefenders(core);
         if (!war._list_defenders.Contains(core)) return;
         TranslateHelper.LogEventMessage(string.Format(LM.Get("tributary_protected"), core.GetKingdomName(),

@@ -314,7 +314,7 @@ public static class CompanyRules
 
     public static Dictionary<string, List<string>> DefaultFamilies() => new()
     {
-        ["huaxia"] = new List<string> { "Huaxia", "China", "Aosong", "Shanhai" },
+        ["huaxia"] = new List<string> { "Huaxia", "China", "Aosong", "Shanhai", "Korea", "Viet" },
         ["japan"] = new List<string> { "Japan" }
     };
 

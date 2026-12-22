@@ -15,7 +15,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 等盟军打回来再还都。史例：大韩民国临时政府(上海→重庆)、海尔·塞拉西流亡英国、二战中波兰、荷兰、挪威、比利时、
 // 希腊、南斯拉夫的政府流亡伦敦，菲律宾自治邦政府流亡华盛顿。
 //   · 什么时候流亡：近代国家(现代政体、君主立宪，或科技进了电气时代，见 ExileRules.ModernEnough)在战争里丢掉最后一座城，
-//     又找得到东道国(与占领者交战的、盟国、交情很好的，见 ExileRules.HostScore)。城易手之前(CityPatch.joinAnotherKingdom 的前置)
+//     又找得到东道国(与占领者交战的、盟国、交情很好的，见 ExileRules.HostScore)；子天下的藩属不论近代与否都投奔宗主(见 SubTianxia)。城易手之前(CityPatch.joinAnotherKingdom 的前置)
 //     把元首、储君与要员带出城：原版城易手时城里的人全归新主，不先带出来元首就成了占领者的人；
 //   · 流亡期间：没有城、没有兵，随员是无城之人(仍算本国的人，原版不把文明国家的人并进别的城；无小人模式的流民收拢也跳过无城之国)，
 //     住在东道国都城外；外交关系、战争状态照旧；
@@ -92,6 +92,13 @@ public static class ExileGovernmentSystem
         return !IsExiled(candidate) && !PuppetStateSystem.IsPuppet(candidate) && !ColonySystem.IsColony(candidate);
     }
 
+    // 子天下藩属的宗主收留它(宗主自己没站到占领者一边、没与它交战)
+    private static Kingdom Shelter(Kingdom exile, Kingdom enemy)
+    {
+        Kingdom lord = SubTianxia.Suzerain(exile);
+        return lord != null && CanHost(lord, exile) && !AtWar(lord, exile) && (enemy == null || !SidesWith(lord, enemy)) ? lord : null;
+    }
+
     internal static Kingdom PickHost(Kingdom exile, Kingdom enemy, Kingdom except = null)
     {
         Kingdom best = null;
@@ -133,9 +140,11 @@ public static class ExileGovernmentSystem
                                                                                     (member.cities?.Count ?? 0) > 0)) return;
             // 造反的、流寇不流亡
             if (loser.IsFactionRebelling() || loser.IsLocalRebelling() || WorldMap.ScenarioEventSystem.Roving(loser)) return;
-            if (!StateModernization.IsModernPower(loser)) return;
             Kingdom enemy = Realm(taker);
-            Kingdom host = PickHost(loser, enemy);
+            // 子天下的藩属亡于外敌(见 SubTianxia)：不论近代与否，君臣投奔宗主，宗主打回旧城就交还复国
+            Kingdom shelter = Shelter(loser, enemy);
+            if (shelter == null && !StateModernization.IsModernPower(loser)) return;
+            Kingdom host = shelter ?? PickHost(loser, enemy);
             if (host == null) return;
             var lost = new List<City> { city };
             // 待收复：流亡时被占领者一边占着的本国法理之城

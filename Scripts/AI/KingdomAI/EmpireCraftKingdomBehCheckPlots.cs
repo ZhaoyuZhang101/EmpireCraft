@@ -37,6 +37,8 @@ public class EmpireCraftKingdomBehCheckPlots : GameAIKingdomBase
         }
         // 朝贡国遭外敌攻打，宗主出兵保护(见 TributaryRelations)
         if (pKingdom.HasTakenAlliance()) TributaryRelations.Protect(pKingdom);
+        // 子天下的朝廷进了近代、或成了外国的从属，改称帝国(见 SubTianxia)
+        SubTianxia.Monthly(pKingdom);
         // 跨文明通好之国遭第三国攻打，依约出兵(见 GreatPowerDiplomacy)
         if (pKingdom.IsEmpire()) GreatPowerDiplomacy.Aid(pKingdom);
         // 同阵营的国挨了阵营外的打，盟友来援(见 WorldOrderSystem)
