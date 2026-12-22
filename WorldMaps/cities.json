@@ -144,7 +144,7 @@
     {"id": "malaya", "zh": "马来半岛", "en": "Malaya", "c": "India", "tw": "馬來半島", "t": "马六甲|Malacca|馬六甲", "alt": ["1400|狼牙修|Langkasuka|狼牙修"]},
     {"id": "sumatra", "zh": "苏门答腊", "en": "Sumatra", "c": "India", "tw": "蘇門答臘", "t": "亚齐|Aceh|亞齊", "alt": ["650|干陀利|Kantoli|干陀利", "1300|室利佛逝|Srivijaya|室利佛逝"]},
     {"id": "java", "zh": "爪哇", "en": "Java", "c": "India", "tw": "爪哇", "t": "马打兰|Mataram|馬打蘭", "alt": ["640|耶婆提|Yavadvipa|耶婆提", "1000|诃陵|Kalingga|訶陵", "1520|满者伯夷|Majapahit|滿者伯夷"]},
-    {"id": "ryukyu", "zh": "琉球", "en": "Ryukyu", "c": "Japan", "t": "琉球|Ryukyu|琉球", "tw": "琉球"},
+    {"id": "ryukyu", "zh": "琉球", "en": "Ryukyu", "c": "Ryukyu", "t": "琉球|Ryukyu|琉球", "tw": "琉球"},
     {"id": "taiwan", "zh": "台湾", "en": "Taiwan", "c": "India", "t": "台湾|Taiwan|臺灣", "tw": "臺灣", "alt": ["606|夷洲|Yizhou|夷洲", "1602|流求|Liuqiu|流求"]},
     {"id": "luzon", "zh": "吕宋", "en": "Luzon", "c": "India", "t": "吕宋|Luzon|呂宋", "tw": "呂宋"},
     {"id": "nepal", "zh": "尼泊尔", "en": "Nepal", "c": "India", "t": "尼婆罗|Nepal|尼婆羅", "tw": "尼泊爾"},

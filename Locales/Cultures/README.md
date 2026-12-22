@@ -35,7 +35,7 @@ Locales/Cultures/
         "regime": "LvLing",          // 默认政体，对应 Scripts/Regimes/Configs/<政体>/
         "institution_line": "Huaxia",// 制度科技线，对应 InstitutionTrees/<线>.json；留空用默认线
         "tianxia": "Huaxia",// 天下标识：写同一标识的文化同属一个天下，相邻的帝国法理自动并成一个天下；留空 = 本文化自成一个天下
-        "sub_tianxia": "",// 子天下(朝鲜、越南写 Huaxia)：写主天下的标识。本文化自成一个天下，又算在主天下的势力范围里：不入主天下的统一战争；君主称王、国号只称"某国"(近代或成了主天下以外国家的从属才称帝)；主动向主天下的共主称藩，称藩后遭外敌宗主出兵，亡了投奔宗主等着复国(见 SubTianxia.cs)
+        "sub_tianxia": "",// 子天下(朝鲜、越南、琉球写 Huaxia)：写主天下的标识。本文化自成一个天下，又算在主天下的势力范围里：不入主天下的统一战争；君主称王、国号只称"某国"(近代或成了主天下以外国家的从属才称帝)；主动向主天下的共主称藩，称藩后遭外敌宗主出兵，亡了投奔宗主等着复国(见 SubTianxia.cs)
         "archipelago": false,// 列岛天下(可省略)：true 时隔着海峡、在水师辐射里的同标识天下也自动相并，帝国法理也收隔海的同文化法理(日本用)
         "start_institution": "",     // 开局阶段：本线的一个制度节点，开局即施行它和它的全部前置；留空从根节点起步(华夏线是原始群)
         "faith": "",                 // 本文化创的宗教的类型(可省略，见 Scripts/GeneralSystems/Religion/ReligionFaith.cs)：Folk 多神民间、Church 普世教会、

@@ -8,7 +8,7 @@ using NeoModLoader.General;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
 
-// 子天下(用户 2026-12-22 定，朝鲜、越南用)：文化配置 setting.sub_tianxia 写主天下的标识(华夏写 Huaxia)。只是一项设定，
+// 子天下(用户 2026-12-22 定，朝鲜、越南、琉球用)：文化配置 setting.sub_tianxia 写主天下的标识(华夏写 Huaxia)。只是一项设定，
 // 各条规矩接在现成的系统上：
 //   · 本文化自成一个天下(彼此照常相争)，又算在主天下的势力范围里：主天下的统一战争、区域霸业不打它，它也不在主天下里问鼎
 //     (见 UnificationSystem.Tally、SameRealm)；
