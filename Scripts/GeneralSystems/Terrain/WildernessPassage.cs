@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.HelperFunc;
 using UnityEngine;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
@@ -24,6 +25,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   或过半的开发地块(WildernessDevelopmentSystem.Version)变了才整张重算，查询 O(1)。绕不绕得过去(Reachable)：各走法把不隔无人区的
 //   陆地连成片(八方向，同军团寻路)，用到时才算，过不去的地块真变了才重算。开关(WildernessSystem.Enabled)关掉时处处能走。不存档：读档后现算。
 //   走不走得通(Walks，开战闸门用)另连一份，连地形(高山、山脊)一起算：逐边查交界要贵一些，路网、无人区变了至多半分钟重连一回，平时两分钟兜底。
+//   连片过期了不当场整张重连(大图连一份三四毫秒，连地形的五十毫秒上下，路网一变各走法都要重连)：照用旧的，排进分帧重连，连完才换上(见 RefreshStep)；
+//   还没有的(读档后头一回)才当场连，换了世界先把常用的几份排进去，赶在头一回用到之前连好。
 public static class WildernessPassage
 {
     // 走的一方惯走哪几样(见 Habit)：定居、惯走沙漠(阿拉伯)、惯走沙漠冻土(真游牧)；连片按这三种走法各一份，另一份(Land)不看无人区
@@ -51,6 +54,13 @@ public static class WildernessPassage
     private static readonly float[] _terrainAt = new float[PartCount - TerrainPart];
     private static readonly int[] _terrainRoad = new int[PartCount - TerrainPart];
     private static readonly Queue<TileZone> Fill = new();
+    // 分帧重连：排着的几份(先来先连)、正在连的一份；换下来的旧表留着下回重连接着用(一份十来万字节，不每回新开)
+    private static readonly YearlySlices RefreshSlices = new("无人区·连片·分帧");
+    private static readonly List<int> Pending = new();
+    private static FloodJob _job;
+    private static readonly int[][] _spare = new int[PartCount][];
+    // 换了世界先连的几份：定居之国的军队、政令、陆地，三种走法连地形的(开战闸、天下接壤一开轮就要问)
+    private static readonly int[] Prewarm = { TerrainPart + Settled, TerrainPart + Nomadic, TerrainPart + DesertWise, Land, Settled, CivilPart + Settled };
 
     public static void ResetWorldState()
     {
@@ -61,7 +71,10 @@ public static class WildernessPassage
         _enabled = _any = false;
         _blockRevision++;
         _landRevision++;
-        for (int i = 0; i < _parts.Length; i++) _parts[i] = null;
+        for (int i = 0; i < _parts.Length; i++) _parts[i] = _spare[i] = null;
+        RefreshSlices.Cancel();
+        Pending.Clear();
+        _job = null;
         HabitCache.Clear();
         _habitFrame = -1;
         _lastKingdom = null;
@@ -156,7 +169,7 @@ public static class WildernessPassage
     // 整张重算：每块地是什么无人区、有没有路(都是 O(1) 的查询)；只有真变了才作废连片
     private static void Rebuild(MapBox world, List<TileZone> zones, bool enabled)
     {
-        bool changed = false;
+        bool changed = false, fresh = false, wasAny = _any;
         if (!ReferenceEquals(_world, world) || _zoneCount != zones.Count || enabled != _enabled ||
             _wildVersion != WildernessSystem.Version)
         {
@@ -164,7 +177,14 @@ public static class WildernessPassage
             changed = !ReferenceEquals(_world, world) || _zoneCount != zones.Count;
             // 换了世界：连地形的连片不留(平时它按时间重连)
             if (changed)
+            {
                 for (int i = TerrainPart; i < PartCount; i++) _parts[i] = null;
+                // 分帧连到一半的是按旧地块连的：不要了
+                RefreshSlices.Cancel();
+                Pending.Clear();
+                _job = null;
+            }
+            fresh = changed;
         }
         _world = world;
         _enabled = enabled;
@@ -192,6 +212,10 @@ public static class WildernessPassage
         }
         _any = any;
         if (changed) _blockRevision++;
+        // 换了世界、头一回有了过不去的无人区：常用的几份先排进分帧连起来
+        if (any && (fresh || !wasAny))
+            foreach (int part in Prewarm)
+                Refresh(part);
     }
 
     private static byte Blocking(TileZone zone)
@@ -260,36 +284,200 @@ public static class WildernessPassage
     private static int[] Parts(int way)
     {
         int[] parts = _parts[way];
-        int revision = way == Land ? _landRevision : _blockRevision;
-        if (parts != null && parts.Length == _block.Length && _partRevision[way] == revision) return parts;
-        Flood(way, way == Land ? 0 : way < Land ? 1 << way : 1 << (way - CivilPart + CivilShift), false);
-        _partRevision[way] = revision;
+        if (parts != null && parts.Length == _block.Length)
+        {
+            // 过期了照用旧的，排进分帧重连(见类头)
+            if (_partRevision[way] != Revision(way)) Refresh(way);
+            return _parts[way];
+        }
+        Build(way);
         return _parts[way];
     }
 
-    // 连地形的连片：地形变了不跟(格子时时在变)，无人区、路网变了隔半分钟重连，平时两分钟兜底
+    // 连地形的连片：地形变了不跟(格子时时在变)，无人区、路网变了隔半分钟重连，平时两分钟兜底(到时排进分帧重连，连完之前照用旧的)
     private static int[] TerrainParts(int part)
     {
         int[] parts = _parts[part];
-        int slot = part - TerrainPart;
-        float now = Time.unscaledTime;
         if (parts != null && parts.Length == _block.Length)
         {
-            float age = now - _terrainAt[slot];
-            bool changed = _partRevision[part] != _blockRevision || _terrainRoad[slot] != RoadNetwork.Version;
-            if (age >= 0f && age < (changed ? TerrainChangedSeconds : TerrainRefreshSeconds)) return parts;
+            if (TerrainDue(part)) Refresh(part);
+            return _parts[part];
         }
-        using (FrameProfiler.Measure("无人区·走得通连片")) Flood(part, 1 << slot, true);
-        _partRevision[part] = _blockRevision;
-        _terrainRoad[slot] = RoadNetwork.Version;
-        _terrainAt[slot] = now;
+        using (FrameProfiler.Measure("无人区·走得通连片")) Build(part);
         return _parts[part];
     }
 
+    private static int Revision(int part) => part == Land ? _landRevision : _blockRevision;
+
+    private static int MaskOf(int part) => part == Land ? 0 : part < Land ? 1 << part
+        : part < TerrainPart ? 1 << (part - CivilPart + CivilShift) : 1 << (part - TerrainPart);
+
+    private static bool TerrainDue(int part)
+    {
+        int slot = part - TerrainPart;
+        float age = Time.unscaledTime - _terrainAt[slot];
+        bool changed = _partRevision[part] != _blockRevision || _terrainRoad[slot] != RoadNetwork.Version;
+        return !(age >= 0f && age < (changed ? TerrainChangedSeconds : TerrainRefreshSeconds));
+    }
+
+    // 有可用的、不过期的(排着的轮到时已被当场连过的不再连)
+    private static bool Fresh(int part)
+    {
+        int[] parts = _parts[part];
+        if (parts == null || parts.Length != _block.Length) return false;
+        return part >= TerrainPart ? !TerrainDue(part) : _partRevision[part] == Revision(part);
+    }
+
+    // 记下这一份按哪一版无人区、路网连的
+    private static void Stamp(int part, int revision, int road)
+    {
+        _partRevision[part] = revision;
+        if (part < TerrainPart) return;
+        int slot = part - TerrainPart;
+        _terrainRoad[slot] = road;
+        _terrainAt[slot] = Time.unscaledTime;
+    }
+
+    // 还没有可用的：当场连(后台正连着这一份的，接着连完)
+    private static void Build(int part)
+    {
+        if (_job != null && _job.part == part && RefreshSlices.Running && _job.Usable)
+        {
+            while (_job.Step(false)) { }
+            Finish();
+            return;
+        }
+        int revision = Revision(part), road = RoadNetwork.Version;
+        Flood(part, MaskOf(part), part >= TerrainPart);
+        Stamp(part, revision, road);
+    }
+
+    // 排进分帧重连(已排着、正连着的不重排)
+    private static void Refresh(int part)
+    {
+        // 分帧被作废了(换世界、出错)：做到一半的不要了
+        if (!RefreshSlices.Running)
+        {
+            _job = null;
+            Pending.Clear();
+        }
+        if (_job != null && _job.part == part || Pending.Contains(part)) return;
+        Pending.Add(part);
+        if (!RefreshSlices.Running) RefreshSlices.Start(null, RefreshStep);
+    }
+
+    // 分帧重连一段，还有没连完的返回 true
+    private static bool RefreshStep()
+    {
+        while (_job == null)
+        {
+            if (Pending.Count == 0) return false;
+            int part = Pending[0];
+            Pending.RemoveAt(0);
+            if (Fresh(part)) continue;
+            _job = new FloodJob(part, MaskOf(part), part >= TerrainPart, Revision(part), RoadNetwork.Version, Take(part));
+        }
+        // 连到一半地块数变了(换了世界)：作废
+        if (!_job.Usable)
+        {
+            _job = null;
+            return Pending.Count > 0;
+        }
+        if (_job.Step(true)) return true;
+        Finish();
+        return Pending.Count > 0;
+    }
+
+    // 重连用的表：上回换下来的那张，大小不对就新开
+    private static int[] Take(int part)
+    {
+        int[] spare = _spare[part];
+        _spare[part] = null;
+        return spare != null && spare.Length == _block.Length ? spare : new int[_block.Length];
+    }
+
+    // 连完换上，旧的留给下回
+    private static void Finish()
+    {
+        FloodJob job = _job;
+        _job = null;
+        _spare[job.part] = _parts[job.part];
+        _parts[job.part] = job.parts;
+        Stamp(job.part, job.revision, job.road);
+    }
+
+    // 分帧连一份：同 Flood 的先后(按地块表逐块起头、八方向逐层铺开)，片号一模一样，只是隔几十块看一回时限
+    private sealed class FloodJob
+    {
+        public readonly int part, revision, road;
+        public readonly int[] parts;
+        private readonly int _mask;
+        private readonly bool _terrain;
+        private readonly object _world;
+        private readonly List<TileZone> _zones;
+        private readonly Queue<TileZone> _fill = new();
+        private int _start, _next;
+
+        public FloodJob(int part, int mask, bool terrain, int revision, int road, int[] parts)
+        {
+            this.part = part;
+            this.revision = revision;
+            this.road = road;
+            this.parts = parts;
+            _mask = mask;
+            _terrain = terrain;
+            _world = World.world;
+            _zones = World.world.zone_calculator.zones;
+            for (int i = 0; i < parts.Length; i++) parts[i] = Unvisited;
+        }
+
+        public bool Usable => ReferenceEquals(_world, World.world) && parts.Length == _block.Length;
+
+        // 连一段，还没连完返回 true；sliced 时隔几十块看一回时限
+        public bool Step(bool sliced)
+        {
+            int done = 0;
+            while (true)
+            {
+                if (sliced && (++done & 31) == 0 && YearlySlices.StepDue()) return true;
+                if (_fill.Count == 0)
+                {
+                    if (_start >= _zones.Count) return false;
+                    TileZone start = _zones[_start++];
+                    if (start == null || start.id < 0 || start.id >= parts.Length || parts[start.id] != Unvisited) continue;
+                    if (!Walkable(start, _mask) || _terrain && TerrainSystem.Impassable(start))
+                    {
+                        parts[start.id] = Blocked;
+                        continue;
+                    }
+                    parts[start.id] = _next++;
+                    _fill.Enqueue(start);
+                    continue;
+                }
+                TileZone zone = _fill.Dequeue();
+                int own = parts[zone.id];
+                foreach (TileZone neighbour in zone.neighbours_all ?? Array.Empty<TileZone>())
+                {
+                    if (neighbour == null || neighbour.id < 0 || neighbour.id >= parts.Length || parts[neighbour.id] != Unvisited)
+                        continue;
+                    if (!Walkable(neighbour, _mask) || _terrain && TerrainSystem.Impassable(neighbour))
+                    {
+                        parts[neighbour.id] = Blocked;
+                        continue;
+                    }
+                    // 这条交界是山脊：不标记，留给别的交界走过来
+                    if (_terrain && !TerrainSystem.Crossable(zone, neighbour)) continue;
+                    parts[neighbour.id] = own;
+                    _fill.Enqueue(neighbour);
+                }
+            }
+        }
+    }
+
+    // 当场连(还没有可用的一份时)：新开一张，正用着的旧表不动
     private static void Flood(int way, int mask, bool terrain)
     {
-        int[] parts = _parts[way];
-        if (parts == null || parts.Length != _block.Length) parts = new int[_block.Length];
+        int[] parts = Take(way);
         for (int i = 0; i < parts.Length; i++) parts[i] = Unvisited;
         int next = 0;
         foreach (TileZone start in World.world.zone_calculator.zones)
