@@ -433,13 +433,13 @@ public static class WildernessPassage
 
         public bool Usable => ReferenceEquals(_world, World.world) && parts.Length == _block.Length;
 
-        // 连一段，还没连完返回 true；sliced 时隔几十块看一回时限
+        // 连一段，还没连完返回 true；sliced 时隔八块看一回时限(一块要看八条交界，地形缓存过期时一块要重分一遍格子)
         public bool Step(bool sliced)
         {
             int done = 0;
             while (true)
             {
-                if (sliced && (++done & 31) == 0 && YearlySlices.StepDue()) return true;
+                if (sliced && (++done & 7) == 0 && YearlySlices.StepDue()) return true;
                 if (_fill.Count == 0)
                 {
                     if (_start >= _zones.Count) return false;

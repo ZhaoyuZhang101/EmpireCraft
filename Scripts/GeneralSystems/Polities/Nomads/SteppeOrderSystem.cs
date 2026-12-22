@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using NeoModLoader.services;
 
@@ -46,7 +47,8 @@ public static partial class SteppeOrderSystem
         _partCursor = _feudsStarted = 0;
     }
 
-    // 一项做一段(每段 PerStep 个政权，真打起来、真有人投靠或称臣就结束这一段)；这一项还有剩下的返回 true
+    // 一项做一段(每段至多 PerStep 个政权，做满一段的时限、真打起来、真有人投靠或称臣就结束这一段；
+    // 一家就要三四毫秒，以前固定三家一段，大存档一段十几毫秒)；这一项还有剩下的返回 true
     public static bool StepYearlyPart(int part, List<Kingdom> nomads)
     {
         if (_part != part)
@@ -74,6 +76,7 @@ public static partial class SteppeOrderSystem
                 string name = part == 0 ? "争草场" : part == 1 ? "依附强部" : "朝贡换赏赐";
                 LogService.LogWarning($"{LogTag} {name}结算失败: {exception.Message}");
             }
+            if (YearlySlices.StepDue()) break;
         }
         if (_partCursor < PartQueue.Count && !(part == 0 && _feudsStarted >= MaxFeudsPerYear)) return true;
         AbortYear();
