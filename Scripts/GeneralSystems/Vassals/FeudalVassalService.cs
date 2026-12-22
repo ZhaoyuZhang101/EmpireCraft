@@ -287,31 +287,35 @@ public static class FeudalVassalService
         lord?.data != null && subject?.data != null && subject != lord && !subject.isRekt() && subject.HasRulerPerson() &&
         GetOverlord(subject) == null && lord.IsNeighbourWith(subject) &&
         (World.world?.diplomacy?.getOpinion(subject, lord)?.total ?? 0) >= 50 &&
-        GetWarPower(lord, false) > GetWarPower(subject, true) && CanBind(lord, subject);
+        CanBind(lord, subject) && GetWarPower(lord, false) > GetWarPower(subject, true);
 
     public static Kingdom FindPeacefulSubmissionTarget(Kingdom lord)
     {
         if (lord == null || World.world?.kingdoms == null) return null;
-        // 先用便宜的条件筛(接壤、好感)，国力等真有好感够的邻国才算，CanBind 里的路程与接壤判定放最后；取好感最高的
+        // 先用便宜的条件筛(接壤、好感)，好感够的按好感从高到低排(一样的照全世界的先后)，挨个看收不收得(CanBind)，最后才比国力：
+        // 国力要把对方一系各国都数一遍(每个都扫一遍全世界的国，一次两三毫秒)，以前好感够的邻国个个都先比国力，大国一次一两百毫秒。
+        // 头一个过得了的就是好感最高的，同以前一样。
         // 自己就收不得附庸的(制度不行封建附庸、层级到底)先出局：每问一回好感都整个重算，以前这样的国家也把邻国问个遍
         if (!CanHoldVassals(lord) || !UsesFeudalVassals(lord) || Depth(lord) >= MaxDepth - 1) return null;
         // 邻国先收一遍(以前全世界逐国问"接不接壤"，每问一回把本帝国的城扫一遍)
         HashSet<Kingdom> neighbours = lord.NeighbourRealms();
         if (neighbours.Count == 0) return null;
-        double lordPower = double.NaN;
-        Kingdom best = null;
-        int bestOpinion = int.MinValue;
+        var liking = new List<(Kingdom subject, int opinion)>();
         foreach (Kingdom subject in World.world.kingdoms)
         {
             if (subject == null || subject == lord || !neighbours.Contains(subject) || !subject.HasRulerPerson() || GetOverlord(subject) != null) continue;
             int opinion = World.world.diplomacy?.getOpinion(subject, lord)?.total ?? 0;
-            if (opinion < 50 || opinion <= bestOpinion) continue;
-            if (double.IsNaN(lordPower)) lordPower = GetWarPower(lord, false);
-            if (lordPower <= GetWarPower(subject, true) || !CanBind(lord, subject)) continue;
-            best = subject;
-            bestOpinion = opinion;
+            if (opinion >= 50) liking.Add((subject, opinion));
         }
-        return best;
+        double lordPower = double.NaN;
+        foreach ((Kingdom subject, int _) in liking.OrderByDescending(pair => pair.opinion))
+        {
+            if (!CanBind(lord, subject)) continue;
+            if (double.IsNaN(lordPower)) lordPower = GetWarPower(lord, false);
+            if (lordPower <= GetWarPower(subject, true)) continue;
+            return subject;
+        }
+        return null;
     }
 
     public static bool CanJoinAlliance(Kingdom subject, Alliance alliance)

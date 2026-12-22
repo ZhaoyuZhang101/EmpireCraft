@@ -40,25 +40,32 @@ public static class RoyalMarriageSystem
 
     private static int _month;
 
+    // 当月轮到的国分帧议婚，一段做到 1 毫秒就停(没抽中、不议婚的一段可以过好几国)：一国议婚要把各国王室挨个比一遍，
+    // 以前当月轮到的一帧全议完，明清后期一回几十毫秒(最多八十多)。独立核心照旧当场议完(见 YearlySlices)
+    private static readonly YearlySlices Arrangements = new("联姻·议婚");
+
     public static void Monthly()
     {
         if (World.world?.kingdoms == null) return;
         // 世界法则「禁止AI和亲」(见 DiplomacyLaws)
         if (DiplomacyLaws.MarriageBlocked) return;
         int slot = _month++ % 12;
+        Arrangements.StartEach(() => World.world.kingdoms.list.Where(kingdom => kingdom?.data != null && (int)(kingdom.id % 12) == slot).ToList(),
+            Propose, batch: 8);
+    }
+
+    private static void Propose(Kingdom kingdom)
+    {
+        // 议到一半立了「禁止AI和亲」的，剩下的不再议
+        if (DiplomacyLaws.MarriageBlocked || !Applies(kingdom) || UnityEngine.Random.value >= ProposalChance) return;
         using var timing = FrameProfiler.Measure("联姻·议婚");
-        foreach (Kingdom kingdom in World.world.kingdoms.list.ToList())
+        try
         {
-            if (kingdom?.data == null || (int)(kingdom.id % 12) != slot) continue;
-            if (!Applies(kingdom) || UnityEngine.Random.value >= ProposalChance) continue;
-            try
-            {
-                TryArrange(kingdom);
-            }
-            catch (Exception exception)
-            {
-                LogService.LogWarning($"[EmpireCraft][联姻] {kingdom.data.name} 议婚失败: {exception.Message}");
-            }
+            TryArrange(kingdom);
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft][联姻] {kingdom.data.name} 议婚失败: {exception.Message}");
         }
     }
 

@@ -197,15 +197,18 @@ public static partial class CompanySystem
         int left = MaxCommendations;
         HashSet<long> court = realm.Empire != null ? CourtClans(realm.Empire) : new HashSet<long>();
         List<SpecificClan> courtGentry = null;
-        foreach (CompanyData company in own.Where(company => !company.state && company.foreign_empire_id < 0 && company.foreign_company_id <= 0 &&
-                                                             company.group_clan_id < 0 && !Protected(company) &&
-                                                             !GentrySystem.IsLanded(SpecificClanManager.Get(company.clan_id)))
-                     .OrderBy(company => company.scale).ToList())
+        List<CompanyData> candidates = own.Where(company => !company.state && company.foreign_empire_id < 0 && company.foreign_company_id <= 0 &&
+                                                            company.group_clan_id < 0 && !Protected(company) &&
+                                                            !GentrySystem.IsLanded(SpecificClanManager.Get(company.clan_id)))
+            .OrderBy(company => company.scale).ToList();
+        Dictionary<long, List<SpecificClan>> seated = null;
+        foreach (CompanyData company in candidates)
         {
             if (left <= 0) break;
             City home = Home(company);
+            seated ??= SeatedBy(candidates.Select(Home));
             // 本城郡望的大家族优先；没有就投本国在中枢做官的大家族(近水楼台，不必同城)
-            SpecificClan patron = GentrySystem.SeatedIn(home).Where(clan => court.Contains(clan.id) || clan.gentry_pedigree >= CommendPedigree)
+            SpecificClan patron = Seated(seated, home).Where(clan => court.Contains(clan.id) || clan.gentry_pedigree >= CommendPedigree)
                 .OrderByDescending(clan => clan.gentry_pedigree).FirstOrDefault() ?? (courtGentry ??= realm.Empire == null ? new List<SpecificClan>()
                     : GentrySystem.Of(realm.Empire).Where(clan => court.Contains(clan.id)).ToList()).FirstOrDefault();
             if (patron == null || UnityEngine.Random.value >= CommendChance * patron.gentry_pedigree / 100f) continue;
@@ -221,6 +224,23 @@ public static partial class CompanySystem
     }
 
     private const int MaxCommendations = 2;
+
+    // 郡望在这几座城的大家族：全部宗族扫一遍按城分好，同 GentrySystem.SeatedIn(次序一样)。
+    // 举荐、承包以前每家公司各扫一遍全部宗族(后期四万)，一国几十家公司，一次十几到上百毫秒
+    private static Dictionary<long, List<SpecificClan>> SeatedBy(IEnumerable<City> cities)
+    {
+        var seated = new Dictionary<long, List<SpecificClan>>();
+        foreach (City city in cities)
+            if (city?.data != null && !seated.ContainsKey(city.data.id)) seated[city.data.id] = new List<SpecificClan>();
+        if (seated.Count == 0) return seated;
+        foreach (SpecificClan clan in SpecificClanManager._specificClans)
+            if (GentrySystem.IsLanded(clan) && clan.Count > 0 && seated.TryGetValue(clan.gentry_seat_city_id, out List<SpecificClan> list))
+                list.Add(clan);
+        return seated;
+    }
+
+    private static List<SpecificClan> Seated(Dictionary<long, List<SpecificClan>> seated, City city) =>
+        city?.data != null && seated.TryGetValue(city.data.id, out List<SpecificClan> list) ? list : new List<SpecificClan>();
 
     // 大家族在郡望自家的作坊、商号几处(东家是本族、总部在这座城)
     public static int EstateFirms(long clanId, City city) =>
@@ -261,6 +281,7 @@ public static partial class CompanySystem
     {
         bool shop = RealmForm(realm).guild;
         Kingdom core = realm.Core;
+        Dictionary<long, List<SpecificClan>> seated = null;
         foreach (CompanyData company in own)
         {
             company.contract_paid = 0f;
@@ -278,7 +299,8 @@ public static partial class CompanySystem
             }
             if (holder == null && shop)
             {
-                SpecificClan pick = GentrySystem.SeatedIn(Home(company)).Where(clan => GentrySystem.Grade(clan.gentry_pedigree) <= 3)
+                seated ??= SeatedBy(own.Where(other => other.state).Select(Home));
+                SpecificClan pick = Seated(seated, Home(company)).Where(clan => GentrySystem.Grade(clan.gentry_pedigree) <= 3)
                     .OrderByDescending(clan => clan.gentry_pedigree).FirstOrDefault();
                 if (pick != null && UnityEngine.Random.value < GentryRules.ContractChance(pick.gentry_pedigree))
                 {
