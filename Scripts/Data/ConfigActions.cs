@@ -154,6 +154,13 @@ namespace EmpireCraft.Scripts.Data
             EmpireCraft.Scripts.UI.Components.MapDeskScene.Set(on);
 #endif
         }
+        // 城市显示：地图拉远后城市改画成小城标(见 CityMarkers)；设置里没有这一项时默认开
+        public static void CityMarkersCallBack(bool on)
+        {
+#if !EC_SERVER
+            EmpireCraft.Scripts.UI.Components.CityMarkers.Set(on);
+#endif
+        }
         // 界面版式：0 自动(屏幕竖着就用竖屏版面)、1 竖屏、2 横屏(见 TallLayout)；设置里没有这一项时自动
         public static void InterfaceLayoutCallBack(string mode)
         {

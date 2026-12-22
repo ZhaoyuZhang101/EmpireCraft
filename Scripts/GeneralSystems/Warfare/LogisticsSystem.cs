@@ -26,7 +26,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     也补不上兵(见 CorpsSystem)；补给线被切断、恢复时记入纪事；
 //     交战时补给不到三成或口粮不足就减员，每月 3%~8%(越缺越多)；太平时缺粮只掉组织度；
 //   · 就地征粮是统帅的决议(见 PlotAsset war_forage)：交战中缺粮、或三分之一以上的军在敌境时，统帅发起，为期半年。
-public static class LogisticsSystem
+public static partial class LogisticsSystem
 {
     private const float RationPerHouseholdYear = 1.25f;
     // 就近调粮的城数
@@ -131,6 +131,10 @@ public static class LogisticsSystem
     private static int _pass, _closedCount;
     private static int[] _seen = new int[0], _closed = new int[0], _steps = new int[0];
     private static float[] _cost = new float[0];
+    // 画粮道时才记：各块地从哪块过来、粮从哪块起运；看断在哪里时敌军占着的地也照走(见 LogisticsSystem.Route)
+    private static int[] _from = new int[0];
+    private static bool _tracing, _throughEnemy;
+    private static TileZone _origin;
     private static readonly List<(float key, TileZone zone)> Open = new();
 
     private static void BeginPass()
@@ -151,6 +155,7 @@ public static class LogisticsSystem
         Array.Resize(ref _closed, size);
         Array.Resize(ref _steps, size);
         Array.Resize(ref _cost, size);
+        Array.Resize(ref _from, size);
     }
 
     private static void Reach(TileZone zone, float cost, int steps)
@@ -187,6 +192,7 @@ public static class LogisticsSystem
             return hops == int.MaxValue ? 0f : hops <= range ? OverseasCap : OutOfRange;
         }
         float here = Source(start);
+        _origin = here > 0f ? start : null;
         if (here >= 1f) return 1f;
         // 无人区：本国过不去的不进；起点就在里面的可以在无人区里接着走，好运出去
         bool wild = WildernessPassage.Active;
@@ -210,7 +216,9 @@ public static class LogisticsSystem
                 float source = Source(zone);
                 if (source > 0f)
                 {
-                    best = Mathf.Max(best, Mathf.Exp(-key) * source);
+                    float brought = Mathf.Exp(-key) * source;
+                    if (brought > best) _origin = zone;
+                    best = Mathf.Max(best, brought);
                     continue;
                 }
             }
@@ -225,6 +233,7 @@ public static class LogisticsSystem
                 float total = key - Mathf.Log(1f - loss);
                 if (next.id < _seen.Length && _seen[next.id] == _pass && _cost[next.id] <= total) continue;
                 Reach(next, total, depth + 1);
+                if (_tracing) _from[next.id] = zone.id;
                 CorpsSystem.PushHeap(Open, (total, next));
             }
         }
@@ -242,7 +251,7 @@ public static class LogisticsSystem
         else if (relation is RelationFriendly or RelationAccess) loss = FriendlyLoss;
         else if (relation == RelationHostile)
         {
-            if (depth > FrontlineDepth) return 1f;
+            if (depth > FrontlineDepth && !_throughEnemy) return 1f;
             loss = EnemyLoss;
         }
         else loss = NeutralLoss;

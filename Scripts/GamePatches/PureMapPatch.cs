@@ -228,6 +228,7 @@ public partial class PureMapPatch : GamePatch
         }
 #if !EC_SERVER
         UI.Components.MapInkWash.Update();
+        UI.Components.CityMarkers.Update();
         UI.Components.CityPick.Update();
         UI.Components.MapDeskScene.Update();
 #endif

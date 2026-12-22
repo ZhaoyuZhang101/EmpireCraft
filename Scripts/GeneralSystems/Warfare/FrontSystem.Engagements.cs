@@ -21,6 +21,8 @@ public static partial class FrontSystem
         public long City, Owner;
         public int Zone, Months;
         public double Fought;
+        // 开打以来两边各折了多少人(战报用)
+        public float LostAttack, LostDefend;
         // 参战的、正赶来的：军团 → 是不是攻方
         public readonly Dictionary<long, bool> Members = new();
     }
@@ -43,6 +45,7 @@ public static partial class FrontSystem
 
     private static void ResetEngagements()
     {
+        LogisticsSystem.ResetRoutes();
         Undefended.Clear();
         ResetResolve();
         Pursuits.Clear();
@@ -78,6 +81,8 @@ public static partial class FrontSystem
     {
         public int AttackCorps, DefendCorps;
         public float AttackMen, DefendMen;
+        // 最先到的还要几个月(渡海、走不动的看不出来，0)
+        public int AttackEta, DefendEta;
     }
 
     public static EnRouteView EnRoute(City city)
@@ -86,6 +91,30 @@ public static partial class FrontSystem
         float now = Time.unscaledTime;
         if (_enRoute.city == city.id && now >= _enRoute.at && now - _enRoute.at < 0.5f) return _enRoute.view;
         var view = new EnRouteView();
+        foreach ((Kingdom _, CorpsData corps, bool attacking) in Coming(city))
+        {
+            int eta = CorpsSystem.EtaMonths(corps);
+            if (attacking)
+            {
+                if (eta > 0 && (view.AttackEta == 0 || eta < view.AttackEta)) view.AttackEta = eta;
+                view.AttackCorps++;
+                view.AttackMen += corps.strength;
+            }
+            else
+            {
+                if (eta > 0 && (view.DefendEta == 0 || eta < view.DefendEta)) view.DefendEta = eta;
+                view.DefendCorps++;
+                view.DefendMen += corps.strength;
+            }
+        }
+        _enRoute = (city.id, now, view);
+        return view;
+    }
+
+    // 在途的各支军(同上)，攻守各算哪一边
+    public static IEnumerable<(Kingdom kingdom, CorpsData corps, bool attacking)> Coming(City city)
+    {
+        if (city?.data == null || city.kingdom == null) yield break;
         Engagements.TryGetValue(city.id, out Engagement battle);
         foreach ((Kingdom kingdom, CorpsData corps) in CorpsSystem.All())
         {
@@ -94,19 +123,8 @@ public static partial class FrontSystem
             else if (corps.sector_city_id == city.id && corps.task is "attack" or "defend") attacking = Hostile(kingdom, city.kingdom);
             else continue;
             if (corps.strength < 1f || !corps.embarked && Arrived(corps) && (member || corps.sector_city_id == city.id)) continue;
-            if (attacking)
-            {
-                view.AttackCorps++;
-                view.AttackMen += corps.strength;
-            }
-            else
-            {
-                view.DefendCorps++;
-                view.DefendMen += corps.strength;
-            }
+            yield return (kingdom, corps, attacking);
         }
-        _enRoute = (city.id, now, view);
-        return view;
     }
 
     private static void Close(Engagement battle)
@@ -300,7 +318,7 @@ public static partial class FrontSystem
 
     // 分出胜负：败的一边溃退(被围的退不出去，就地溃散)，胜的一边放开
     private static void Settle(Engagement battle, City city, Kingdom winner, Kingdom loser, List<(Kingdom kingdom, CorpsData corps)> beaten,
-        List<(Kingdom kingdom, CorpsData corps)> won)
+        List<(Kingdom kingdom, CorpsData corps)> won, BattleAccount account, bool attackersWon)
     {
         foreach (var entry in won)
             if (Stands(entry.corps)) entry.corps.org = Mathf.Min(100f, entry.corps.org + BattleRules.Config.win_org);
@@ -312,7 +330,8 @@ public static partial class FrontSystem
             entry.corps.org = Mathf.Min(entry.corps.org, RetreatOrg);
             if (entry.corps.pocket_months <= 0 && !CorpsAttachment.Attached(entry.corps)) Retreat(entry.kingdom, entry.corps);
         }
-        string text = string.Format(LM.Get("corps_log_battle_won"), winner.GetKingdomName(), city.GetCityName(), loser.GetKingdomName());
+        string text = string.Format(LM.Get("corps_log_battle_won"), winner.GetKingdomName(), city.GetCityName(), loser.GetKingdomName()) +
+                      WonBecause(account, attackersWon, winner, loser, attackersWon ? battle.LostAttack : battle.LostDefend, attackersWon ? battle.LostDefend : battle.LostAttack);
         Log(winner, text);
         Log(loser, text);
     }
@@ -324,11 +343,13 @@ public static partial class FrontSystem
         bool known = Investing.TryGetValue(city.id, out bool before);
         CityPopulationData data = CityPopulationSystem.AbstractPopulationEnabled ? CityPopulationSystem.Get(city) : null;
         bool invest = false;
+        _cityFood = -1f;
         if (data != null)
         {
             SiegeRules rules = SiegeRules.Config;
             float burn = rules.Burn(Mathf.Max(rules.invest_tightness, SiegeTightness(city)), holders.Sum(entry => entry.corps.strength),
                 CityPopulationSystem.GetBackgroundTotal(city));
+            _cityFood = data.siege_stores / Mathf.Max(0.01f, burn);
             float men = troops.Sum(corps => corps.strength), supply = men <= 0f ? 1f : troops.Sum(corps => corps.strength * corps.supply) / men;
             invest = rules.Choose(stormRatio, fieldRatio, data.siege_stores / Mathf.Max(0.01f, burn), supply, breach, known && !before);
         }

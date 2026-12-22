@@ -92,6 +92,12 @@ public static partial class FrontSystem
         public bool storm, invest;
         // 上回结算时到了城下、算进兵力的军(攻方连同友邦)：提示框的军数与兵力是同一批
         public int attack_corps, defend_corps;
+        // 以下只给界面看：胜算拆账(见 BattleAccount)；这场仗近几个月的折损与胜算；照上月的掉法几个月后撑不住(-1 看不出来)；
+        // 打到城下时强攻的胜算、城里的粮还够几个月(没到城下为 -1)
+        public BattleAccount account;
+        public List<BattleMonth> history;
+        public int attack_break = -1, defend_break = -1;
+        public float storm_ratio = -1f, city_food = -1f;
     }
 
     public static readonly Dictionary<long, BattleView> Battles = new();
@@ -2132,11 +2138,12 @@ public static partial class FrontSystem
         // 以前守军在就一律"留最后一块"，挑不出这一块，城下的强攻、围困都轮不上，非得等守军退走的下个月才攻得进
         if (aim == null && battle != null) aim = AdvanceTarget(city, attacker, spearheads, false);
         bool core = aim != null && CityDistricts.SameDistrict(city, aim, city.getTile()?.zone), storm = false, invest = false;
-        float field = ratio;
+        float field = ratio, stormOdds = -1f;
         if (core)
         {
             float walls = defend * SiegeRules.Config.storm_defence;
             float stormRatio = attack + walls <= 0f ? 0.5f : attack / (attack + walls);
+            stormOdds = stormRatio;
             invest = Invests(city, attacker, stormRatio, field, breach, spearheads, holders);
             storm = !invest && (battle == null || field > 1f - BattleRules.Config.decisive);
             if (storm)
@@ -2147,6 +2154,10 @@ public static partial class FrontSystem
         }
         else Investing.Remove(city.id);
         if (walled) LogWall(city, attacker, owner, breach, fort, ratio);
+        // 界面看的胜算拆账与折损(只记，不影响结算)
+        BattleAccount account = AccountOf(attackers, holders, militia, breach, landing, walled, vanguard, storm, ground.Attack,
+            (fort > 1f ? breach ? 1f + (fort - 1f) * 0.5f : fort : 1f) * (manor > 1f ? breach ? 1f + (manor - 1f) * 0.5f : manor : 1f), SiegeDefence(city), attack, defend);
+        List<float> attackOrgs = attackers.Select(entry => entry.corps.org).ToList(), holdOrgs = holders.Select(entry => entry.corps.org).ToList();
         // 校验平衡用：一方是游牧或阿拉伯政体时记一行战况分解(交战前的兵力，限频，见 WarBalanceDiagnostics)
         WarBalanceDiagnostics.Battle(city, attacker, owner, attackers, holders, terrain, ground.Attack, landing, breach, remnant,
             militia, fort, attack, defend, ratio);
@@ -2187,6 +2198,13 @@ public static partial class FrontSystem
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, 1f - ratio);
             EngagedNow.Add(entry.corps.id);
         }
+        var month = new BattleMonth(attackStrength - attackers.Sum(entry => entry.corps.strength), holdStrength - holders.Sum(entry => entry.corps.strength), ratio);
+        int attackBreak = MonthsLeft(attackers, attackOrgs), holdBreak = MonthsLeft(holders, holdOrgs);
+        if (battle != null)
+        {
+            battle.LostAttack += month.Attack;
+            battle.LostDefend += month.Defend;
+        }
         bool standing = holders.Any(entry => Stands(entry.corps));
         // 这个月的结果：1 攻方胜、-1 守方胜、0 相持。会战没分出胜负前都算相持；围困着的不判，只在一边撑不住时了结
         int verdict;
@@ -2201,7 +2219,7 @@ public static partial class FrontSystem
         int months = battle?.Months ?? 0;
         if (battle != null && verdict != 0)
         {
-            Settle(battle, city, verdict > 0 ? attacker : owner, verdict > 0 ? owner : attacker, verdict > 0 ? holders : attackers, verdict > 0 ? attackers : holders);
+            Settle(battle, city, verdict > 0 ? attacker : owner, verdict > 0 ? owner : attacker, verdict > 0 ? holders : attackers, verdict > 0 ? attackers : holders, account, verdict > 0);
             standing = verdict < 0;
         }
         // 记功、统领下场按结果算：相持的月份不算谁得胜
@@ -2241,6 +2259,7 @@ public static partial class FrontSystem
         else if (SmoothActive) SmoothHold(city);
         // 城在这一仗里易手：记破城之功(见 WarMerit)
         if (city.kingdom != owner && city.kingdom != null) WarMerit.OnCityTaken(city, city.kingdom, owner);
+        List<BattleMonth> history = HistoryOf(city, attacker, months, month);
         Record(city, attacker, owner, ratio, attackStrength, holdStrength + militia, taken, World.world.getCurWorldTime(), terrain, walled, breach, landing,
             battleZone);
         if (Battles.TryGetValue(city.id, out BattleView view))
@@ -2250,6 +2269,12 @@ public static partial class FrontSystem
             view.months = months;
             view.storm = storm;
             view.invest = invest;
+            view.account = account;
+            view.history = history;
+            view.attack_break = attackBreak;
+            view.defend_break = holdBreak;
+            view.storm_ratio = stormOdds;
+            view.city_food = core ? _cityFood : -1f;
         }
         // 大败、溃散一方的统领：阵亡、被俘、突围(见 BattleDrama)
         BattleDrama.AfterBattle(city, attackers, holders, outcome);

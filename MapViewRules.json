@@ -1,4 +1,10 @@
 {
   "road_fade_full": 2.0,
-  "road_fade_gone": 0.7
+  "road_fade_gone": 0.7,
+  "marker_major_whole": 1.2,
+  "marker_major_min": 1.0,
+  "marker_major_max": 1.6,
+  "marker_all_whole": 2.0,
+  "marker_all_min": 1.6,
+  "marker_all_max": 2.4
 }

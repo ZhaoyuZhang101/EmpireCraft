@@ -1,0 +1,337 @@
+using System;
+using System.Collections.Generic;
+using EmpireCraft.Scripts.Data;
+using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.GamePatches;
+using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.Layer;
+using NeoModLoader.services;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace EmpireCraft.Scripts.UI.Components;
+
+// 地图拉远时城市改画成小城标(用户 2026-12-23，照 Tasks/ui-mockups/city-relief.png；设置「城市显示」关得掉)：
+//   · 十二系文化各一套(见 CityStyleSystem.Family，跟着城区建筑走，改建完才换)，首都、首府各有独立的图标，
+//     其余按城郊档位 urban_tier 分五档；图集由 Tools/IconForge/city_marker_forge.py 生成；
+//   · 越远越少：先隐去县城、小镇、村落，再隐去大城、都会、首府，最远只留首都；挤在一起时低一级的先隐去；
+//   · 关城也标出来(见 RuralSettlementSystem.Forts)：两山夹一座关楼，样式随所在的城，与首府、大城同一级显隐，只看不点；
+//   · 拉近到看得清城区(MapZoomTier.Near)就换回真实城区；点选只认图标(见 CityPick)，最远只剩首都那一档点不中。
+// 图标在地图浮层画布上、兵牌之下，按屏幕像素定大小；平移只挪整层，缩放或隔 RefreshSeconds 才重排
+public static class CityMarkers
+{
+    private const string Picture = "ui/citymap/markers";
+    private const int CellW = 80, CellH = 70, Kinds = 8;
+    private const int Capital = 0, Seat = 1, Metropolis = 2, BigCity = 3, County = 4, Town = 5, Village = 6, Pass = 7;
+    private const float RefreshSeconds = 0.5f, ListSeconds = 2f, Margin = 160f;
+    // 图标之间、图标与城名之间留几个屏幕像素
+    private const float Gap = 3f;
+
+    // 图集的行序、各列图形的宽高(连描边)，与 city_marker_forge.py 一致
+    private static readonly string[] Families =
+        { "huaxia", "japan", "western", "roma", "viking", "arab", "persia", "egypt", "india", "aztec", "nomad", "woodland" };
+    private static readonly int[] Wide = { 78, 56, 66, 56, 46, 42, 31, 74 }, High = { 61, 47, 52, 45, 39, 30, 23, 44 };
+    // 城郊档位 0~4(赤贫、清贫、小康、殷实主城、富庶主城)各用哪一枚
+    private static readonly int[] KindOfTier = { Village, Town, County, BigCity, Metropolis };
+
+    private sealed class Entry
+    {
+        // 关城记它所在的城，Fort 是它自己
+        public City City;
+        public RuralSettlement Fort;
+        public Vector2 World;
+        public int Kind, Family, People;
+        public string Name;
+    }
+
+    private struct Shown
+    {
+        public City City;
+        public Rect Area;
+    }
+
+    private sealed class View
+    {
+        public Image Icon;
+        public Text Label;
+    }
+
+    private static bool _enabled = true;
+    private static RectTransform _root;
+    private static CanvasGroup _group;
+    private static object _world;
+    private static float _listedAt = float.NegativeInfinity, _arrangedAt = float.NegativeInfinity, _size;
+    private static int _width, _height;
+    private static Vector3 _anchor;
+    private static Vector2 _shift;
+    private static bool _reported;
+    private static readonly List<Entry> Entries = new();
+    private static readonly List<Shown> Placed = new();
+    private static readonly List<Rect> Taken = new();
+    private static readonly List<View> Views = new();
+    private static readonly Sprite[] Sprites = new Sprite[12 * Kinds];
+    private static bool _loaded;
+
+    public static void Set(bool on)
+    {
+        _enabled = on;
+        _arrangedAt = float.NegativeInfinity;
+    }
+
+    // 开着、且现在该画城市(国旗图层藏了城市的不算)
+    public static bool Enabled => _enabled && Load() && PureMapPatch.CitiesShown && !SmoothBorders.FlagLabelsHidden;
+
+    // 现在按城标点选：图标还没让位给真实城区
+    public static bool Picking => Enabled && MapZoomTier.Current < MapZoomTier.Near;
+
+    // 城区粗图让出多少(0~1)：换成城标时淡掉
+    public static float PlanFade => Enabled ? MapZoomTier.Past(MapZoomTier.Near) : 1f;
+
+    // 看全整张图时一格占多少屏幕像素
+    private static float Whole => Mathf.Min(Screen.height / (float)Mathf.Max(1, MapBox.height), Screen.width / (float)Mathf.Max(1, MapBox.width));
+
+    // 这么远画到哪一级：0 只画首都，1 加首府、都会、大城，2 全画
+    private static int Level(float pixels) => MapViewRules.Config.MarkerLevel(pixels, Whole);
+
+    // 光标下的城标；最远只剩首都那一档点不中
+    public static City Hit(Vector2 mouse)
+    {
+        if (!Picking || Level(MapZoomTier.Current) == 0) return null;
+        foreach (Shown item in Placed)
+            if (new Rect(item.Area.position + _shift, item.Area.size).Contains(mouse)) return Alive(item.City) ? item.City : null;
+        return null;
+    }
+
+    // 这座城的图标在屏幕上占的地方；没画的答 false
+    public static bool Find(City city, out Rect area)
+    {
+        foreach (Shown item in Placed)
+        {
+            if (!ReferenceEquals(item.City, city)) continue;
+            area = new Rect(item.Area.position + _shift, item.Area.size);
+            return true;
+        }
+        area = default;
+        return false;
+    }
+
+    private static bool Alive(City city) => city?.data != null && !city.isRekt() && city.kingdom?.data != null && !city.kingdom.isNeutral();
+
+    public static void Update()
+    {
+        try
+        {
+            Camera camera = World.world?.camera;
+            float alpha = camera == null || !Enabled ? 0f : 1f - MapZoomTier.Past(MapZoomTier.Near);
+            if (alpha <= 0.01f || !Ensure())
+            {
+                Hide();
+                return;
+            }
+            if (!_root.gameObject.activeSelf) _root.gameObject.SetActive(true);
+            _group.alpha = alpha;
+            MapOverlayCanvas.Sync();
+            float now = Time.unscaledTime;
+            if (!ReferenceEquals(_world, World.world) || now - _listedAt >= ListSeconds)
+            {
+                _world = World.world;
+                _listedAt = now;
+                List();
+            }
+            Vector3 shift = camera.WorldToScreenPoint(Vector3.zero) - _anchor;
+            if (now - _arrangedAt >= RefreshSeconds || _size != camera.orthographicSize || _width != Screen.width || _height != Screen.height ||
+                Mathf.Abs(shift.x) > Margin * 0.8f || Mathf.Abs(shift.y) > Margin * 0.8f)
+            {
+                _arrangedAt = now;
+                Arrange(camera);
+                shift = Vector3.zero;
+            }
+            _shift = shift;
+            _root.anchoredPosition = _shift / Mathf.Max(0.01f, MapOverlayCanvas.Current.scaleFactor);
+        }
+        catch (Exception error)
+        {
+            if (!_reported) LogService.LogError($"[EmpireCraft][城标] {error}");
+            _reported = true;
+            Hide();
+        }
+    }
+
+    private static void Hide()
+    {
+        Placed.Clear();
+        _arrangedAt = float.NegativeInfinity;
+        if (_root != null && _root.gameObject.activeSelf) _root.gameObject.SetActive(false);
+    }
+
+    private static bool Load()
+    {
+        if (_loaded) return Sprites[0] != null;
+        _loaded = true;
+        Sprite sheet = SpriteTextureLoader.getSprite(Picture);
+        if (sheet == null)
+        {
+            LogService.LogWarning($"[EmpireCraft][城标] 没有读到 {Picture}，拉远仍画城区");
+            return false;
+        }
+        sheet.texture.filterMode = FilterMode.Bilinear;
+        for (int row = 0; row < Families.Length; row++)
+            for (int kind = 0; kind < Kinds; kind++)
+                Sprites[row * Kinds + kind] = Sprite.Create(sheet.texture,
+                    new Rect(sheet.rect.x + kind * CellW, sheet.rect.y + (Families.Length - 1 - row) * CellH, CellW, CellH), new Vector2(0.5f, 0f),
+                    sheet.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+        return true;
+    }
+
+    private static bool Ensure()
+    {
+        Canvas canvas = MapOverlayCanvas.Ensure();
+        if (canvas == null) return false;
+        if (_root != null) return true;
+        Views.Clear();
+        var root = new GameObject("EmpireCraftCityMarkers", typeof(RectTransform), typeof(CanvasGroup));
+        root.layer = canvas.gameObject.layer;
+        _root = (RectTransform)root.transform;
+        _root.SetParent(canvas.transform, false);
+        // 垫在兵牌、皇帝标记之下
+        _root.SetAsFirstSibling();
+        _root.anchorMin = _root.anchorMax = _root.pivot = Vector2.zero;
+        _root.sizeDelta = Vector2.zero;
+        _group = root.GetComponent<CanvasGroup>();
+        _group.blocksRaycasts = false;
+        _group.interactable = false;
+        return true;
+    }
+
+    private static void List()
+    {
+        Entries.Clear();
+        foreach (City city in World.world.cities)
+        {
+            if (!Alive(city)) continue;
+            WorldTile tile = city.getTile();
+            Vector2 at = tile != null ? new Vector2(tile.x + 0.5f, tile.y + 0.5f) : (Vector2)city.city_center;
+            Entries.Add(new Entry
+            {
+                City = city, World = at, Kind = KindOf(city), Family = Mathf.Max(0, Array.IndexOf(Families, CityStyleSystem.Established(city))),
+                People = city.getPopulationPeople(), Name = city.GetCityName()
+            });
+        }
+        foreach (RuralSettlement fort in RuralSettlementSystem.Forts())
+        {
+            City city = RuralSettlementSystem.CityOf(fort);
+            if (fort.ruined_at >= 0d || !Alive(city)) continue;
+            string style = string.IsNullOrEmpty(fort.style) ? CityStyleSystem.Established(city) : fort.style;
+            Entries.Add(new Entry
+            {
+                City = city, Fort = fort, World = new Vector2(fort.x + 0.5f, fort.y + 0.5f), Kind = Pass,
+                Family = Mathf.Max(0, Array.IndexOf(Families, style)), People = fort.size, Name = fort.name
+            });
+        }
+        // 高一级的先占地方，同级的看人口；编号垫底，免得一样大的两座轮流隐现
+        Entries.Sort((a, b) => Rank(a.Kind) != Rank(b.Kind) ? Rank(a.Kind).CompareTo(Rank(b.Kind))
+            : a.People != b.People ? b.People.CompareTo(a.People) : a.Fort != null && b.Fort != null ? a.Fort.id.CompareTo(b.Fort.id) : a.City.data.id.CompareTo(b.City.data.id));
+    }
+
+    // 占地方的先后、显隐的级别：关城排在大城之后、县城之前
+    private static int Rank(int kind) => kind == Pass ? BigCity * 2 + 1 : kind * 2;
+
+    // 首都、首府不论规模；首府是一方法理(辖两座城以上)的治所和各京
+    private static int KindOf(City city)
+    {
+        if (city.kingdom.capital == city) return Capital;
+        KingdomTitle title = city.GetTitle();
+        if (title != null && title.title_capital == city && title.city_list?.Count > 1 || MultiCapitalSystem.IsJing(city)) return Seat;
+        int tier = city.GetOrCreate().urban_tier;
+        return KindOfTier[Mathf.Clamp(tier < 0 ? EconomicCircleSystem.RegionTier(city) : tier, 0, 4)];
+    }
+
+    private static void Arrange(Camera camera)
+    {
+        _size = camera.orthographicSize;
+        _width = Screen.width;
+        _height = Screen.height;
+        _anchor = camera.WorldToScreenPoint(Vector3.zero);
+        Placed.Clear();
+        Taken.Clear();
+        float scale = Mathf.Max(0.01f, MapOverlayCanvas.Current.scaleFactor), pixels = MapZoomTier.Current;
+        // 1080 高的屏幕一比一，更高的屏幕按比例放大
+        float zoom = Mathf.Max(0.75f, Screen.height / 1080f);
+        int least = Level(pixels) switch { 0 => Capital, 1 => BigCity, _ => Village };
+        // 城市图层自己有城名牌：图标挪到牌子上面，不再另写城名
+        bool plates = World.world.nameplate_manager?.getCurrentMode() == MetaType.City || CityViewMap.Active;
+        float lift = plates ? 18f * zoom : -High[County] * zoom * 0.5f;
+        float letters = 12f * zoom;
+        int used = 0;
+        foreach (Entry entry in Entries)
+        {
+            if (Rank(entry.Kind) > Rank(least == BigCity ? Pass : least)) break;
+            if (!Alive(entry.City)) continue;
+            Vector3 screen = camera.WorldToScreenPoint(entry.World);
+            if (screen.x < -Margin || screen.y < -Margin || screen.x > Screen.width + Margin || screen.y > Screen.height + Margin) continue;
+            float wide = Wide[entry.Kind] * zoom, high = High[entry.Kind] * zoom;
+            var area = new Rect(Mathf.Round(screen.x - wide / 2f), Mathf.Round(screen.y + lift), wide, high);
+            if (Crowded(area)) continue;
+            Taken.Add(area);
+            if (entry.Fort == null) Placed.Add(new Shown { City = entry.City, Area = area });
+            View view = used < Views.Count ? Views[used] : Add();
+            used++;
+            if (!view.Icon.gameObject.activeSelf) view.Icon.gameObject.SetActive(true);
+            view.Icon.sprite = Sprites[entry.Family * Kinds + entry.Kind];
+            RectTransform rect = view.Icon.rectTransform;
+            rect.anchoredPosition = new Vector2(area.x + wide / 2f, area.y) / scale;
+            rect.sizeDelta = new Vector2(CellW * zoom, CellH * zoom) / scale;
+            // 城名写在图标底下，放不下的不写
+            float length = CorpsTooltipRows.Measure(entry.Name) / 6f * letters;
+            var words = new Rect(screen.x - length / 2f, area.y - letters * 1.4f, length, letters * 1.3f);
+            bool named = (!plates || entry.Fort != null) && !string.IsNullOrEmpty(entry.Name) && !Crowded(words, area);
+            if (named) Taken.Add(words);
+            if (view.Label.enabled != named) view.Label.enabled = named;
+            if (!named) continue;
+            view.Label.text = entry.Name;
+            view.Label.color = entry.Kind == Capital ? new Color32(255, 227, 154, 255) : new Color32(244, 238, 222, 255);
+            // 字按画布单位给够大再缩回来，免得发糊
+            view.Label.fontSize = Mathf.Max(6, Mathf.RoundToInt(letters));
+            view.Label.rectTransform.localScale = Vector3.one / scale;
+            view.Label.rectTransform.anchoredPosition = new Vector2(0f, -letters * 0.75f / scale);
+        }
+        for (int i = used; i < Views.Count; i++)
+            if (Views[i].Icon.gameObject.activeSelf) Views[i].Icon.gameObject.SetActive(false);
+    }
+
+    private static bool Crowded(Rect area, Rect? own = null)
+    {
+        var wider = new Rect(area.x - Gap, area.y - Gap, area.width + 2f * Gap, area.height + 2f * Gap);
+        foreach (Rect taken in Taken)
+            if (taken != own && taken.Overlaps(wider)) return true;
+        return false;
+    }
+
+    private static View Add()
+    {
+        var icon = new GameObject("City", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<Image>();
+        icon.gameObject.layer = _root.gameObject.layer;
+        icon.transform.SetParent(_root, false);
+        icon.raycastTarget = false;
+        RectTransform rect = icon.rectTransform;
+        rect.anchorMin = rect.anchorMax = Vector2.zero;
+        rect.pivot = new Vector2(0.5f, 0f);
+        var label = new GameObject("Name", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text), typeof(Outline)).GetComponent<Text>();
+        label.gameObject.layer = _root.gameObject.layer;
+        label.transform.SetParent(icon.transform, false);
+        Font font = MapOverlayCanvas.NameplateFont();
+        label.font = font != null ? font : Resources.GetBuiltinResource<Font>("Arial.ttf");
+        label.alignment = TextAnchor.MiddleCenter;
+        label.horizontalOverflow = HorizontalWrapMode.Overflow;
+        label.verticalOverflow = VerticalWrapMode.Overflow;
+        label.raycastTarget = false;
+        label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+        label.rectTransform.sizeDelta = Vector2.zero;
+        Outline edge = label.GetComponent<Outline>();
+        edge.effectColor = new Color(0.06f, 0.05f, 0.04f, 0.9f);
+        edge.effectDistance = new Vector2(1f, -1f);
+        var view = new View { Icon = icon, Label = label };
+        Views.Add(view);
+        return view;
+    }
+}

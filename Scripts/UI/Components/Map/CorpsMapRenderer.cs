@@ -792,6 +792,7 @@ public static partial class CorpsMapRenderer
             hit.Center = (Vector2)screen - _shift;
             Hits[view.Hit] = hit;
         }
+        FollowIntel();
         UpdateHover(_pixelScale);
     }
 
@@ -847,6 +848,7 @@ public static partial class CorpsMapRenderer
             ClearHover();
             ArrowPairs.Clear();
             if (_arrows != null) _arrows.Clear();
+            HideIntel();
         }
         for (int i = lines; i < Lines.Count; i++) Lines[i].gameObject.SetActive(false);
         for (int i = markers; i < Markers.Count; i++) Markers[i].Root.gameObject.SetActive(false);
@@ -861,6 +863,7 @@ public static partial class CorpsMapRenderer
         Camera camera = World.world.camera;
         float scale = Mathf.Max(0.01f, _canvas.scaleFactor);
         lineCount = markerCount = 0;
+        BeginIntel();
         Hits.Clear();
         LiveKeys.Clear();
         foreach (PlateView view in Views)
@@ -1186,12 +1189,23 @@ public static partial class CorpsMapRenderer
                     Kind = HoverMarker, Index = markerCount - 1, A = battle.city_id,
                     Center = center, Half = new Vector2(width, MarkerHeight) * (0.5f * zoom)
                 });
+                if (far < IntelFar) BattleChip(battle, seat, center - new Vector3(0f, MarkerHeight * 0.5f * zoom), zoom);
             }
         }
         catch (Exception error)
         {
             ReportError("交战标记", error);
         }
+        using (FrameProfiler.Measure("军团牌子·军情"))
+        try
+        {
+            DrawIntel(camera, far, zoom, scale);
+        }
+        catch (Exception error)
+        {
+            ReportError("军情", error);
+        }
+        EndIntel();
 
         // 舰队兵牌(折叠规则同上)
         using (FrameProfiler.Measure("军团牌子·舰队"))
@@ -1661,19 +1675,27 @@ public static partial class CorpsMapRenderer
         if (list.Any(corps => corps.embarked)) task = "embarked";
         tooltip.setTitle($"{realmName} · {title}", "corps_task_" + task, colorHex);
 
+        // 单支的先用一句话说清在做什么、有什么难处
+        if (list.Count == 1) tooltip.addDescription(BattleText.Situation(list[0]) + "\n");
         float strength = list.Sum(corps => corps.strength), full = list.Sum(corps => corps.full);
         float org = list.Average(corps => corps.org);
         tooltip.addLineText(LM.Get("corps_col_strength"),
             $"{CorpsSystem.ShortStrength(strength)}/{CorpsSystem.ShortStrength(full)}", "#7DB86A",
             pPercent: false, pLocalize: false, pLimitValue: 40);
-        tooltip.addLineText(LM.Get("corps_col_org"), Mathf.RoundToInt(org).ToString(), org < 30f ? "#E8584F" : "#8FB8BC",
-            pPercent: false, pLocalize: false);
+        // 人数乘上组织度、老兵、军械、统领、补给，才是真打起来的战力
+        tooltip.addLineText(LM.Get("corps_tip_power"), CorpsSystem.ShortStrength(list.Sum(corps => FrontSystem.RealPower(owners[corps], corps))), "#E6DCA8",
+            pPercent: false, pLocalize: false, pLimitValue: 40);
+        tooltip.addLineText(LM.Get("corps_col_org"), string.Format(LM.Get("corps_tip_org_line"), Mathf.RoundToInt(org), Mathf.RoundToInt(FrontSystem.RetreatOrg)),
+            org < 30f ? "#E8584F" : "#8FB8BC", pPercent: false, pLocalize: false, pLimitValue: 40);
         // 后勤(见 LogisticsSystem)：补给、口粮、海上航行
         float supply = list.Average(corps => corps.supply);
         string supplyState = LM.Get(supply >= 0.75f ? "corps_supply_good" : supply >= 0.3f ? "corps_supply_tight" : "corps_supply_cut");
         tooltip.addLineText(LM.Get("corps_tip_supply"), string.Format(LM.Get("corps_tip_supply_format"),
                 Mathf.RoundToInt(supply * 100f), supplyState), supply >= 0.75f ? "#9BD27A" : supply >= 0.3f ? "#E8C35A" : "#E8584F",
             pPercent: false, pLocalize: false, pLimitValue: 40);
+        // 粮道：从哪座城运来、断在哪里(与地图上画的同一条，见 LogisticsSystem.Route)
+        if (list.Count == 1 && BattleText.Route(LogisticsSystem.Route(owners[list[0]], list[0], true, out _)) is { } way)
+            tooltip.addLineText(LM.Get("corps_tip_route"), way, BattleText.SupplyHex(supply), pPercent: false, pLocalize: false, pLimitValue: 40);
         float rations = list.Min(corps => corps.rations);
         // 补给是运粮的路通不通，口粮是有没有粮可运：路通而口粮不足，是本国各城与粮仓已无余粮(群友 2026-11-22
         // "补给充足和口粮为 0 是怎么回事")，写明白
@@ -1746,8 +1768,10 @@ public static partial class CorpsMapRenderer
             // 统领按人认(纯净地图下是没有实体的挂名统领，见 CorpsSystem.GeneralName)
             string general = CorpsSystem.GeneralName(corps);
             if (!string.IsNullOrEmpty(general))
-                tooltip.addLineText(LM.Get("corps_tip_general"), general, "#E8BC55", pPercent: false,
+                tooltip.addLineText(LM.Get("corps_tip_general"), general + " " + BattleText.Change(FrontSystem.GeneralBonus(corps)), "#E8BC55", pPercent: false,
                     pLocalize: false, pLimitValue: 40);
+            tooltip.addLineText(LM.Get("corps_col_arm"), CorpsArmSystem.Name(CorpsArmSystem.Of(corps)) + " " + BattleText.Change(FrontSystem.Firepower(owners[corps], corps)), "#C9E6A8",
+                pPercent: false, pLocalize: false, pLimitValue: 40);
             City home = CorpsSystem.Home(corps);
             if (home != null)
                 tooltip.addLineText(LM.Get("corps_col_home"), home.GetCityName(), "#C8C2B4", pPercent: false,
@@ -1835,67 +1859,57 @@ public static partial class CorpsMapRenderer
         tooltip.addBottomDescription(LM.Get("navy_tip_battle_hint") + "\n" + LM.Get("corps_tip_click_war"));
     }
 
-    // 交战：攻守双方、攻方胜算、兵力对比、参战军数、已占地块
+    // 交战：先一句话说谁占优、因为什么，再是胜算、影响最大的几项、照此打下去会怎样，末了是兵力、在途、已占
     public static void ShowBattleTooltip(Tooltip tooltip, string type, TooltipData data)
     {
         City city = data?.city;
         if (city?.data == null || city.isRekt() || !FrontSystem.Battles.TryGetValue(city.id, out var battle)) return;
         tooltip.clear();
+        void Line(string key, string value, string hex) => Row(LM.Get(key), value, hex);
+        void Row(string label, string value, string hex) => tooltip.addLineText(label, value, hex, pPercent: false, pLocalize: false, pLimitValue: 40);
         Kingdom attacker = World.world.kingdoms.get(battle.attacker_id);
         Kingdom defender = World.world.kingdoms.get(battle.defender_id);
-        tooltip.setTitle(city.GetCityName(), "corps_tip_battle", "#FFB3A8");
-        tooltip.addLineText(LM.Get("corps_tip_attacker"), attacker?.GetKingdomName() ?? "?",
-            attacker?.getColor()?.color_text ?? "#FFB3A8", pPercent: false, pLocalize: false, pLimitValue: 40);
-        tooltip.addLineText(LM.Get("corps_tip_defender"), defender?.GetKingdomName() ?? "?",
-            defender?.getColor()?.color_text ?? "#A8CCFF", pPercent: false, pLocalize: false, pLimitValue: 40);
-        int odds = Mathf.RoundToInt(battle.ratio * 100f);
-        tooltip.addLineText(LM.Get("corps_tip_odds"), odds + "%", odds >= 50 ? "#FFB3A8" : "#A8CCFF",
-            pPercent: false, pLocalize: false);
-        tooltip.addLineText(LM.Get("corps_col_strength"),
-            string.Format(LM.Get("corps_tip_versus"), CorpsSystem.ShortStrength(battle.attack),
-                CorpsSystem.ShortStrength(battle.defend)), "#E6DCA8", pPercent: false, pLocalize: false, pLimitValue: 40);
-        // 军数与上面的兵力是同一批：上回结算时到了城下的(攻方连同友邦)。以前数的是眼下派到这座城的、只数领头那一国，
-        // 与兵力对不上(群友 2026-12-19 截图：兵力 1071 对 74，参战军数 0 对 2，旁边几块兵牌都不算)
-        tooltip.addLineText(LM.Get("corps_tip_engaged"),
-            string.Format(LM.Get("corps_tip_versus"), battle.attack_corps, battle.defend_corps),
-            "#E6DCA8", pPercent: false, pLocalize: false, pLimitValue: 40);
+        int odds = BattleText.Percent(battle.ratio);
+        tooltip.setTitle(BattleText.Name(battle, city), "corps_tip_battle", "#FFB3A8");
+        tooltip.addDescription((battle.months > 0 ? string.Format(LM.Get("battle_month"), battle.months) + "\n" : "") + BattleText.Headline(battle, city) + "\n" +
+                               $"{odds}% ".ColorString(BattleText.AttackHex) + BattleText.Bar(battle.ratio, 24, "#D9523C", "#4F86C9") +
+                               $" {100 - odds}%".ColorString(BattleText.DefendHex) + "\n");
+        Line("corps_tip_attacker", attacker?.GetKingdomName() ?? "?", attacker?.getColor()?.color_text ?? "#FFB3A8");
+        Line("corps_tip_defender", defender?.GetKingdomName() ?? "?", defender?.getColor()?.color_text ?? "#A8CCFF");
+        // 影响最大的几项各偏向哪一边(见 BattleAccount)；地形、隔墙、登陆都在里面
+        if (battle.account != null)
+            foreach (BattleAccount.Factor factor in battle.account.Top(4))
+            {
+                bool forAttack = battle.account.Edge(factor) > 0f;
+                Row(FrontSystem.FactorName(factor), string.Format(LM.Get(forAttack ? "battle_favor_attack" : "battle_favor_defend"), battle.account.Percent(factor)),
+                    forAttack ? BattleText.AttackHex : BattleText.DefendHex);
+            }
+        if (BattleText.Outlook(battle, out string hex) is { } outlook) Line("battle_tip_outlook", outlook, hex);
+        if (battle.storm_ratio >= 0f)
+        {
+            if (battle.invest)
+                Line("battle_tip_storm", string.Format(LM.Get("battle_storm_need"), BattleText.Percent(battle.storm_ratio), BattleText.Percent(SiegeRules.Config.storm_sure)), "#E8C35A");
+            if (BattleText.CityFood(battle, city) is { } food) Line("battle_tip_food", food, "#E8C35A");
+        }
+        // 军数与兵力是同一批：上回结算时到了城下的(攻方连同友邦)
+        Line("corps_col_strength", string.Format(LM.Get("corps_tip_versus"), CorpsSystem.ShortStrength(battle.attack), CorpsSystem.ShortStrength(battle.defend)), "#E6DCA8");
+        Line("corps_tip_engaged", string.Format(LM.Get("corps_tip_versus"), battle.attack_corps, battle.defend_corps), "#E6DCA8");
         // 派来了、还没到城下的：下回结算才算进去
         FrontSystem.EnRouteView route = FrontSystem.EnRoute(city);
-        if (route.AttackCorps + route.DefendCorps > 0)
-            tooltip.addLineText(LM.Get("corps_tip_en_route"), string.Format(LM.Get("corps_tip_versus"),
-                    route.AttackCorps > 0 ? string.Format(LM.Get("corps_tip_corps_men"), route.AttackCorps, CorpsSystem.ShortStrength(route.AttackMen)) : "0",
-                    route.DefendCorps > 0 ? string.Format(LM.Get("corps_tip_corps_men"), route.DefendCorps, CorpsSystem.ShortStrength(route.DefendMen)) : "0"),
-                "#C8C2B4", pPercent: false, pLocalize: false, pLimitValue: 40);
-        tooltip.addLineText(LM.Get("corps_tip_occupied"), $"{FrontSystem.OccupiedZones(city)}/{city.zones?.Count ?? 0}", "#C8C2B4",
-            pPercent: false, pLocalize: false);
+        string Coming(float men, int eta) => eta > 0 ? string.Format(LM.Get("battle_coming"), CorpsSystem.ShortStrength(men), eta) : CorpsSystem.ShortStrength(men);
+        if (route.AttackCorps > 0) Line("battle_coming_attack", Coming(route.AttackMen, route.AttackEta), BattleText.AttackHex);
+        if (route.DefendCorps > 0) Line("battle_coming_defend", Coming(route.DefendMen, route.DefendEta), BattleText.DefendHex);
+        Line("corps_tip_occupied", $"{FrontSystem.OccupiedZones(city)}/{city.zones?.Count ?? 0}", "#C8C2B4");
         // 眼下是推进、相持还是被推回，正在争的这块地吃下几成
         int trend = FrontSystem.BattleTrend(city, battle, Pressed.Contains(city.id));
         string state = LM.Get(trend > 0 ? "corps_push_advance" : trend < 0 ? "corps_push_back" : "corps_push_hold");
         if (FrontSystem.PushOf(city, out FrontSystem.PushView push)) state += $" · {Mathf.RoundToInt((push.Retake ? 1f - push.Progress : push.Progress) * 100f)}%";
-        tooltip.addLineText(LM.Get("corps_tip_push"), state, trend > 0 ? "#9BD27A" : trend < 0 ? "#E8584F" : "#E8C35A",
-            pPercent: false, pLocalize: false, pLimitValue: 40);
-        tooltip.addLineText(LM.Get("corps_tip_terrain"), WarWeather.Tag(battle.terrain), "#C9E6A8",
-            pPercent: false, pLocalize: false, pLimitValue: 40);
-        // 渡海登陆：还没在这座城站住脚，攻方战力打折(见 FrontSystem.Landing)
-        string wall = "";
-        if (battle.landing)
-        {
-            tooltip.addLineText(LM.Get("corps_tip_landing"), LM.Get("corps_tip_landing_value"), "#8FC3E8",
-                pPercent: false, pLocalize: false, pLimitValue: 40);
-            wall = string.Format(LM.Get("corps_tip_landing_effect"), FrontSystem.LandingAttack.ToString("0.##")) + "\n";
-        }
-        // 隔城墙攻坚(见 FrontSystem.Wall)
-        if (battle.wall)
-        {
-            tooltip.addLineText(LM.Get("corps_tip_wall"),
-                LM.Get(battle.wall_breach ? "corps_tip_wall_breached" : "corps_tip_wall_across"), "#E6C8A8",
-                pPercent: false, pLocalize: false, pLimitValue: 40);
-            wall += string.Format(LM.Get(battle.wall_breach ? "corps_tip_wall_effect_breached" : "corps_tip_wall_effect"),
-                FrontSystem.WallAttackFactor(battle.wall_breach).ToString("0.##"),
-                FrontSystem.WallPaceFactor(battle.wall_breach).ToString("0.##")) + "\n";
-        }
-        tooltip.addBottomDescription(wall + TerrainSystem.Describe(battle.terrain) + "\n" + LM.Get("corps_tip_battle_hint") +
-                                     "\n" + LM.Get("corps_tip_click_war"));
+        Line("corps_tip_push", state, trend > 0 ? "#9BD27A" : trend < 0 ? "#E8584F" : "#E8C35A");
+        Line("corps_tip_terrain", WarWeather.Tag(battle.terrain), "#C9E6A8");
+        if (battle.landing) Line("corps_tip_landing", LM.Get("corps_tip_landing_value"), "#8FC3E8");
+        if (battle.wall) Line("corps_tip_wall", LM.Get(battle.wall_breach ? "corps_tip_wall_breached" : "corps_tip_wall_across"), "#E6C8A8");
+        tooltip.addBottomDescription((battle.months > 0 && !battle.invest ? string.Format(LM.Get("battle_decisive"), BattleText.Percent(BattleRules.Config.decisive)) + "\n" : "") +
+                                     LM.Get("corps_tip_click_war"));
     }
 
     #endregion

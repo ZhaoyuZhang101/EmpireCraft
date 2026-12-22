@@ -318,7 +318,8 @@ public static class CityPlanOverlay
         // 开着「隐藏铭牌」时拉近到城市才显示(见 MapZoomTier.FlagCityFade)
         // 纯净地图下一直在上面(见 MapInkWash.PlansAbove)
         bool above = MapInkWash.PlansAbove;
-        float fade = MapZoomTier.FlagCityFade;
+        // 拉远换成小城标时淡掉(见 CityMarkers)
+        float fade = MapZoomTier.FlagCityFade * CityMarkers.PlanFade;
         var tint = new Color(1f, 1f, 1f, fade);
         foreach (Chunk chunk in Chunks.Values)
         {

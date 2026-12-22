@@ -46,12 +46,14 @@ public static class CityPick
     // 光标下有没有这里要管的东西：城，或者已有选中(点空处要取消)
     public static bool Wants() => PureMapMode.Enabled && (Selected != null || Under() != null);
 
-    // 光标下的城：城名牌；拉近时城里的格，拉远时建成的地块
+    // 光标下的城：城名牌；拉近时城里的格，拉远时建成的地块；拉远画着城标时只认图标，旁边的地块不算(见 CityMarkers)
     private static City Under()
     {
         // 拉远看全图时不点城(用户 2026-12-19 "缩小到看全部的地图了怎么还是能选中城市")：点下去照原版看国家
-        if (MapZoomTier.Current < PickFrom) return null;
+        // 画着城标时由城标自己定(只剩首都那一档点不中，见 CityMarkers.Hit)
+        if (!CityMarkers.Picking && MapZoomTier.Current < PickFrom) return null;
         if (World.world?.nameplate_manager?.cursor_over_text is NameplateText plate && plate.nano_object is City named) return named;
+        if (CityMarkers.Picking) return CityMarkers.Hit(Input.mousePosition);
         WorldTile tile = World.world?.getMouseTilePosCachedFrame();
         City city = tile?.zone?.city;
         if (city?.data == null || city.isRekt() || city.kingdom == null || city.kingdom.isNeutral()) return null;
@@ -185,12 +187,16 @@ public static class CityPick
     {
         float far = 1f - MapZoomTier.Past(MapZoomTier.Near);
         Camera camera = World.world.camera;
-        if (far <= 0.01f || camera == null || !Bounds(city, out Rect area))
+        // 画着城标的只套图标，图标没画(太远、让了位)就不套；没画城标的套整座城区
+        bool marked = CityMarkers.Enabled;
+        Rect area = default;
+        if (far <= 0.01f || camera == null || !(marked ? CityMarkers.Find(city, out area) : Bounds(city, out area)))
         {
             _bracketGroup.alpha = 0f;
             return;
         }
-        Vector3 low = camera.WorldToScreenPoint(new Vector3(area.xMin, area.yMin, 0f)), high = camera.WorldToScreenPoint(new Vector3(area.xMax, area.yMax, 0f));
+        Vector3 low = marked ? (Vector3)area.min : camera.WorldToScreenPoint(new Vector3(area.xMin, area.yMin, 0f)),
+            high = marked ? (Vector3)area.max : camera.WorldToScreenPoint(new Vector3(area.xMax, area.yMax, 0f));
         float gap = Mathf.Lerp(GapMin, GapMax, 0.5f - 0.5f * Mathf.Cos(Time.unscaledTime / PulseSeconds * 2f * Mathf.PI));
         float width = Mathf.Max(MinBox, high.x - low.x) + 2f * gap, height = Mathf.Max(MinBox, high.y - low.y) + 2f * gap;
         float scale = Mathf.Max(0.01f, _canvas.scaleFactor);

@@ -17,7 +17,7 @@ namespace EmpireCraft.Scripts.UI.Shell.Pages;
 
 // 军事(见 CorpsSystem、FrontSystem、NavySystem)：帝国(算上成员国)、王国共用一页。
 //   · 军团：左上布防图(各军兵种图标、交战处刀剑)，右上选中的军(统领、读数、换将换装合并解散定位整编)，底下各军一格；
-//   · 战线：在打的、在结算的各场战争，各处交战；
+//   · 战线：左边在打的、在结算的各场战争与各处交战，右边选中的一仗拆开看(见 MilitaryPage.Battle)；
 //   · 都督：各都督区、都督诸军的任免(见 MilitaryPage.Command)；
 //   · 水师：海图、选中的舰队(调遣、移港、并舰、分舰)、新建舰队(见 MilitaryPage.Navy)；
 //   · 纪事：军团大事
@@ -561,13 +561,13 @@ public sealed partial class MilitaryPage
     // ───────── 战线 ─────────
     private void DrawFronts(Pane page, float top, List<FrontSystem.BattleView> battles)
     {
-        const float left = 400f, step = 70f;
-        float height = page.H - top;
+        const float left = 300f, step = 70f;
+        float height = page.H - top, upper = Mathf.Floor(height * 0.4f);
         // 在打的战争；走战后结算的带上眼下两边的战功(本国一边在前，见 WarMerit)，分出胜负、正在分战果的排在后头
         List<War> wars = _realms.SelectMany(kingdom => kingdom.getWars()).Where(war => war?.data != null && !war.hasEnded()).Distinct()
             .OrderByDescending(war => war.data.created_time).ToList();
         List<WarSettlementData> settling = WarSettlement.Involving(_realms).ToList();
-        Pane card = page.Card(0f, top, left, height, LM.Get("mil_wars"), "swords", (wars.Count + settling.Count).ToString());
+        Pane card = page.Card(0f, top, left, upper, LM.Get("mil_wars"), "swords", (wars.Count + settling.Count).ToString());
         if (wars.Count + settling.Count == 0) card.Empty("bamboo", LM.Get("mil_no_wars"));
         Pane list = card.Scroll(0f, 0f, card.W + 6f, card.H, (wars.Count + settling.Count) * step, "military_wars");
         float at = 0f;
@@ -609,51 +609,20 @@ public sealed partial class MilitaryPage
             at += step;
         }
 
-        Pane fronts = page.Card(left + 8f, top, page.W - left - 8f, height, LM.Get("corps_front_title"), "heat_flag", battles.Count.ToString());
+        Pane fronts = page.Card(0f, top + upper + 8f, left, height - upper - 8f, LM.Get("corps_front_title"), "heat_flag", battles.Count.ToString());
         fronts.Hit(0f, -36f, 140f, 30f, null, LM.Get("corps_front_title"), LM.Get("corps_rules_hint"));
         if (battles.Count == 0)
         {
             fronts.Empty("shield", LM.Get("corps_front_none"));
+            page.Card(left + 8f, top, page.W - left - 8f, height).Empty("shield", LM.Get("corps_front_none"));
             return;
         }
-        const float tall = 88f;
+        // 没点过、点过的那一仗已经打完：看兵最多的一处
+        FrontSystem.BattleView chosen = battles.FirstOrDefault(battle => battle.city_id == _battle) ?? battles[0];
+        const float tall = 74f;
         Pane field = fronts.Scroll(0f, 0f, fronts.W + 6f, fronts.H, battles.Count * tall, "military_battles");
-        at = 0f;
-        foreach (FrontSystem.BattleView battle in battles.OrderBy(battle => battle.city_id == _battle ? 0 : 1))
-        {
-            DrawBattle(field, at, tall - 8f, battle);
-            at += tall;
-        }
-    }
-
-    private void DrawBattle(Pane list, float y, float height, FrontSystem.BattleView battle)
-    {
-        City city = CityOf(battle.city_id);
-        Kingdom attacker = KingdomOf(battle.attacker_id), defender = KingdomOf(battle.defender_id);
-        int zones = city.zones?.Count ?? 0;
-        int occupied = city.zones?.Count(zone => FrontSystem.Hostile(city.kingdom, FrontSystem.Controller(zone))) ?? 0;
-        Pane row = list.Cell(0f, y, list.W, height, battle.city_id == _battle);
-        if (attacker != null) row.Flag(attacker, 8f, 8f, 54f);
-        if (defender != null) row.Flag(defender, list.W - 62f, 8f, 54f);
-        row.Text(CorpsSystem.ShortStrength(battle.attack), 4f, 48f, 62f, 24f, ShellColors.Orange, 14f, TextAnchor.MiddleCenter);
-        row.Text(CorpsSystem.ShortStrength(battle.defend), list.W - 66f, 48f, 62f, 24f, ShellColors.Cyan, 14f, TextAnchor.MiddleCenter);
-        string kind = battle.landing ? "sailboat" : battle.wall ? "wall" : "swords";
-        float middle = list.W - 160f, name = Pane.TextWidth(city.GetCityName()) + 34f;
-        row.IconText(kind, city.GetCityName(), 80f + Mathf.Max(0f, (middle - name) / 2f), 4f, ShellColors.Gold);
-        row.Bar(80f, 37f, middle, 12f, (battle.ratio, ShellColors.Against), (1f - battle.ratio, ShellColors.For));
-        row.Text(Mathf.RoundToInt(battle.ratio * 100f) + "%", 80f, 52f, 60f, 22f, battle.ratio >= 0.5f ? ShellColors.Orange : ShellColors.Cyan, 14f);
-        row.IconText("heat_flag", occupied + " / " + zones, 80f + middle - 96f, 49f, ShellColors.Muted, 14f, 70f);
-        War war = WarSituation.FindWar(attacker, defender);
-        var tip = new List<string>
-        {
-            (attacker?.GetKingdomName() ?? "?") + " → " + (defender?.GetKingdomName() ?? "?"),
-            TextOf("corps_battle_detail", Mathf.RoundToInt(battle.ratio * 100f), CorpsSystem.ShortStrength(battle.attack), CorpsSystem.ShortStrength(battle.defend), occupied, zones),
-            WarWeather.Tag(battle.terrain)
-        };
-        if (battle.landing) tip.Add(LM.Get("corps_tip_landing_value"));
-        if (battle.wall) tip.Add(LM.Get(battle.wall_breach ? "corps_tip_wall_breached" : "corps_tip_wall_across"));
-        // 点这一处交战打开那场战争的战线页
-        row.Hit(0f, 0f, list.W, height, war == null ? null : () => WarInfoWindow.Open(war, WarInfoWindow.Page.Fronts), city.GetCityName(), string.Join("\n", tip));
+        for (int i = 0; i < battles.Count; i++) DrawBattleRow(field, i * tall, tall - 6f, battles[i], battles[i] == chosen);
+        DrawBattle(page, left + 8f, top, page.W - left - 8f, height, chosen);
     }
 
     // ───────── 纪事 ─────────
