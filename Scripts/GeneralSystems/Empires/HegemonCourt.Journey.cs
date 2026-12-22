@@ -169,7 +169,7 @@ public static partial class HegemonCourt
     {
         TileZone from = Whereabouts(empire);
         if (from == null) return null;
-        Survey survey = Survey.Of(from, empire.CoreKingdom, zone => Open(empire, zone) ? 1f : 0f, Zones(Rules.escort_months));
+        ZoneSurvey survey = ZoneSurvey.Of(from, empire.CoreKingdom, zone => Open(empire, zone) ? 1f : 0f, Zones(Rules.escort_months), Rules.RoughZone);
         Kingdom best = null;
         double most = 0d;
         foreach (var entry in choices)
@@ -291,8 +291,8 @@ public static partial class HegemonCourt
         TileZone from = Whereabouts(empire), to = seat.capital?.getTile()?.zone;
         if (from == null || to == null) return float.PositiveInfinity;
         var ours = new HashSet<Kingdom>(open) { empire.CoreKingdom };
-        float zones = Survey.Of(from, seat, zone => FrontSystem.Controller(zone) is var owner && (Ownerless(owner) || ours.Contains(owner)) ? 1f : 0f,
-            Zones(Rules.escort_months), to).To(to);
+        float zones = ZoneSurvey.Of(from, seat, zone => FrontSystem.Controller(zone) is var owner && (Ownerless(owner) || ours.Contains(owner)) ? 1f : 0f,
+            Zones(Rules.escort_months), Rules.RoughZone, to).To(to);
         return float.IsInfinity(zones) ? zones : Rules.JourneyMonths(zones);
     }
 
@@ -301,58 +301,8 @@ public static partial class HegemonCourt
     {
         Kingdom keeper = HolderOf(empire) ?? HostOf(empire) ?? empire.CoreKingdom;
         var ours = new HashSet<Kingdom>(IsLord(keeper) ? Bloc(empire, keeper) : new List<Kingdom>()) { empire.CoreKingdom };
-        return Survey.Of(from, keeper, zone => FrontSystem.Controller(zone) is var owner && (Ownerless(owner) || ours.Contains(owner)) ? 1f
-            : owner.GetEmpire() == empire ? OthersToll : ForeignToll, float.PositiveInfinity, to).Path(to) ?? CorpsSystem.PathFor(from, to);
-    }
-
-    // 从一块地走到各处多远(折成官道的块数)。不下海、不翻高山，side 过不去的无人区不进；toll 是这块地按几倍算，0 不让走
-    private sealed class Survey
-    {
-        private readonly Dictionary<int, float> _cost = new();
-        private readonly Dictionary<int, int> _back = new();
-        private readonly HashSet<int> _done = new();
-
-        public static Survey Of(TileZone from, Kingdom side, Func<TileZone, float> toll, float limit, TileZone goal = null)
-        {
-            var survey = new Survey();
-            var heap = new MinHeap<TileZone>();
-            survey._cost[from.id] = 0f;
-            heap.Push(0f, from);
-            float rough = Rules.RoughZone;
-            while (heap.Count > 0)
-            {
-                TileZone zone = heap.Pop().item;
-                if (!survey._done.Add(zone.id)) continue;
-                if (zone == goal) break;
-                // 迈出这一块要多久看脚下有没有路(同 EmperorTourSystem.Journey)
-                float step = RoadNetwork.IsRoad(zone) ? 1f : rough, here = survey._cost[zone.id];
-                foreach (TileZone next in zone.neighbours_all ?? Array.Empty<TileZone>())
-                {
-                    if (next == null || next.world_edge || survey._done.Contains(next.id) || TerrainSystem.Impassable(next) || SeaRegionSystem.IsSea(next) ||
-                        !TerrainSystem.Crossable(zone, next) || !WildernessPassage.Passable(next, side)) continue;
-                    float share = toll(next);
-                    if (share <= 0f) continue;
-                    // 斜着走也是一块；一样远的先走直的，免得路线来回折
-                    float total = here + step * share * (next.x != zone.x && next.y != zone.y ? 1.01f : 1f);
-                    if (total > limit || survey._cost.TryGetValue(next.id, out float known) && known <= total) continue;
-                    survey._cost[next.id] = total;
-                    survey._back[next.id] = zone.id;
-                    heap.Push(total, next);
-                }
-            }
-            return survey;
-        }
-
-        public float To(TileZone zone) => zone != null && _done.Contains(zone.id) ? _cost[zone.id] : float.PositiveInfinity;
-
-        public List<int> Path(TileZone zone)
-        {
-            if (float.IsInfinity(To(zone))) return null;
-            var path = new List<int> { zone.id };
-            for (int id = zone.id; _back.TryGetValue(id, out int back); id = back) path.Add(back);
-            path.Reverse();
-            return path;
-        }
+        return ZoneSurvey.Of(from, keeper, zone => FrontSystem.Controller(zone) is var owner && (Ownerless(owner) || ours.Contains(owner)) ? 1f
+            : owner.GetEmpire() == empire ? OthersToll : ForeignToll, float.PositiveInfinity, Rules.RoughZone, to).Path(to) ?? CorpsSystem.PathFor(from, to);
     }
 
     #endregion

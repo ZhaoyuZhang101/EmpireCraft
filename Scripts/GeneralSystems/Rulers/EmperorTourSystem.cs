@@ -20,7 +20,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     按实际过去的世界秒算(以前一轮只算一秒，画面慢的时候一轮过去好几秒，越卡走得越慢)；走不通的也一块块过去，不跳到终点；
 //   · 出发时记入史书；换了皇帝(驾崩、废立)行程作罢，标记回到新君所在的城；
 //   · 霸府时局里天子被挟往别处、奉还旧都、出奔投人(用户 2026-12-21 "天子是瞬移过去的"，见 HegemonCourt.Journey)也走这一套，
-//     路线与快慢由那边定。这两种不分模式都走，皇帝死在路上的由新君接着走。
+//     路线与快慢由那边定。这两种不分模式都走，皇帝死在路上的由新君接着走；
+//   · 就食：漕运断了、京师连月缺粮，天子带朝廷去存粮多的直辖大城(见 GrainRoute)，京师粮路通了再回銮。也不分模式。
 // 行程存在帝国存档里(EmpireData.tour_*)。
 public static class EmperorTourSystem
 {
@@ -32,8 +33,8 @@ public static class EmperorTourSystem
     // 两轮之间至多补走几秒的路(读档、换世界不算)
     private const float MaxStepSeconds = 20f;
 
-    // Escorted：被人挟着走、奉还旧都；Flight：天子自己出奔
-    public const string Tour = "tour", Visit = "visit", Campaign = "campaign", Escorted = "escort", Flight = "flight";
+    // Escorted：被人挟着走、奉还旧都；Flight：天子自己出奔；Forage：就食
+    public const string Tour = "tour", Visit = "visit", Campaign = "campaign", Escorted = "escort", Flight = "flight", Forage = "forage";
 
     private static readonly Dictionary<long, (int target, List<int> path)> Paths = new();
     private static readonly Dictionary<long, float> Progress = new();
@@ -61,7 +62,7 @@ public static class EmperorTourSystem
         bool touring = PureMapMode.Enabled;
         foreach (Empire empire in ModClass.EMPIRE_MANAGER.ToList())
         {
-            if (!touring && !OnRoad(empire)) continue;
+            if (!touring && !OnRoad(empire) && empire.data?.tour_kind != Forage) continue;
             try { Update(empire, month, seconds, now); }
             catch (Exception exception)
             {
@@ -83,6 +84,19 @@ public static class EmperorTourSystem
         TileZone at = Away(empire) ?? from?.getTile()?.zone;
         if (at == null || to?.data == null) return false;
         Start(empire, empire.EmperorPerson, at, kind, to.data.id, -1L);
+        return true;
+    }
+
+    // 就食：从宫里沿粮能走的路去 to，住到京师粮路通了再回(见 GrainRoute)。出不了门、已在外头的返回 false
+    internal static bool GoForage(Empire empire, City to)
+    {
+        var data = empire?.data;
+        PersonView emperor = empire?.EmperorPerson ?? default;
+        if (data == null || !string.IsNullOrEmpty(data.tour_kind) || !emperor.Alive || to?.data == null || to.isRekt()) return false;
+        TileZone home = Home(empire)?.getTile()?.zone;
+        if (home == null || to.getTile()?.zone == home) return false;
+        Start(empire, emperor, home, Forage, to.data.id, -1L);
+        Record(empire, emperor, "emperor_forage_history", to.GetCityName());
         return true;
     }
 
@@ -290,6 +304,11 @@ public static class EmperorTourSystem
     {
         var data = empire.data;
         if (data.tour_returning) return;
+        if (data.tour_kind == Forage)
+        {
+            if (data.tour_arrived >= 0d && GrainRoute.MayReturn(empire)) data.tour_returning = true;
+            return;
+        }
         if (data.tour_kind == Campaign)
         {
             Kingdom core = empire.CoreKingdom;
@@ -346,7 +365,8 @@ public static class EmperorTourSystem
         if (!Paths.TryGetValue(id, out var cached) || cached.target != target.id || cached.path == null ||
             cached.path.Count < 2 || cached.path[0] != current.id)
         {
-            List<int> path = OnRoad(empire) ? HegemonCourt.RouteFor(empire, current, target) : CorpsSystem.PathFor(current, target);
+            List<int> path = OnRoad(empire) ? HegemonCourt.RouteFor(empire, current, target)
+                : empire.data.tour_kind == Forage ? GrainRoute.PathFor(empire, current, target) : CorpsSystem.PathFor(current, target);
             // 没有陆路(隔海等)：直着一块块过去。以前直接跳到终点
             if (path == null || path.Count < 2 || path[0] != current.id) path = Straight(current, target);
             cached = (target.id, path);

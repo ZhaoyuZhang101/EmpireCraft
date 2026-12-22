@@ -23537,5 +23537,19 @@
   "class_act_row": "{0} · {1}",
   "class_act_new": "刚起",
   "class_block_alone": "眼下没人帮腔",
-  "class_press_banded": "{0}领着人联手"
+  "class_press_banded": "{0}领着人联手",
+  "grain_route_word_huaxia": "漕运",
+  "grain_route_word": "粮运",
+  "grain_route_tip_hungry": "{0}% 到京，京师乏粮",
+  "grain_route_tip_reserve": "{0}% 到京，京仓可支 {1} 个月",
+  "grain_route_tip_short": "{0}% 到京",
+  "grain_route_cut_history": "{0}截断{1}，{2}乏粮",
+  "grain_route_short_history": "{0}不继，{1}乏粮",
+  "grain_route_restored_history": "{0}复通，{1}粮足",
+  "emperor_forage_history": "{0}因京师乏粮，率百官就食{1}",
+  "emperor_tip_state_forage": "就食{0}",
+  "corps_log_suppress_grain": "{0}截断粮路，朝廷发大军进讨",
+  "roving_begin_history": "{0}不据城池，流窜四方，所过抄掠",
+  "roving_breakout_history": "{0}自{1}突围而出，转掠{2}",
+  "roving_settled_history": "{0}据{1}称王，不复流窜"
 }

@@ -72,6 +72,8 @@ public static class EmpireCraftStrategicScheduler
         FrameJobs.Run("皇帝出行", FrameJobs.Priority.Normal, EmperorTourSystem.Tick);
         FrameJobs.Run("宗室·生老病死", FrameJobs.Priority.Normal, RoyalHouseSystem.Tick);
         FrameJobs.Run("饥荒动荡", FrameJobs.Priority.Normal, FamineUnrestSystem.Tick);
+        // 末世民变流窜：弃城、突围、据城称王(每月，见 RovingBands)
+        FrameJobs.Run("流寇", FrameJobs.Priority.Normal, RovingBands.Tick);
         FrameJobs.Run("天下大势", FrameJobs.Priority.Normal, UnificationSystem.Tick);
         // 本土帝国抵御异族入侵：号召同族来援(每月，见 NativeDefenseSystem)
         FrameJobs.Run("御侮", FrameJobs.Priority.Normal, NativeDefenseSystem.Tick);

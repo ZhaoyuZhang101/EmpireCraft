@@ -412,6 +412,9 @@ public static partial class EmperorMarkerRenderer
             empire.GetEmperorYear()), Plain, pPercent: false, pLocalize: false);
         AddGrade(tooltip, emperor, culture);
         tooltip.addLineText(T("emperor_tip_state", culture), State(empire, culture, modern), "#9FD0E8", pPercent: false, pLocalize: false);
+        // 漕运运不足时：到京几成、京仓还能撑几个月(见 GrainRoute)
+        if (GrainRoute.Text(empire) is string grain)
+            tooltip.addLineText(GrainRoute.Word(empire), grain, GrainRoute.Hungry(empire) ? "#E07A5F" : "#E8C170", pPercent: false, pLocalize: false);
         AddHeirAndMandate(tooltip, empire, culture, modern);
         // 底下一行君主的特质格(资质、开国雄主等，见 TraitTooltipRow)
         TraitTooltipRow.Show(tooltip, emperor.Traits());
@@ -548,6 +551,7 @@ public static partial class EmperorMarkerRenderer
             return string.Format(Say("emperor_tip_state_campaign", culture, modern), corps == null ? "" : CorpsSystem.Name(corps));
         }
         City city = World.world.cities.get(data.tour_city);
+        if (data.tour_kind == EmperorTourSystem.Forage) return string.Format(LM.Get("emperor_tip_state_forage"), city?.GetCityName() ?? "");
         string where = data.tour_kind == EmperorTourSystem.Visit ? city?.kingdom?.data?.name ?? "" : city?.GetCityName() ?? "";
         return string.Format(Say(data.tour_kind == EmperorTourSystem.Visit ? "emperor_tip_state_visit" : "emperor_tip_state_tour", culture, modern), where);
     }

@@ -360,6 +360,15 @@ public class EmpireData : MetaObjectData
     public string suffix_choice { get; set; } = "";
     // 全帝国连荒两年以上的城占几成(见 FamineUnrestSystem，推高王朝积弊)
     public float famine_share { get; set; }
+    // 漕运(见 GrainRoute)：上回结算、京师缺粮几成(平滑后)、连着缺粮几个月、就食在外时京师粮路连着运得足几个月、
+    // 上月运到漕额的几成(-1 没算过)、京仓与京城存粮还能补几个月的缺口(-1 不缺)、记过"断绝"没有
+    public double grain_at { get; set; } = -1d;
+    public float grain_hunger { get; set; }
+    public int grain_hunger_months { get; set; }
+    public int grain_return_months { get; set; }
+    public float grain_supply { get; set; } = -1f;
+    public float grain_reserve_months { get; set; } = -1f;
+    public bool grain_cut { get; set; }
     // 帝国分裂(见 EmpirePartitionSystem)：另一朝的帝国 id、分裂方式(will 遗诏分治 / minister 权臣分立 /
     // restoration 宗室另立)、时间；amity 兄弟之国(互不征伐)；claimant 为分出来的一朝(日后互争正统时是争正统者)
     public long partition_twin_id { get; set; } = -1L;

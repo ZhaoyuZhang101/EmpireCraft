@@ -23543,5 +23543,19 @@
   "class_act_row": "{1}",
   "class_act_new": "new",
   "class_block_alone": "No one to win over",
-  "class_press_banded": "{0} lead a coalition"
+  "class_press_banded": "{0} lead a coalition",
+  "grain_route_word_huaxia": "Grain canal",
+  "grain_route_word": "Grain convoys",
+  "grain_route_tip_hungry": "{0}% reaches the capital; it goes hungry",
+  "grain_route_tip_reserve": "{0}% reaches the capital; granary lasts {1} months",
+  "grain_route_tip_short": "{0}% reaches the capital",
+  "grain_route_cut_history": "{0} cut off the grain supply; {2} goes hungry",
+  "grain_route_short_history": "The grain supply falls short; {1} goes hungry",
+  "grain_route_restored_history": "The grain supply is restored; {1} is fed again",
+  "emperor_forage_history": "{0} leads the court to {1} in search of grain",
+  "emperor_tip_state_forage": "Seeking grain at {0}",
+  "corps_log_suppress_grain": "{0} has cut the grain road; the court sends its main army",
+  "roving_begin_history": "{0} holds no ground and roves the land, plundering as it goes",
+  "roving_breakout_history": "{0} breaks out of {1} and falls upon {2}",
+  "roving_settled_history": "{0} settles at {1} and claims a throne, roving no more"
 }

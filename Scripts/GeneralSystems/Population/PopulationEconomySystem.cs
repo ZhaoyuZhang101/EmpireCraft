@@ -384,8 +384,8 @@ public static class PopulationEconomySystem
                           RuralSettlementSystem.OutputFactor(city) * CommodityMarketSystem.LuxuryTaxFactor(city) *
                           // 市面兴衰：繁荣多收一点，恐慌、萧条少收(见 EconomicCycleSystem)
                           EconomicCycleSystem.TaxFactor(city) *
-                          // 流寇出身的政权"不纳粮"，田赋收不上来(见 ScenarioEventSystem.RovingTaxFactor)
-                          WorldMap.ScenarioEventSystem.RovingTaxFactor(city);
+                          // 流寇出身的政权"不纳粮"，田赋收不上来(见 ScenarioEventSystem.RovingTaxFactor)；末世民变流窜时、坐定头几年也是(见 RovingBands)
+                          WorldMap.ScenarioEventSystem.RovingTaxFactor(city) * RovingBands.TaxFactor(city);
         float remaining = income, due = 0f;
         long wholeTotal = 0;
         // 税先从民间现金里交(每月最多现金盈余的一半)，不够的部分才按产值估值折算(旧模型)；

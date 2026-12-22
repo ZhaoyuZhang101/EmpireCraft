@@ -2498,6 +2498,8 @@ public class Empire : MetaObject<EmpireData>
         using (FrameProfiler.Measure("帝国·南渡")) SouthernRetreatSystem.Check(this);
         // 末世诸镇割据、争奉天子(见 HegemonCourt)
         using (FrameProfiler.Measure("帝国·霸府")) HegemonCourt.Update(this);
+        // 京师粮路：漕运断了京师缺粮(见 GrainRoute)
+        using (FrameProfiler.Measure("帝国·漕运")) GrainRoute.Update(this);
         using (FrameProfiler.Measure("帝国·立宪与经济")) ConstitutionalEconomySystem.Update(this);
         // 土崩瓦解收束时可能就此灭亡，后面的更新不再跑
         if (IsArchived()) return;

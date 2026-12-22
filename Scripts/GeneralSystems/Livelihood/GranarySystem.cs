@@ -59,7 +59,8 @@ public static class GranarySystem
     public static float Collect(City city, float harvest, CityPopulationData data = null)
     {
         Kingdom realm = Realm(city?.kingdom);
-        if (harvest <= 0f || !Enabled(city?.kingdom)) return harvest;
+        // 与京城断了路的(见 GrainRoute)：粮赋运不进京仓，留在本城
+        if (harvest <= 0f || !Enabled(city?.kingdom) || GrainRoute.Severed(city)) return harvest;
         float levied = harvest * LevyShare(Policy(city.kingdom)) * SurplusShare(city, data);
         if (levied <= 0f) return harvest;
         Spoil(realm);
@@ -80,6 +81,18 @@ public static class GranarySystem
         return Mathf.Clamp01(1f - need / gross);
     }
 
+    // 京仓开仓供京师(见 GrainRoute)：至多取 amount，返回取到的
+    public static float Withdraw(Kingdom kingdom, float amount)
+    {
+        Kingdom realm = Realm(kingdom);
+        if (amount <= 0f || !Enabled(kingdom)) return 0f;
+        Spoil(realm);
+        KingdomExtension.KingdomExtraData data = realm.GetOrCreate();
+        float taken = Mathf.Min(amount, Mathf.Max(0f, data.granary));
+        data.granary -= taken;
+        return taken;
+    }
+
     // 捐粮入国家粮仓(世家灾年赈济，见 GentrySystem.Events)；没有国家粮仓的不收
     public static void Donate(Kingdom kingdom, float amount)
     {
@@ -92,7 +105,8 @@ public static class GranarySystem
     public static float Relieve(City city, float shortage)
     {
         Kingdom realm = Realm(city?.kingdom);
-        if (shortage <= 0f || !Enabled(city?.kingdom)) return 0f;
+        // 与京城断了路的送不过去
+        if (shortage <= 0f || !Enabled(city?.kingdom) || GrainRoute.Severed(city)) return 0f;
         Spoil(realm);
         KingdomExtension.KingdomExtraData data = realm.GetOrCreate();
         float relief = Mathf.Min(shortage * ReliefEfficiency(realm) * FrontSystem.SiegeRelief(city), data.granary);

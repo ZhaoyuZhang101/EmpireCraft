@@ -19,5 +19,22 @@
   "lord_share": 0.15,
   "lord_power": 3,
   "settle_chance": 0.2,
-  "settle_most": 2
+  "settle_most": 2,
+  "roving_enabled": true,
+  "roving_huaxia_only": true,
+  "roving_hold": 3,
+  "roving_sack_money": 0.3,
+  "roving_sack_food": 0.5,
+  "roving_press": 0.04,
+  "roving_strip_food": 0.5,
+  "roving_breakout_chance": 0.5,
+  "roving_breakout_loss": 0.3,
+  "roving_breakout_weak": 0.6,
+  "roving_breakouts": 6,
+  "settle_army_share": 0.4,
+  "settle_big_top": 0.1,
+  "roving_max_years": 12,
+  "roving_tax": 0.2,
+  "settled_tax": 0.4,
+  "settled_tax_years": 10
 }

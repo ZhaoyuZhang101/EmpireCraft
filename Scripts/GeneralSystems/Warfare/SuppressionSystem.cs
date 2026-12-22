@@ -270,6 +270,9 @@ public static class SuppressionSystem
         bool grown = rules.Grown(men, loyals.Sum(troop => Mathf.Max(0f, troop.Corps.strength)), near, cities, realmCities, CapitalPressed(loyal, rebels, local),
             state.stage == SuppressionRules.Central ? Date.getMonthsSince(state.since) : 0);
         int stage = rules.Next(state.stage, Date.getMonthsSince(state.since), near, far, men, cities > state.cities, grown);
+        // 截断京师粮路的：不等一级级往上调，直接发中央大军打通(见 GrainRoute)
+        bool grain = stage < SuppressionRules.Central && rebels.Any(rebel => GrainRoute.Cuts(loyal, rebel));
+        if (grain) stage = SuppressionRules.Central;
         string name = rebels[0].GetKingdomName();
         if (fresh && stage == SuppressionRules.Local) FrontSystem.Log(loyal, string.Format(LM.Get("corps_log_suppress_local"), name));
         if (stage != state.stage)
@@ -279,6 +282,7 @@ public static class SuppressionSystem
             state.since = now;
             state.cities = cities;
             if (stage == SuppressionRules.Neighbour) FrontSystem.Log(loyal, string.Format(LM.Get("corps_log_suppress_neighbour"), name));
+            if (grain) FrontSystem.Log(loyal, string.Format(LM.Get("corps_log_suppress_grain"), name));
             if (stage == SuppressionRules.Major) FrontSystem.Log(loyal, string.Format(LM.Get("corps_log_suppress_major"), name));
         }
         // 散了、换了主的除名

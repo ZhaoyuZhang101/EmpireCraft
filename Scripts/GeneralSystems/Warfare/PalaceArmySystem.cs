@@ -16,7 +16,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 禁军(帝国中央驻都城的军)腐败与不听调：
 //   · 空饷：账面兵力照领军饷，能打的按实兵算——空饷比例每月向"中央腐败 × 0.6"靠拢(最多五成)，交战战力扣掉空饷；
 //   · 忠诚(0~100)：每月向目标靠拢——基准 85；明君 +10，庸弱 -5，昏聩、荒淫 -15，暴虐 -20；
-//     外戚或权臣专权 -15；欠饷按欠的比例最多 -40；同一统领掌军超过 15 年(私兵化) -15；
+//     外戚或权臣专权 -15；欠饷按欠的比例最多 -40；京师缺粮(漕运断了，见 GrainRoute)按缺的几成最多 -40；
+//     同一统领掌军超过 15 年(私兵化) -15；
 //   · 不听调：忠诚不到 40 时，每月按 (40 − 忠诚)/40 的概率不奉诏出征(只守都城，不去攻城)；
 //   · 宫廷政变：忠诚不到 25 时，每年按 (25 − 忠诚)/25 × 0.25 的概率哗变(与兵变共用二十年冷却)——
 //     废黜皇帝，改立储君或别的成年宗室；宗室里没人可立时，禁军统领自立(照兵变的易姓流程)。
@@ -97,6 +98,7 @@ public static class PalaceArmySystem
         if (empire.data.is_been_controlled || empire.data.powerful_minister_is_consort_kin && CourtSystem.MinisterPerson(empire).Alive)
             target -= 15f;
         target -= Mathf.Clamp01(core.GetOrCreate().corps_pay_shortfall) * 40f;
+        target -= GrainRoute.PalaceHunger(empire);
         return target;
     }
 

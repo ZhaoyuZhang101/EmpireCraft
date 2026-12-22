@@ -64,6 +64,8 @@ public static class ScorchedEarthSystem
     {
         // 郡望在这座城的大家族遭兵、落入外族之手的衣冠南渡(见 GentrySystem.Commerce)
         GentrySystem.OnSeatCaptured(city, oldKingdom, conqueror);
+        // 流寇破城：抄掠钱粮、裹挟百姓入伍(见 RovingBands)
+        if (CityPopulationSystem.AbstractPopulationEnabled) RovingBands.OnCityCaptured(city, oldKingdom, conqueror);
         if (!CityPopulationSystem.AbstractPopulationEnabled || city?.data == null || oldKingdom == null ||
             conqueror == null || oldKingdom == conqueror || oldKingdom.wild || conqueror.wild) return;
         try

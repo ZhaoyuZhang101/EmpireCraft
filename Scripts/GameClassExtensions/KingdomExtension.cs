@@ -834,6 +834,11 @@ public static class KingdomExtension
         // 起义军打的前朝旗号("复某军")：前朝号与那一朝的帝国法理，称帝时用(见 RealmNamingSystem.Founding)
         public string rebel_banner_name = "";
         public long rebel_banner_core_id = -1L;
+        // 流寇(见 RovingBands)：起流的时候(-1 不是)、据城坐定的时候(-1 还没坐定)、突围过几回、打下的大城
+        public double roving_since = -1d;
+        public double roving_settled = -1d;
+        public int roving_breakouts;
+        public long roving_big_city = -1L;
         public RebellionCauseData last_rebellion_cause;
         public double last_stability_release = -1d;
         // 地方叛乱自动吸纳政权时可再接收的城市数。

@@ -152,6 +152,8 @@ public static class LateUprisings
                 done++;
                 continue;
             }
+            // 流寇本来就只据一两座城，有兵就接着流窜，不算久不成事(见 RovingBands)
+            if (RovingBands.Roving(rebel) && RovingBands.Armed(rebel)) continue;
             // 散了：城回与它交战的那一家(本帝国的成员，或这个独立国)
             Kingdom lord = rebel.getWars().Where(war => war != null && !war.hasEnded() && war.getMainAttacker() == rebel)
                 .Select(war => war.getMainDefender()).FirstOrDefault(kingdom => kingdom?.data != null && !kingdom.isRekt() && Ours(kingdom, empire, realm));

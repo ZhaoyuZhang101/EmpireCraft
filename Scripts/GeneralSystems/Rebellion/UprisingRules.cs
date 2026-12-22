@@ -32,6 +32,21 @@ public sealed class UprisingRules
     public int settle_years = 5, lord_cities = 4, settle_most = 2;
     public float lord_share = 0.15f, lord_power = 3f, settle_chance = 0.2f;
 
+    // 流寇与坐寇(用户 2026-12-22，见 RovingBands)：民间起义先流窜，至多据 roving_hold 座城，多了弃离大军最远的；只管华夏一线
+    public bool roving_enabled = true, roving_huaxia_only = true;
+    public int roving_hold = 3;
+    // 打下一座城：抄走城库几成钱、几成存粮，裹挟几成百姓入伍；弃城时再搜走几成存粮
+    public float roving_sack_money = 0.3f, roving_sack_food = 0.5f, roving_press = 0.04f, roving_strip_food = 0.5f;
+    // 据着的城全被围：每月突围的机会、突围折损几成兵；去的城守军不过本军几成才打得下；一伙至多突围几回
+    public float roving_breakout_chance = 0.5f, roving_breakout_loss = 0.3f, roving_breakout_weak = 0.6f;
+    public int roving_breakouts = 6;
+    // 转坐寇：打下大城(都城、法理首府、户数在天下前 settle_big_top 的城)且兵力到朝廷正规军的 settle_army_share；或流窜满 roving_max_years 年
+    public float settle_army_share = 0.4f, settle_big_top = 0.1f;
+    public int roving_max_years = 12;
+    // 收税：流窜时只收几成；坐定后头几年只收几成(追赃助饷，田赋收不上来)
+    public float roving_tax = 0.2f, settled_tax = 0.4f;
+    public int settled_tax_years = 10;
+
     public float BurdenShare(bool garrison, bool strong) => !garrison ? 1f : strong ? garrison_burden : weak_burden;
 
     public float Bias(bool garrison, bool strong) => !garrison ? 0f : strong ? garrison_bias : weak_bias;
@@ -49,6 +64,16 @@ public sealed class UprisingRules
         lordCities >= lord_cities && share >= lord_share && lordPower >= ownPower * lord_power;
 
     public bool Near(float distance) => distance <= merge_tiles;
+    // 户数比这座城多的有 above 座、天下共 total 座：算不算大城
+    public bool BigCity(bool capital, int above, int total) => capital || total > 0 && above < Math.Max(1f, total * settle_big_top);
+    // 流寇坐下来：打下的大城还握着、兵力够朝廷正规军的几成；或流窜够年头
+    public bool Settles(bool holdsBig, float army, float court, int years) =>
+        years >= roving_max_years || holdsBig && army >= court * settle_army_share;
+    // 收税几成：流窜中、坐定后头几年
+    public float TaxFactor(bool roving, int settledYears) =>
+        roving ? roving_tax : settledYears >= 0 && settledYears < settled_tax_years ? settled_tax : 1f;
+    // 能不能突围到这座城：守军不过本军几成
+    public bool BreaksInto(float defenders, float army) => army >= 1f && defenders <= army * roving_breakout_weak;
 
     public const string FileName = "UprisingRules.json";
     private static UprisingRules _config;
