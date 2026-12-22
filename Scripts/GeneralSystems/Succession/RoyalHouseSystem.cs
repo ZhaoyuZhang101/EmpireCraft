@@ -487,6 +487,8 @@ public static class RoyalHouseSystem
             PrinceStruggleSystem.Monthly();
             SuccessionCouncilSystem.Monthly();
             EmpirePartitionSystem.Monthly();
+            // 受禅满了期限的旧君定下场(见 FallenDynastySystem)
+            FallenDynastySystem.Monthly();
             CityStateService.EnforceOneCity();
             TribalFissionService.EnforceOneCity();
             TribalAssemblySystem.Monthly();

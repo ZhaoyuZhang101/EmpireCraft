@@ -886,7 +886,8 @@ public class Empire : MetaObject<EmpireData>
                 if (previousRoyalClan != null)
                     EmpirePartitionSystem.QueueRestoration(this, previousRoyalClan, data.core_name, Mandate,
                         _completingMinisterUsurpation);
-                // 前朝宗室：先封宗子奉祀，三成过后仍诛除(见 FallenDynastySystem)；改国号之前办，史书写的是旧号
+                // 前朝宗室：受禅的封旧君奉祀、日后看新君弑不弑，篡弑的当场弑君、诛宗室、抄家(名分由调用方声明，见 FallenDynastySystem)；
+                // 改国号之前办，史书写的是旧号
                 if (previousRoyalClan != null) FallenDynastySystem.OnUsurped(this, previousRoyalClan, actor);
                 AddMandate(-30);
                 // 世家：篡位者出自世家则多附之，起于寒门则耻之(见 GentrySystem)
@@ -5421,7 +5422,8 @@ public class Empire : MetaObject<EmpireData>
         // This path has its own influence-based opposition, not the generic dynasty-change rebellion.
         _completingMinisterUsurpation = true;
         EmpireCraft.Scripts.GeneralSystems.PrinceStruggleSystem.Note(coreKingdom, actor, EmpireCraft.Scripts.GeneralSystems.PrinceStruggleSystem.NoteUsurp);
-        try { KingdomRulers.Appoint(coreKingdom, actor); }
+        // 加了九锡受禅：旧君封王奉祀，日后看新君(见 FallenDynastySystem)
+        try { FallenDynastySystem.Expect(this, FallenDynastySystem.Mode.Abdication, () => KingdomRulers.Appoint(coreKingdom, actor)); }
         finally { _completingMinisterUsurpation = false; }
         data.directPre = "";
         SetEmpireName(newEmpireName);

@@ -309,6 +309,9 @@ public class EmpireData : MetaObjectData
     public Dictionary<string, long> honorary_peerage_holder_identities { get; set; } = new Dictionary<string, long>();
     public Dictionary<string, string> honorary_peerage_holder_names { get; set; } = new Dictionary<string, string>();
     public List<DefeatedEmpireHouse> defeated_empire_houses { get; set; } = new List<DefeatedEmpireHouse>();
+    // 受禅之后待定下场的旧君(见 FallenDynastySystem)；空表不存
+    public List<DeposedSovereign> deposed_sovereigns { get; set; }
+    public bool ShouldSerializedeposed_sovereigns() => deposed_sovereigns != null && deposed_sovereigns.Count > 0;
     // 西方帝国历代皇帝的即位记录(王号序数用)：同一帝国、同一氏族、同名才累计
     public List<RegnalRecord> regnal_records { get; set; } = new List<RegnalRecord>();
     public double last_legal_peerage_timestamp { get; set; } = -1L;

@@ -276,7 +276,7 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
                                 !EmpireCoreManager.GetEmpires(falseCore)
                                     .Any(other => other != pEmpire && !other.IsArchived());
         bool destroyOwnCore = silent && OwnsCoreAlone(pEmpire, falseCore);
-        // 打下来的帝国：征服者处置前朝宗室，多半封公奉祀(见 FallenDynastySystem)；皇族王国接续的不算亡国
+        // 打下来的帝国：征服者处置前朝宗室——同族封其君、异族掳之，民变流寇入京屠宗室、追赃(见 FallenDynastySystem)；皇族王国接续的不算亡国
         if (!silent && !continued) EmpireCraft.Scripts.GeneralSystems.FallenDynastySystem.OnDissolving(pEmpire);
         if (!silent) EmpireFormationService.OnEmpireDissolving(pEmpire);
         // 静默撤去的部落帝国：科技采纳记在帝国身上(见 TechnologySystem.GetRealmState)，交回本国，不退回它自立前的旧记录

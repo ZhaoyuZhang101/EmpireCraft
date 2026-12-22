@@ -109,7 +109,8 @@ public static class SuccessionCouncilSystem
                 Actor chosen = Date.getMonthsSince(council.stage_time) >= EnthroneMonths ? ChosenActor(council) : null;
                 if (chosen?.data != null && chosen.isAlive() &&
                     !chosen.isRekt() && !EmpireCraftKingdomBehCheckHeir.BarredBySex(empire.CoreKingdom, chosen) &&
-                    empire.InstallHeadOfState(chosen))
+                    // 劝进外姓：封前朝宗室奉祀，不清除(见 FallenDynastySystem)
+                    FallenDynastySystem.Expect(empire, FallenDynastySystem.Mode.Acclaimed, () => empire.InstallHeadOfState(chosen)))
                 {
                     LogService.LogInfo($"[EmpireCraft][议立] {empire.GetEmpireFullName()} 定策后迟迟未登基，直接扶 {chosen.getName()} 即位");
                     state.succession = null;
@@ -470,7 +471,9 @@ public static class SuccessionCouncilSystem
             // 大家族拥立的人选立了有拥立之功(见 GentrySystem.OnEnthroned)
             GentrySystem.OnEnthroned(empire, council);
             // 劝进外姓：直接即位(以前立为继承人等王位检查，外姓重臣常常登不了基，皇位一直空着)
-            if (council.outsider && candidate.basis != Cadet && empire.InstallHeadOfState(actor))
+            // 前朝宗室封公奉祀，不清除(见 FallenDynastySystem)
+            if (council.outsider && candidate.basis != Cadet &&
+                FallenDynastySystem.Expect(empire, FallenDynastySystem.Mode.Acclaimed, () => empire.InstallHeadOfState(actor)))
             {
                 state.succession = null;
                 return;

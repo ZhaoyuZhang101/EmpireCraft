@@ -935,7 +935,9 @@ public static partial class HegemonCourt
         PersonView previous = empire.EmperorPerson;
         Release(empire);
         empire.data.warlord_era_at = -1d;
-        if (!empire.TransferCoreTo(holder, settledContest: true))
+        // 名分：加了九锡受禅，旧君封王奉祀；没加就称帝是篡弑，当场弑君、诛在京宗室(见 FallenDynastySystem)
+        if (!FallenDynastySystem.Expect(empire, rash ? FallenDynastySystem.Mode.Seizure : FallenDynastySystem.Mode.Abdication,
+                () => empire.TransferCoreTo(holder, settledContest: true)))
         {
             LogService.LogWarning($"{Tag} {rulerName} 接任中央失败，{oldName} 照旧");
             empire.data.warlord_era_at = World.world.getCurWorldTime();

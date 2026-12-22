@@ -73,7 +73,8 @@ public static class InterregnumSystem
         string fallen = predecessor?.name ?? LM.Get("label_none");
         City capital = core.capital;
         bool hasSeal = ImperialSealSystem.HeldBy(empire);
-        if (!empire.InstallHeadOfState(court))
+        // 皇族绝嗣、京城另立：前朝宗室(远支、女眷)封公奉祀，不清除(见 FallenDynastySystem)
+        if (!FallenDynastySystem.Expect(empire, FallenDynastySystem.Mode.Acclaimed, () => empire.InstallHeadOfState(court)))
         {
             LogService.LogWarning($"[EmpireCraft][绝嗣裂土] {empire.GetEmpireFullName()} 京城立 {court.getName()} 不成，照旧议立");
             return false;

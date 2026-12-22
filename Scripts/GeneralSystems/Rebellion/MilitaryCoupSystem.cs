@@ -211,7 +211,9 @@ public static class MilitaryCoupSystem
         general.setKingdom(core);
         // 军阀兵变禅让上位(赵匡胤式)：改朝换代按"减半"一档，王朝积弊、六弊减半，另加篡位的一笔
         // (用户 2026-10-26，见 DynasticCycleSystem.OnDynastyChanged)
-        DynasticCycleSystem.Expect(empire, DynasticCycleSystem.Transition.Halve, () => KingdomRulers.Appoint(core, general));
+        // 旧君禅位：照受禅处置前朝宗室(见 FallenDynastySystem)
+        DynasticCycleSystem.Expect(empire, DynasticCycleSystem.Transition.Halve,
+            () => FallenDynastySystem.Expect(empire, FallenDynastySystem.Mode.Abdication, () => KingdomRulers.Appoint(core, general)));
         if (!KingdomRulers.IsRulerOf(PersonView.Of(general), core)) return;
         if (!string.IsNullOrWhiteSpace(newName) && newName != empire.GetEmpireName())
         {

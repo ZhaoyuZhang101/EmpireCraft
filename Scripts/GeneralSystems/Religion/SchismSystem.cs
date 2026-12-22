@@ -640,7 +640,9 @@ public static class SchismSystem
         }
         if (!claimant.hasCapital()) return false;
         Unflag(claimant, empire);
-        return empire.TransferCoreTo(claimant, keepName: true, settledContest: true) && empire.CoreKingdom == claimant;
+        // 争位之战打下来的：换了姓的照篡弑处置前朝宗室(见 FallenDynastySystem)
+        return FallenDynastySystem.Expect(empire, FallenDynastySystem.Mode.Seizure,
+                   () => empire.TransferCoreTo(claimant, keepName: true, settledContest: true)) && empire.CoreKingdom == claimant;
     }
 
     // 诸镇成了霸府时局(见 HegemonCourt.HoldsTogether)：割据的照旧在帝国里当军府，进程到此为止

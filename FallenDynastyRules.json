@@ -1,0 +1,27 @@
+{
+  "fate_min_months": 6,
+  "fate_max_months": 30,
+  "regicide_base": 0.45,
+  "purge_base": 0.25,
+  "wise_factor": 0.4,
+  "tyrant_factor": 1.5,
+  "rival_court": 0.3,
+  "kin_abroad": 0.1,
+  "traits": {
+    "paranoid": 0.25,
+    "evil": 0.2,
+    "psychopath": 0.2,
+    "bloodlust": 0.15,
+    "madness": 0.1,
+    "savage": 0.1,
+    "ambitious": 0.1,
+    "deceitful": 0.1,
+    "pacifist": -0.25,
+    "content": -0.15,
+    "honest": -0.1
+  },
+  "escape": 0.15,
+  "kin_purge": 0.1,
+  "foreign_purge": 0.4,
+  "bandit_kill": 0.85
+}

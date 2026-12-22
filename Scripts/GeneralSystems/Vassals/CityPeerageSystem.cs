@@ -62,8 +62,8 @@ public static class CityPeerageSystem
         _indexed = true;
     }
 
-    // 封爵。返回封号
-    public static string Grant(Empire empire, City city, PersonView holder, PeeragesLevel level, string place)
+    // 封爵。返回封号。grantor：生平里写"受谁册封"，不给写帝国国号(受禅封旧君时国号还没改，写新君，见 FallenDynastySystem)
+    public static string Grant(Empire empire, City city, PersonView holder, PeeragesLevel level, string place, string grantor = null)
     {
         // 食邑的人不治民：原是城主的空出来，免得设郡时又挑他做郡守
         CityLeaders.CityOf(holder)?.removeLeader();
@@ -76,7 +76,7 @@ public static class CityPeerageSystem
         city.GetOrCreate().peerage = peerage;
         SetHolder(city, holder.Identity);
         string name = Name(peerage, city);
-        holder.Note(string.Format(LM.Get("personal_history_peerage_granted"), empire.GetEmpireFullName(), name),
+        holder.Note(string.Format(LM.Get("personal_history_peerage_granted"), grantor ?? empire.GetEmpireFullName(), name),
             "personal_history_peerage_granted", major: true);
         return name;
     }
