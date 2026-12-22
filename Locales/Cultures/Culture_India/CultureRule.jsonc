@@ -2,6 +2,10 @@
     "name": "India",
     "color": "#FF9933",
     "translate_cz": "印度",
+    "translate_ch": "印度",
+    "translate_en": "Indian",
+    "translate_es": "India",
+    "translate_ko": "인도",
     "setting": {
         "regime": "Origin",
         "institution_line": "Origins",

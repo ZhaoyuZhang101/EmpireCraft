@@ -2,6 +2,10 @@
     "name": "Youmu",
     "color": "#B08968",
     "translate_cz": "游牧",
+    "translate_ch": "遊牧",
+    "translate_en": "Nomadic",
+    "translate_es": "Nómada",
+    "translate_ko": "유목",
     "setting": {
         "regime": "YouMu",
         "institution_line": "Youmu",

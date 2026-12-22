@@ -2,6 +2,10 @@
     "name": "China",
     "color": "#DE2910",
     "translate_cz": "现代中国",
+    "translate_ch": "現代中國",
+    "translate_en": "Modern Chinese",
+    "translate_es": "China moderna",
+    "translate_ko": "현대 중국",
     "setting": {
         "regime": "Modern",
         "institution_line": "Huaxia",

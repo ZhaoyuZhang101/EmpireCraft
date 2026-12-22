@@ -30,6 +30,8 @@ Locales/Cultures/
     "translate_cz": "朝鲜",           // 简体中文名
     "translate_en": "Korean",
     "translate_ch": "朝鮮",           // 繁体中文名
+    "translate_es": "Coreana",        // 西语名(不写用英文)
+    "translate_ko": "조선",            // 韩语名(不写用繁体，显示时转读音)
     "species": ["civ_crab"],         // 默认属于本文化的物种 id(可选；玩家的 CultureSpeciesPairPlayerConfig.json 仍优先)
     "setting": {
         "regime": "LvLing",          // 默认政体，对应 Scripts/Regimes/Configs/<政体>/

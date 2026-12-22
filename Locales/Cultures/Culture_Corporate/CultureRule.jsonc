@@ -2,6 +2,10 @@
     "name": "Corporate",
     "color": "#00B4D8",
     "translate_cz": "企业",
+    "translate_ch": "企業",
+    "translate_en": "Corporate",
+    "translate_es": "Corporativa",
+    "translate_ko": "기업",
     "setting": {
         "regime": "Modern",
         "institution_line": "Roma",

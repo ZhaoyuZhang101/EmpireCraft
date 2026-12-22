@@ -3,6 +3,9 @@
     "color": "#856100",
     "translate_cz": "女真",
     "translate_ch": "女真",
+    "translate_en": "Nvzhen",
+    "translate_es": "Yurchen",
+    "translate_ko": "여진",
     "setting": {
         // 默认游牧(用户 2026-11-06)；游牧线的千户制在女真叫猛安谋克，后接只给 banner 特性的八旗制度(见 BannerSystem)
         "regime": "YouMu",
@@ -152,5 +155,4 @@
         "CoreOffice": [],
         "Divisions": []
     },
-    "translate_en": "Nvzhen"
 }

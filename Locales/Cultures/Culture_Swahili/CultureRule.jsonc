@@ -2,6 +2,10 @@
     "name": "Swahili",
     "color": "#4B2350",
     "translate_cz": "斯瓦希里",
+    "translate_ch": "斯瓦希里",
+    "translate_en": "Swahili",
+    "translate_es": "Suajili",
+    "translate_ko": "스와힐리",
     "setting": {
         "regime": "Origin",
         "institution_line": "Arabic",
@@ -114,6 +118,4 @@
         "CoreOffice": [],
         "Divisions": []
     },
-    "translate_en": "Swahili",
-    "translate_ch": "斯瓦希里"
 }

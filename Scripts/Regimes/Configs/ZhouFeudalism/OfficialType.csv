@@ -1,41 +1,41 @@
-key,cz,en,ch
+key,cz,en,ch,es,ko
 
-ZhouFeudalism_empire,朝,Dynasty,朝
-ZhouFeudalism_gong,国,Ducal State,國
-ZhouFeudalism_hou,国,Marquisate,國
-ZhouFeudalism_bo,国,Earldom,國
-ZhouFeudalism_zi,国,Viscounty,國
-ZhouFeudalism_jun,郡,Commandery,郡
+ZhouFeudalism_empire,朝,Dynasty,朝,Dinastía,조
+ZhouFeudalism_gong,国,Ducal State,國,Estado Ducal,국
+ZhouFeudalism_hou,国,Marquisate,國,Marquesado,국
+ZhouFeudalism_bo,国,Earldom,國,Condado,국
+ZhouFeudalism_zi,国,Viscounty,國,Vizcondado,국
+ZhouFeudalism_jun,郡,Commandery,郡,Comandancia,군
 
-ZhouFeudalism_officiallevel_0,天子,Son of Heaven,天子
-ZhouFeudalism_officiallevel_1,太师,Grand Preceptor,太師
-ZhouFeudalism_officiallevel_2,太傅,Grand Tutor,太傅
-ZhouFeudalism_officiallevel_3,太保,Grand Protector,太保
-ZhouFeudalism_officiallevel_4,卿,Minister,卿
-ZhouFeudalism_officiallevel_5,公,Duke,公
-ZhouFeudalism_officiallevel_6,侯,Marquis,侯
-ZhouFeudalism_officiallevel_7,伯,Count,伯
-ZhouFeudalism_officiallevel_8,子,Viscount,子
-ZhouFeudalism_officiallevel_9,国卿,State Minister,國卿
+ZhouFeudalism_officiallevel_0,天子,Son of Heaven,天子,Hijo del Cielo,천자
+ZhouFeudalism_officiallevel_1,太师,Grand Preceptor,太師,Gran Preceptor,태사
+ZhouFeudalism_officiallevel_2,太傅,Grand Tutor,太傅,Gran Tutor,태부
+ZhouFeudalism_officiallevel_3,太保,Grand Protector,太保,Gran Protector,태보
+ZhouFeudalism_officiallevel_4,卿,Minister,卿,Ministro,경
+ZhouFeudalism_officiallevel_5,公,Duke,公,Duque,공
+ZhouFeudalism_officiallevel_6,侯,Marquis,侯,Marqués,후
+ZhouFeudalism_officiallevel_7,伯,Count,伯,Conde,백
+ZhouFeudalism_officiallevel_8,子,Viscount,子,Vizconde,자
+ZhouFeudalism_officiallevel_9,国卿,State Minister,國卿,Ministro de Estado,경대부
 
-ZhouFeudalism_officiallevel_13,王后,Queen Consort,王后
-ZhouFeudalism_officiallevel_14,贵嫔,Noble Consort,貴嬪
-ZhouFeudalism_officiallevel_15,夫人,Lady,夫人
-ZhouFeudalism_officiallevel_16,贵人,Noble Lady,貴人
+ZhouFeudalism_officiallevel_13,王后,Queen Consort,王后,Reina Consorte,왕후
+ZhouFeudalism_officiallevel_14,贵嫔,Noble Consort,貴嬪,Consorte Noble,귀빈
+ZhouFeudalism_officiallevel_15,夫人,Lady,夫人,Dama,부인
+ZhouFeudalism_officiallevel_16,贵人,Noble Lady,貴人,Dama Noble,귀인
 
-ZhouFeudalism_city,县,County,縣
+ZhouFeudalism_city,县,County,縣,Condado,현
 
-situ_all,大司徒,Grand Minister of Education,大司徒
-sima_all,大司马,Grand Minister of War,大司馬
-sikou_all,大司寇,Grand Minister of Justice,大司寇
-sishi_all,司士,Minister of Personnel,司士
-zongbo_all,宗伯,Minister of Rites,宗伯
-ZhouFeudalism_empire_korea,国,Kingdom,國
-ZhouFeudalism_officiallevel_0_korea,国王,King,國王
-ZhouFeudalism_empire_viet,国,Kingdom,國
-ZhouFeudalism_officiallevel_0_viet,国王,King,國王
-ZhouFeudalism_empire_subtianxia_imperial,帝国,Empire,帝國
-ZhouFeudalism_empire_subtianxia,国,Kingdom,國
-ZhouFeudalism_officiallevel_0_subtianxia,国王,King,國王
-ZhouFeudalism_empire_ryukyu,国,Kingdom,國
-ZhouFeudalism_officiallevel_0_ryukyu,国王,King,國王
+situ_all,大司徒,Grand Minister of Education,大司徒,Gran Ministro de Educación,대사도
+sima_all,大司马,Grand Minister of War,大司馬,Gran Ministro de Guerra,대사마
+sikou_all,大司寇,Grand Minister of Justice,大司寇,Gran Ministro de Justicia,대사구
+sishi_all,司士,Minister of Personnel,司士,Ministro de Personal,사사
+zongbo_all,宗伯,Minister of Rites,宗伯,Ministro de Ritos,종백
+ZhouFeudalism_empire_korea,国,Kingdom,國,Reino,국
+ZhouFeudalism_officiallevel_0_korea,国王,King,國王,Rey,국왕
+ZhouFeudalism_empire_viet,国,Kingdom,國,Reino,국
+ZhouFeudalism_officiallevel_0_viet,国王,King,國王,Rey,국왕
+ZhouFeudalism_empire_subtianxia_imperial,帝国,Empire,帝國,Imperio,제국
+ZhouFeudalism_empire_subtianxia,国,Kingdom,國,Reino,국
+ZhouFeudalism_officiallevel_0_subtianxia,国王,King,國王,Rey,국왕
+ZhouFeudalism_empire_ryukyu,国,Kingdom,國,Reino,국
+ZhouFeudalism_officiallevel_0_ryukyu,国王,King,國王,Rey,국왕

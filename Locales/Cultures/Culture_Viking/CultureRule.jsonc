@@ -2,6 +2,10 @@
     "name": "Viking",
     "color": "#4682B4",
     "translate_cz": "维京",
+    "translate_ch": "維京",
+    "translate_en": "Viking",
+    "translate_es": "Vikinga",
+    "translate_ko": "바이킹",
     "setting": {
         "regime": "Feudalism",
         "institution_line": "Roma",

@@ -836,6 +836,10 @@
           <label class="field">English<input id="bEn" placeholder="${esc(d.name)}"><span class="hint">留空用文化 id(${esc(d.name)}) · translate_en</span></label>
           <label class="field">${ico("iconColorCustomization", "sm")} 地图颜色<input type="color" id="bColor"><span class="hint">文化图层的颜色 · color</span></label>
         </div>
+        <div class="grid four" style="margin-top:10px">
+          <label class="field">Español<input id="bEs" placeholder="${esc(d.translate_en || d.name)}"><span class="hint">留空用英文 · translate_es</span></label>
+          <label class="field">한국어<input id="bKo" placeholder="${esc(d.translate_ch || d.translate_cz || "")}"><span class="hint">留空用繁体(显示时转读音) · translate_ko</span></label>
+        </div>
         <div class="grid three" style="margin-top:10px">
           <label class="field">${ico("iconKings", "sm")} 默认政体<select id="bRegime">${selectHtml(regimeOpts, st.regime, "(不写：律令制)")}</select>
             <span class="hint">开局先看制度线一级制度的政体，线里没写才用这里 · regime</span></label>
@@ -890,6 +894,8 @@
         markDirty();
       };
       bindInput(body.querySelector("#bEn"), () => d.translate_en, v => d.translate_en = v);
+      bindInput(body.querySelector("#bEs"), () => d.translate_es, v => d.translate_es = v);
+      bindInput(body.querySelector("#bKo"), () => d.translate_ko, v => d.translate_ko = v);
       bindInput(body.querySelector("#bColor"), () => /^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "#888888", v => d.color = v.toUpperCase());
       bindInput(body.querySelector("#bRegime"), () => st.regime || "", v => { if (v) st.regime = v; else delete st.regime; }, "change");
       bindInput(body.querySelector("#bLine"), () => st.institution_line || "", v => { st.institution_line = v; renderTab(); }, "change");

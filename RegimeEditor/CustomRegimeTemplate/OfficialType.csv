@@ -1,12 +1,12 @@
-key,cz,en,ch
-CustomRegimeTemplate_empire,帝国,Empire,帝國
-CustomRegimeTemplate_centre,直辖,Crown Domain,直轄
-CustomRegimeTemplate_county,领,County,領
-CustomRegimeTemplate_city,城,Town,城
-CustomRegimeTemplate_officiallevel_0,大执政,Grand Archon,大執政
-CustomRegimeTemplate_officiallevel_1,执政官,Archon,執政官
-CustomRegimeTemplate_officiallevel_2,内政官,Chancellor,內政官
-CustomRegimeTemplate_officiallevel_3,领主,Lord,領主
-CustomRegimeTemplate_officiallevel_4,城督,Castellan,城督
-CustomRegimeTemplate_council_full,大议会,Grand Council,大議會
-CustomRegimeTemplate_court_full,内廷,Inner Court,內廷
+key,cz,en,ch,es,ko
+CustomRegimeTemplate_empire,帝国,Empire,帝國,Imperio,제국
+CustomRegimeTemplate_centre,直辖,Crown Domain,直轄,Dominio de la Corona,직할령
+CustomRegimeTemplate_county,领,County,領,Condado,영지
+CustomRegimeTemplate_city,城,Town,城,Villa,성
+CustomRegimeTemplate_officiallevel_0,大执政,Grand Archon,大執政,Gran Arconte,대집정
+CustomRegimeTemplate_officiallevel_1,执政官,Archon,執政官,Arconte,집정관
+CustomRegimeTemplate_officiallevel_2,内政官,Chancellor,內政官,Canciller,내정관
+CustomRegimeTemplate_officiallevel_3,领主,Lord,領主,Señor,영주
+CustomRegimeTemplate_officiallevel_4,城督,Castellan,城督,Alcaide,성주
+CustomRegimeTemplate_council_full,大议会,Grand Council,大議會,Gran Consejo,대의회
+CustomRegimeTemplate_court_full,内廷,Inner Court,內廷,Corte Interior,내정

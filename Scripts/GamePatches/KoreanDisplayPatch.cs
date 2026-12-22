@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using EmpireCraft.Scripts.HelperFunc;
 using HarmonyLib;
@@ -10,8 +11,8 @@ using UnityEngine.UI;
 namespace EmpireCraft.Scripts.GamePatches;
 
 // 韩语界面走中文的逻辑：
-// 1. 名字词库(Locales 下的 csv)有韩语栏的，加载器已经读进韩语表(写好的韩文，直接拿来起名)；没写韩语栏的行，切到韩语时把繁体列抄给韩语，
-//    起名、取词照中文的逻辑走；
+// 1. 名字词库(Locales 下的 csv)和各政体称谓表(Scripts/Regimes/Configs/<政体>/OfficialType.csv)有韩语栏的，加载器已经读进韩语表
+//    (写好的韩文，直接拿来起名)；没写韩语栏的行(如政体编辑器新加的称谓)，切到韩语时把繁体列抄给韩语，起名、取词照中文的逻辑走；
 // 2. Unity 文字显示前过一遍 KoreanReading：汉字转韩文读音，助词定形，中文标点换半角
 public class KoreanDisplayPatch : GamePatch
 {
@@ -57,10 +58,8 @@ public class KoreanDisplayPatch : GamePatch
         _prepared = true;
         Action<string, string, string> add = AddMethod();
         if (add == null) return;
-        string root = Path.Combine(ModClass._declare.FolderPath, "Locales");
-        if (!Directory.Exists(root)) return;
         int count = 0;
-        foreach (string path in Directory.EnumerateFiles(root, "*.csv", SearchOption.AllDirectories))
+        foreach (string path in CsvTables())
         {
             try
             {
@@ -87,6 +86,21 @@ public class KoreanDisplayPatch : GamePatch
             }
         }
         LogService.LogInfo($"[EmpireCraft][韩语] 名字词库按繁体抄给韩语 {count} 条");
+    }
+
+    // 加载器按 csv 读进语言表的：Locales 下的名字词库，各政体目录的称谓表
+    private static IEnumerable<string> CsvTables()
+    {
+        string root = Path.Combine(ModClass._declare.FolderPath, "Locales");
+        if (Directory.Exists(root))
+            foreach (string path in Directory.EnumerateFiles(root, "*.csv", SearchOption.AllDirectories)) yield return path;
+        string regimes = Path.Combine(ModClass._declare.FolderPath, "Scripts", "Regimes", "Configs");
+        if (!Directory.Exists(regimes)) yield break;
+        foreach (string dir in Directory.GetDirectories(regimes))
+        {
+            string titles = Path.Combine(dir, "OfficialType.csv");
+            if (File.Exists(titles)) yield return titles;
+        }
     }
 
     // LM.Add(语言, 键, 字)：按反射取，老版本加载器没有就不抄(韩语界面的名字退回英文)

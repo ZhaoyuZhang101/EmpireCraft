@@ -2,6 +2,10 @@
     "name": "Ojibwe",
     "color": "#2D6A4F",
     "translate_cz": "奥吉布瓦",
+    "translate_ch": "奧吉布瓦",
+    "translate_en": "Ojibwe",
+    "translate_es": "Ojibwa",
+    "translate_ko": "오지브와",
     "setting": {
         "regime": "Origin",
         "institution_line": "Origins",

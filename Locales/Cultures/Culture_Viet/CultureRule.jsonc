@@ -2,8 +2,10 @@
     "name": "Viet",
     "color": "#3C8D5A",
     "translate_cz": "越南",
-    "translate_en": "Vietnamese",
     "translate_ch": "越南",
+    "translate_en": "Vietnamese",
+    "translate_es": "Vietnamita",
+    "translate_ko": "베트남",
     "setting": {
         "regime": "LvLing",
         // 制度照华夏(用户 2026-12-22 "制度还是用华夏的吧")：科举、年号、宗法都跟着华夏线走

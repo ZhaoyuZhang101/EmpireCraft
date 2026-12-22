@@ -2,6 +2,10 @@
     "name": "Huaxia",
     "color": "#D4AF37",
     "translate_cz": "华夏",
+    "translate_ch": "華夏",
+    "translate_en": "Huaxia",
+    "translate_es": "Huaxia",
+    "translate_ko": "화하",
     "setting": {
         "regime": "LvLing",
         "institution_line": "Huaxia",

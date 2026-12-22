@@ -2,6 +2,10 @@
     "name": "Slavonic",
     "color": "#5DADE2",
     "translate_cz": "斯拉夫",
+    "translate_ch": "斯拉夫",
+    "translate_en": "Slavic",
+    "translate_es": "Eslava",
+    "translate_ko": "슬라브",
     "setting": {
         "regime": "Feudalism",
         "institution_line": "Roma",

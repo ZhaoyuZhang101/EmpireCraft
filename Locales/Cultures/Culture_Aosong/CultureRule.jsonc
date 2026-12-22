@@ -6,6 +6,8 @@
     "translate_cz": "澳洲人",
     "translate_ch": "澳洲人",
     "translate_en": "Aosong",
+    "translate_es": "Aosong",
+    "translate_ko": "오주인",
     "setting": {
         "regime": "Transmigrant",
         // 自成一条制度线：元老院、执委会、共同纲领、大宋澳洲行在(见 InstitutionTrees/Aosong.json)

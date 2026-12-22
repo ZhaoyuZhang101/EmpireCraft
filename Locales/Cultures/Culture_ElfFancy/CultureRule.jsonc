@@ -2,6 +2,10 @@
     "name": "ElfFancy",
     "color": "#3FA796",
     "translate_cz": "精灵幻想",
+    "translate_ch": "精靈幻想",
+    "translate_en": "Elven Fantasy",
+    "translate_es": "Fantasía élfica",
+    "translate_ko": "엘프 판타지",
     "setting": {
         "regime": "Feudalism",
         "institution_line": "Roma",

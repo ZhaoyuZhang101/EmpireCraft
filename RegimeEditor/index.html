@@ -664,7 +664,14 @@
         });
         return {nl,lines,endNl,header,rows};
       }
-      function rowText(header,key,vals,old){return header.map(h=>h==="key"?key:LANGS.includes(h)?(vals[h]??""):(old?.[h]??"")).map(cell).join(",")}
+      // 改过、新加的行：西语、韩语两栏清掉(旧译文对不上新名字)，末尾的空格子不写——空格子加载器会读成空字，
+      // 不写才退回英文(西语)、繁体(韩语，见 KoreanDisplayPatch)
+      const DERIVED=["es","ko"];
+      function rowText(header,key,vals,old){
+        const cells=header.map(h=>h==="key"?key:LANGS.includes(h)?(vals[h]??""):DERIVED.includes(h)?"":(old?.[h]??""));
+        while(cells.length>1&&cells[cells.length-1]===""&&DERIVED.includes(header[cells.length-1])) cells.pop();
+        return cells.map(cell).join(",");
+      }
       // changes：key → {cz,en,ch}(改或加) / null(删)；没在 changes 里的行原样保留
       function apply(text,changes){
         const isNew=text===null||text===undefined;

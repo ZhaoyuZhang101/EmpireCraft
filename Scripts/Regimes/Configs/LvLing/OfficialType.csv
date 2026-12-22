@@ -1,115 +1,115 @@
-key,cz,en,ch
-LvLing_empire,朝,Dynasty,朝
-LvLing_centre,直隶,Imperial Direct Domain,直隸
-LvLing_tempcentre,行在,Temporary Court,行在
-LvLing_kingdom,国,Kingdom,國
-LvLing_jiedushi,军,Military Region,軍
-LvLing_duhufu,都护府,Protectorate General,都護府
-LvLing_province,道,Circuit,道
-LvLing_jimizhou,羁縻州,Protectorate Prefecture,羈縻州
+key,cz,en,ch,es,ko
+LvLing_empire,朝,Dynasty,朝,Dinastía,조
+LvLing_centre,直隶,Imperial Direct Domain,直隸,Dominio Imperial Directo,직례
+LvLing_tempcentre,行在,Temporary Court,行在,Corte Provisional,행재
+LvLing_kingdom,国,Kingdom,國,Reino,국
+LvLing_jiedushi,军,Military Region,軍,Región Militar,군
+LvLing_duhufu,都护府,Protectorate General,都護府,Protectorado General,도호부
+LvLing_province,道,Circuit,道,Circuito,도
+LvLing_jimizhou,羁縻州,Protectorate Prefecture,羈縻州,Prefectura del Protectorado,기미주
 
-LvLing_officiallevel_0,天子,Son of Heaven,天子
-LvLing_officiallevel_1,中书令,Director of the Secretariat,中書令
-LvLing_officiallevel_2,尚书令,Director of the Department of State Affairs,尚書令
-LvLing_officiallevel_3,门下侍中,Attendant-in-Chief,門下侍中
-LvLing_officiallevel_4,尚书,Minister,尚書
-LvLing_officiallevel_5,王,Prince,王
-LvLing_officiallevel_6,节度使,Military Governor,節度使
-LvLing_officiallevel_7,观察使,Inspector-General,觀察使
-LvLing_officiallevel_8,刺史,Prefect,刺史
+LvLing_officiallevel_0,天子,Son of Heaven,天子,Hijo del Cielo,천자
+LvLing_officiallevel_1,中书令,Director of the Secretariat,中書令,Director de la Secretaría,중서령
+LvLing_officiallevel_2,尚书令,Director of the Department of State Affairs,尚書令,Director del Departamento de Asuntos de Estado,상서령
+LvLing_officiallevel_3,门下侍中,Attendant-in-Chief,門下侍中,Chambelán Mayor,문하시중
+LvLing_officiallevel_4,尚书,Minister,尚書,Ministro,상서
+LvLing_officiallevel_5,王,Prince,王,Príncipe,왕
+LvLing_officiallevel_6,节度使,Military Governor,節度使,Gobernador Militar,절도사
+LvLing_officiallevel_7,观察使,Inspector-General,觀察使,Inspector General,관찰사
+LvLing_officiallevel_8,刺史,Prefect,刺史,Prefecto,자사
 
-LvLing_city,县,County,縣
+LvLing_city,县,County,縣,Condado,현
 
-LvLing_officiallevel_9,羽林大将军,Commander of the Imperial Guards,羽林大將軍
-LvLing_officiallevel_10,都督,Commander-Governor,都督
-LvLing_officiallevel_11,镇将,Garrison General,鎮將
-LvLing_officiallevel_12,戍主,Fortress Commander,戍主
+LvLing_officiallevel_9,羽林大将军,Commander of the Imperial Guards,羽林大將軍,Comandante de la Guardia Imperial,우림대장군
+LvLing_officiallevel_10,都督,Commander-Governor,都督,Comandante-Gobernador,도독
+LvLing_officiallevel_11,镇将,Garrison General,鎮將,General de Guarnición,진장
+LvLing_officiallevel_12,戍主,Fortress Commander,戍主,Comandante de Fortaleza,수주
 
-LvLing_officiallevel_13,皇后,Empress,皇后
-LvLing_officiallevel_14,德妃,Consort De,德妃
-LvLing_officiallevel_15,丽妃,Consort Li,麗妃
-LvLing_officiallevel_16,庄妃,Consort Zhuang,莊妃
-LvLing_officiallevel_17,贤妃,Consort Xian,賢妃
-LvLing_officiallevel_18,惠妃,Consort Hui,惠妃
-LvLing_officiallevel_19,安妃,Consort An,安妃
-LvLing_officiallevel_20,和妃,Consort He,和妃
-LvLing_officiallevel_21,僖妃,Consort Xi,僖妃
-LvLing_officiallevel_22,康妃,Consort Kang,康妃
+LvLing_officiallevel_13,皇后,Empress,皇后,Emperatriz,황후
+LvLing_officiallevel_14,德妃,Consort De,德妃,Consorte De,덕비
+LvLing_officiallevel_15,丽妃,Consort Li,麗妃,Consorte Li,여비
+LvLing_officiallevel_16,庄妃,Consort Zhuang,莊妃,Consorte Zhuang,장비
+LvLing_officiallevel_17,贤妃,Consort Xian,賢妃,Consorte Xian,현비
+LvLing_officiallevel_18,惠妃,Consort Hui,惠妃,Consorte Hui,혜비
+LvLing_officiallevel_19,安妃,Consort An,安妃,Consorte An,안비
+LvLing_officiallevel_20,和妃,Consort He,和妃,Consorte He,화비
+LvLing_officiallevel_21,僖妃,Consort Xi,僖妃,Consorte Xi,희비
+LvLing_officiallevel_22,康妃,Consort Kang,康妃,Consorte Kang,강비
 
-libu_full,吏部,Ministry of Personnel,吏部
-li3bu_full,礼部,Ministry of Rites,禮部
-gongbu_full,工部,Ministry of Works,工部
-xingbu_full,刑部,Ministry of Justice,刑部
-bingbu_full,兵部,Ministry of War,兵部
-hubu_full,户部,Ministry of Revenue,戶部
+libu_full,吏部,Ministry of Personnel,吏部,Ministerio de Personal,이부
+li3bu_full,礼部,Ministry of Rites,禮部,Ministerio de Ritos,예부
+gongbu_full,工部,Ministry of Works,工部,Ministerio de Obras,공부
+xingbu_full,刑部,Ministry of Justice,刑部,Ministerio de Justicia,형부
+bingbu_full,兵部,Ministry of War,兵部,Ministerio de Guerra,병부
+hubu_full,户部,Ministry of Revenue,戶部,Ministerio de Ingresos,호부
 
-zhongshusheng_all,中书省,Secretariat,中書省
-shangshusheng_all,尚书省,Department of State Affairs,尚書省
-menxiasheng_all,门下省,Chancellery,門下省
+zhongshusheng_all,中书省,Secretariat,中書省,Secretaría,중서성
+shangshusheng_all,尚书省,Department of State Affairs,尚書省,Departamento de Asuntos de Estado,상서성
+menxiasheng_all,门下省,Chancellery,門下省,Cancillería,문하성
 
-LvLing_empire_japan,朝廷,Imperial Court,朝廷
-LvLing_centre_japan,畿内,Kinai,畿內
-LvLing_province_japan,国,Province,國
-LvLing_kingdom_japan,国,Province,國
-LvLing_jiedushi_japan,镇守府,Chinjufu,鎮守府
-LvLing_officiallevel_0_japan,天皇,Tennō,天皇
-LvLing_officiallevel_1_japan,太政大臣,Daijō-daijin,太政大臣
-LvLing_officiallevel_2_japan,左大臣,Sadaijin,左大臣
-LvLing_officiallevel_3_japan,右大臣,Udaijin,右大臣
-LvLing_officiallevel_4_japan,大纳言,Dainagon,大納言
-LvLing_officiallevel_5_japan,亲王,Imperial Prince,親王
-LvLing_officiallevel_6_japan,镇守府将军,Chinjufu Shōgun,鎮守府將軍
-LvLing_officiallevel_7_japan,按察使,Azechi,按察使
-LvLing_officiallevel_8_japan,国司,Kokushi,國司
-LvLing_officiallevel_9_japan,近卫大将,Konoe Taishō,近衛大將
-LvLing_officiallevel_10_japan,将军,Shōgun,將軍
-LvLing_officiallevel_11_japan,押领使,Ōryōshi,押領使
-LvLing_officiallevel_12_japan,兵卫,Hyōe,兵衛
-LvLing_officiallevel_13_japan,中宫,Chūgū,中宮
-LvLing_empire_korea,国,Kingdom,國
-LvLing_centre_korea,京畿,Gyeonggi,京畿
-LvLing_officiallevel_0_korea,国王,King,國王
-LvLing_officiallevel_5_korea,大君,Grand Prince,大君
-LvLing_officiallevel_13_korea,王妃,Queen Consort,王妃
-LvLing_officiallevel_14_korea,禧嫔,Consort Hui,禧嬪
-LvLing_officiallevel_15_korea,淑嫔,Consort Suk,淑嬪
-LvLing_officiallevel_16_korea,昭仪,Consort Soui,昭儀
-LvLing_officiallevel_17_korea,贵人,Consort Gwiin,貴人
-LvLing_officiallevel_18_korea,淑仪,Consort Sugui,淑儀
-LvLing_officiallevel_19_korea,昭容,Consort Soyong,昭容
-LvLing_officiallevel_20_korea,淑容,Consort Sugyong,淑容
-LvLing_officiallevel_21_korea,昭媛,Consort Sowon,昭媛
-LvLing_officiallevel_22_korea,淑媛,Consort Sugwon,淑媛
-LvLing_empire_viet,国,Kingdom,國
-LvLing_centre_viet,京畿,Capital Region,京畿
-LvLing_officiallevel_0_viet,国王,King,國王
-LvLing_officiallevel_5_viet,公,Duke,公
-LvLing_officiallevel_13_viet,王后,Queen Consort,王后
-LvLing_officiallevel_14_viet,宸妃,Consort Than,宸妃
-LvLing_officiallevel_15_viet,惠妃,Consort Hue,惠妃
-LvLing_officiallevel_16_viet,丽妃,Consort Le,麗妃
-LvLing_officiallevel_17_viet,淑妃,Consort Thuc,淑妃
-LvLing_officiallevel_18_viet,昭仪,Consort Chieu Nghi,昭儀
-LvLing_officiallevel_19_viet,婕妤,Consort Tiep Du,婕妤
-LvLing_officiallevel_20_viet,美人,Consort My Nhan,美人
-LvLing_officiallevel_21_viet,才人,Consort Tai Nhan,才人
-LvLing_officiallevel_22_viet,宝林,Consort Bao Lam,寶林
-LvLing_empire_subtianxia_imperial,帝国,Empire,帝國
-LvLing_empire_subtianxia,国,Kingdom,國
-LvLing_centre_subtianxia,京畿,Capital Region,京畿
-LvLing_officiallevel_0_subtianxia,国王,King,國王
-LvLing_officiallevel_13_subtianxia,王后,Queen Consort,王后
-LvLing_empire_ryukyu,国,Kingdom,國
-LvLing_centre_ryukyu,王畿,Royal Domain,王畿
-LvLing_officiallevel_0_ryukyu,国王,King,國王
-LvLing_officiallevel_5_ryukyu,王子,Prince,王子
-LvLing_officiallevel_13_ryukyu,王妃,Queen Consort,王妃
-LvLing_officiallevel_14_ryukyu,夫人,Lady,夫人
-LvLing_officiallevel_15_ryukyu,良娣,Consort Ryotei,良娣
-LvLing_officiallevel_16_ryukyu,良媛,Consort Ryoen,良媛
-LvLing_officiallevel_17_ryukyu,承徽,Consort Shoki,承徽
-LvLing_officiallevel_18_ryukyu,昭训,Consort Shokun,昭訓
-LvLing_officiallevel_19_ryukyu,奉仪,Consort Hogi,奉儀
-LvLing_officiallevel_20_ryukyu,孺人,Consort Jujin,孺人
-LvLing_officiallevel_21_ryukyu,美人,Consort Bijin,美人
-LvLing_officiallevel_22_ryukyu,才人,Consort Saijin,才人
+LvLing_empire_japan,朝廷,Imperial Court,朝廷,Corte Imperial,조정
+LvLing_centre_japan,畿内,Kinai,畿內,Kinai,기내
+LvLing_province_japan,国,Province,國,Provincia,국
+LvLing_kingdom_japan,国,Province,國,Provincia,국
+LvLing_jiedushi_japan,镇守府,Chinjufu,鎮守府,Chinjufu,진수부
+LvLing_officiallevel_0_japan,天皇,Tennō,天皇,Tennō,천황
+LvLing_officiallevel_1_japan,太政大臣,Daijō-daijin,太政大臣,Daijō-daijin,태정대신
+LvLing_officiallevel_2_japan,左大臣,Sadaijin,左大臣,Sadaijin,좌대신
+LvLing_officiallevel_3_japan,右大臣,Udaijin,右大臣,Udaijin,우대신
+LvLing_officiallevel_4_japan,大纳言,Dainagon,大納言,Dainagon,대납언
+LvLing_officiallevel_5_japan,亲王,Imperial Prince,親王,Príncipe Imperial,친왕
+LvLing_officiallevel_6_japan,镇守府将军,Chinjufu Shōgun,鎮守府將軍,Shōgun del Chinjufu,진수부장군
+LvLing_officiallevel_7_japan,按察使,Azechi,按察使,Azechi,안찰사
+LvLing_officiallevel_8_japan,国司,Kokushi,國司,Kokushi,국사
+LvLing_officiallevel_9_japan,近卫大将,Konoe Taishō,近衛大將,Konoe Taishō,근위대장
+LvLing_officiallevel_10_japan,将军,Shōgun,將軍,Shōgun,쇼군
+LvLing_officiallevel_11_japan,押领使,Ōryōshi,押領使,Ōryōshi,압령사
+LvLing_officiallevel_12_japan,兵卫,Hyōe,兵衛,Hyōe,병위
+LvLing_officiallevel_13_japan,中宫,Chūgū,中宮,Chūgū,중궁
+LvLing_empire_korea,国,Kingdom,國,Reino,국
+LvLing_centre_korea,京畿,Gyeonggi,京畿,Gyeonggi,경기
+LvLing_officiallevel_0_korea,国王,King,國王,Rey,국왕
+LvLing_officiallevel_5_korea,大君,Grand Prince,大君,Gran Príncipe,대군
+LvLing_officiallevel_13_korea,王妃,Queen Consort,王妃,Reina Consorte,왕비
+LvLing_officiallevel_14_korea,禧嫔,Consort Hui,禧嬪,Consorte Hui,희빈
+LvLing_officiallevel_15_korea,淑嫔,Consort Suk,淑嬪,Consorte Suk,숙빈
+LvLing_officiallevel_16_korea,昭仪,Consort Soui,昭儀,Consorte Soui,소의
+LvLing_officiallevel_17_korea,贵人,Consort Gwiin,貴人,Consorte Gwiin,귀인
+LvLing_officiallevel_18_korea,淑仪,Consort Sugui,淑儀,Consorte Sugui,숙의
+LvLing_officiallevel_19_korea,昭容,Consort Soyong,昭容,Consorte Soyong,소용
+LvLing_officiallevel_20_korea,淑容,Consort Sugyong,淑容,Consorte Sugyong,숙용
+LvLing_officiallevel_21_korea,昭媛,Consort Sowon,昭媛,Consorte Sowon,소원
+LvLing_officiallevel_22_korea,淑媛,Consort Sugwon,淑媛,Consorte Sugwon,숙원
+LvLing_empire_viet,国,Kingdom,國,Reino,국
+LvLing_centre_viet,京畿,Capital Region,京畿,Región Capital,경기
+LvLing_officiallevel_0_viet,国王,King,國王,Rey,국왕
+LvLing_officiallevel_5_viet,公,Duke,公,Duque,공
+LvLing_officiallevel_13_viet,王后,Queen Consort,王后,Reina Consorte,왕후
+LvLing_officiallevel_14_viet,宸妃,Consort Than,宸妃,Consorte Than,신비
+LvLing_officiallevel_15_viet,惠妃,Consort Hue,惠妃,Consorte Hue,혜비
+LvLing_officiallevel_16_viet,丽妃,Consort Le,麗妃,Consorte Le,여비
+LvLing_officiallevel_17_viet,淑妃,Consort Thuc,淑妃,Consorte Thuc,숙비
+LvLing_officiallevel_18_viet,昭仪,Consort Chieu Nghi,昭儀,Consorte Chieu Nghi,소의
+LvLing_officiallevel_19_viet,婕妤,Consort Tiep Du,婕妤,Consorte Tiep Du,첩여
+LvLing_officiallevel_20_viet,美人,Consort My Nhan,美人,Consorte My Nhan,미인
+LvLing_officiallevel_21_viet,才人,Consort Tai Nhan,才人,Consorte Tai Nhan,재인
+LvLing_officiallevel_22_viet,宝林,Consort Bao Lam,寶林,Consorte Bao Lam,보림
+LvLing_empire_subtianxia_imperial,帝国,Empire,帝國,Imperio,제국
+LvLing_empire_subtianxia,国,Kingdom,國,Reino,국
+LvLing_centre_subtianxia,京畿,Capital Region,京畿,Región Capital,경기
+LvLing_officiallevel_0_subtianxia,国王,King,國王,Rey,국왕
+LvLing_officiallevel_13_subtianxia,王后,Queen Consort,王后,Reina Consorte,왕후
+LvLing_empire_ryukyu,国,Kingdom,國,Reino,국
+LvLing_centre_ryukyu,王畿,Royal Domain,王畿,Dominio Real,왕기
+LvLing_officiallevel_0_ryukyu,国王,King,國王,Rey,국왕
+LvLing_officiallevel_5_ryukyu,王子,Prince,王子,Príncipe,왕자
+LvLing_officiallevel_13_ryukyu,王妃,Queen Consort,王妃,Reina Consorte,왕비
+LvLing_officiallevel_14_ryukyu,夫人,Lady,夫人,Dama,부인
+LvLing_officiallevel_15_ryukyu,良娣,Consort Ryotei,良娣,Consorte Ryotei,양제
+LvLing_officiallevel_16_ryukyu,良媛,Consort Ryoen,良媛,Consorte Ryoen,양원
+LvLing_officiallevel_17_ryukyu,承徽,Consort Shoki,承徽,Consorte Shoki,승휘
+LvLing_officiallevel_18_ryukyu,昭训,Consort Shokun,昭訓,Consorte Shokun,소훈
+LvLing_officiallevel_19_ryukyu,奉仪,Consort Hogi,奉儀,Consorte Hogi,봉의
+LvLing_officiallevel_20_ryukyu,孺人,Consort Jujin,孺人,Consorte Jujin,유인
+LvLing_officiallevel_21_ryukyu,美人,Consort Bijin,美人,Consorte Bijin,미인
+LvLing_officiallevel_22_ryukyu,才人,Consort Saijin,才人,Consorte Saijin,재인

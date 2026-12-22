@@ -2,6 +2,10 @@
     "name": "Zulu",
     "color": "#858585",
     "translate_cz": "祖鲁",
+    "translate_ch": "祖魯",
+    "translate_en": "Zulu",
+    "translate_es": "Zulú",
+    "translate_ko": "줄루",
     "setting": {
         "regime": "Origin",
         "institution_line": "Origins",
@@ -114,5 +118,4 @@
         "CoreOffice": [],
         "Divisions": []
     },
-    "translate_en": "Zulu"
 }

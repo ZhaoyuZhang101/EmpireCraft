@@ -1,33 +1,33 @@
-key,cz,en,ch
+key,cz,en,ch,es,ko
 
-default_country_post,国,Realm,國
-Feudalism_empire,帝国,Empire,帝國
-Feudalism_kingdom,王国,Kingdom,王國
-Feudalism_grand_duchy,大公国,Grand Duchy,大公國
-Feudalism_duchy,公国,Duchy,公國
-Feudalism_county,伯爵领,County,伯爵領
-Feudalism_march,边疆伯爵领,March,邊疆伯爵領
-Feudalism_papal_state,教宗国,Papal State,教宗國
-Feudalism_intendancy,辖区,Bailiwick,轄區
-Feudalism_diocese,教区,Diocese,教區
-Feudalism_free_city,自由市,Free City,自由市
-Feudalism_prince_bishopric,主教领,Prince-Bishopric,主教領
-Feudalism_order_state,骑士团国,Order State,騎士團國
+default_country_post,国,Realm,國,Reino,국
+Feudalism_empire,帝国,Empire,帝國,Imperio,제국
+Feudalism_kingdom,王国,Kingdom,王國,Reino,왕국
+Feudalism_grand_duchy,大公国,Grand Duchy,大公國,Gran Ducado,대공국
+Feudalism_duchy,公国,Duchy,公國,Ducado,공국
+Feudalism_county,伯爵领,County,伯爵領,Condado,백작령
+Feudalism_march,边疆伯爵领,March,邊疆伯爵領,Marca,변경백령
+Feudalism_papal_state,教宗国,Papal State,教宗國,Estado Pontificio,교황령
+Feudalism_intendancy,辖区,Bailiwick,轄區,Bailía,관할구
+Feudalism_diocese,教区,Diocese,教區,Diócesis,교구
+Feudalism_free_city,自由市,Free City,自由市,Ciudad Libre,자유시
+Feudalism_prince_bishopric,主教领,Prince-Bishopric,主教領,Principado Episcopal,주교령
+Feudalism_order_state,骑士团国,Order State,騎士團國,Estado de la Orden,기사단국
 
-Feudalism_officiallevel_0,皇帝,Emperor,皇帝
-Feudalism_officiallevel_1,教皇,Pope,教皇
-Feudalism_officiallevel_2,大主教,Archbishop,大主教
-Feudalism_officiallevel_3,选帝侯,Elector,選帝侯
-Feudalism_officiallevel_4,帝国伯爵,Imperial Count,帝國伯爵
-Feudalism_officiallevel_9,大公,Grand Duke,大公
-Feudalism_officiallevel_5,公爵,Duke,公爵
-Feudalism_officiallevel_6,边疆伯爵,Margrave,邊疆伯爵
-Feudalism_officiallevel_7,伯爵,Count,伯爵
-Feudalism_officiallevel_8,市长,Mayor,市長
-Feudalism_officiallevel_10,大团长,Grand Master,大團長
+Feudalism_officiallevel_0,皇帝,Emperor,皇帝,Emperador,황제
+Feudalism_officiallevel_1,教皇,Pope,教皇,Papa,교황
+Feudalism_officiallevel_2,大主教,Archbishop,大主教,Arzobispo,대주교
+Feudalism_officiallevel_3,选帝侯,Elector,選帝侯,Elector,선제후
+Feudalism_officiallevel_4,帝国伯爵,Imperial Count,帝國伯爵,Conde Imperial,제국백작
+Feudalism_officiallevel_9,大公,Grand Duke,大公,Gran Duque,대공
+Feudalism_officiallevel_5,公爵,Duke,公爵,Duque,공작
+Feudalism_officiallevel_6,边疆伯爵,Margrave,邊疆伯爵,Margrave,변경백
+Feudalism_officiallevel_7,伯爵,Count,伯爵,Conde,백작
+Feudalism_officiallevel_8,市长,Mayor,市長,Alcalde,시장
+Feudalism_officiallevel_10,大团长,Grand Master,大團長,Gran Maestre,기사단장
 
-Feudalism_officiallevel_13,皇后,Empress,皇后
+Feudalism_officiallevel_13,皇后,Empress,皇后,Emperatriz,황후
 
-Feudalism_city,堡,Castle,堡
-Feudalism_dirC,帝国伯爵领,Imperial County,帝國伯爵領
-Feudalism_religion_district,教区,Diocese,教區
+Feudalism_city,堡,Castle,堡,Castillo,성채
+Feudalism_dirC,帝国伯爵领,Imperial County,帝國伯爵領,Condado Imperial,제국백작령
+Feudalism_religion_district,教区,Diocese,教區,Diócesis,교구

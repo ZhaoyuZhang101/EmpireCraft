@@ -2,6 +2,10 @@
     "name": "Shanhai",
     "color": "#2E8B57",
     "translate_cz": "山海经",
+    "translate_ch": "山海經",
+    "translate_en": "Shanhaijing",
+    "translate_es": "Shanhaijing",
+    "translate_ko": "산해경",
     "setting": {
         "regime": "ZhouFeudalism",
         "institution_line": "Huaxia",

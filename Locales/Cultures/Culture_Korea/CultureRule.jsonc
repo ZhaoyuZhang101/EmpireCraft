@@ -2,8 +2,10 @@
     "name": "Korea",
     "color": "#3A7CA5",
     "translate_cz": "朝鲜",
-    "translate_en": "Korean",
     "translate_ch": "朝鮮",
+    "translate_en": "Korean",
+    "translate_es": "Coreana",
+    "translate_ko": "조선",
     "setting": {
         "regime": "LvLing",
         // 制度照华夏(用户 2026-12-22 "制度还是用华夏的吧")：科举、年号、宗法都跟着华夏线走

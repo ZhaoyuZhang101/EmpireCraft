@@ -2,6 +2,10 @@
     "name": "Emperor",
     "color": "#6A0DAD",
     "translate_cz": "帝皇",
+    "translate_ch": "帝皇",
+    "translate_en": "Emperor",
+    "translate_es": "Emperador",
+    "translate_ko": "제황",
     "setting": {
         "regime": "Feudalism",
         "institution_line": "Roma",

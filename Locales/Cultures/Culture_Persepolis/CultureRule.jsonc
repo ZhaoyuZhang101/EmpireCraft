@@ -2,6 +2,10 @@
     "name": "Persepolis",
     "color": "#7D3C98",
     "translate_cz": "波斯",
+    "translate_ch": "波斯",
+    "translate_en": "Persian",
+    "translate_es": "Persa",
+    "translate_ko": "페르시아",
     "setting": {
         "regime": "Arabic",
         "institution_line": "Arabic",

@@ -1,13 +1,13 @@
-key,cz,en,ch
-Colonial_empire,殖民帝国,Colonial Empire,殖民帝國
-Colonial_governorate,总督府,Governorate,總督府
-Colonial_city,殖民城,Colonial Town,殖民城
-Colonial_officiallevel_0,总督,Governor-General,總督
-Colonial_officiallevel_1,副总督,Lieutenant Governor,副總督
-Colonial_officiallevel_2,知事,Resident,知事
-Company_empire,公司领地,Company Domain,公司領地
-Company_charter,公司,Company,公司
-Company_factory,商馆,Factory,商館
-Company_officiallevel_0,总督,Governor-General,總督
-Company_officiallevel_1,董事,Director,董事
-Company_officiallevel_2,商馆馆长,Chief Factor,商館館長
+key,cz,en,ch,es,ko
+Colonial_empire,殖民帝国,Colonial Empire,殖民帝國,Imperio Colonial,식민제국
+Colonial_governorate,总督府,Governorate,總督府,Gobernación,총독부
+Colonial_city,殖民城,Colonial Town,殖民城,Villa Colonial,식민도시
+Colonial_officiallevel_0,总督,Governor-General,總督,Gobernador General,총독
+Colonial_officiallevel_1,副总督,Lieutenant Governor,副總督,Vicegobernador,부총독
+Colonial_officiallevel_2,知事,Resident,知事,Residente,지사
+Company_empire,公司领地,Company Domain,公司領地,Dominio de la Compañía,회사령
+Company_charter,公司,Company,公司,Compañía,회사
+Company_factory,商馆,Factory,商館,Factoría,상관
+Company_officiallevel_0,总督,Governor-General,總督,Gobernador General,총독
+Company_officiallevel_1,董事,Director,董事,Director,이사
+Company_officiallevel_2,商馆馆长,Chief Factor,商館館長,Factor Mayor,상관장

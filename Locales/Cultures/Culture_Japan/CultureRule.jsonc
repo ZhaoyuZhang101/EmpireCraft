@@ -2,6 +2,10 @@
     "name": "Japan",
     "color": "#BC002D",
     "translate_cz": "日本",
+    "translate_ch": "日本",
+    "translate_en": "Japanese",
+    "translate_es": "Japonesa",
+    "translate_ko": "일본",
     "setting": {
         "regime": "Origin",
         "institution_line": "Japan",

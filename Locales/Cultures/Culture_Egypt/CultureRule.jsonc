@@ -2,6 +2,10 @@
     "name": "Egypt",
     "color": "#C9A227",
     "translate_cz": "埃及",
+    "translate_ch": "埃及",
+    "translate_en": "Egyptian",
+    "translate_es": "Egipcia",
+    "translate_ko": "이집트",
     "setting": {
         "regime": "Arabic",
         "institution_line": "Arabic",

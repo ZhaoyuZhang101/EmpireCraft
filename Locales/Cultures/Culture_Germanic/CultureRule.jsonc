@@ -2,6 +2,10 @@
     "name": "Germanic",
     "color": "#8B4513",
     "translate_cz": "日耳曼",
+    "translate_ch": "日耳曼",
+    "translate_en": "Germanic",
+    "translate_es": "Germánica",
+    "translate_ko": "게르만",
     "setting": {
         "regime": "Feudalism",
         "institution_line": "Roma",

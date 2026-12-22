@@ -2,6 +2,10 @@
     "name": "Western",
     "color": "#4A6FA5",
     "translate_cz": "剑与魔法",
+    "translate_ch": "劍與魔法",
+    "translate_en": "Sword and Magic",
+    "translate_es": "Espada y magia",
+    "translate_ko": "검과 마법",
     "setting": {
         "regime": "ClassicalRepublic",
         "institution_line": "Roma",

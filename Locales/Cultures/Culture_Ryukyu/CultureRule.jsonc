@@ -2,8 +2,10 @@
     "name": "Ryukyu",
     "color": "#C8553D",
     "translate_cz": "琉球",
-    "translate_en": "Ryukyuan",
     "translate_ch": "琉球",
+    "translate_en": "Ryukyuan",
+    "translate_es": "Ryukyuense",
+    "translate_ko": "류큐",
     "setting": {
         "regime": "LvLing",
         // 照朝鲜(用户 2026-12-22 "琉球也加成华夏的子天下")：制度走华夏线，科举、年号、宗法都跟着华夏

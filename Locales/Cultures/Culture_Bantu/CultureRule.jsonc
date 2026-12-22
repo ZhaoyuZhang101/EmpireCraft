@@ -2,6 +2,10 @@
     "name": "Bantu",
     "color": "#000000",
     "translate_cz": "班图",
+    "translate_ch": "班圖",
+    "translate_en": "Bantu",
+    "translate_es": "Bantú",
+    "translate_ko": "반투",
     "setting": {
         "regime": "Origin",
         "institution_line": "Origins",
@@ -115,5 +119,4 @@
         "CoreOffice": [],
         "Divisions": []
     },
-    "translate_en": "Bantu"
 }

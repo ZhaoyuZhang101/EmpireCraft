@@ -2,6 +2,10 @@
     "name": "Aztec",
     "color": "#E67E22",
     "translate_cz": "阿兹特克",
+    "translate_ch": "阿茲特克",
+    "translate_en": "Aztec",
+    "translate_es": "Azteca",
+    "translate_ko": "아즈텍",
     "setting": {
         "regime": "Origin",
         "institution_line": "Origins",

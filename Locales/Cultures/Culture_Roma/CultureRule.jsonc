@@ -2,6 +2,10 @@
     "name": "Roma",
     "color": "#7B2D26",
     "translate_cz": "罗马",
+    "translate_ch": "羅馬",
+    "translate_en": "Roman",
+    "translate_es": "Romana",
+    "translate_ko": "로마",
     "setting": {
         "regime": "Feudalism",
         "institution_line": "Roma",

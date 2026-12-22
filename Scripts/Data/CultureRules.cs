@@ -18,6 +18,9 @@ public class CultureRule
     public string translate_ch;
     public string translate_cz;
     public string translate_en;
+    // 西语、韩语的文化名(没写的西语用英文，韩语用繁体、简体，显示时转读音)
+    public string translate_es;
+    public string translate_ko;
     // 文化地图图层（图层染色/悬停高亮）使用的预制颜色，"#RRGGBB" 十六进制格式。
     // 不配置时 GetCultureColor 会退化成按文化名哈希取一个固定但随意的颜色，
     // 不会报错，但同名文化每次读表颜色都一样（哈希是确定性的）。
@@ -212,7 +215,7 @@ public class CitySetting
 public static class OnomasticsRule
 {
     public static Dictionary<string, Setting> ALL_CULTURE_RULE = new Dictionary<string, Setting>();
-    public static Dictionary<string, (string ch, string cz, string en)> ALL_CULTURE_TRANSLATE = new Dictionary<string, (string ch, string cz, string en)>();
+    public static Dictionary<string, (string ch, string cz, string en, string es, string ko)> ALL_CULTURE_TRANSLATE = new Dictionary<string, (string ch, string cz, string en, string es, string ko)>();
     // 每种文化的预制染色（来自 CultureRule.jsonc 的 color 字段），供地图上
     // 文化图层的地块底色/悬停高亮使用，避免继续用原版自带的、跟模组文化实体对不上
     // 的颜色，也避免像铭牌图标那样只是"看着还行"的哈希取色（那个是给旗帜图标用的，
@@ -257,7 +260,8 @@ public static class OnomasticsRule
         foreach (CultureRule cultureRule in rules)
         {
             if (string.IsNullOrWhiteSpace(cultureRule?.name) || cultureRule.setting == null) continue;
-            ALL_CULTURE_TRANSLATE[cultureRule.name] = (cultureRule.translate_ch, cultureRule.translate_cz, string.IsNullOrEmpty(cultureRule.translate_en)?cultureRule.name:cultureRule.translate_en);
+            ALL_CULTURE_TRANSLATE[cultureRule.name] = (cultureRule.translate_ch, cultureRule.translate_cz, string.IsNullOrEmpty(cultureRule.translate_en)?cultureRule.name:cultureRule.translate_en,
+                cultureRule.translate_es, cultureRule.translate_ko);
             ALL_CULTURE_RULE[cultureRule.name] = cultureRule.setting;
             if (!string.IsNullOrEmpty(cultureRule.color) && ColorUtility.TryParseHtmlString(cultureRule.color, out Color parsedColor))
             {
@@ -361,13 +365,20 @@ public static class OnomasticsRule
         switch (language)
         {
             case "ch":
-                translate = tc.ch;
+                translate = string.IsNullOrEmpty(tc.ch) ? tc.cz : tc.ch;
                 break;
             case "en":
                 translate = tc.en;
                 break;
             case "cz":
                 translate = tc.cz;
+                break;
+            case "es":
+                translate = tc.es;
+                break;
+            // 韩语没写的用繁体、简体(汉字显示时转读音)
+            case "ko":
+                translate = !string.IsNullOrEmpty(tc.ko) ? tc.ko : !string.IsNullOrEmpty(tc.ch) ? tc.ch : tc.cz;
                 break;
             default:
                 translate = tc.en;

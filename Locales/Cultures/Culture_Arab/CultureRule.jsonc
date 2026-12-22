@@ -2,6 +2,10 @@
     "name": "Arab",
     "color": "#1E8449",
     "translate_cz": "阿拉伯",
+    "translate_ch": "阿拉伯",
+    "translate_en": "Arab",
+    "translate_es": "Árabe",
+    "translate_ko": "아랍",
     "setting": {
         "regime": "Arabic",
         "institution_line": "Arabic",

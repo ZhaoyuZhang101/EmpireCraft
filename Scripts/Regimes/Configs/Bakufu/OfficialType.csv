@@ -1,18 +1,18 @@
-key,cz,en,ch
+key,cz,en,ch,es,ko
 
-Bakufu_empire,幕府,Shogunate,幕府
-Bakufu_shogunate,幕府,Shogunate Domain,幕府
-Bakufu_han,藩,Han Domain,藩
-Bakufu_tenryo,天领,Tenryō,天領
+Bakufu_empire,幕府,Shogunate,幕府,Shogunato,막부
+Bakufu_shogunate,幕府,Shogunate Domain,幕府,Dominio del Shogunato,막부
+Bakufu_han,藩,Han Domain,藩,Dominio Han,번
+Bakufu_tenryo,天领,Tenryō,天領,Tenryō,덴료
 
-Bakufu_officiallevel_0,天皇,Tennō,天皇
-Bakufu_officiallevel_1,大老,Tairō,大老
-Bakufu_officiallevel_2,老中,Rōjū,老中
-Bakufu_officiallevel_3,若年寄,Wakadoshiyori,若年寄
-Bakufu_officiallevel_5,大名,Daimyō,大名
-Bakufu_officiallevel_7,奉行,Bugyō,奉行
-Bakufu_officiallevel_8,城代,Jōdai,城代
+Bakufu_officiallevel_0,天皇,Tennō,天皇,Tennō,천황
+Bakufu_officiallevel_1,大老,Tairō,大老,Tairō,다이로
+Bakufu_officiallevel_2,老中,Rōjū,老中,Rōjū,로주
+Bakufu_officiallevel_3,若年寄,Wakadoshiyori,若年寄,Wakadoshiyori,와카도시요리
+Bakufu_officiallevel_5,大名,Daimyō,大名,Daimyō,다이묘
+Bakufu_officiallevel_7,奉行,Bugyō,奉行,Bugyō,부교
+Bakufu_officiallevel_8,城代,Jōdai,城代,Jōdai,조다이
 
-Bakufu_officiallevel_13,御台所,Midaidokoro,御台所
+Bakufu_officiallevel_13,御台所,Midaidokoro,御台所,Midaidokoro,미다이도코로
 
-Bakufu_city,城下,Castle Town,城下
+Bakufu_city,城下,Castle Town,城下,Villa del Castillo,조카마치

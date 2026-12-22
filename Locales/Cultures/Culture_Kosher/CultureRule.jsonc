@@ -2,6 +2,10 @@
     "name": "Kosher",
     "color": "#0038B8",
     "translate_cz": "犹太",
+    "translate_ch": "猶太",
+    "translate_en": "Jewish",
+    "translate_es": "Judía",
+    "translate_ko": "유대",
     "setting": {
         "regime": "Feudalism",
         "institution_line": "Roma",

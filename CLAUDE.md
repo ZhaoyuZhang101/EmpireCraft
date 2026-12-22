@@ -26,7 +26,7 @@ WorldBox 模组（NML + Harmony，C#）。`Scripts/` 的源码同时编进两处
 - 动存档数据结构时，旧存档要能照常读。
 
 ### 4. 游戏里的文字
-- 新加的东西五种语言一起做，凡是上界面的字都算(语言文件、名字词库、规则 json 里的语言行、剧本里的名字)：`Locales/ch.json` 繁体、`cz.json` 简体、`en.json` 英文、`es.json` 西语、`ko.json` 韩语。西语照英文翻，韩语照简体翻，术语见 `Tools/LocaleSync` 下的 `es_glossary.md`、`ko_glossary.md`。
+- 新加的东西五种语言一起做，凡是上界面的字都算(语言文件、名字词库、各政体称谓表 `OfficialType.csv`、文化名 `translate_*`、规则 json 里的语言行、剧本里的名字)：`Locales/ch.json` 繁体、`cz.json` 简体、`en.json` 英文、`es.json` 西语、`ko.json` 韩语。西语照英文翻，韩语照简体翻，术语见 `Tools/LocaleSync` 下的 `es_glossary.md`、`ko_glossary.md`。
 - 写进 `es.json`、`ko.json` 后跑 `python Tools/LocaleSync/locale_sync.py --lang es stamp` 和 `--lang ko stamp` 记下原文，再跑两种语言的 `check`。漏了的、原文改过的，照同一文件开头的步骤补一轮。
 - 名字词库(`Locales` 下的 csv)是五栏 `key,cz,en,ch,es,ko`：新词库、新加的行五栏都写(西语专名照英文拼法，韩语写韩文)。改完跑 `python Tools/LocaleSync/csv_columns.py check` 和 `python tests/LocaleCsvColumns/run.py`。剧本里 `"简体|英文|繁体"` 的名字后面接西语、韩语两段。
 - 不提玩家，也不写“你”“神之手”；按钮直接写效果。

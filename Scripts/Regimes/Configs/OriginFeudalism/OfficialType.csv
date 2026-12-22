@@ -1,21 +1,21 @@
-key,cz,en,ch
-OriginFeudalism_empire,至高王国,Supreme Kingdom,至高王國
-OriginFeudalism_centre,直辖领,Direct Territory,直轄領
-OriginFeudalism_tribe,部族,Tribe,部族
-OriginFeudalism_city,城邦,City,城邦
-OriginFeudalism_officiallevel_0,至高王,High King,至高王
-OriginFeudalism_officiallevel_1,大祭司,High Priest,大祭司
-OriginFeudalism_officiallevel_2,王公,Prince,王公
-OriginFeudalism_officiallevel_3,酋长,Chieftain,酋長
-OriginFeudalism_officiallevel_4,宫相,Grand Chancellor,宮相
-OriginFeudalism_officiallevel_5,战帅,Warlord,戰帥
+key,cz,en,ch,es,ko
+OriginFeudalism_empire,至高王国,Supreme Kingdom,至高王國,Reino Supremo,지고왕국
+OriginFeudalism_centre,直辖领,Direct Territory,直轄領,Territorio Directo,직할령
+OriginFeudalism_tribe,部族,Tribe,部族,Tribu,부족
+OriginFeudalism_city,城邦,City,城邦,Ciudad,도시국가
+OriginFeudalism_officiallevel_0,至高王,High King,至高王,Rey Supremo,지고왕
+OriginFeudalism_officiallevel_1,大祭司,High Priest,大祭司,Sumo Sacerdote,대제사장
+OriginFeudalism_officiallevel_2,王公,Prince,王公,Príncipe,토후
+OriginFeudalism_officiallevel_3,酋长,Chieftain,酋長,Cacique,추장
+OriginFeudalism_officiallevel_4,宫相,Grand Chancellor,宮相,Gran Canciller,궁재
+OriginFeudalism_officiallevel_5,战帅,Warlord,戰帥,Señor de la guerra,군벌
 
-OriginFeudalism_empire_india,帝国,Empire,帝國
-OriginFeudalism_centre_india,王国,Kingdom,王國
-OriginFeudalism_tribe_india,土邦,Princely State,土邦
-OriginFeudalism_city_india,城,City,城
-OriginFeudalism_officiallevel_0_india,大君,Maharaja,大君
-OriginFeudalism_officiallevel_1_india,王师,Rajaguru,王師
-OriginFeudalism_officiallevel_3_india,城守,Nagaraka,城守
-OriginFeudalism_officiallevel_4_india,宰相,Mahamantri,宰相
-OriginFeudalism_officiallevel_5_india,军帅,Senapati,軍帥
+OriginFeudalism_empire_india,帝国,Empire,帝國,Imperio,제국
+OriginFeudalism_centre_india,王国,Kingdom,王國,Reino,왕국
+OriginFeudalism_tribe_india,土邦,Princely State,土邦,Estado Principesco,토후국
+OriginFeudalism_city_india,城,City,城,Ciudad,성
+OriginFeudalism_officiallevel_0_india,大君,Maharaja,大君,Maharajá,마하라자
+OriginFeudalism_officiallevel_1_india,王师,Rajaguru,王師,Rajaguru,왕사
+OriginFeudalism_officiallevel_3_india,城守,Nagaraka,城守,Nagaraka,성주
+OriginFeudalism_officiallevel_4_india,宰相,Mahamantri,宰相,Mahamantri,재상
+OriginFeudalism_officiallevel_5_india,军帅,Senapati,軍帥,Senapati,장군

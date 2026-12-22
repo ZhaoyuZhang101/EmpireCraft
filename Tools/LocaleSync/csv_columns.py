@@ -1,4 +1,5 @@
-# 名字词库(Locales 下的 csv)补西语 es、韩语 ko 两栏：表头在繁体 ch 后面接 es,ko。
+# 名字词库(Locales 下的 csv)和各政体的称谓表(Scripts/Regimes/Configs/<政体>/OfficialType.csv，政体编辑器的模板同样)
+# 补西语 es、韩语 ko 两栏：表头在繁体 ch 后面接 es,ko。
 #
 # 加载器读 csv 的规矩(NML LM.ParseCSV，核心垫片同样)：每一格都照写进那种语言，空格子会写成空字；
 # 一行比表头短，缺的那几栏不写(西语退回英文，韩语由 KoreanDisplayPatch 拿繁体栏顶上)；字里不能有半角逗号。
@@ -29,6 +30,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 LOCALES = os.path.join(ROOT, "Locales")
+# 称谓表：官职、爵位、国家与行政区类别、后妃称号(加载器同样按 csv 读，见 RegimeSystem.init)
+TITLE_TABLES = [os.path.join(ROOT, "Scripts", "Regimes", "Configs", "*", "OfficialType.csv"),
+                os.path.join(ROOT, "RegimeEditor", "CustomRegimeTemplate", "OfficialType.csv")]
 
 # 韩语栏照汉字读音转写的文化(本来就用汉字起名)
 HANZI_CULTURES = {"Huaxia", "China", "Shanhai", "Aosong", "Korea"}
@@ -66,11 +70,19 @@ TASK_NOTES = {
                    "Zulu/Bantu/Swahili/Ojibwe 照原语，ElfFancy 是奇幻名照英文读音，Western/Corporate 照英语)。"
                    "en 若是描述性的英文短语(如 Trade Zone)就按意思翻成韩语。只用韩文和必要的空格，不许有汉字、半角逗号；"
                    "原文里的 _ 开头、| 分隔、结尾的 !(表示整名)原样保留。",
+    "ko_title": "把称谓译成韩语(한글)：官职、爵位、国家与行政区类别、后妃称号。culture 是政体(LvLing 律令制、ZhouFeudalism 周制分封、"
+                "HuaxiaOrigin 华夏上古、Banner 八旗、Transmigrant 澳宋穿越、Republic 共和、ClassicalRepublic 古典共和、Colonial 殖民地、"
+                "Feudalism 西欧封建、OriginFeudalism 原始封建、Origin 原始部落、YouMu 游牧、NomadFeudalism 游牧封建、Arabic 阿拉伯、Bakufu 日本幕府、"
+                "CustomRegimeTemplate 编辑器模板)。ch 是繁体原名、en 是英文。华夏一系和汉字称谓照韩语汉字音(國王 국왕、京畿 경기、宸妃 신비、知府 지부)；"
+                "西欧爵位照韩语惯用译名(Duke 공작、Count 백작、Grand Duchy 대공국)；阿拉伯、游牧、日本等外来称谓照韩语通行写法"
+                "(Caliph 칼리프、Sultan 술탄、Emir 에미르、Khan 칸、Noyan 노얀、Shōgun 쇼군、Daimyō 다이묘，天皇 천황)；"
+                "键带 _japan、_viet、_korea、_india 等后缀的是那种文化的叫法，照那种文化在韩语里的通行写法。"
+                "{0} 之类占位符原样保留；不许有汉字、半角逗号；保持简短。",
     "ko_translate": "把英文(en)按意思翻成韩语(한글)。是游戏里的书名、书名模板或城内坊里、官署、店铺的叫法。$xxx$ 变量、{0}、{city} 占位符原样保留，按韩语语序摆放"
                     "(例：$word$ of $kingdom$ → $kingdom$의 $word$)；书名号可以用 《》；用 | 隔开的是几个候选，逐个翻、个数不变；"
                     "不许有汉字、半角逗号；保持简短。",
 }
-CHUNK = {"es_translate": 450, "ko_translit": 700, "ko_translate": 350}
+CHUNK = {"es_translate": 450, "ko_translit": 700, "ko_translate": 350, "ko_title": 450}
 
 
 def out(text):
@@ -159,8 +171,10 @@ class Csv:
         self.head = self.lines[0].split(",") if self.lines else []
         rel = os.path.relpath(path, LOCALES).replace("\\", "/")
         parts = rel.split("/")
-        self.rel = rel
+        self.rel = rel if not rel.startswith("..") else os.path.relpath(path, ROOT).replace("\\", "/")
         self.culture = parts[1][len("Culture_"):] if len(parts) > 2 and parts[1].startswith("Culture_") else ""
+        # 称谓表：所在政体目录(给译的人看是哪种政体)
+        self.regime = os.path.basename(os.path.dirname(path)) if self.rel.startswith(("Scripts/", "RegimeEditor/")) else ""
         name = os.path.basename(path)[:-4]
         lib = name[len(self.culture):] if self.culture and name.startswith(self.culture) else name
         self.lib = re.sub(r"\d+$", "", lib)
@@ -186,7 +200,10 @@ class Csv:
 
 
 def all_csvs():
-    for path in sorted(glob.glob(os.path.join(LOCALES, "**", "*.csv"), recursive=True)):
+    paths = sorted(glob.glob(os.path.join(LOCALES, "**", "*.csv"), recursive=True))
+    for pattern in TITLE_TABLES:
+        paths += sorted(glob.glob(pattern))
+    for path in paths:
         c = Csv(path)
         if c.col("en") > 0 and (c.col("ch") > 0 or c.col("cz") > 0):
             yield c
@@ -211,7 +228,9 @@ def plan(c, cells):
         es = ("task", f"es_translate||{en}|")
     # ko
     hanzi = c.culture in HANZI_CULTURES or not c.culture
-    if not c.culture and (BOOK_LIB.match(c.lib) or LABEL_LIB.match(c.lib)) and en and not special(en):
+    if c.regime:
+        ko = ("task", f"ko_title|{c.regime}|{en}|{ch}") if (en or ch) and not special(en or ch) else ("copy", korean_reading(ch or en))
+    elif not c.culture and (BOOK_LIB.match(c.lib) or LABEL_LIB.match(c.lib)) and en and not special(en):
         ko = ("task", f"ko_translate||{en}|")
     elif hanzi or not (is_name(c) or BOOK_LIB.match(c.lib)):
         source = ch if ch else en
@@ -269,9 +288,9 @@ def collect():
                 if choice[0] == "task" and not have[lang]:
                     key = choice[1]
                     task = key.split("|", 1)[0]
-                    culture = c.culture if task == "ko_translit" else ""
+                    culture = c.culture if task == "ko_translit" else c.regime if task == "ko_title" else ""
                     tasks.setdefault(key, {"task": task, "culture": culture, "lib": c.lib, "en": en,
-                                           "ch": ch if task == "ko_translit" else ""})
+                                           "ch": ch if task in ("ko_translit", "ko_title") else ""})
     return tasks, stats
 
 

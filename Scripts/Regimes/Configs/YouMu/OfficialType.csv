@@ -1,40 +1,40 @@
-key,cz,en,ch
-YouMu_empire,匈鲁斯,Khanate,匈魯斯
-YouMu_centre,斡里朵,Ordo,斡里朵
-YouMu_kingdom,汗国,Khanate Realm,汗國
-YouMu_bu,部,Tribe,部
-YouMu_province,行省,Province,行省
+key,cz,en,ch,es,ko
+YouMu_empire,匈鲁斯,Khanate,匈魯斯,Kanato,울루스
+YouMu_centre,斡里朵,Ordo,斡里朵,Ordo,오르도
+YouMu_kingdom,汗国,Khanate Realm,汗國,Reino del Kanato,칸국
+YouMu_bu,部,Tribe,部,Tribu,부
+YouMu_province,行省,Province,行省,Provincia,행성
 
-YouMu_officiallevel_0,大可汗,Great Khan,大可汗
-YouMu_officiallevel_1,宰相,Vizier,宰相
-YouMu_officiallevel_2,军政总管,Grand Administrator,軍政總管
-YouMu_officiallevel_3,可汗,Khan,可汗
-YouMu_officiallevel_4,部那颜,Tribal Noyan,部那顏
-YouMu_officiallevel_5,帐那颜,Camp Noyan,帳那顏
-YouMu_officiallevel_6,平章,Provincial Governor,平章
+YouMu_officiallevel_0,大可汗,Great Khan,大可汗,Gran Kan,대칸
+YouMu_officiallevel_1,宰相,Vizier,宰相,Visir,재상
+YouMu_officiallevel_2,军政总管,Grand Administrator,軍政總管,Gran Administrador,군정총관
+YouMu_officiallevel_3,可汗,Khan,可汗,Kan,칸
+YouMu_officiallevel_4,部那颜,Tribal Noyan,部那顏,Noyan Tribal,부 노얀
+YouMu_officiallevel_5,帐那颜,Camp Noyan,帳那顏,Noyan de Campamento,장막 노얀
+YouMu_officiallevel_6,平章,Provincial Governor,平章,Gobernador Provincial,평장
 
-YouMu_city,帐,Camp,帳
+YouMu_city,帐,Camp,帳,Campamento,장막
 
-YouMu_empire_aztec,帝国,Empire,帝國
-YouMu_centre_aztec,首邦,Head City,首邦
-YouMu_kingdom_aztec,城邦,City-State,城邦
-YouMu_bu_aztec,坊社,Calpulli,坊社
-YouMu_officiallevel_0_aztec,大王,Huey Tlatoani,大王
-YouMu_officiallevel_3_aztec,王,Tlatoani,王
-YouMu_officiallevel_4_aztec,坊长,Calpulli Head,坊長
-YouMu_officiallevel_5_aztec,武士长,War Captain,武士長
-YouMu_city_aztec,城,City,城
+YouMu_empire_aztec,帝国,Empire,帝國,Imperio,제국
+YouMu_centre_aztec,首邦,Head City,首邦,Ciudad Cabecera,수도
+YouMu_kingdom_aztec,城邦,City-State,城邦,Ciudad-Estado,도시국가
+YouMu_bu_aztec,坊社,Calpulli,坊社,Calpulli,칼풀리
+YouMu_officiallevel_0_aztec,大王,Huey Tlatoani,大王,Huey Tlatoani,우에이 틀라토아니
+YouMu_officiallevel_3_aztec,王,Tlatoani,王,Tlatoani,틀라토아니
+YouMu_officiallevel_4_aztec,坊长,Calpulli Head,坊長,Jefe de Calpulli,칼풀리 수장
+YouMu_officiallevel_5_aztec,武士长,War Captain,武士長,Capitán de Guerra,무사장
+YouMu_city_aztec,城,City,城,Ciudad,성
 
-YouMu_empire_ojibwe,同盟,Confederacy,同盟
-YouMu_centre_ojibwe,议火部,Council Fire,議火部
-YouMu_kingdom_ojibwe,部落,Band,部落
-YouMu_bu_ojibwe,氏族,Clan,氏族
-YouMu_officiallevel_0_ojibwe,大酋长,Grand Chief,大酋長
-YouMu_officiallevel_3_ojibwe,酋长,Chief,酋長
-YouMu_officiallevel_4_ojibwe,氏族长,Clan Chief,氏族長
-YouMu_officiallevel_5_ojibwe,战酋,War Chief,戰酋
-YouMu_city_ojibwe,村,Village,村
-YouMu_province_aztec,朝贡省,Tributary Province,朝貢省
-YouMu_officiallevel_6_aztec,收贡官,Tribute Steward,收貢官
-YouMu_province_ojibwe,辖地,Territory,轄地
-YouMu_officiallevel_6_ojibwe,总管,Steward,總管
+YouMu_empire_ojibwe,同盟,Confederacy,同盟,Confederación,연맹
+YouMu_centre_ojibwe,议火部,Council Fire,議火部,Fuego del Consejo,평의회
+YouMu_kingdom_ojibwe,部落,Band,部落,Banda,부족
+YouMu_bu_ojibwe,氏族,Clan,氏族,Clan,씨족
+YouMu_officiallevel_0_ojibwe,大酋长,Grand Chief,大酋長,Gran Jefe,대추장
+YouMu_officiallevel_3_ojibwe,酋长,Chief,酋長,Jefe,추장
+YouMu_officiallevel_4_ojibwe,氏族长,Clan Chief,氏族長,Jefe de Clan,씨족장
+YouMu_officiallevel_5_ojibwe,战酋,War Chief,戰酋,Jefe de Guerra,전쟁추장
+YouMu_city_ojibwe,村,Village,村,Aldea,촌
+YouMu_province_aztec,朝贡省,Tributary Province,朝貢省,Provincia Tributaria,조공성
+YouMu_officiallevel_6_aztec,收贡官,Tribute Steward,收貢官,Mayordomo del Tributo,수공관
+YouMu_province_ojibwe,辖地,Territory,轄地,Territorio,관할지
+YouMu_officiallevel_6_ojibwe,总管,Steward,總管,Mayordomo,총관
