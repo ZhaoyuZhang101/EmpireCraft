@@ -1,7 +1,8 @@
 # 机翻语言的同步工具：西语 es 照英文翻，韩语 ko 照简体中文翻(韩语走中文逻辑，见 ko_glossary.md)。
 #
-# 中英三份语言文件每次改文字都一起改；机翻语言不用跟，缺的条目加载器会逐条退回 en.json。
-# 隔一段时间跑一轮(--lang 默认 es)：
+# 五份语言文件每次改文字都一起改(用户 2026-12-22"以后有新东西统统要适配五种语言")：西语照英文、韩语照简体直接写进 es.json、ko.json，
+# 写完跑 stamp 记下是照哪版原文写的，再跑 check。漏了的条目加载器会逐条退回 en.json，下面这一轮用来补漏、补原文改过的：
+#   python Tools/LocaleSync/locale_sync.py --lang ko stamp             手写的译文记进 <语言>.source.json(只记还没有记录的)
 #   python Tools/LocaleSync/locale_sync.py --lang ko status            看有多少条没翻、原文改过
 #   python Tools/LocaleSync/locale_sync.py --lang ko export <工作目录>  把要翻的条目拆成 NNN.src.json
 #   (照 <语言>_glossary.md 把每个 NNN.src.json 翻成同目录的 NNN.<语言>.json)
@@ -243,6 +244,16 @@ def cmd_merge(p, work):
     out(f"收下 {accepted} 条，退回 {len(rejected)} 条(见 {os.path.join(work, 'rejects.json')})，占位符跟当前原文对不上而丢掉 {len(dropped)} 条")
 
 
+def cmd_stamp(p):
+    src, tr, source = load(p.src), load(p.target), load(p.source)
+    keys = [k for k in tr if k in src and k not in source and needs_translation(src[k], p.cfg)]
+    for k in keys:
+        source[k] = digest(src[k])
+    _, dropped = rebuild(p, tr, source)
+    out(f"记下 {len(keys)} 条手写的译文" + (f"，例如 {keys[:5]}" if keys else "") +
+        (f"；占位符跟原文对不上而丢掉 {len(dropped)} 条：{dropped[:5]}" if dropped else ""))
+
+
 def cmd_check(p):
     src, tr, source = load(p.src), load(p.target), load(p.source)
     errors, stale = [], 0
@@ -281,6 +292,8 @@ def main(argv):
         cmd_export(p, argv[1])
     elif cmd == "merge" and len(argv) > 1:
         cmd_merge(p, argv[1])
+    elif cmd == "stamp":
+        cmd_stamp(p)
     elif cmd == "check":
         return cmd_check(p)
     else:

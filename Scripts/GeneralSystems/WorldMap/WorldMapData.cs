@@ -15,13 +15,16 @@ public sealed class WorldMapRegion
     public string zh = "";
     public string tw = "";
     public string en = "";
+    // 西语、韩语写法：剧本编辑器按文化起的名才有(见 ScenarioNaming)，没写的西语用英文、韩语用繁体(显示时转读音)
+    public string es;
+    public string ko;
     [JsonProperty("c")] public string culture = "";
     // 王国法理名(华夏为单字国名，如关中=雍、巴蜀=蜀)："简体|英文|繁体"；地区名本身记作法理的省份名
     [JsonProperty("t")] public string title = "";
     // 王国法理的首都(城编号，剧本编辑器里定；不写取地区里的国都，再不然最大的城，见 WorldMapScenario.BuildTitles)
     [JsonProperty("cap")] public string capital = "";
 
-    public string Name => WorldMapData.Pick(zh, tw, en);
+    public string Name => WorldMapData.Pick(zh, tw, en, es, ko);
     // 按时代的旧称(同城的 alt："到某年为止|简体|英文|繁体"，从早到晚排)：同一块地 627 年以前叫扶南、801 年以前叫真腊、1431 年以前叫吴哥
     public List<string> alt;
     public bool ShouldSerializealt() => alt is { Count: > 0 };
@@ -35,7 +38,7 @@ public sealed class WorldMapRegion
         {
             string[] parts = entry.Split('|');
             if (parts.Length < 3 || !int.TryParse(parts[0], out int until) || year > until) continue;
-            return WorldMapData.Pick(parts[1], parts.Length > 3 ? parts[3] : parts[1], parts[2]);
+            return WorldMapData.PickAlt(parts);
         }
         return string.IsNullOrEmpty(title) ? Name : WorldMapData.PickParts(title);
     }
@@ -61,13 +64,16 @@ public sealed class WorldMapCity
     public string zh = "";
     public string tw = "";
     public string en = "";
+    // 西语、韩语写法：剧本编辑器按文化起的名才有(见 ScenarioNaming)，没写的西语用英文、韩语用繁体(显示时转读音)
+    public string es;
+    public string ko;
     [JsonProperty("x")] public float lon;
     [JsonProperty("y")] public float lat;
     [JsonProperty("r")] public string region = "";
     [JsonProperty("k")] public int rank = 2;
     public int from = int.MinValue;
     public int to = int.MaxValue;
-    // 旧称："到某年为止|简体|英文|繁体"，按年份从早到晚排
+    // 旧称："到某年为止|简体|英文|繁体"，按年份从早到晚排(后面可再接西语、韩语)
     public List<string> alt = new();
     // 兼属的其它地区(这些地区的王国法理也算它，历史上两属、反复易手的地方，见 DeJureShareSystem)
     public List<string> share = new();
@@ -80,9 +86,9 @@ public sealed class WorldMapCity
         {
             string[] parts = entry.Split('|');
             if (parts.Length < 3 || !int.TryParse(parts[0], out int until) || year > until) continue;
-            return WorldMapData.Pick(parts[1], parts.Length > 3 ? parts[3] : parts[1], parts[2]);
+            return WorldMapData.PickAlt(parts);
         }
-        return WorldMapData.Pick(zh, tw, en);
+        return WorldMapData.Pick(zh, tw, en, es, ko);
     }
 }
 
@@ -114,7 +120,7 @@ public sealed class WorldMapCore
         {
             string[] parts = entry.Split('|');
             if (parts.Length < 3 || !int.TryParse(parts[0], out int until) || year > until) continue;
-            return WorldMapData.Pick(parts[1], parts.Length > 3 ? parts[3] : parts[1], parts[2]);
+            return WorldMapData.PickAlt(parts);
         }
         return Name;
     }
@@ -718,7 +724,10 @@ public static class WorldMapData
     public static string Folder => Path.Combine(ModClass._declare?.FolderPath ?? "", FolderName);
 
     // ch = 繁体(韩语也取繁体，显示时转韩文读音)、cz = 简体，其余语言用英文名
-    public static string Pick(string zh, string tw, string en)
+    public static string Pick(string zh, string tw, string en) => Pick(zh, tw, en, null, null);
+
+    // 西语没写用英文，韩语没写用繁体(显示时 KoreanReading 转读音)
+    public static string Pick(string zh, string tw, string en, string es, string ko)
     {
         string language = "en";
         try
@@ -732,19 +741,26 @@ public static class WorldMapData
         string result = language switch
         {
             "cz" => zh,
+            "ko" when !string.IsNullOrEmpty(ko) => ko,
             "ch" or "ko" => string.IsNullOrEmpty(tw) ? zh : tw,
+            "es" when !string.IsNullOrEmpty(es) => es,
             _ => en
         };
         return string.IsNullOrEmpty(result) ? zh ?? en ?? "" : result;
     }
 
-    // "简体|英文|繁体" 按界面语言取
+    // "简体|英文|繁体" 按界面语言取，后面可再接西语、韩语："简体|英文|繁体|西语|韩语"
     public static string PickParts(string text)
     {
         if (string.IsNullOrEmpty(text)) return "";
         string[] parts = text.Split('|');
-        return Pick(parts[0], parts.Length > 2 ? parts[2] : parts[0], parts.Length > 1 ? parts[1] : parts[0]);
+        return Pick(parts[0], parts.Length > 2 ? parts[2] : parts[0], parts.Length > 1 ? parts[1] : parts[0],
+            parts.Length > 3 ? parts[3] : null, parts.Length > 4 ? parts[4] : null);
     }
+
+    // 旧称一条拆开后："到某年为止|简体|英文|繁体|西语|韩语"，繁体以后可省
+    public static string PickAlt(string[] parts) =>
+        Pick(parts[1], parts.Length > 3 ? parts[3] : parts[1], parts[2], parts.Length > 4 ? parts[4] : null, parts.Length > 5 ? parts[5] : null);
 
     public static bool ChineseUi
     {

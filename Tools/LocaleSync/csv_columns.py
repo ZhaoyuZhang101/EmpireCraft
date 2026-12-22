@@ -18,6 +18,8 @@
 #   python Tools/LocaleSync/csv_columns.py apply                     把译文写进各 csv 的 es、ko 两栏
 #   python Tools/LocaleSync/csv_columns.py check                     整体校验(表头、空格子、逗号、韩语栏不留汉字)
 # 译文记在 csv_es.json、csv_ko.json(键 = 任务|文化|英文|繁体)，以后词库加了条目再跑一轮就只翻新的。
+# 新加的行照规矩五栏一起写(用户 2026-12-22"以后有新东西统统要适配五种语言")：手写的格子 apply 不动，export 也不再导出；
+# 只有照抄英文的西语格和空着的韩语格才拿译文记录填。
 import glob
 import json
 import os
@@ -242,6 +244,16 @@ def resolve(choice, mem):
     return mem.get(value)
 
 
+def written(c, cells):
+    """这一行已经写在 es、ko 两栏里的(手写的或上回填的)；照抄英文的西语算没写"""
+    es_i, ko_i = c.col("es"), c.col("ko")
+    en_i = c.col("en")
+    en = cells[en_i].strip() if 0 < en_i < len(cells) else ""
+    es = cells[es_i].strip() if 0 < es_i < len(cells) else ""
+    ko = cells[ko_i].strip() if 0 < ko_i < len(cells) else ""
+    return (es if es != en else ""), ko
+
+
 def collect():
     tasks = {}
     stats = {"files": 0, "rows": 0}
@@ -252,8 +264,9 @@ def collect():
             en_i, ch_i = c.col("en"), c.col("ch")
             en = cells[en_i].strip() if en_i < len(cells) else ""
             ch = cells[ch_i].strip() if 0 < ch_i < len(cells) else ""
-            for choice in plan(c, cells):
-                if choice[0] == "task":
+            have = written(c, cells)
+            for lang, choice in enumerate(plan(c, cells)):
+                if choice[0] == "task" and not have[lang]:
                     key = choice[1]
                     task = key.split("|", 1)[0]
                     culture = c.culture if task == "ko_translit" else ""
@@ -388,6 +401,12 @@ def cmd_apply():
                 continue
             es_choice, ko_choice = plan(c, cells)
             es, ko = resolve(es_choice, mem["es"]), resolve(ko_choice, mem["ko"])
+            # 已经写着的格子留着(手写的五栏)，照抄英文的西语、空着的韩语才拿译文记录填
+            have_es, have_ko = written(c, cells) if es_i >= 0 else ("", "")
+            if have_es:
+                es = have_es
+            if have_ko:
+                ko = have_ko
             body = cells[:base]
             # 中间缺栏(没有繁体)的补上简体，免得 es 落进繁体栏
             while len(body) < base:

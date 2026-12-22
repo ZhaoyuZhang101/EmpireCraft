@@ -196,8 +196,8 @@ async function deleteScenario(dir, folder) {
 }
 
 // 各文化的城名规则与词库(放城、放关隘时按所在地区的文化起名，同游戏的 ScenarioNaming)：
-// CultureRule.jsonc 的 setting.City(groups、rule)，词库 Locales/Cultures/Culture_<文化>/<文化><词库>.csv(一行 key,cz,en,ch)。
-// 返回 {文化: {rule: [组名…], groups: {组名: [[简体, 英文, 繁体]…]}}}
+// CultureRule.jsonc 的 setting.City(groups、rule)，词库 Locales/Cultures/Culture_<文化>/<文化><词库>.csv(一行 key,cz,en,ch,es,ko)。
+// 返回 {文化: {rule: [组名…], groups: {组名: [[简体, 英文, 繁体, 西语, 韩语]…]}}}；西语缺了用英文，韩语缺了用繁体
 function stripJsonComments(text) {
   let out = "";
   const s = stripBom(text);
@@ -230,7 +230,8 @@ async function cityNaming(modRoot) {
         const cells = line.split(",");
         if (cells.length < 2 || !cells[1].trim()) continue;
         const zh = clean(cells[1]);
-        list.push([zh, cells.length > 2 && cells[2].trim() ? clean(cells[2]) : zh, cells.length > 3 && cells[3].trim() ? clean(cells[3]) : zh]);
+        const en = cells.length > 2 && cells[2].trim() ? clean(cells[2]) : zh, tw = cells.length > 3 && cells[3].trim() ? clean(cells[3]) : zh;
+        list.push([zh, en, tw, cells.length > 4 && cells[4].trim() ? clean(cells[4]) : en, cells.length > 5 && cells[5].trim() ? clean(cells[5]) : tw]);
       }
     cache.set(file, list);
     return list;

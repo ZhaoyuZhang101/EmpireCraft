@@ -390,13 +390,15 @@ public static class ScenarioEditing
         while (Era.cities.Any(city => city.id == id)) id = "c" + ++n;
         // 按所在地区的文化起名，起不出来才叫"新城 N"(见 ScenarioNaming)
         string name = string.Format(LM.Get("scenario_editor_new_city"), n);
-        string zh = name, tw = name, en = name;
+        string zh = name, tw = name, en = name, es = null, ko = null;
         if (ScenarioNaming.TryCity(own ? culture : CultureOfRegion(region), used => Era.cities.Any(city => city.zh == used),
-                out string cityZh, out string cityTw, out string cityEn))
+                out string cityZh, out string cityTw, out string cityEn, out string cityEs, out string cityKo))
         {
             zh = cityZh;
             tw = cityTw;
             en = cityEn;
+            es = cityEs;
+            ko = cityKo;
         }
         if (own)
         {
@@ -404,10 +406,10 @@ public static class ScenarioEditing
             int r = Era.regions.Count + 1;
             region = "r" + r;
             while (Era.regions.Any(entry => entry.id == region)) region = "r" + ++r;
-            Era.regions.Add(new WorldMapRegion { id = region, zh = zh, tw = tw, en = en, title = WorldMapData.Pick(zh, tw, en), capital = id, culture = culture });
+            Era.regions.Add(new WorldMapRegion { id = region, zh = zh, tw = tw, en = en, es = es, ko = ko, title = WorldMapData.Pick(zh, tw, en), capital = id, culture = culture });
             if (Core(core) is WorldMapCore keep) (keep.regions ??= new List<string>()).Add(region);
         }
-        Era.cities.Add(new WorldMapCity { id = id, zh = zh, tw = tw, en = en, lon = lon, lat = lat, region = region, rank = 2 });
+        Era.cities.Add(new WorldMapCity { id = id, zh = zh, tw = tw, en = en, es = es, ko = ko, lon = lon, lat = lat, region = region, rank = 2 });
         if (!string.IsNullOrEmpty(species)) (Era.species ??= new Dictionary<string, string>())[id] = species;
         Changed();
         return id;
@@ -493,6 +495,8 @@ public static class ScenarioEditing
         EnsureOwnWorld();
         WorldMapCity city = City(id);
         city.zh = city.tw = city.en = name.Trim();
+        // 起名时拼的西语、韩语写法跟着作废(没写的西语用英文、韩语用繁体)
+        city.es = city.ko = null;
         city.alt?.Clear();
         Changed();
     }
@@ -1176,6 +1180,7 @@ public static class ScenarioEditing
         EnsureOwnWorld();
         WorldMapRegion region = Region(id);
         region.zh = region.tw = region.en = name.Trim();
+        region.es = region.ko = null;
         Changed();
     }
 

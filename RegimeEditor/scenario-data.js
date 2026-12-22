@@ -299,24 +299,28 @@
     return count;
   }
 
-  // ---------- 起名(同 ScenarioNaming：按文化的城名规则拼词库，三种写法一起拼；起不出来返回 null) ----------
+  // ---------- 起名(同 ScenarioNaming：按文化的城名规则拼词库，五种写法一起拼；起不出来返回 null) ----------
   function composeName(culture) {
     const rule = S.naming?.[culture];
     if (!rule) return null;
-    let zh = "", en = "", tw = "";
+    let zh = "", en = "", tw = "", es = "", ko = "";
     for (let i = 0; i < rule.rule.length; i++) {
       const token = rule.rule[i];
-      if (token === "space") { en += " "; continue; }
+      if (token === "space") { en += " "; es += " "; continue; }
       if (token === "coin_flip" || !rule.groups[token]) continue;
       // 后面跟着 coin_flip 的这一组只有一半机会用上
       if (rule.rule[i + 1] === "coin_flip" && Math.random() < 0.5) continue;
       const words = rule.groups[token];
       if (words.length === 0) continue;
       const word = words[Math.floor(Math.random() * words.length)];
-      zh += word[0]; en += word[1]; tw += word[2];
+      zh += word[0]; en += word[1]; tw += word[2]; es += word[3] ?? word[1]; ko += word[4] ?? word[2];
     }
-    return zh.length > 0 ? { zh, en, tw } : null;
+    return zh.length > 0 ? { zh, en, tw, es, ko } : null;
   }
+
+  // 城、地区存的写法：西语和英文一样、韩语和繁体一样的不写(游戏里没写的西语用英文、韩语用繁体)
+  const storedName = name => Object.assign({ zh: name.zh, tw: name.tw, en: name.en },
+    name.es && name.es !== name.en ? { es: name.es } : {}, name.ko && name.ko !== name.tw ? { ko: name.ko } : {});
 
   function freshName(culture, taken, shape = name => name) {
     for (let attempt = 0; attempt < 24; attempt++) {
@@ -393,9 +397,9 @@
       || { zh: plain, en: plain, tw: plain };
     if (own) {
       regionId = freshId("r", S.era.regions, S.era.regions.length + 1);
-      S.era.regions.push({ id: regionId, zh: name.zh, tw: name.tw, en: name.en, t: name.zh, cap: id, c: culture });
+      S.era.regions.push({ id: regionId, ...storedName(name), t: name.zh, cap: id, c: culture });
     }
-    S.era.cities.push({ id, zh: name.zh, tw: name.tw, en: name.en, x: round(lon, 3), y: round(lat, 3), r: regionId, k: 2 });
+    S.era.cities.push({ id, ...storedName(name), x: round(lon, 3), y: round(lat, 3), r: regionId, k: 2 });
     changed();
     return id;
   }
@@ -412,11 +416,14 @@
     changed();
   }
 
-  // 改名：简体照写；繁体、英文原来和简体同名(或没写)的跟着改，另有写法的留着。城改名连旧称一并清掉(不然按年份还取旧称)
+  // 改名：简体照写；繁体、英文原来和简体同名(或没写)的跟着改，另有写法的留着；起名时拼的西语、韩语写法作废(没写的用英文、繁体)。
+  // 城改名连旧称一并清掉(不然按年份还取旧称)
   function applyName(item, name) {
     const old = item.zh || "";
     item.zh = name;
     for (const key of ["tw", "en"]) if (!item[key] || item[key] === old) item[key] = name;
+    delete item.es;
+    delete item.ko;
   }
 
   function renameCity(id, name) {
@@ -1074,7 +1081,7 @@
     before();
     // 按最近的城所在地区的文化起名；附近没城用第一个地区的文化
     const culture = regions().find(item => item.id === (nearest(lon, lat, null)?.r ?? regions()[0]?.id))?.c;
-    const name = freshName(culture, named => S.era.passes.some(pass => pass.name === named), named => `${named.zh}关|${named.en} Pass|${named.tw}關`)
+    const name = freshName(culture, named => S.era.passes.some(pass => pass.name === named), named => `${named.zh}关|${named.en} Pass|${named.tw}關|Paso de ${named.es}|${named.ko}관`)
       || "关" + (S.era.passes.length + 1);
     S.era.passes.push({ name, at: [round(lon, 2), round(lat, 2)] });
     changed();
