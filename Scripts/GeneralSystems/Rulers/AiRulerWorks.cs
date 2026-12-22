@@ -364,7 +364,7 @@ public static class AiRulerWorks
                            PersonView holder = item.office.GetHolder();
                            return AiRulerBrief.Say("office", "O" + item.slot, OfficeName(item.office), holder.Alive ? holder.Name : AiRulerBrief.Say("office_vacant"));
                        })) + "；" +
-                       List("officials", Officials(seat, court).Select(person => AiRulerBrief.Say("official", "P" + person.Id, person.Name, person.Age)));
+                       List("officials", Officials(seat, court).Select(person => AiRulerBrief.Say("official", "P" + person.Id, person.Name, person.Age, AiRulerBrief.SexOf(person))));
         }
         return "";
     }

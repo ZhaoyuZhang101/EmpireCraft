@@ -389,6 +389,8 @@ public class OfficeObject
         // 后宫以外的官职不任用妃嫔与在位君主的配偶；君主之位(本国的君主官职)不受影响
         if (leader_select_method != LeaderSelectMethod.Harem && !(meta_object is Kingdom ruled && ruled.GetOffice() == this) &&
             actor.IsHaremOrConsort()) return false;
+        // 后宫只收与君主异性、没有别的配偶的(见 OfficeSelector.HaremAccepts)
+        if (leader_select_method == LeaderSelectMethod.Harem && !OfficeSelector.HaremAccepts(this, PersonView.Of(actor))) return false;
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(actor) ||
             EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(meta_object)) return false;
         return true;
@@ -425,7 +427,7 @@ public class OfficeObject
             return !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(meta_object);
         }
         if (!person.Adult || !person.CanServeOffice(GetOfficeKingdom(null) ?? person.Kingdom)) return false;
-        if (leader_select_method != LeaderSelectMethod.Harem && IsConsort(person.Identity)) return false;
+        if (leader_select_method == LeaderSelectMethod.Harem ? !OfficeSelector.HaremAccepts(this, person) : IsConsort(person.Identity)) return false;
         return !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(meta_object);
     }
 

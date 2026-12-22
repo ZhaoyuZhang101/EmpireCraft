@@ -61,9 +61,9 @@ public static class AiRulerHands
         return id >= 0L ? SpecificClanManager.Get(id) : null;
     }
 
-    // 族里一位适龄、未婚、不同宗、非近亲的女子(没有实体的，按族谱纳，不落成)
+    // 族里一位适龄、未婚、不同宗、非近亲、与君主异性的(没有实体的，按族谱纳，不落成)
     private static PersonalClanIdentity Bride(SpecificClan clan, PersonalClanIdentity lord) =>
-        clan?.LivingPeople.FirstOrDefault(person => person != null && KinRoster.Virtual(person) && person.sex == ActorSex.Female && person.age >= KinRoster.AdultAge &&
+        clan?.LivingPeople.FirstOrDefault(person => person != null && KinRoster.Virtual(person) && person.sex == HelperFunc.OfficeSelector.ConsortSex(lord.sex) && person.age >= KinRoster.AdultAge &&
                                                     person.age <= Set.bride_age && !person.is_concubine && !person.hasLover() &&
                                                     !SpecificClanManager.SameLineage(person._specificClan, lord._specificClan) && !KinshipRules.AreCloseKin(lord, person) &&
                                                     person.IsFreeToMarry(lord.id));
@@ -120,7 +120,7 @@ public static class AiRulerHands
             }
             case "consort":
             {
-                if (!ruler.Male || !ruler.Adult) return "ai_ruler_why_consort";
+                if (!ruler.Adult) return "ai_ruler_why_consort";
                 if (!HelperFunc.OfficeSelector.HaremAllowed) return "ai_ruler_why_law";
                 if (Consorts(ruler.Identity) >= Set.consorts_most) return "ai_ruler_why_harem_full";
                 if (!asked) return Clans(self).Any(clan => Bride(clan, ruler.Identity) != null) ? null : "ai_ruler_why_bride";
@@ -226,17 +226,8 @@ public static class AiRulerHands
                 SpecificClan clan = ClanOf(deed.value);
                 PersonalClanIdentity lord = ruler.Identity, consort = Bride(clan, lord);
                 if (consort == null) return "ai_ruler_why_bride";
-                // 按族谱纳妾(同 OfficeSelector.VirtualConsort)：妾的配偶记君主，君主的妾室名单记她
-                consort.lover = (lord.specific_clan_id, lord.id);
-                consort.is_main = false;
-                consort.is_concubine = true;
-                lord.is_main = true;
-                lord.concubines ??= new List<(long specific_clan, long identity)>();
-                if (!lord.concubines.Contains((consort.specific_clan_id, consort.id))) lord.concubines.Add((consort.specific_clan_id, consort.id));
                 PersonView bride = PersonView.Of(consort);
-                ruler.Body?.RecordAddLoverTime();
-                ruler.Note(string.Format(LM.Get("personal_history_took_concubine"), bride.Name), "personal_history_took_concubine", -1L, consort.id);
-                bride.Note(string.Format(LM.Get("personal_history_became_concubine"), ruler.Name), "personal_history_became_concubine", ruler.Id, lord.id);
+                HelperFunc.OfficeSelector.TakeConsort(ruler, bride);
                 if (ruler.City != null) bride.MoveTo(ruler.City);
                 deed.target = bride.Name;
                 deed.gain = AiRulerBrief.Plain(GentrySystem.JunWang(clan));
@@ -367,11 +358,11 @@ public static class AiRulerHands
         List<PersonView> court = Court(self).Take(most).ToList();
         if (court.Count > 0)
             yield return AiRulerBrief.Say("people_court", string.Join(LM.Get("list_separator"), court.Select(person =>
-                AiRulerBrief.Say("person", person.Id, person.Name, AiRulerBrief.Plain(AudienceGuest.PostOf(person)), person.Age))));
+                AiRulerBrief.Say("person", person.Id, person.Name, AiRulerBrief.Plain(AudienceGuest.PostOf(person)), person.Age, AiRulerBrief.SexOf(person)))));
         List<PersonView> kin = Kin(self).Take(most).ToList();
         if (kin.Count > 0)
             yield return AiRulerBrief.Say("people_kin", string.Join(LM.Get("list_separator"), kin.Select(person =>
-                AiRulerBrief.Say("person", person.Id, person.Name, person.InOffice ? AiRulerBrief.Plain(AudienceGuest.PostOf(person)) : AiRulerBrief.Say("person_idle"), person.Age))));
+                AiRulerBrief.Say("person", person.Id, person.Name, person.InOffice ? AiRulerBrief.Plain(AudienceGuest.PostOf(person)) : AiRulerBrief.Say("person_idle"), person.Age, AiRulerBrief.SexOf(person)))));
     }
 }
 #endif

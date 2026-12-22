@@ -31,7 +31,7 @@ public static class AiRulerMind
         seat.self_warlike = warlike > 0;
         string words = string.Join(NeoModLoader.General.LM.Get("list_separator"), traits.Where(Set.traits.ContainsKey).Select(trait => Set.traits[trait]).Distinct().Take(6));
         string age = ruler.Age < 25 ? Say("young") : ruler.Age < 55 ? Say("prime") : Say("old");
-        return Say("mind_self", ruler.Name, ruler.Age, age, words.Length == 0 ? Say("trait_none") : words);
+        return Say("mind_self", ruler.Name, ruler.Age, age, words.Length == 0 ? Say("trait_none") : words, AiRulerBrief.SexOf(ruler));
     }
 
     // ───────── 每月 ─────────

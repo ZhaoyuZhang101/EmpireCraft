@@ -213,6 +213,9 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
                 }
                 if (emperor.Alive)
                 {
+                    // 不是当今皇帝后妃的(先帝的后妃、男女不合的)先出缺，下面就给他另选
+                    GeneralSystems.PersonView sitting = value.GetHolder();
+                    if (sitting.Exists && !OfficeSelector.BelongsInHarem(sitting, emperor)) value.RemoveActor();
                     Actor emperorBody = emperor.Body;
                     if (value.officeType == 13)
                     {
@@ -229,7 +232,7 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
                         int onTime = value.GetOnTime();
                         // 纯数据的妃嫔(纯净地图)按族谱的岁数
                         GeneralSystems.PersonView data = actor == null ? value.GetHolder() : default;
-                        if (onTime < 0 || (actor != null && actor.age > 35) || (data.Virtual && data.Age > 35))
+                        if (onTime < 0 || (actor != null && actor.age > OfficeSelector.ConsortSeatAge) || (data.Virtual && data.Age > OfficeSelector.ConsortSeatAge))
                         {
                             value.Select(coreKingdom);
                         }

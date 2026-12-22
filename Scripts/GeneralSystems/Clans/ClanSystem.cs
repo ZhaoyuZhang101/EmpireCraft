@@ -1207,7 +1207,7 @@ public static class SpecificClanManager
         }
     }
     // 读档修复配偶记录(以前嫁娶时会覆盖对方原有的配偶，留下双方对不上的记录)，返回修正的条数：
-    //   · 妾室名单里，记录的丈夫不是此人的，移出名单；
+    //   · 妾室名单里，记录的丈夫不是此人的、与此人同性的(旧档误纳)，移出名单；
     //   · 妾：丈夫的妾室名单里没有她——其实是正妻就改正标记，否则清掉这条失效记录；
     //   · 正妻/正夫：双方互指则无误；对方没有配偶就补上回指；对方与第三人互指，说明这边是被覆盖的旧记录，清掉；
     //     对方指向的第三人没有回指，说明对方的记录失效，改为与这边互指。
@@ -1222,7 +1222,7 @@ public static class SpecificClanManager
             fixes += husband.concubines.RemoveAll(entry =>
             {
                 PersonalClanIdentity concubine = getPerson(entry.identity);
-                return concubine == null || concubine.id == husband.id || concubine.lover.identity != husband.id;
+                return concubine == null || concubine.id == husband.id || concubine.sex == husband.sex || concubine.lover.identity != husband.id;
             });
         }
         foreach (PersonalClanIdentity person in people)
@@ -1928,6 +1928,8 @@ public class PersonalClanIdentity
         actor.CheckSpecificClan(false);
         PersonalClanIdentity lpci = actor.GetPersonalIdentity();
         if (lpci == null || lpci.id == id) return;
+        // 妾室须是异性
+        if (isCus && lpci.sex == sex) return;
         // 对方已有在世的配偶、或已是别人的妾：不能再嫁娶(以前直接覆盖对方的配偶记录，
         // 原配偶那边还指着他，于是双方的配偶名字对不上)。丧偶的可以再婚
         if (!lpci.IsFreeToMarry(id)) return;

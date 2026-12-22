@@ -203,7 +203,7 @@ public partial class ChangeUnitWindow
             line += 30f;
         }
         if (person.City is { } home && line + 28f < card.H - 44f) card.Line(0f, line, card.W, "city", home.GetCityName(), null);
-        bool allowed = person.Body != null ? CanServe(person.Body) : _office.Accepts(person);
+        bool allowed = Allowed(person);
         card.Button(LM.Get("clanw_pick_appoint"), 0f, card.H - 38f, card.W, 38f, () => Appoint(person), enabled: allowed, title: _office.GetName(), body: person.Name, size: 18f);
     }
 }

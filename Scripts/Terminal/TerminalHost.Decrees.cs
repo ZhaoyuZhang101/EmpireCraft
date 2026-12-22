@@ -1045,6 +1045,7 @@ public static partial class TerminalHost
                 // 按人任官：有实体的照 SetActor，没有实体的只任不要实体的官位(中枢、后宫都是)，官身记进扩展数据
                 PersonView person = FactionPeople.Of(order.Target);
                 if (!Serving(person) || !all[slot].Accepts(person)) return LM.Get("terminal_fail_office");
+                if (all[slot].IsHarem() && !HelperFunc.OfficeSelector.EnterHarem(all[slot], person)) return LM.Get("terminal_fail_office");
                 all[slot].SetPerson(person);
                 return all[slot].actor_id == person.Id ? null : LM.Get("terminal_fail_office");
             }

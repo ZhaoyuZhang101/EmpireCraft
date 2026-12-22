@@ -19,7 +19,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 
 // 任命官员(参考稿 c08)：左栏是这个官位与现任，下面按合适 / 本派 / 同族 / 白身 / 虚拟挑；页首搜人与全部 / 在官 / 待选；
 // 一排权能点哪项就按哪项排；候选一人一行(派、四项权能、合适条)，点了右边出详情，「任命」在最底下。
-// 不搜的时候只列贡士、进士，搜了放宽到全国能出任的人(见 Collect)。默认页是「登阶」场景(见 .Scene)，这里的名册是第二种看法
+// 不搜的时候只列贡士、进士，搜了放宽到全国能出任的人(见 Collect)；后宫官位列后妃与适龄未婚的。默认页是「登阶」场景(见 .Scene)，这里的名册是第二种看法
 public partial class ChangeUnitWindow : ShellWindow<ChangeUnitWindow>, IShellRealm
 {
     private enum Group { Fit, Party, Kin, Plain, Virtual }
@@ -70,7 +70,12 @@ public partial class ChangeUnitWindow : ShellWindow<ChangeUnitWindow>, IShellRea
     private void Collect()
     {
         var found = new List<PersonView>();
-        if (_office != null)
+        if (_office.IsHarem())
+            // 后宫列后妃与适龄未婚的，不看科名
+            found.AddRange(OfficeSelector.HaremCandidates(_office, _empire, DataShown, person => _search.Length == 0 || person.Name.NameHas(_search) ||
+                (person.Identity?._specificClan?.GetDisplayName()).NameHas(_search) || (person.City?.GetCityName()).NameHas(_search) ||
+                int.TryParse(_search, out int most) && most >= person.Age));
+        else if (_office != null)
         {
             foreach (Kingdom kingdom in Realms())
                 foreach (Actor actor in kingdom.units)
@@ -96,6 +101,9 @@ public partial class ChangeUnitWindow : ShellWindow<ChangeUnitWindow>, IShellRea
         if (_empire == null && power == OfficerPowerType.审核) return person.Stat("intelligence");
         return OfficePeople.CalcPower(person, power, _empire).addition.TryGetValue(power, out int value) ? value : 0;
     }
+
+    private bool Allowed(PersonView person) => _office.IsHarem() ? OfficeSelector.MayEnterHarem(_office, person)
+        : person.Body != null ? CanServe(person.Body) : _office.Accepts(person);
 
     private bool CanServe(Actor actor) => actor.CanServeOffice(_empire?.CoreKingdom ?? _realm ?? actor.kingdom);
 
@@ -365,7 +373,7 @@ public partial class ChangeUnitWindow : ShellWindow<ChangeUnitWindow>, IShellRea
             at += 30f;
         }
 
-        bool allowed = person.Body != null ? CanServe(person.Body) : _office.Accepts(person);
+        bool allowed = Allowed(person);
         card.Button(LM.Get("clanw_pick_appoint"), 0f, card.H - 108f, card.W, 36f, () => Appoint(person), enabled: allowed, title: _office.GetName(), body: person.Name, size: 18f);
         card.Button(LM.Get("court_page_view"), 0f, card.H - 66f, card.W, 30f, () => ShellPeople.Open(person), quiet: true, size: 15f);
         card.Button(LM.Get("scheme_page"), 0f, card.H - 30f, card.W, 30f, () => PeopleKit.Scheme(person), quiet: true, enabled: PeopleKit.CanScheme(person), size: 15f);
@@ -375,6 +383,8 @@ public partial class ChangeUnitWindow : ShellWindow<ChangeUnitWindow>, IShellRea
     private void Appoint(PersonView person)
     {
         if (_office == null) return;
+        // 后宫：先立后、纳妃，再给位号
+        if (_office.IsHarem() && !OfficeSelector.EnterHarem(_office, person)) return;
         if (person.Body != null)
         {
             if (person.Body.isRekt() || !CanServe(person.Body)) return;

@@ -21,6 +21,9 @@ public static class AiRulerBrief
     public static string Say(string key, params object[] args) =>
         Rules.say.TryGetValue(key, out string line) ? string.Format(line, args) : string.Join(" ", args);
 
+    // 男女(以前国情里从不写，AI 不知道自己这位君主是男是女)
+    public static string SexOf(PersonView person) => Say(person.Male ? "male" : "female");
+
     internal static string Plain(string text) => Regex.Replace(text ?? "", "<[^>]*>", "").Replace('\n', ' ').Trim();
 
     public static int Heart(Kingdom realm) => 100 - Mathf.RoundToInt(PopularGrievance.Index(realm));
@@ -49,7 +52,7 @@ public static class AiRulerBrief
         bool war = AiRulerWar.Footing(self), brief = AiRulerWar.Short(self, why);
         bool Listed(AiRulerAct act) => !brief || wartime.acts.Contains(act.id);
         PersonView ruler = self.RulerPerson();
-        var who = new List<string> { Say("self_id", Plain(self.GetKingdomFullName()), Plain(DiplomacyLedger.Standing(self)), ruler.Alive ? ruler.Name : "—") };
+        var who = new List<string> { Say("self_id", Plain(self.GetKingdomFullName()), Plain(DiplomacyLedger.Standing(self)), ruler.Alive ? ruler.Name : "—", ruler.Alive ? SexOf(ruler) : "—") };
         if (seat.strategy.Length > 0) who.Add(Say("strategy", seat.strategy_era, seat.strategy));
         Section("self", who);
         // 前事按整段取(以前每回往后挪一条，开头回回不同)

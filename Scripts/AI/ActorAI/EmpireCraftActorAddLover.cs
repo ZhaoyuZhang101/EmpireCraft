@@ -28,6 +28,8 @@ public class EmpireCraftActorAddLover:GameAIActorBase
         if (culture==null) return BehResult.Continue;
         if (!culture.hasTrait("patriarchy")&&!culture.hasTrait("matriarchy")) return BehResult.Continue;
         var loverSex = culture.hasTrait("patriarchy") ? ActorSex.Female : ActorSex.Male;
+        // 父系只有男子纳妾，母系只有女子纳妾(以前不看本人，母系文化的男子会纳男妾，日后称帝带进后宫)
+        if (pActor.data.sex == loverSex) return BehResult.Continue;
         var identity = pActor.GetPersonalIdentity();
         if ( identity == null) return BehResult.Continue;
         if (pActor.age>70) return BehResult.Continue;

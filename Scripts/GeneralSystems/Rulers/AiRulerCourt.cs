@@ -165,7 +165,7 @@ public static class AiRulerCourt
         if (!seat.Holds("heir") || HeirWhy(self, -1L) != null) return new List<string>();
         long now = self.GetHeirPerson().Identity?.id ?? -1L;
         return Candidates(self).Select(person => AiRulerBrief.Say("heir", person.Name, "P" + person.Identity.id, person.Age,
-            Math.Round(LateImperialSystem.Ability(person)), person.Identity.id == now ? AiRulerBrief.Say("heir_now") : "")).ToList();
+            Math.Round(LateImperialSystem.Ability(person)), person.Identity.id == now ? AiRulerBrief.Say("heir_now") : "", AiRulerBrief.SexOf(person))).ToList();
     }
 }
 #endif
