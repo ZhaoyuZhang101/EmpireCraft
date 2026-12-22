@@ -46,7 +46,9 @@
   const CULTURE_NAMES = {
     Huaxia: "华夏", China: "现代中国", Youmu: "游牧", Japan: "日本", Roma: "罗马", Frankish: "法兰克", Germanic: "日耳曼", Viking: "维京",
     Slavonic: "斯拉夫", Arab: "阿拉伯", Persepolis: "波斯", India: "天竺", Egypt: "埃及", Manzhou: "女真", Xizang: "青藏",
-    Swahili: "斯瓦希里", Bantu: "班图", Zulu: "祖鲁", Aztec: "阿兹特克"
+    Swahili: "斯瓦希里", Bantu: "班图", Zulu: "祖鲁", Aztec: "阿兹特克",
+    Korea: "朝鲜", Viet: "越南", Ryukyu: "琉球", Hellenic: "希腊", Kosher: "犹太", Ojibwe: "奥吉布瓦", Aosong: "澳洲人",
+    Shanhai: "山海经", Western: "剑与魔法", ElfFancy: "精灵幻想", Emperor: "帝皇", Corporate: "企业"
   };
   const cultureLabel = key => key ? (CULTURE_NAMES[key] ? `${CULTURE_NAMES[key]} (${key})` : key) : "";
   const TOOLS = [
