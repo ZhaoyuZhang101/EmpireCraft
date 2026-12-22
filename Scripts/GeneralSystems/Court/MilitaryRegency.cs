@@ -16,10 +16,13 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 天皇、哈里发照旧在位，成为傀儡(见 Empire 的权臣：is_been_controlled)；将军、苏丹以权臣掌实权，朝议由他批
 //     (见 CourtSystem.Decider)，不走篡位那一套(权臣谋位只给律令制)；
 //   · 人选：不属皇族一系、领地最大的成员国君主(苏丹国、镇守府优先)，没有就取朝中最高的武官；
-//   · 承袭：死了由他家族里辈分最高的成年男子接任；家族绝了，另择一家；
-//   · 幕府会倒(用户 2026-10-21 选"幕府会倒、应仁之乱")：将军更替时正统 < FallLegitimacy 或朝政积弊六条平均 ≥ FallMalady，
-//     或将军被清君侧(FactionPurgeSystem)、天皇反杀(EmpirePartitionSystem)拉下马，不再由本家承袭，另择一家(原将军家一系除外，
-//     别家都不够格才仍由本家)；将军家换了一家，王朝积弊重新起算(DynasticCycleSystem.OnDynastyChanged)。以前将军家永不倒；
+//   · 承袭：死了由他家族里辈分最高的成年人接任(将军、关白只立男子，用户 2026-12-22 定)；本家无人可承，由同一世系的分支入继
+//     (如纪州入继宗家)，入继的人过继回本家、承本家之姓；整个世系都无人可承才另择一家(以前本家一无人就另择一家，分出去的支脉不算)；
+//   · 幕府会倒(用户 2026-10-21 选"幕府会倒、应仁之乱")，但只在出大事时换一家(用户 2026-12-22 选"只在出大事时换家")：
+//     将军被清君侧(FactionPurgeSystem)、天皇反杀(EmpirePartitionSystem)拉下马，另择一家(原将军家一系除外，别家都不够格才仍由本家)；
+//     应仁之乱争位得胜(Usurp)、朝廷被别家打下(JapanCourt)也换家。将军家换了一家，王朝积弊重新起算(DynasticCycleSystem.OnDynastyChanged)。
+//     以前将军更替时正统 < 40 或积弊平均 ≥ 60 也另择一家，平稳承袭就换了姓，不合史实(足利后期威信扫地，将军仍是足利家人当傀儡)；
+//     衰弱的将军家照旧世袭，乱子交给下面的应仁之乱；
 //   · 应仁之乱(同上)：将军更替时积弊平均 ≥ OninMalady 或正统 < OninLegitimacy，新将军家以外的藩各按
 //     OninBaseSplit + OninMaladySplit×积弊平均/100 的机会离心(见 Onin)；
 //     归大分裂冷却管(见 UpheavalGuard，用户 2026-10-21 选)：上次大分裂 15 年内、土崩瓦解收束期内、已有分裂进程时不判，
@@ -37,9 +40,6 @@ public static class MilitaryRegency
 {
     // Kampaku：日本的朝廷没有幕府时，天皇主祭祀、关白执政(用户 2026-12-16，见 JapanCourt)；在关白家承袭，不判倒幕、应仁之乱
     public const int None = 0, Shogun = 1, Sultan = 2, Kampaku = 3;
-    // 幕府会倒：正统低于它、或积弊平均不低于它，将军另择一家
-    private const int FallLegitimacy = 40;
-    private const float FallMalady = 60f;
     // 应仁之乱：门槛、每藩机会。正统门槛 60(用户 2026-10-21 选"幕府会倒、应仁之乱")→ 50(同日玩家反馈"帝国容易突然碎一地"，
     // 用户选回调：判定就在将军更替之后，60 落在幕府正统的正常区间，平常的将军更替也常中)
     private const int OninLegitimacy = 50;
@@ -47,6 +47,8 @@ public static class MilitaryRegency
     // 应仁之乱的起因(旧时诸藩当场举兵自立用；改走分裂进程后诸藩不再当场开战，键与译文留着)
     public const string OninReason = "rebellion_reason_onin";
     private const string NewHouseKey = "bakufu_new_house_history";
+    // 将军家一世系绝嗣、另择一家(不是被拉下马)
+    private const string HeirlessHouseKey = "bakufu_heirless_house_history";
     // 各帝国上次检查的时间(不存档)
     private static readonly Dictionary<long, double> LastCheck = new();
     private static object _world;
@@ -59,6 +61,21 @@ public static class MilitaryRegency
     public static bool UnderTenno(Empire empire) => KindOf(empire) is Shogun or Kampaku;
 
     public static Actor Regent(Empire empire) => Active(empire) ? empire.GetPowerfulMinister() : null;
+
+    // 在任的将军、关白、苏丹(族谱身份)：宗族分家不把他们分出去(见 ClanBranchSystem)。以前在任的将军也会"别子为祖"等分出一支，
+    // 人物的氏族当场变了，执政家却还记着原宗族，下一任从原宗族里挑，将军自己的儿子接不了班(用户 2026-12-22)
+    public static HashSet<long> SittingRegents()
+    {
+        var result = new HashSet<long>();
+        if (ModClass.EMPIRE_MANAGER == null) return result;
+        foreach (Empire empire in ModClass.EMPIRE_MANAGER)
+        {
+            if (empire?.data == null || empire.IsArchived() || !Active(empire)) continue;
+            PersonalClanIdentity identity = empire.GetPowerfulMinisterPerson().Identity;
+            if (identity != null) result.Add(identity.id);
+        }
+        return result;
+    }
 
     // 该不该有将军/苏丹：幕府政体，或施行了苏丹官僚的阿拉伯政体
     private static int Wanted(Empire empire)
@@ -226,8 +243,8 @@ public static class MilitaryRegency
         return true;
     }
 
-    // 承袭：家族里辈分最高的成年男子；家族绝了另择一家。
-    // 将军(幕府会倒，见文件头)：被拉下马(ousted)、或正统、积弊到了门槛，另择一家；别家都不够格才仍由本家。
+    // 承袭：家族里辈分最高的成年人(将军、关白只立男子)；本家无人可承由同一世系的分支入继，世系都绝了另择一家。
+    // 将军(幕府会倒，见文件头)：被拉下马(ousted)另择一家；别家都不够格才仍由本家。正统、积弊再低也照常承袭(用户 2026-12-22)。
     // departed：执政者本人的国离开了帝国——将军、苏丹都另择一家(原家一系除外)，当月不判应仁之乱、苏丹更替之乱
     private static void Succeed(Empire empire, bool ousted = false, bool departed = false)
     {
@@ -236,28 +253,22 @@ public static class MilitaryRegency
         // 换代前的积弊、正统(换了一家王朝积弊要重算，应仁之乱按换代前的看)
         float average = MaladySystem.Average(empire);
         int legitimacy = empire.Legitimacy;
-        bool fallen = clan != null && (departed || kind == Shogun && (ousted || legitimacy < FallLegitimacy || average >= FallMalady));
-        Actor heir = (fallen ? Pick(empire, kind, clan) : null) ?? clan?.AllAliveMembers?
-            .Where(actor => Eligible(empire, actor))
-            .OrderByDescending(actor => actor.isSexMale())
-            .ThenBy(actor => actor.GetPersonalIdentity()?.generation ?? int.MaxValue)
-            .ThenByDescending(actor => actor.getAge()).FirstOrDefault() ??
-            // 执政家的族人多是虚拟族人(纯净地图下)：照同样的先后落成一位，以前地图上没有就当绝了、另择一家开幕府
-            (clan == null ? null : KinRoster.RealizeFirst(clan.LivingPeople
-                .Where(person => person.age >= KinRoster.AdultAge && !person.is_concubine && KinRoster.Available(person) &&
-                                 KinRoster.KingdomOf(person)?.GetEmpire() == empire)
-                .OrderByDescending(person => person.sex == ActorSex.Male).ThenBy(person => person.generation)
-                .ThenByDescending(person => person.age), actor => Eligible(empire, actor), 2)) ??
-            Pick(empire, kind);
+        bool fallen = clan != null && (departed || kind == Shogun && ousted);
+        Actor heir = (fallen ? Pick(empire, kind, clan) : null) ?? HeirFromLineage(empire, clan) ?? Pick(empire, kind);
         if (heir == null)
         {
             empire.ResetPowerfulMinister();
             return;
         }
+        // 分支入继：过继回本家、改承本家之姓(如纪州入继宗家)，将军家与幕府名照旧。
+        // 日本的分支按封地另立苗字，不过继的话幕府名会跟着改成分支的苗字，看着像换了一家
+        if (clan != null && heir.GetSpecificClan() is SpecificClan from && from != clan && SpecificClanManager.SameLineage(from, clan))
+            AdoptIntoHouse(heir, clan);
         Install(empire, heir, kind);
-        // 将军家换了一家(家族绝了另择的也算)
+        // 将军家换了一家(世系绝了另择的也算；分支入继的仍是本家)
         bool newHouse = kind == Shogun && clan != null && !SpecificClanManager.SameLineage(heir.GetSpecificClan(), clan);
-        string key = newHouse && LM.Has(NewHouseKey) ? NewHouseKey : "military_regency_succession";
+        string key = !newHouse ? "military_regency_succession" : ousted ? NewHouseKey : HeirlessHouseKey;
+        if (!LM.Has(key)) key = "military_regency_succession";
         Record(empire, string.Format(LM.Get(key), heir.getName(), LM.Get(TitleKey(empire)), empire.GetEmpireName()));
         if (departed)
             LogService.LogInfo($"[EmpireCraft][武家执政] {empire.GetEmpireName()} 原{LM.Get(TitleKey(empire))}的国已离开帝国，按被拉下马另择一家，" +
@@ -274,11 +285,57 @@ public static class MilitaryRegency
             if (newHouse)
             {
                 DynasticCycleSystem.OnDynastyChanged(empire, false);
-                LogService.LogInfo($"[EmpireCraft][武家执政] {empire.GetEmpireName()} 将军家易主({(ousted ? "被拉下马" : "家道衰微或绝嗣")}，" +
+                LogService.LogInfo($"[EmpireCraft][武家执政] {empire.GetEmpireName()} 将军家易主({(ousted ? "被拉下马" : "一世系无人可承")}，" +
                                    $"积弊均{average:0}，正统{legitimacy})，{heir.getName()} 另开幕府，王朝积弊重新起算");
             }
         }
     }
+
+    // 执政家的承袭人：先本家，再同一世系的各支(始祖宗族在先，按分出先后)；都没有为空
+    private static Actor HeirFromLineage(Empire empire, SpecificClan clan)
+    {
+        if (clan == null) return null;
+        Actor heir = HeirFrom(empire, clan);
+        if (heir != null) return heir;
+        foreach (SpecificClan branch in SpecificClanManager.LineageClans(clan))
+        {
+            if (branch == null || branch == clan) continue;
+            heir = HeirFrom(empire, branch);
+            if (heir != null) return heir;
+        }
+        return null;
+    }
+
+    // 一个宗族里的承袭人：地图上的族人先，男子、辈分高、年长的在前；
+    // 族人多是虚拟族人(纯净地图下)：照同样的先后落成一位，以前地图上没有就当绝了、另择一家开幕府
+    private static Actor HeirFrom(Empire empire, SpecificClan clan)
+    {
+        bool maleOnly = MaleOnly(empire);
+        return clan.AllAliveMembers?
+                   .Where(actor => Eligible(empire, actor))
+                   .OrderByDescending(actor => actor.isSexMale())
+                   .ThenBy(actor => actor.GetPersonalIdentity()?.generation ?? int.MaxValue)
+                   .ThenByDescending(actor => actor.getAge()).FirstOrDefault() ??
+               KinRoster.RealizeFirst(clan.LivingPeople
+                   .Where(person => person.age >= KinRoster.AdultAge && !person.is_concubine && KinRoster.Available(person) &&
+                                    (!maleOnly || person.sex == ActorSex.Male) && KinRoster.KingdomOf(person)?.GetEmpire() == empire)
+                   .OrderByDescending(person => person.sex == ActorSex.Male).ThenBy(person => person.generation)
+                   .ThenByDescending(person => person.age), actor => Eligible(empire, actor), 2);
+    }
+
+    // 入继的人挪进本家宗族、随本家的姓(只挪他本人，族谱身份不变)
+    private static void AdoptIntoHouse(Actor heir, SpecificClan house)
+    {
+        PersonalClanIdentity identity = heir.GetPersonalIdentity();
+        if (identity == null) return;
+        string branch = identity._specificClan?.GetDisplayName();
+        SpecificClanManager.MoveToClan(identity, house);
+        SurnameInheritanceSystem.EnforceClanSurname(identity);
+        LogService.LogInfo($"[EmpireCraft][武家执政] {heir.getName()} 自{branch}入继{house.GetDisplayName()}");
+    }
+
+    // 将军、关白只立男子(史上无女将军、女关白)；苏丹照旧。还没立的按该立哪种看
+    private static bool MaleOnly(Empire empire) => (Active(empire) ? KindOf(empire) : Wanted(empire)) is Shogun or Kampaku;
 
     // 应仁之乱(见文件头)：新将军的藩与同族、天领、羁縻不反；开国雄主、开国气象里不发生(RebellionSystem.CanAttempt)
     private static void Onin(Empire empire, Actor shogun, float average, int legitimacy)
@@ -378,7 +435,7 @@ public static class MilitaryRegency
 
     private static bool Eligible(Empire empire, Actor actor) =>
         actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() && !(actor.IsEmperorPerson() && actor.kingdom == empire.CoreKingdom) &&
-        actor.kingdom?.GetEmpire() == empire &&
+        actor.kingdom?.GetEmpire() == empire && (actor.isSexMale() || !MaleOnly(empire)) &&
         !SpecificClanManager.SameLineage(actor.GetSpecificClan(), empire.EmpireSpecificClan);
 
     // 人选：不属皇族一系、领地最大的成员国君主(苏丹国、镇守府优先)；没有就取朝中最高的武官。
@@ -387,7 +444,7 @@ public static class MilitaryRegency
     private static bool Eligible(Empire empire, PersonView person)
     {
         if (person.Body != null) return Eligible(empire, person.Body);
-        if (!person.Alive || !person.Adult) return false;
+        if (!person.Alive || !person.Adult || person.Sex != ActorSex.Male && MaleOnly(empire)) return false;
         Kingdom realm = KingdomRulers.RealmOf(person) ?? person.Kingdom;
         return realm != null && realm != empire.CoreKingdom && realm.GetEmpire() == empire &&
                !SpecificClanManager.SameLineage(RulerPersonText.ClanOf(person), empire.EmpireSpecificClan);

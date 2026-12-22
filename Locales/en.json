@@ -3546,6 +3546,7 @@
   "military_regency_succession": "{0} inherits the office of {1} and holds the reins of {2}",
   "rebellion_reason_onin": "Domains break away during a shogunal succession",
   "bakufu_new_house_history": "The shogunal house of {2} has fallen; {0} takes its place as {1} and opens a new shogunate",
+  "bakufu_heirless_house_history": "The shogunal line of {2} has died out; {0} succeeds as {1} and opens a new shogunate",
   "bakufu_onin_history": "As {1} succeeds as {2} of {0}, the domains defy him: {3} of them rise in arms and the realm falls into civil war",
   "schism_warning_onin": "{1} succeeds as {2} of {0}, but {4} domains, among them {3}, refuse him and the capital grows uneasy",
   "schism_resolved_onin": "Calm returns to {0}; the {3} defiant domains obey {2} {1} again",

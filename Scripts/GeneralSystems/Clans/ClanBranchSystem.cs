@@ -17,7 +17,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //      → 以所居之城为郡望另立一支(如清河崔氏、博陵崔氏同出一姓而各为一宗)；
 //   3. 五服已尽(mourning)：某一房与宗子一系的共同祖先已在五代以上("小宗五世则迁")
 //      → 这一房(房祖的全部在世后裔)另立一支，以房祖为号。
-// 共同约束：宗子(原版氏族的族长)永远留在原宗族；分出后原宗族须保留足够的在世族人；同一宗族两次
+// 共同约束：宗子(原版氏族的族长)永远留在原宗族；在任的将军、关白、苏丹不分出去(见 MilitaryRegency.SittingRegents)；
+// 分出后原宗族须保留足够的在世族人；同一宗族两次
 // 分家之间有冷却(别子为祖不等冷却，受封一位分一支)。分支记下 parent_clan_id，与原宗族同属一个世系——宗室身份、帝系继承这些
 // "是不是同一家"的判断都按世系算(见 SpecificClanManager.SameLineage)，分出去的王子仍是宗室。
 // 虚拟族人(无小人、纯净地图模式下绝大多数宗亲)也算(用户 2026-10-22 见皇族几代不分支)：按族谱记的所在城、年纪算；
@@ -74,17 +75,20 @@ public static class ClanBranchSystem
         PersonalClanIdentity chief = GetChief(clan, living);
         if (chief == null) return;
 
+        // 在任的将军、关白、苏丹不分出去(见 MilitaryRegency.SittingRegents)：分出的一支里有他就不分
+        HashSet<long> sitting = MilitaryRegency.SittingRegents();
         // 别子为祖不等冷却：受封一位分出一支(一年至多一支)
-        if (TryEnfeoffBranch(clan, living, chief)) return;
+        if (TryEnfeoffBranch(clan, living, chief, sitting)) return;
         if (clan.last_branch_timestamp >= 0d && Date.getYearsSince(clan.last_branch_timestamp) < BranchCooldownYears)
             return;
-        if (TryMigrationBranch(clan, living, chief)) return;
-        TryMourningBranch(clan, living, chief);
+        if (TryMigrationBranch(clan, living, chief, sitting)) return;
+        TryMourningBranch(clan, living, chief, sitting);
     }
 
     #region 别子为祖
 
-    private static bool TryEnfeoffBranch(SpecificClan clan, List<PersonalClanIdentity> living, PersonalClanIdentity chiefIdentity)
+    private static bool TryEnfeoffBranch(SpecificClan clan, List<PersonalClanIdentity> living, PersonalClanIdentity chiefIdentity,
+        HashSet<long> sitting)
     {
         // 宗子本人得是一国之君，"别子"才有意义：宗子自己的国家之外受封为君的族人、受封为王的成年宗室，各另立一支
         // 宗子按人认：纯数据君主(国官职任上者，见 KingdomRulers)没有实体也算
@@ -110,7 +114,7 @@ public static class ClanBranchSystem
                           (actor == null || actor.kingdom?.GetHeir() != actor);
             if (!ruler && !prince) continue;
             List<PersonalClanIdentity> members = CollectDescendants(clan, identity, living);
-            if (living.Count - members.Count < MinRemainingForEnfeoff) continue;
+            if (living.Count - members.Count < MinRemainingForEnfeoff || HoldsRegent(members, sitting)) continue;
             SpecificClan branch;
             if (ruler)
             {
@@ -152,7 +156,8 @@ public static class ClanBranchSystem
             clan.city_settle_since.Remove(cityId);
     }
 
-    private static bool TryMigrationBranch(SpecificClan clan, List<PersonalClanIdentity> living, PersonalClanIdentity chief)
+    private static bool TryMigrationBranch(SpecificClan clan, List<PersonalClanIdentity> living, PersonalClanIdentity chief,
+        HashSet<long> sitting)
     {
         City ancestral = clan.GetAncestralCity();
         if (ancestral == null) return false;
@@ -170,7 +175,7 @@ public static class ClanBranchSystem
             List<PersonalClanIdentity> settlers = group.Where(identity => identity.is_main).ToList();
             if (settlers.Count < MinMigrationBranchSize) continue;
             List<PersonalClanIdentity> members = WithSpouses(clan, settlers, living);
-            if (living.Count - members.Count < MinRemainingMembers) continue;
+            if (living.Count - members.Count < MinRemainingMembers || HoldsRegent(members, sitting)) continue;
             // 开基祖：这一支里辈分最高、年纪最大的人
             PersonalClanIdentity founder = settlers.OrderBy(identity => identity.generation)
                 .ThenByDescending(identity => identity.age).First();
@@ -190,7 +195,7 @@ public static class ClanBranchSystem
     #region 五服已尽
 
     private static bool TryMourningBranch(SpecificClan clan, List<PersonalClanIdentity> living,
-        PersonalClanIdentity chief)
+        PersonalClanIdentity chief, HashSet<long> sitting)
     {
         // 宗子一系：宗子和他的直系祖先，记下各自离宗子几代
         var mainLine = new Dictionary<long, int>();
@@ -223,7 +228,7 @@ public static class ClanBranchSystem
         {
             List<PersonalClanIdentity> members = CollectDescendants(clan, houseFounder, living);
             if (members.Count(identity => identity.is_main) < MinMourningBranchSize) continue;
-            if (members.Any(identity => identity.id == chief.id)) continue;
+            if (members.Any(identity => identity.id == chief.id) || HoldsRegent(members, sitting)) continue;
             if (living.Count - members.Count < MinRemainingMembers) continue;
             // 房祖可能早已过世：分支的创始人记房祖，原版氏族交给这一房辈分最高的在世者
             PersonalClanIdentity eldest = members.Where(identity => identity.is_main)
@@ -241,6 +246,10 @@ public static class ClanBranchSystem
         }
         return false;
     }
+
+    // 要分出去的这些人里有在任的将军、关白、苏丹
+    private static bool HoldsRegent(List<PersonalClanIdentity> members, HashSet<long> sitting) =>
+        sitting.Count > 0 && members.Any(identity => sitting.Contains(identity.id));
 
     // 顺着宗族的血脉往上走：优先留在本宗族里、作为主方(is_main)的那一位父母
     private static PersonalClanIdentity GetLineParent(PersonalClanIdentity identity)
