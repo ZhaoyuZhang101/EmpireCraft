@@ -21,7 +21,9 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     受封的是在中枢的那位族人，他这一房从此为宗子；
 //   · 承袭随宗子走(见 GentrySystem.House)，降等见 GentryHouseRules.Inherit；降尽、全族无人，爵除，名额空出来另封；
 //   · 绍封：因绝嗣除爵的旧家，百年之内朝廷偶尔访得远支续封，降一等；
-//   · 夺爵：宗子犯重罪夺去世爵，轻罪降一等(见 OnSentenced)；授爵的帝国亡了，前朝之爵作废。
+//   · 夺爵：宗子犯重罪夺去世爵，轻罪降一等(见 OnSentenced)；
+//   · 易代降封：授爵的那一朝亡了，郡望如今所在的新朝照用旧族，前朝之爵降一等改封(见 Regrant)；新朝封不了爵、异族入主、
+//     本家就是新朝皇族、降过伯爵的，才随故国而废。
 public static partial class GentrySystem
 {
     private const float GrantChance = 0.35f, FoundingGrantChance = 0.8f, RestoreChance = 0.04f;
@@ -82,13 +84,44 @@ public static partial class GentrySystem
         if (peerage.empire_id < 0 && peerage.kingdom_id >= 0)
         {
             Kingdom crown = PeerageKingdom(clan);
-            if (crown?.data == null || crown.isRekt()) EndPeerage(clan, "dynasty");
+            if (crown?.data == null || crown.isRekt())
+            {
+                if (!Regrant(clan)) EndPeerage(clan, "dynasty");
+            }
             // 授爵的王国称了帝：转记到帝国名下
             else if (crown.IsEmpire() && crown.GetEmpire() is { data: not null } risen) peerage.empire_id = risen.data.id;
             return true;
         }
         Empire empire = PeerageEmpire(clan);
-        if (empire?.data == null || empire.isRekt() || empire.IsArchived()) EndPeerage(clan, "dynasty");
+        if ((empire?.data == null || empire.isRekt() || empire.IsArchived()) && !Regrant(clan)) EndPeerage(clan, "dynasty");
+        return true;
+    }
+
+    // 易代降封(用户 2026-12-22 "改朝换代世家照用")：授爵的那一朝亡了，郡望如今所在的一朝改封，降一等(两个等次)，
+    // 世袭罔替不再算。史上宋受晋禅，王导、谢安诸家之后降封县公、县侯，奉其宗祀。返回 false = 改封不成，随故国而废
+    private static bool Regrant(SpecificClan clan)
+    {
+        HousePeerage peerage = clan.house.peerage;
+        City seat = Seat(clan);
+        CompanyRealm realm = RealmOf(clan);
+        if (realm == null || !GrantsPeerage(realm) || IsRoyal(clan, realm) || Foreign(realm, seat)) return false;
+        int step = GentryHouseRules.Regrant(peerage.step);
+        if (step > GentryHouseRules.StepLow) return false;
+        string before = PeerageName(clan);
+        PeeragesLevel former = LevelOf(peerage.step);
+        peerage.step = peerage.first_step = step;
+        peerage.perpetual = false;
+        peerage.empire_id = realm.Empire?.data.id ?? -1L;
+        peerage.kingdom_id = realm.Kingdom?.data.id ?? -1L;
+        peerage.granted_at = World.world.getCurWorldTime();
+        if (HeadOf(clan) is { } head)
+        {
+            head.peerage = PeerageName(clan);
+            if (SpecificClanManager.getPerson(head.identity) is { is_alive: true } person)
+                SetLevel(person, LevelOf(step), level => level == former);
+        }
+        if (Mark(clan, realm, "peerage") is { } bond) bond.peerage = PeerageName(clan);
+        Announce(clan, string.Format(LM.Get("gentry_peerage_regranted"), JunWang(clan), before, realm.ShortName, PeerageName(clan)));
         return true;
     }
 

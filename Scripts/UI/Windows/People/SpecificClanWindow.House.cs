@@ -31,6 +31,7 @@ public partial class SpecificClanWindow
         ["clan_history_gentry_peerage"] = ("ui/icons/godpowers/famous_talents", WideKit.Gold, "peerage"),
         ["clan_history_gentry_adopt"] = ("ui/icons/iconChildren", WideKit.Cyan, "adopt"),
         ["clan_history_gentry_branch"] = ("ui/icons/iconFamily", WideKit.Cyan, "adopt"),
+        ["clan_history_gentry_retained"] = ("ui/icons/iconKings", WideKit.Green, "retained"),
         ["gentry_cause_enthroned"] = ("ui/icons/iconKings", WideKit.Gold, "enthroned"),
         ["gentry_cause_backed_won"] = ("ui/icons/iconKings", WideKit.Gold, "founding"),
         ["gentry_cause_backed_lost"] = ("ui/icons/iconArrowDOWN", WideKit.Red, "backed_lost"),

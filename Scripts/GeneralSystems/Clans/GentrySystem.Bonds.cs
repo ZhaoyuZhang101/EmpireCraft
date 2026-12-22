@@ -29,7 +29,7 @@ public static partial class GentrySystem
     private static readonly Dictionary<string, float> MarkWeights = new()
     {
         ["founding"] = 25f, ["enthroned"] = 20f, ["consort"] = 20f, ["peerage"] = 15f, ["exile"] = 10f, ["endowed"] = 10f,
-        ["appointed"] = 8f, ["register_up"] = 5f, ["register_down"] = -10f, ["idle"] = -15f, ["old_realm"] = -25f, ["stripped"] = -12f, ["demoted"] = -15f,
+        ["appointed"] = 8f, ["retained"] = 15f, ["register_up"] = 5f, ["register_down"] = -10f, ["idle"] = -15f, ["old_realm"] = -25f, ["stripped"] = -12f, ["demoted"] = -15f,
         ["seized"] = -30f, ["backed_rebel"] = -30f, ["autonomy"] = -40f
     };
 
@@ -98,9 +98,15 @@ public static partial class GentrySystem
         }
         bool newcomer = BondWith(clan, realm) == null;
         GentryBond former = CurrentBond(clan), bond = OpenBond(clan, realm);
-        // 受过前朝恩遇的(出过仕、出过后妃、有世爵)，头一回归新朝念旧；在前朝就离心的不念，同一家君主的不算换朝
-        if (newcomer && former != null && former != bond && (former.ruling_clan < 0 || former.ruling_clan != bond.ruling_clan) && (former.court.Count > 0 || former.consorts > 0 || former.peerage != "") &&
-            GentryBondRules.Stance(Regard(former)) >= 0) Mark(clan, realm, "old_realm");
+        // 受过前朝恩遇的(出过仕、出过后妃、有世爵)头一回归新朝，同一家君主的不算换朝：
+        // 易代照用(用户 2026-12-22)——同一文化圈的新朝照用前朝旧族，记"新朝照用"；以前一律记"前朝旧恩"(念旧离心)，
+        // 一换朝代世家就同新朝疏远。异族入主的才念旧，在前朝就离心的不念
+        if (newcomer && former != null && former != bond && (former.ruling_clan < 0 || former.ruling_clan != bond.ruling_clan) &&
+            (former.court.Count > 0 || former.consorts > 0 || former.peerage != ""))
+        {
+            if (!Foreign(realm, seat)) Retain(clan, realm, former);
+            else if (GentryBondRules.Stance(Regard(former)) >= 0) Mark(clan, realm, "old_realm");
+        }
         // 一代人没人出仕：久不见用，一代记一回
         if (IdleYears(clan) >= GentryHouseRules.IdleGrace &&
             bond.marks.All(mark => mark.key != "idle" || MarkYears(mark, World.world.getCurWorldTime()) >= GentryHouseRules.IdleGrace))
@@ -109,6 +115,49 @@ public static partial class GentrySystem
             if (person.Identity is { } identity && bond.court.Count < GentryBondRules.CourtCap && !bond.court.Contains(identity.id))
                 bond.court.Add(identity.id);
         if (HoldsPeerage(clan) && GrantedBy(clan.house.peerage, realm)) bond.peerage = PeerageName(clan);
+    }
+
+    // 异族入主：这一朝的文化与郡望之城不是同一文化圈
+    private static bool Foreign(CompanyRealm realm, City seat)
+    {
+        string own = LineOf(seat), theirs;
+        try
+        {
+            theirs = InstitutionSystem.GetCultureLine(realm.Culture) ?? "";
+        }
+        catch
+        {
+            return false;
+        }
+        return own != "" && theirs != "" && own != theirs;
+    }
+
+    // 这一年里被新朝照用的旧族(年结记进那一朝的史书)
+    private static readonly Dictionary<long, (CompanyRealm realm, string former, List<SpecificClan> clans)> RetainedNews = new();
+
+    private static void Retain(SpecificClan clan, CompanyRealm realm, GentryBond former)
+    {
+        Mark(clan, realm, "retained");
+        // 帝国换了皇族、国号没改的(禅代、篡位)，不写"本仕某朝"
+        bool renamed = !string.IsNullOrEmpty(former.name) && former.name != realm.ShortName;
+        NoteClan(clan, "clan_history_gentry_retained", string.Format(LM.Get(renamed ? "gentry_retained_clan" : "gentry_retained_clan_same"),
+            JunWang(clan), former.name, realm.ShortName));
+        if (!clan.gentry) return;
+        if (!RetainedNews.TryGetValue(realm.Key, out var news)) RetainedNews[realm.Key] = news = (realm, former.name, new List<SpecificClan>());
+        news.clans.Add(clan);
+    }
+
+    // 年结(FinishPass)：新朝照用了几家世家，记一笔
+    private static void RecordRetained()
+    {
+        foreach ((CompanyRealm realm, string former, List<SpecificClan> clans) in RetainedNews.Values)
+        {
+            if (!realm.IsAlive || clans.Count == 0) continue;
+            List<SpecificClan> ranked = clans.OrderByDescending(clan => clan.gentry_pedigree).ToList();
+            string names = string.Join(LM.Get("list_separator"), ranked.Take(3).Select(JunWang));
+            Record(Seat(ranked[0]), string.Format(LM.Get("gentry_retained_history"), realm.ShortName, former, names, clans.Count), clan: ranked[0]);
+        }
+        RetainedNews.Clear();
     }
 
     // 记一笔恩怨；同一种的并到一起，从当下重新淡

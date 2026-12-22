@@ -98,13 +98,15 @@ public static class OfficeSelector
             case LeaderSelectMethod.Exam:
                 // 科举之下世家子弟仍有恩荫补官的机会(见 GentrySystem.Monopoly)
                 actor = GentrySystem.Candidate(pKingdom, unit => unit.isUnitFitToRule() && unit.CanServeOffice(pKingdom) &&
-                                                                 IsPreferredOfficeCandidate(unit, pKingdom) && office.Accepts(unit))
+                                                                 IsPreferredOfficeCandidate(unit, pKingdom) && office.Accepts(unit),
+                            throne: office == pKingdom.GetOffice())
                         ?? TryGetExamOfficer(office, pKingdom)??TryGetClanOfficer(pKingdom, office)??TryGetProfessionOfficer(pKingdom, office);
                 break;
             case LeaderSelectMethod.Succession:
                 // 世家子弟入仕(九品中正、察举、世卿世禄，见 GentrySystem)
                 actor = GentrySystem.Candidate(pKingdom, unit => unit.isUnitFitToRule() && unit.CanServeOffice(pKingdom) &&
-                                                                 IsPreferredOfficeCandidate(unit, pKingdom) && office.Accepts(unit))
+                                                                 IsPreferredOfficeCandidate(unit, pKingdom) && office.Accepts(unit),
+                            throne: office == pKingdom.GetOffice())
                         ?? TryGetClanOfficer(pKingdom, office)??TryGetProfessionOfficer(pKingdom, office);
                 break;
             case LeaderSelectMethod.Vote:
@@ -256,7 +258,7 @@ public static class OfficeSelector
         {
             case LeaderSelectMethod.Exam:
                 pick = GentrySystem.CandidatePerson(kingdom, person => Fits(person, office, kingdom) &&
-                                                                     IsPreferredOfficeCandidate(person, kingdom));
+                                                                     IsPreferredOfficeCandidate(person, kingdom), throne: true);
                 if (!pick.Exists) pick = PersonView.Of(TryGetExamOfficer(office, kingdom));
                 if (!pick.Exists) pick = DataExamOfficer(office, kingdom);
                 if (!pick.Exists) pick = ClanPerson(office, kingdom);
@@ -264,7 +266,7 @@ public static class OfficeSelector
                 break;
             case LeaderSelectMethod.Succession:
                 pick = GentrySystem.CandidatePerson(kingdom, person => Fits(person, office, kingdom) &&
-                                                                     IsPreferredOfficeCandidate(person, kingdom));
+                                                                     IsPreferredOfficeCandidate(person, kingdom), throne: true);
                 if (!pick.Exists) pick = ClanPerson(office, kingdom);
                 if (!pick.Exists) pick = ProfessionPerson(office, kingdom);
                 break;

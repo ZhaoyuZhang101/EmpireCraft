@@ -50,4 +50,43 @@ public static class GentryHouseRules
     // 一朝的世爵名额：每四城一个，至少 3、至多 24；其中世袭罔替至多 3 家
     public const int PerpetualMax = 3;
     public static int Quota(int cities) => Math.Max(3, Math.Min(24, cities / 4));
+
+    // ── 门第为本(用户 2026-12-22 "把门第改成门第生官，改朝换代世家照用")──
+    // 以前门第主要看眼下有几人在任(官爵一项至多 60 分，年深至多 10 分、满 150 年到顶)：一换朝代丢了官，门第跟着往下掉，
+    // 世家随前朝一起倒。史上是门第在前、官在后——起家官按门第给，旧族不论谁坐江山照样做官。
+    // 当世官爵、先世官爵各至多 30 分；年深按对数长(百年约 9 分、三百年约 15 分、千年到 20 分)
+    public const float OfficeCap = 30f, AncestryCap = 30f, AgeCap = 20f, AgeUnit = 25f, AgePerDoubling = 4f;
+
+    public static float AgePoints(float years) =>
+        years <= 0f ? 0f : Math.Min(AgeCap, AgePerDoubling * (float)Math.Log(1d + years / AgeUnit, 2d));
+
+    // 门第固化：列为世家越久跌得越慢(百年减半、三百年只剩四分之一)；豪族不打折
+    public const float InertiaYears = 100f;
+
+    public static float FallFactor(float houseYears) => 1f / (1f + Math.Max(0f, houseYears) / InertiaYears);
+
+    // 门第生官：补官挑哪一家按势力的平方，族中眼下无人在任的世家加重(起家)，前朝旧臣之家新朝头二十年再加重(照用)。
+    // 开了科举的朝代(用户 2026-12-22 "减半后再跑")，起家、照用多出来的分量减半：唐以后世家渐渐淡出中枢。
+    // 核心盛唐 220 年实测，不减半时帝国中枢平均近半出自世家、个别朝代全是
+    public const float IdleWeight = 3f, RetainWeight = 3f, ExamShare = 0.5f;
+    public const int RetainYears = 20;
+
+    // 加重的倍数：不开科举照原数，开了科举多出来的那部分减半(3 倍 → 2 倍)
+    public static float Boost(float weight, bool exam) => exam ? 1f + (weight - 1f) * ExamShare : weight;
+
+    public static float PickWeight(float influence, bool idle, bool retained, bool exam = false)
+    {
+        float weight = Math.Max(1f, influence);
+        return weight * weight * (idle ? Boost(IdleWeight, exam) : 1f) * (retained ? Boost(RetainWeight, exam) : 1f);
+    }
+
+    // 新朝补官：常例没挑上世家时，前朝旧臣之家再有这么大机会补上(开了科举减半)
+    public const float RetainChance = 0.5f;
+
+    public static float RetainChanceFor(bool exam) => exam ? RetainChance * ExamShare : RetainChance;
+
+    public static bool Retaining(float yearsSinceChange) => yearsSinceChange >= 0f && yearsSinceChange < RetainYears;
+
+    // 易代降封：前朝所封世爵，新朝降一等(两个等次)，降过伯爵就除
+    public static int Regrant(int step) => step + StepsPerRank;
 }

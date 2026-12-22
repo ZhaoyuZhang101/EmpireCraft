@@ -133,6 +133,13 @@ public static partial class GentrySystem
         return clan == null || clan.gentry_idle_since < 0d || now < clan.gentry_idle_since ? 0f : Date.getYearsSince(clan.gentry_idle_since);
     }
 
+    // 列为世家多少年(旧档没记的按立族年数)
+    private static float GreatYears(SpecificClan clan)
+    {
+        double now = World.world.getCurWorldTime();
+        return clan != null && clan.gentry_since >= 0d && now >= clan.gentry_since ? Date.getYearsSince(clan.gentry_since) : YearsOf(clan);
+    }
+
     private static float YearsOf(SpecificClan clan)
     {
         double now = World.world.getCurWorldTime();

@@ -57,7 +57,7 @@ public static partial class GentrySystem
         AutonomyChance = 0.04f, FractureAutonomyChance = 0.5f;
     private const int RetainerCooldownYears = 3, AutonomyMandate = 20, FractureAutonomyMax = 2;
     public const string EqualFieldNode = "huaxia_land_equalization";
-    private const float RiseRate = 0.15f, FallRate = 0.05f, OfficeCap = 60f;
+    private const float RiseRate = 0.15f, FallRate = 0.05f;
     private const int MaxRecordsPerEmpire = 3;
 
     private static readonly FrameBudgetQueue<long> Queue = new(1.5d, Assess, "世家门第");
@@ -81,6 +81,7 @@ public static partial class GentrySystem
         Ruling.Clear();
         Recorded.Clear();
         Registry.Clear();
+        RetainedNews.Clear();
         Facts.Clear();
         Regards.Clear();
         Seated.Clear();
@@ -225,22 +226,36 @@ public static partial class GentrySystem
 
     private static readonly Dictionary<long, (double at, List<long> clans)> Registry = new();
 
+    // 郡望在这一朝的世家，门第从高到低：帝国同 Of(Empire)；独立王国是郡望在本国的
+    private static List<SpecificClan> Of(CompanyRealm realm)
+    {
+        if (realm == null) return new List<SpecificClan>();
+        if (realm.IsEmpire) return Of(realm.Empire);
+        long key = realm.Key;
+        return SpecificClanManager._specificClans
+            .Where(clan => clan != null && clan.gentry && clan.Count > 0 && CompanyRealm.Of(Seat(clan))?.Key == key)
+            .OrderByDescending(clan => clan.gentry_pedigree).ToList();
+    }
+
     // 本帝国郡望在册的世家(门第从高到低，一年一更)
     // 补官的候选人家：本帝国门第最高的十二家世家，加上"官宦之家"——郡望在本帝国、门第 15 以上还没列为世家的，
     // 和族中有人正在中枢做官的(用户 2026-11-29 "直接加强"：以前只在列为世家的几家里挑，中枢三年一轮换、年年挑新人，
     // 没有哪家能连着几代做官，官爵、先世两项攒不起来，盛唐剧本几十年后境内只剩零到八家世家)。一年一更
-    private static List<SpecificClan> Registered(Empire empire)
+    // 割据的独立王国也用世家(用户 2026-12-22 "门第生官"：以前只认帝国，乱世里各国的世家做不了官，几代无人出仕就除了名)
+    private static List<SpecificClan> Registered(CompanyRealm realm)
     {
         double now = World.world.getCurWorldTime();
-        if (!Registry.TryGetValue(empire.data.id, out var cached) || now < cached.at || Date.getYearsSince(cached.at) >= 1)
+        if (!Registry.TryGetValue(realm.Key, out var cached) || now < cached.at || Date.getYearsSince(cached.at) >= 1)
         {
-            var ids = Of(empire).Take(CandidateClans).Select(clan => clan.id).ToList();
-            ids.AddRange(Rising(empire).Where(clan => !ids.Contains(clan.id)).Take(RisingClans).Select(clan => clan.id));
+            var ids = Of(realm).Take(CandidateClans).Select(clan => clan.id).ToList();
+            ids.AddRange(Rising(realm).Where(clan => !ids.Contains(clan.id)).Take(RisingClans).Select(clan => clan.id));
             cached = (now, ids);
-            Registry[empire.data.id] = cached;
+            if (Registry.Count > 512) Registry.Clear();
+            Registry[realm.Key] = cached;
         }
         return cached.clans.Select(SpecificClanManager.Get).Where(clan => clan != null && clan.Count > 0 &&
-                                                                         (clan.gentry || clan.gentry_pedigree >= RisingFrom || CourtHolder(empire, clan)))
+                                                                         (clan.gentry || clan.gentry_pedigree >= RisingFrom ||
+                                                                          realm.IsEmpire && CourtHolder(realm.Empire, clan)))
             .ToList();
     }
 
@@ -248,13 +263,16 @@ public static partial class GentrySystem
     private const int RisingClans = 8;
 
     // 官宦之家：郡望在本帝国、门第 15 以上还没列为世家的，与族中有人正在中枢做官的，门第从高到低
-    private static IEnumerable<SpecificClan> Rising(Empire empire)
+    private static IEnumerable<SpecificClan> Rising(CompanyRealm realm)
     {
-        var court = new HashSet<long>(CourtSystem.CoreOfficeObjects(empire).Concat(CourtSystem.DivisionOfficeObjects(empire))
+        Empire empire = realm.Empire;
+        var court = empire == null ? new HashSet<long>() : new HashSet<long>(CourtSystem.CoreOfficeObjects(empire).Concat(CourtSystem.DivisionOfficeObjects(empire))
             .Select(office => office?.GetHolder().Identity?._specificClan?.id ?? -1L).Where(id => id >= 0));
+        long key = realm.Key;
         return SpecificClanManager._specificClans.Where(clan => clan != null && !clan.gentry && clan.Count > 0 &&
                                                                 (court.Contains(clan.id) ||
-                                                                 clan.gentry_pedigree >= RisingFrom && EmpireOf(Seat(clan)) == empire))
+                                                                 clan.gentry_pedigree >= RisingFrom &&
+                                                                 (empire != null ? EmpireOf(Seat(clan)) == empire : CompanyRealm.Of(Seat(clan))?.Key == key)))
             .OrderByDescending(clan => clan.gentry_pedigree);
     }
 
@@ -262,35 +280,76 @@ public static partial class GentrySystem
         CourtSystem.CoreOfficeObjects(empire).Concat(CourtSystem.DivisionOfficeObjects(empire))
             .Any(office => office != null && office.GetHolder().Identity?._specificClan == clan);
 
-    // 官缺补人(OfficeSelector.Select)：按机会挑一位世家子弟，没挑上返回空
-    public static Actor Candidate(Kingdom kingdom, Func<Actor, bool> fit)
+    // 官缺补人(OfficeSelector.Select)：按机会挑一位世家子弟，没挑上返回空。
+    // throne：补的是君位。独立王国的君位照旧不从世家里挑(只放宽了官位)，帝国成员国照旧
+    public static Actor Candidate(Kingdom kingdom, Func<Actor, bool> fit, bool throne = false)
     {
-        Empire empire = kingdom?.GetEmpire();
+        CompanyRealm realm = CompanyRealm.Of(kingdom);
         float monopoly = Monopoly(kingdom);
-        if (empire?.data == null || monopoly <= 0f) return null;
-        List<SpecificClan> clans = Registered(empire);
-        if (clans.Count == 0 || UnityEngine.Random.value >= Mathf.Min(MonopolyMax, monopoly * Sway(clans))) return null;
+        if (realm == null || monopoly <= 0f || throne && !realm.IsEmpire) return null;
+        bool exam = Examined(kingdom);
+        List<SpecificClan> clans = Draw(realm, Registered(realm), monopoly, exam);
+        if (clans == null) return null;
         for (int attempt = 0; attempt < CandidateTries; attempt++)
         {
-            SpecificClan clan = Weighted(clans);
+            SpecificClan clan = Weighted(realm, clans, exam);
             Actor member = Member(clan, kingdom, fit);
             if (member == null) continue;
-            ShiftFavor(empire, FavorAppoint);
+            if (realm.IsEmpire) ShiftFavor(realm.Empire, FavorAppoint);
             return member;
         }
         return null;
     }
+
+    // 这一回补不补世家、在哪几家里挑：常例按机会(选官之制 × 声势)；没挑上而本朝有前朝旧臣之家的，
+    // 再按 RetainChance 在旧臣之家里挑(易代照用，见 Retained；开了科举减半)。不补返回空
+    private static List<SpecificClan> Draw(CompanyRealm realm, List<SpecificClan> clans, float monopoly, bool exam)
+    {
+        if (clans.Count == 0) return null;
+        if (UnityEngine.Random.value < Mathf.Min(MonopolyMax, monopoly * Sway(clans))) return clans;
+        List<SpecificClan> old = clans.Where(clan => Retained(clan, realm)).ToList();
+        return old.Count > 0 && UnityEngine.Random.value < GentryHouseRules.RetainChanceFor(exam) ? old : null;
+    }
+
+    // 这一国的选官之制开了科举(照制度文化，同 Monopoly)
+    private static bool Examined(Kingdom kingdom)
+    {
+        string culture = CultureService.GetInstitutionCulture(kingdom);
+        return CultureService.IsValidCulture(culture) && InstitutionSystem.IsEnacted(culture, ExamNode);
+    }
+
+    // 前朝旧臣之家：在别的一朝(另一个帝国、王国，或本帝国换皇族以前)出过仕、出过后妃或受过世爵，归本朝不满二十年。
+    // 史上禅代、易姓，新朝多照用旧族(琅琊王氏历东晋、宋、齐、梁、陈代代居宰辅)
+    public static bool Retained(SpecificClan clan, CompanyRealm realm)
+    {
+        if (clan?.bonds == null || realm == null) return false;
+        double now = World.world.getCurWorldTime();
+        Data.GentryBond bond = BondWith(clan, realm);
+        // 在本朝待满二十年的不再算新附
+        if (bond != null && bond.since >= 0d && now >= bond.since && !GentryHouseRules.Retaining(Date.getYearsSince(bond.since))) return false;
+        foreach (Data.GentryBond other in clan.bonds)
+        {
+            if (other == bond || other.court.Count == 0 && other.consorts == 0 && string.IsNullOrEmpty(other.peerage)) continue;
+            // 旧朝那一份还没收尾(国刚亡、年结还没走到)，或收尾不满二十年
+            if (other.Active || other.until >= 0d && now >= other.until && GentryHouseRules.Retaining(Date.getYearsSince(other.until))) return true;
+        }
+        return false;
+    }
+
+    // 在中枢做过官的族人(各朝往来里记着的)：补官先用他们，新朝照用的是前朝那几位旧臣本人
+    private static HashSet<long> Veterans(SpecificClan clan) =>
+        clan.bonds == null ? new HashSet<long>() : new HashSet<long>(clan.bonds.SelectMany(bond => bond.court));
 
     private const float MonopolyMax = 0.95f, SwayBase = 0.6f, SwayPer = 1000f, SwayMax = 1.3f;
 
     // 在册世家的声势：势力合计每 1000 加一倍(0.6~1.3 倍)，世家又少又小的补官机会少
     private static float Sway(List<SpecificClan> clans) => Mathf.Clamp(SwayBase + Influence(clans) / SwayPer, SwayBase, SwayMax);
 
-    // 按势力的平方挑一家(门第高、族众多的大族多中)
-    // 按势力的平方挑一家(官宦之家没列为世家、势力按门第算，至少 1，免得一家都挑不上)
-    private static SpecificClan Weighted(List<SpecificClan> clans)
+    // 按势力的平方挑一家(门第高、族众多的大族多中；官宦之家没列为世家、势力按门第算，至少 1，免得一家都挑不上)。
+    // 门第生官：族中眼下无人在任的世家加重(起家)，前朝旧臣之家在新朝头二十年加重(照用)，见 GentryHouseRules.PickWeight
+    private static SpecificClan Weighted(CompanyRealm realm, List<SpecificClan> clans, bool exam)
     {
-        float Weight(SpecificClan clan) => Mathf.Max(1f, Influence(clan)) * Mathf.Max(1f, Influence(clan));
+        float Weight(SpecificClan clan) => GentryHouseRules.PickWeight(Influence(clan), clan.gentry && IdleYears(clan) > 0f, Retained(clan, realm), exam);
         float total = clans.Sum(Weight);
         float roll = UnityEngine.Random.value * total;
         foreach (SpecificClan clan in clans)
@@ -313,8 +372,9 @@ public static partial class GentrySystem
         PersonalClanIdentity candidate = null, local = null;
         Actor distant = null;
         long empireId = empire?.data != null ? empire.data.id : -1L;
+        HashSet<long> veterans = Veterans(clan);
         foreach (PersonalClanIdentity person in clan.LivingPeople.Where(person => wanted == null || person.sex == wanted)
-                     .OrderBy(_ => UnityEngine.Random.value))
+                     .OrderByDescending(person => veterans.Contains(person.id)).ThenBy(_ => UnityEngine.Random.value))
         {
             if (!person.is_virtual)
             {
@@ -350,18 +410,19 @@ public static partial class GentrySystem
     // 官缺补人(按人，2026-12-01 第 7 期：纯净地图下非君主、非城主的官员是纯数据，见 OfficeSelector.SelectPerson)：
     // 机会与挑哪一家同 Candidate；族人里地图上的照实体判，没有实体的按族谱判(fit 按人物视图)，不落成。
     // 选中别国的族人入京为官：没有实体的改记住在京城
-    public static PersonView CandidatePerson(Kingdom kingdom, Func<PersonView, bool> fit)
+    public static PersonView CandidatePerson(Kingdom kingdom, Func<PersonView, bool> fit, bool throne = false)
     {
-        Empire empire = kingdom?.GetEmpire();
+        CompanyRealm realm = CompanyRealm.Of(kingdom);
         float monopoly = Monopoly(kingdom);
-        if (empire?.data == null || monopoly <= 0f) return default;
-        List<SpecificClan> clans = Registered(empire);
-        if (clans.Count == 0 || UnityEngine.Random.value >= Mathf.Min(MonopolyMax, monopoly * Sway(clans))) return default;
+        if (realm == null || monopoly <= 0f || throne && !realm.IsEmpire) return default;
+        bool exam = Examined(kingdom);
+        List<SpecificClan> clans = Draw(realm, Registered(realm), monopoly, exam);
+        if (clans == null) return default;
         for (int attempt = 0; attempt < CandidateTries; attempt++)
         {
-            PersonView member = MemberPerson(Weighted(clans), kingdom, fit);
+            PersonView member = MemberPerson(Weighted(realm, clans, exam), kingdom, fit);
             if (!member.Exists) continue;
-            ShiftFavor(empire, FavorAppoint);
+            if (realm.IsEmpire) ShiftFavor(realm.Empire, FavorAppoint);
             return member;
         }
         return default;
@@ -373,8 +434,9 @@ public static partial class GentrySystem
         bool InRealm(Kingdom other) => other != null && (other == kingdom || empire != null && other.GetEmpire() == empire);
         ActorSex? wanted = OfficeSex(kingdom);
         PersonView distant = default;
+        HashSet<long> veterans = Veterans(clan);
         foreach (PersonalClanIdentity identity in clan.LivingPeople.Where(person => wanted == null || person.sex == wanted)
-                     .OrderBy(_ => UnityEngine.Random.value))
+                     .OrderByDescending(person => veterans.Contains(person.id)).ThenBy(_ => UnityEngine.Random.value))
         {
             if (identity.is_concubine) continue;
             PersonView person = PersonView.Of(identity);
@@ -725,6 +787,8 @@ public static partial class GentrySystem
         RankHouses();
         _noblesQuiet = false;
         TendHouses();
+        // 新朝照用了哪几家旧族(见 GentrySystem.Bonds)
+        RecordRetained();
     }
 
     // 各宗族的私田：合计占地(按城的分数加总)、占地最多的城
@@ -832,6 +896,8 @@ public static partial class GentrySystem
         float pedigree = clan.gentry_pedigree;
         // 九品中正：门第固化，跌得慢一半
         float fall = FallRate * (InstitutionSystem.IsEnacted(CultureService.GetMainCulture(seat, initialize: false), NineRankNode) ? 0.5f : 1f);
+        // 门第固化：列为世家越久跌得越慢(见 GentryHouseRules.FallFactor)
+        if (clan.gentry) fall *= GentryHouseRules.FallFactor(GreatYears(clan));
         pedigree += (target - pedigree) * (target > pedigree ? RiseRate : fall);
         if (nobility) pedigree = Mathf.Max(pedigree, NobilityRules.Floor(clan.noble_title));
         clan.gentry_pedigree = Mathf.Clamp(pedigree, 0f, 100f);
@@ -972,7 +1038,7 @@ public static partial class GentrySystem
         }
         // 世爵(见 GentrySystem.Peerage)：公 12 ~ 伯 2
         if (HoldsPeerage(clan)) office += 2f * (GentryHouseRules.StepLow + 1 - clan.house.peerage.step);
-        parts[PartOffice] = Mathf.Min(OfficeCap, office);
+        parts[PartOffice] = Mathf.Min(GentryHouseRules.OfficeCap, office);
         // 几代无人出仕：先世官爵、族大两项逐年减(见 GentrySystem.Grades)
         float fade = GentryHouseRules.Fade(IdleYears(clan));
         parts[PartAncestry] = Ancestry(clan, living) * fade;
@@ -982,9 +1048,9 @@ public static partial class GentrySystem
         // 族大：谱上在世的(小族)与族众(大族，百人 10、千人 15)取大
         parts[PartSize] = Mathf.Min(SizeCap, Mathf.Max(Mathf.Min(10f, 2f * Mathf.Sqrt(living.Count)),
             5f * Mathf.Log10(Mathf.Max(1f, clan.gentry_kin)))) * fade;
-        // 年深：开局就有的宗族(剧本里的官员、开局的部落首领)立族时间是 0，以前不算，存档里最老的几家世家吃了亏
-        if (clan.established_timestamp >= 0d && World.world.getCurWorldTime() >= clan.established_timestamp)
-            parts[PartAge] = Mathf.Min(10f, Date.getYearsSince(clan.established_timestamp) / 15f);
+        // 年深：开局就有的宗族(剧本里的官员、开局的部落首领)立族时间是 0，以前不算，存档里最老的几家世家吃了亏。
+        // 同源各支按始祖立族算(分出去的支脉也是旧族)，按对数长、千年到顶(见 GentryHouseRules.AgePoints)
+        parts[PartAge] = GentryHouseRules.AgePoints(Mathf.Max(YearsOf(clan), YearsOf(clan.SurnameRoot())));
         parts[PartMarriage] = Mathf.Min(8f, marriage);
         // 家资：本族名下商号、公司的身价(见 GentrySystem.Commerce)；近代以后田产折半、家资加重(地主世家没落，有实业的转财阀)
         bool modern = Modern(seat);
@@ -993,7 +1059,7 @@ public static partial class GentrySystem
         return Mathf.Clamp(parts.Sum(), 0f, 100f);
     }
 
-    private const float AncestorOffice = 5f, AncestorTitle = 3f, AncestorFade = 0.7f, AncestryCap = 20f, SizeCap = 15f;
+    private const float AncestorOffice = 5f, AncestorTitle = 3f, AncestorFade = 0.7f, AncestryCap = GentryHouseRules.AncestryCap, SizeCap = 15f;
 
     // 先世官爵(累世公卿)：过世的族人做过官、有爵位(每人 5)、头衔(每个 3)、封过王(5)，离在世族人最晚一代每远一代打七折，
     // 至多 AncestryCap。只是本人做官的寒门没有这一项；几代人接连做官，才够得上世家(玩家 10-30 反馈"世家根本起不来")
