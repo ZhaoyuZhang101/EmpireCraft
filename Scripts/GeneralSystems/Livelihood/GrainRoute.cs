@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GamePatches;
+using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
 using NeoModLoader.General;
@@ -24,7 +25,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 截断粮路的叛军，平叛直接按中央大军一级调兵(见 SuppressionSystem)；
 //   · 连着 forage_months 个月缺粮 forage_hunger 以上，天子带朝廷沿路去存粮最多的直辖大城就食(见 EmperorTourSystem.GoForage)，
 //     在那里吃那里的粮；京师粮路能运到漕额的 return_share、连着 return_months 个月(或住满 forage_years 年)再回銮。
-// 只管律令制、没进近代的帝国；霸府时局里天子由霸府养，不管。随帝国每月的更新跑(Empire.update)，自己按月限频。只在主线程调用
+// 只管律令制、没进近代的帝国；霸府时局里天子由霸府养，不管。随帝国每月的更新跑(Empire.update)，自己按月限频。只在主线程调用。
+// 找粮路分帧走(以前到期那一帧走两三遍，大的帝国一遍三五十毫秒)：走粮路的那几帧里截路名单、缺粮都沿用上个月的，走完那一帧结账
 public static class GrainRoute
 {
     private static GrainRouteRules Rules => GrainRouteRules.Config;
@@ -82,7 +84,12 @@ public static class GrainRoute
     internal static List<int> PathFor(Empire empire, TileZone from, TileZone to)
     {
         var memo = new Dictionary<Kingdom, Standing>();
-        return Walk(empire, from, memo, false, to).Path(to) ?? CorpsSystem.PathFor(from, to);
+        ZoneSurvey survey = Walk(empire, from, memo, false, to);
+        // 就食路线当场走完
+        while (survey.Step(int.MaxValue))
+        {
+        }
+        return survey.Path(to) ?? CorpsSystem.PathFor(from, to);
     }
 
     // 说法：华夏一线叫漕运，别的叫粮运
@@ -107,6 +114,8 @@ public static class GrainRoute
     {
         Cut.Clear();
         Cutters.Clear();
+        Jobs.Clear();
+        Walks.Cancel();
     }
 
     #endregion
@@ -122,16 +131,19 @@ public static class GrainRoute
             ResetWorldState();
         }
         var data = empire.data;
+        // 上一回的粮路还在分帧走：走完再起下一回(到时按隔了几个月结算)
+        if (Queued(empire)) return;
         double now = World.world.getCurWorldTime();
         if (data.grain_at >= 0d && now >= data.grain_at && Date.getMonthsSince(data.grain_at) < 1) return;
         int months = data.grain_at < 0d || now < data.grain_at ? 1 : Mathf.Clamp(Date.getMonthsSince(data.grain_at), 1, 3);
+        double previous = data.grain_at;
         data.grain_at = now;
         if (!Applies(empire))
         {
             Clear(empire);
             return;
         }
-        try { Month(empire, months); }
+        try { Month(empire, months, previous); }
         catch (Exception exception)
         {
             LogService.LogWarning($"[EmpireCraft][漕运] {empire.data.name} 结算失败: {exception.Message}");
@@ -166,14 +178,48 @@ public static class GrainRoute
         }
     }
 
-    private static void Month(Empire empire, int months)
+    // 一个帝国这一回的漕运：先分段走粮路(朝廷所在之城、京城、打通了的路)，走完那一帧结账
+    private enum Leg { Home, Capital, Open }
+
+    private sealed class MonthJob
     {
-        var data = empire.data;
+        public Empire empire;
+        public Kingdom core;
+        public City capital, seat;
+        public TileZone palace;
+        public int months;
+        public double previousAt;
+        // 这一回各国的地算什么(StandOf)：走粮路的几帧里照这一份，结账前另行复核源城
+        public readonly Dictionary<Kingdom, Standing> memo = new();
+        public List<(City city, TileZone zone, Standing standing)> cities;
+        public HashSet<int> targets;
+        public ZoneSurvey survey, fromCapital, open;
+        public List<(City city, TileZone zone)> lost;
+        public Leg leg;
+    }
+
+    private static readonly List<MonthJob> Jobs = new();
+    private static readonly YearlySlices Walks = new("漕运·粮路");
+    // 走粮路每走这么多块看一次时限
+    private const int WalkChunk = 64;
+
+    // 这个帝国上一回的粮路还在分帧走(每帧随帝国更新问一遍，不另分配)
+    private static bool Queued(Empire empire)
+    {
+        if (!Walks.Running) return false;
+        foreach (MonthJob job in Jobs)
+            if (job.empire == empire) return true;
+        return false;
+    }
+
+    private static void Month(Empire empire, int months, double previousAt)
+    {
         Kingdom core = empire.CoreKingdom;
         City capital = core.capital, seat = Seat(empire);
         TileZone home = seat.getTile()?.zone, palace = capital.getTile()?.zone;
         if (home == null || palace == null) return;
-        var memo = new Dictionary<Kingdom, Standing>();
+        var job = new MonthJob { empire = empire, core = core, capital = capital, seat = seat, palace = palace, months = months, previousAt = previousAt };
+        var memo = job.memo;
         // 帝国各城(作乱的不算)：找路走到这些城就停，不把整片地都走一遍
         var cities = new List<(City city, TileZone zone, Standing standing)>();
         foreach (City city in empire.cities_list)
@@ -183,24 +229,105 @@ public static class GrainRoute
             if (standing != Standing.Blocked) cities.Add((city, zone, standing));
         }
         var targets = new HashSet<int>(cities.Select(entry => entry.zone.id));
-        ZoneSurvey survey = Walk(empire, home, memo, false, targets: targets);
-        ZoneSurvey fromCapital = seat == capital ? survey : Walk(empire, palace, memo, false, targets: targets);
-        // 粮区：听命中央的城；朝廷所在之城自己的余粮另算
+        job.cities = cities;
+        job.targets = targets;
+        job.survey = Walk(empire, home, memo, false, targets: targets);
+        // 排队分帧走(独立核心照旧当场走完、当场结账)；队里剩下的是读档、换世界作废了的
+        if (!Walks.Running) Jobs.Clear();
+        Jobs.Add(job);
+        if (!Walks.Running) Walks.Start(null, StepJobs);
+    }
+
+    // 排着的逐个往下走；做满一段的时限还有剩下的返回 true
+    private static bool StepJobs()
+    {
+        while (Jobs.Count > 0)
+        {
+            MonthJob job = Jobs[0];
+            bool more = false;
+            try
+            {
+                more = Step(job);
+            }
+            catch (Exception exception)
+            {
+                LogService.LogWarning($"[EmpireCraft][漕运] {job.empire?.data?.name} 结算失败: {exception.Message}");
+            }
+            if (more) return true;
+            Jobs.RemoveAt(0);
+            if (YearlySlices.StepDue()) return Jobs.Count > 0;
+        }
+        return false;
+    }
+
+    // 一回往下走：走满一段的时限还没走完返回 true；中途帝国亡了的丢掉
+    private static bool Step(MonthJob job)
+    {
+        Empire empire = job.empire;
+        if (empire?.data == null || !empire.isAlive() || empire.IsArchived()) return false;
+        while (true)
+            switch (job.leg)
+            {
+                case Leg.Home:
+                    if (Advance(job.survey)) return true;
+                    job.fromCapital = job.seat == job.capital ? job.survey : Walk(empire, job.palace, job.memo, false, targets: job.targets);
+                    job.leg = Leg.Capital;
+                    break;
+                case Leg.Capital:
+                    if (Advance(job.fromCapital)) return true;
+                    // 京城走不到的城：打通了(交战、作乱的地也当能走)走不走得到、是谁截的(见 Mark)
+                    job.lost = job.cities.Where(entry => !job.fromCapital.Reaches(entry.zone)).Select(entry => (entry.city, entry.zone)).ToList();
+                    if (job.lost.Count > 0) job.open = Walk(empire, job.palace, job.memo, true, targets: job.lost.Select(entry => entry.zone.id).ToList());
+                    job.leg = Leg.Open;
+                    break;
+                default:
+                    if (job.open != null && Advance(job.open)) return true;
+                    Settle(job);
+                    return false;
+            }
+    }
+
+    // 往下走一段；做满一段的时限还没走完返回 true
+    private static bool Advance(ZoneSurvey survey)
+    {
+        while (survey.Step(WalkChunk))
+            if (YearlySlices.StepDue()) return true;
+        return false;
+    }
+
+    // 结账(以前 Month 的后半截)：截路名单(Mark)也在这一帧换，作罢的不换
+    private static void Settle(MonthJob job)
+    {
+        Empire empire = job.empire;
+        var data = empire.data;
+        int months = job.months;
+        Kingdom core = job.core;
+        City capital = job.capital, seat = job.seat;
+        // 走粮路的几帧里不再管漕运、京城失陷、迁都、起驾就食的：这一回作罢，下回照隔了几个月重算
+        if (!Applies(empire) || empire.CoreKingdom != core || core.capital != capital || Seat(empire) != seat)
+        {
+            data.grain_at = job.previousAt;
+            return;
+        }
+        var memo = job.memo;
+        ZoneSurvey survey = job.survey, fromCapital = job.fromCapital;
+        // 粮区：听命中央的城；朝廷所在之城自己的余粮另算。
+        // 走粮路的几帧里没了、易主、作乱的城不算(粮是沿路从源城扣的，城没了不能再扣)
+        var fresh = new Dictionary<Kingdom, Standing>();
         var sources = new List<Source>();
-        var lost = new List<(City city, TileZone zone)>();
         int direct = 0;
         float total = 0f;
-        foreach ((City city, TileZone zone, Standing standing) in cities)
+        foreach ((City city, TileZone zone, Standing standing) in job.cities)
         {
-            if (!fromCapital.Reaches(zone)) lost.Add((city, zone));
             if (standing != Standing.Direct) continue;
+            if (!Alive(city) || city.kingdom?.GetEmpire() != empire || StandOf(empire, city.kingdom, fresh) != Standing.Direct) continue;
             direct++;
             float surplus = Surplus(city, Rules.cushion);
             if (city == seat || surplus < 1f) continue;
             total += surplus;
             sources.Add(new Source(city, zone, surplus));
         }
-        Mark(empire, palace, memo, lost);
+        Mark(empire, job.open, job.lost);
         float seatHouseholds = CityPopulationSystem.Households(seat);
         float need = Mathf.Min(Rules.Quota(seatHouseholds, direct) / 12f * months, (total + Surplus(seat, Rules.cushion)) * Rules.max_draw * months);
         if (need < 1f)
@@ -304,10 +431,10 @@ public static class GrainRoute
                owner.GetEmpire() == empire && (owner.IsLocalRebelling() || owner.IsFactionRebelling());
     }
 
-    // 自 from 往外找粮能走的路；throughWar 时交战、作乱的地也当能走(看是谁截的路)
+    // 自 from 往外找粮能走的路(只起步，分段走见 Advance)；throughWar 时交战、作乱的地也当能走(看是谁截的路)
     private static ZoneSurvey Walk(Empire empire, TileZone from, Dictionary<Kingdom, Standing> memo, bool throughWar, TileZone goal = null,
         ICollection<int> targets = null) =>
-        ZoneSurvey.Of(from, empire.CoreKingdom, zone =>
+        ZoneSurvey.Begin(from, empire.CoreKingdom, zone =>
         {
             Kingdom owner = FrontSystem.Controller(zone);
             return StandOf(empire, owner, memo) switch
@@ -331,8 +458,8 @@ public static class GrainRoute
         return seen?.Count ?? 0;
     }
 
-    // 断了路的城(打通了走得到的)、是谁截的
-    private static void Mark(Empire empire, TileZone palace, Dictionary<Kingdom, Standing> memo, List<(City city, TileZone zone)> lost)
+    // 断了路的城(打通了走得到的)、是谁截的；open 是打通了从京城走的路(没有走不到的城时为空)
+    private static void Mark(Empire empire, ZoneSurvey open, List<(City city, TileZone zone)> lost)
     {
         if (lost.Count == 0)
         {
@@ -340,7 +467,6 @@ public static class GrainRoute
             Cutters.Remove(empire.id);
             return;
         }
-        ZoneSurvey open = Walk(empire, palace, memo, true, targets: lost.Select(entry => entry.zone.id).ToList());
         var cut = new HashSet<long>();
         var blockers = new Dictionary<long, int>();
         foreach ((City city, TileZone zone) in lost)
