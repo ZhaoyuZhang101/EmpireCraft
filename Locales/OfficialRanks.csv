@@ -320,7 +320,7 @@ official_rank_army_arabic_feudal_8,十夫长,Commander of Ten,十夫長,Comandan
 
 official_rank_court_nomad_0,大必阇赤,Grand Scribe,大必闍赤,Gran escriba,대필도적
 official_rank_court_nomad_1,大断事官,Grand Jarghuchi,大斷事官,Gran jarghuchi,대단사관
-official_rank_court_nomad_2,达鲁花赤,Darughachi,達魯花赤,Darughachi,달노화적
+official_rank_court_nomad_2,达鲁花赤,Darughachi,達魯花赤,Darughachi,달로화적
 official_rank_court_nomad_3,宣差,Imperial Envoy,宣差,Enviado imperial,선차
 official_rank_court_nomad_4,必阇赤,Bichigchi,必闍赤,Bichigchi,필도적
 official_rank_court_nomad_5,断事官,Jarghuchi,斷事官,Jarghuchi,단사관
@@ -348,8 +348,8 @@ official_rank_court_aztec_6,收贡官,Calpixqui,收貢官,Calpixqui,수공관
 official_rank_court_aztec_7,坊社长,Calpullec,坊社長,Calpullec,방사장
 official_rank_court_aztec_8,劳役长,Tequitlato,勞役長,Tequitlato,노역장
 
-official_rank_army_aztec_0,特拉科奇卡尔卡特尔,Tlacochcalcatl,特拉科奇卡爾卡特爾,Tlacochcalcatl,특납과기잡이잡특이
-official_rank_army_aztec_1,特拉卡特卡特尔,Tlacateccatl,特拉卡特卡特爾,Tlacateccatl,특납잡특잡특이
+official_rank_army_aztec_0,特拉科奇卡尔卡特尔,Tlacochcalcatl,特拉科奇卡爾卡特爾,Tlacochcalcatl,특랍과기잡이잡특이
+official_rank_army_aztec_1,特拉卡特卡特尔,Tlacateccatl,特拉卡特卡特爾,Tlacateccatl,특랍잡특잡특이
 official_rank_army_aztec_2,剃头武士,Shorn One,剃頭武士,El Rapado,체두무사
 official_rank_army_aztec_3,奥托米武士,Otomi Warrior,奧托米武士,Guerrero otomí,오탁미무사
 official_rank_army_aztec_4,鹰武士,Eagle Warrior,鷹武士,Guerrero águila,응무사

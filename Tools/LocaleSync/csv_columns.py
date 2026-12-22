@@ -28,6 +28,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -59,13 +60,12 @@ WILD_LIB = re.compile(r"^Wild(Mountain|Desert|Tundra|Jungle|Swamp|Lava|Plateau)$
 # 名(姓后面那段)：韩语不按词首改(诸葛亮 제갈량、张辽 장료)；朝鲜文化的名照朝鲜人名的习惯，头一个字按词首改(禮 예、蓮 연)，第二个字起不改
 GIVEN_LIB = re.compile(r"^(UnitNames|Unit(Male|Female)Names|Ancient(Male|Female)Names)")
 HEAD_GIVEN_CULTURES = {"Korea"}
-# 姓氏词库：作姓另有读法的字(金 김、沈 심、車 차、單于 선우)
+# 姓氏词库：作姓另有读法的字(金 김、沈 심、車 차、單于 선우)。游戏显示时的转换不知道哪个字是姓，只有这里按姓读
 SURNAME_LIB = re.compile(r"^(Surnames|FamilyNames|ClanNames|AncientSurnames)$")
 SURNAME_READING = {"金": "김", "沈": "심", "車": "차", "單": "선"}
-# 读音表(Unihan)的个别字取了词首形，这里改回本音(词首照样按头音法则改)
-CHAR_READING = {"勒": "륵"}
-# 习惯读法和逐字读音不同的词
-WORD_READING = {"金海": "김해", "會寧": "회령", "会宁": "회령"}
+# 读音表外临时补的字(生成脚本自己用)。选错的字、按词另有读法的词(契丹 거란)和游戏显示也要认的生僻字，
+# 改 Tools/LocaleSync/build_hangul_readings.py 的 FIXES、WORDS、EXTRA，重新生成读音表，两边一起生效
+CHAR_READING = {}
 # 书名、书名模板：别的文化(和通用书库)的韩语照英文按意思翻
 BOOK_LIB = re.compile(r"^(Book|Books|LandmarkBook|IdeologyBooks)")
 # 城内标注(UrbanLabels/Labels.csv)：坊里、官署、店铺的叫法，韩语照英文按意思翻(汉字读音像"하반집시"不成话)
@@ -112,13 +112,14 @@ def out(text):
     sys.stdout.buffer.write((text + "\n").encode("utf-8"))
 
 
-# ---------- 读音表(照 KoreanReading.cs) ----------
+# ---------- 读音表(和 KoreanReading.cs 同一套规则、同一张表) ----------
 
 _READING = None
+_WORDS = None
 
 
 def reading_map():
-    global _READING
+    global _READING, _WORDS
     if _READING is None:
         src = open(os.path.join(ROOT, "Scripts", "HelperFunc", "KoreanReading.Data.cs"), encoding="utf-8").read()
         body = src[src.index("Pairs ="):]
@@ -128,7 +129,23 @@ def reading_map():
         chars = [units[i:i + 2].decode("utf-16-le", "surrogatepass") for i in range(0, len(units), 2)]
         for i in range(0, len(chars) - 1, 2):
             _READING[chars[i]] = chars[i + 1]
+        # 按词另有读法的：词头一个字 -> [(词, 读音)]，长的在前
+        _WORDS = {}
+        for item in re.search(r'Words = "([^"]*)"', src).group(1).split():
+            half = len(item) // 2
+            _WORDS.setdefault(item[0], []).append((item[:half], item[half:]))
+        for items in _WORDS.values():
+            items.sort(key=lambda w: -len(w[0]))
     return _READING
+
+
+def word_at(text, at):
+    """text 从 at 起是读音表里的词：返回 (词, 读音)"""
+    reading_map()
+    for word, sound in _WORDS.get(text[at], ()):
+        if text.startswith(word, at):
+            return word, sound
+    return None
 
 
 NARROW = {"，": ",", "、": ",", "：": ":", "；": ";", "。": ".", "！": "!", "？": "?", "（": "(", "）": ")", "【": "[", "】": "]",
@@ -150,32 +167,59 @@ def initial(s):
     return chr(0xAC00 + (ini * 21 + med) * 28 + fin)
 
 
+def after_final(previous, s):
+    """韩文正字法：词中前一个字是元音或 ㄴ 收音时，렬、률 写 열、율(나열、규율、야율)；前一个字不是韩文的不改"""
+    prev = ord(previous) - 0xAC00
+    if s not in "렬률" or not 0 <= prev < 11172 or prev % 28 not in (0, 4):
+        return s
+    return "열" if s == "렬" else "율"
+
+
 def word_start(buf):
+    """和 KoreanReading.WordStart 一样：开头、空白、标点和符号后面算词首"""
     if not buf:
         return True
     p = buf[-1]
-    return p.isspace() or not (p.isalnum() or HANGUL.match(p))
+    return p.isspace() or unicodedata.category(p)[0] in "PS"
 
 
-def korean_reading(text, head=True, surname=False):
+def syllable(buf, s, head):
+    if word_start(buf):
+        buf.append(initial(s) if head else s)
+    else:
+        buf.append(after_final(buf[-1], s))
+
+
+def korean_reading(text, head=True, surname=False, after=""):
+    """汉字转韩文读音，规则同 KoreanReading.Readings(表里的词照词读，词首按头音法则改，词中 렬、률 照前一个字定写法)。
+    head：词首按头音法则改(名字的"名"不改)；surname：开头是姓(金 김)；
+    after：紧挨在前面、同一个词里已经写出的韩文(分开读姓和名时传姓)，名的头一个字按它定 렬、률 的写法"""
     m = reading_map()
-    for word, reading in WORD_READING.items():
-        text = text.replace(word, reading)
     if surname and text[:1] in SURNAME_READING:
         text = SURNAME_READING[text[0]] + text[1:]
-    buf = []
-    for c in text:
+    buf = list(after)
+    i = 0
+    while i < len(text):
+        c = text[i]
         if HAN.match(c):
+            word = word_at(text, i)
+            if word:
+                for s in word[1]:
+                    syllable(buf, s, head)
+                i += len(word[0])
+                continue
             r = CHAR_READING.get(c) or m.get(c)
             if not r or r == "\0":
                 buf.append(c)
             else:
-                buf.append(initial(r) if head and word_start(buf) else r)
+                syllable(buf, r, head)
+            i += 1
             continue
         n = NARROW.get(c)
         buf.append(c if n is None else n)
+        i += 1
     # 名单分隔的逗号不能留(加载器按逗号分栏)
-    return "".join(buf).replace(",", "·")
+    return "".join(buf[len(after):]).replace(",", "·")
 
 
 # ---------- 词库 ----------

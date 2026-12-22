@@ -83,7 +83,7 @@
 - `.server/EmpireCraft.Server.csproj` 点名编入了几个界面文件。
 - `Assets/Shaders/empiremap.win64`：显卡上色的着色器包，`SmoothBorders.Gpu` 按路径读。源码和打包办法在 `Tools/MapShader`。
 - `Locales/<语言>.json`：加载器按文件名认语言，`Locales` 下(含子目录)的每个 `.json` 都会被当成一种语言读进去，别的 json 不要放这里。机翻西语、韩语的同步记录因此放在 `Tools/LocaleSync`(名字词库两栏的译文记录是同目录的 `csv_es.json`、`csv_ko.json`)。
-- `Scripts/HelperFunc/KoreanReading.Data.cs`：汉字→韩文读音表，`Tools/LocaleSync/build_hangul_readings.py` 按路径生成，不要手改。
+- `Scripts/HelperFunc/KoreanReading.Data.cs`：汉字→韩文读音表和按词读的词表，`Tools/LocaleSync/build_hangul_readings.py` 按路径生成，不要手改(改那边的 `FIXES`、`WORDS` 后跑 `--refresh`)；`csv_columns.py` 也按路径读它。
 
 ## 这次搬动的对照
 

@@ -1679,7 +1679,7 @@
      "era_tw": "隆昌"
     },
     {
-     "n": "萧鸾|Xiao Luan|蕭鸞|Xiao Luan|소난",
+     "n": "萧鸾|Xiao Luan|蕭鸞|Xiao Luan|소란",
      "a": 494,
      "b": 498,
      "shi": "明",
@@ -1880,11 +1880,11 @@
     "hedong",
     "henan"
    ],
-   "fam": "拓跋|Tuoba|拓跋|Tuoba|척발",
+   "fam": "拓跋|Tuoba|拓跋|Tuoba|탁발",
    "west": false,
    "rulers": [
     {
-     "n": "拓跋珪|Tuoba Gui|拓跋珪|Tuoba Gui|척발규",
+     "n": "拓跋珪|Tuoba Gui|拓跋珪|Tuoba Gui|탁발규",
      "a": 386,
      "b": 409,
      "shi": "道武",
@@ -1899,7 +1899,7 @@
      "era_tw": "登國"
     },
     {
-     "n": "拓跋嗣|Tuoba Si|拓跋嗣|Tuoba Si|척발사",
+     "n": "拓跋嗣|Tuoba Si|拓跋嗣|Tuoba Si|탁발사",
      "a": 409,
      "b": 423,
      "shi": "明元",
@@ -1910,7 +1910,7 @@
      "era_tw": "永興"
     },
     {
-     "n": "拓跋焘|Tuoba Tao|拓跋燾|Tuoba Tao|척발도",
+     "n": "拓跋焘|Tuoba Tao|拓跋燾|Tuoba Tao|탁발도",
      "a": 423,
      "b": 452,
      "shi": "太武",
@@ -1925,7 +1925,7 @@
      "era_tw": "始光"
     },
     {
-     "n": "拓跋濬|Tuoba Jun|拓跋濬|Tuoba Jun|척발준",
+     "n": "拓跋濬|Tuoba Jun|拓跋濬|Tuoba Jun|탁발준",
      "a": 452,
      "b": 465,
      "shi": "文成",
@@ -1936,7 +1936,7 @@
      "era_tw": "興安"
     },
     {
-     "n": "拓跋弘|Tuoba Hong|拓跋弘|Tuoba Hong|척발홍",
+     "n": "拓跋弘|Tuoba Hong|拓跋弘|Tuoba Hong|탁발홍",
      "a": 465,
      "b": 471,
      "shi": "献文",
@@ -9199,7 +9199,7 @@
      "era_tw": "萬曆"
     },
     {
-     "n": "朱常洛|Zhu Changluo|朱常洛|Zhu Changluo|주상낙",
+     "n": "朱常洛|Zhu Changluo|朱常洛|Zhu Changluo|주상락",
      "a": 1620,
      "b": 1620,
      "shi": "贞",

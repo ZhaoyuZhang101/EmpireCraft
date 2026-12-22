@@ -5,7 +5,8 @@ namespace EmpireCraft.Scripts.HelperFunc;
 
 // 韩语界面：模组照中文的逻辑起名、拼句子(见 OverallHelperFunc.ContentLanguage)；名字词库有韩语栏的直接取韩文(见 OverallHelperFunc.WordColumn)，
 // 没有的取繁体，显示前在这里转成韩文：
-// 汉字换成韩文读音(表在 KoreanReading.Data.cs，由 Unicode Unihan 生成)，词首按头音法则改(李 리→이、樂 락→낙)；
+// 汉字换成韩文读音(表在 KoreanReading.Data.cs，由 Unicode Unihan 生成；按词另有读法的照表里的词读，契丹 거란)，词首按头音法则改(李 리→이、樂 락→낙)，
+// 词中元音、ㄴ 收音后的 렬、률 写 열、율(耶律 야율)；Tools/LocaleSync/csv_columns.py 的 korean_reading 照同一套规则写名字词库的韩语栏。
 // 中文全角标点换成半角；译文里的两可助词(이(가)、을(를)、은(는)、과(와)、(으)로、(이)라)按前一个字有没有收音定形。
 // Unity 文字(KoreanDisplayPatch)、像素字(PixelLabel)、铭牌、导出的书都走这里
 public static partial class KoreanReading
@@ -17,6 +18,7 @@ public static partial class KoreanReading
     private static readonly Dictionary<string, string> Cache = new();
     private static readonly object Gate = new();
     private static char[] _map;
+    private static Dictionary<char, List<string>> _words;
 
     // 不是韩语界面原样返回
     public static string Display(string text) => Active ? Convert(text) : text;
@@ -54,6 +56,33 @@ public static partial class KoreanReading
         return _map = map;
     }
 
+    // 按词另有读法的：词头一个字 -> 这几条(词和读音连写)，长的在前
+    private static Dictionary<char, List<string>> WordTable()
+    {
+        if (_words != null) return _words;
+        var table = new Dictionary<char, List<string>>();
+        foreach (string item in Words.Split(' '))
+        {
+            if (item.Length < 2) continue;
+            if (!table.TryGetValue(item[0], out List<string> list)) table[item[0]] = list = new List<string>();
+            list.Add(item);
+        }
+        foreach (List<string> list in table.Values) list.Sort((a, b) => b.Length.CompareTo(a.Length));
+        return _words = table;
+    }
+
+    // text 从 at 起是表里的词：返回那一条(词和读音连写)
+    private static string WordAt(string text, int at)
+    {
+        if (!WordTable().TryGetValue(text[at], out List<string> list)) return null;
+        foreach (string item in list)
+        {
+            int half = item.Length / 2;
+            if (at + half <= text.Length && string.CompareOrdinal(text, at, item, 0, half) == 0) return item;
+        }
+        return null;
+    }
+
     // 中文标点换成韩文里用的半角写法；《》〈〉韩文本来也用，不换
     private static string Narrow(char c) => c switch
     {
@@ -83,9 +112,17 @@ public static partial class KoreanReading
             char c = text[i];
             if (IsHan(c))
             {
+                string word = WordAt(text, i);
+                if (word != null)
+                {
+                    int half = word.Length / 2;
+                    for (int k = half; k < word.Length; k++) Syllable(output, word[k]);
+                    i += half - 1;
+                    continue;
+                }
                 char reading = map[c];
                 if (reading == '\0') output.Append(c);
-                else output.Append(WordStart(output) ? Initial(reading) : reading);
+                else Syllable(output, reading);
                 continue;
             }
             string narrow = Narrow(c);
@@ -110,6 +147,22 @@ public static partial class KoreanReading
         if (output.Length == 0) return true;
         char previous = output[output.Length - 1];
         return char.IsWhiteSpace(previous) || char.IsPunctuation(previous) || char.IsSymbol(previous);
+    }
+
+    // 接上一个字的读音：词首按头音法则改，词中照前一个字的收音改
+    private static void Syllable(StringBuilder output, char reading)
+    {
+        if (WordStart(output)) output.Append(Initial(reading));
+        else output.Append(AfterFinal(output[output.Length - 1], reading));
+    }
+
+    // 韩文正字法：词中前一个字是元音或 ㄴ 收音时，렬、률 写 열、율(나열、규율、야율)；前一个字不是韩文的不改
+    private static char AfterFinal(char previous, char syllable)
+    {
+        if ((syllable != '렬' && syllable != '률') || previous is < '가' or > '힣') return syllable;
+        int final = (previous - 0xAC00) % 28;
+        if (final != 0 && final != 4) return syllable;
+        return syllable == '렬' ? '열' : '율';
     }
 
     // 头音法则：词首的 ㄹ 在 ㅑㅒㅕㅖㅛㅠㅣ 前变 ㅇ、其余变 ㄴ；词首的 ㄴ 在这些元音前变 ㅇ
