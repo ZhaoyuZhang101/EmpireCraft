@@ -52,6 +52,9 @@ public sealed class WorldMapTitle
     public string zh = "";
     public string tw = "";
     public string en = "";
+    // 西语、韩语(没写的西语用英文、韩语用繁体再转读音，同 WorldMapRegion)
+    public string es;
+    public string ko;
     [JsonProperty("t")] public string title = "";
     [JsonProperty("cap")] public string capital = "";
     public List<string> cities = new();
@@ -98,6 +101,8 @@ public sealed class WorldMapCore
     public string zh = "";
     public string tw = "";
     public string en = "";
+    public string es;
+    public string ko;
     [JsonProperty("c")] public string culture = "";
     // 首府：可以在自己的地区里，也可以在兼收的地区里(华夏各家都凑到西安、开封、北京、南京，用户 2026-12-21)；
     // 在兼收地区里时 regions 的头一个是本地(国号看它的首府)，那个兼收地区写在 share 末尾(兼属满了先挤掉前面的)
@@ -112,7 +117,7 @@ public sealed class WorldMapCore
     // (用户 2026-11-10 "辽东才是金或者遼或者满洲，总之依据时代来变更")
     public List<string> alt = new();
 
-    public string Name => WorldMapData.Pick(zh, tw, en);
+    public string Name => WorldMapData.Pick(zh, tw, en, es, ko);
 
     public string NameIn(int year)
     {
@@ -332,6 +337,8 @@ public sealed class WorldMapPolity
     public string zh = "";
     public string tw = "";
     public string en = "";
+    public string es;
+    public string ko;
     [JsonProperty("c")] public string culture = "";
     [JsonProperty("cap")] public string capital = "";
     [JsonProperty("r")] public List<string> regions = new();
@@ -422,7 +429,7 @@ public sealed class WorldMapPolity
     // 以及本国没单设种族的城都用它；不写照本国文化定(见 WorldMapScenario.SpeciesFor)。只管长相与原版天性，起名、政体、制度仍照文化
     public string species;
 
-    public string Name => WorldMapData.Pick(zh, tw, en);
+    public string Name => WorldMapData.Pick(zh, tw, en, es, ko);
 }
 
 public sealed class WorldMapDivision
@@ -534,9 +541,13 @@ public sealed class WorldMapEra
     public string zh = "";
     public string tw = "";
     public string en = "";
+    public string es;
+    public string ko;
     public string dzh = "";
     public string dtw = "";
     public string den = "";
+    public string des;
+    public string dko;
     // 文化 → 科技档(Technology/TechTree.json 的 tier)，"*" 为其余文化
     public Dictionary<string, int> tech = new();
     public Dictionary<string, List<string>> techExtra = new();
@@ -565,8 +576,8 @@ public sealed class WorldMapEra
 
     public int RankOf(WorldMapCity city) => ranks.TryGetValue(city.id, out int rank) ? rank : city.rank;
 
-    public string Name => WorldMapData.Pick(zh, tw, en);
-    public string Description => WorldMapData.Pick(dzh, dtw, den);
+    public string Name => WorldMapData.Pick(zh, tw, en, es, ko);
+    public string Description => WorldMapData.Pick(dzh, dtw, den, des, dko);
     public bool East => string.Equals(focus, "east", StringComparison.OrdinalIgnoreCase);
     public string YearText => year < 0 ? string.Format(NeoModLoader.General.LM.Get("world_map_year_bc"), -year)
         : string.Format(NeoModLoader.General.LM.Get("world_map_year_ad"), year);
@@ -630,13 +641,14 @@ public sealed class WorldMapAncestor
 public sealed class WorldMapDynasty
 {
     public string id = "", zh = "", tw = "", en = "", full = "", c = "", fam = "";
+    public string es, ko;
     public List<string> seat = new();
     // 称帝的王朝：亡了进已亡帝国名录
     public bool emp;
     public List<WorldMapReign> rulers = new();
     public List<WorldMapAncestor> people = new();
 
-    public string Name => WorldMapData.Pick(zh, tw, en);
+    public string Name => WorldMapData.Pick(zh, tw, en, es, ko);
     public string FullName => string.IsNullOrEmpty(full) ? Name : WorldMapData.PickParts(full);
 }
 

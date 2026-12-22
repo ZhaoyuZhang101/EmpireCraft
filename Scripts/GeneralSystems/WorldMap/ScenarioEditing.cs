@@ -250,6 +250,8 @@ public static class ScenarioEditing
         if (Era == null || string.IsNullOrWhiteSpace(name) || name.Trim() == Era.Name) return;
         Before();
         Era.zh = Era.tw = Era.en = name.Trim();
+        // 改了名，剧本自带的西语、韩语作废(没写的西语用英文、韩语用繁体)
+        Era.es = Era.ko = null;
         Changed();
     }
 
@@ -258,6 +260,7 @@ public static class ScenarioEditing
         if (Era == null || (text ?? "").Trim() == Era.Description) return;
         Before();
         Era.dzh = Era.dtw = Era.den = (text ?? "").Trim();
+        Era.des = Era.dko = null;
         Changed();
     }
 
@@ -785,6 +788,7 @@ public static class ScenarioEditing
         if (polity == null || string.IsNullOrWhiteSpace(name) || polity.Name == name.Trim()) return;
         Before();
         polity.zh = polity.tw = polity.en = name.Trim();
+        polity.es = polity.ko = null;
         Changed();
     }
 
@@ -1379,6 +1383,7 @@ public static class ScenarioEditing
         EnsureOwnWorld();
         WorldMapCore core = Core(id);
         core.zh = core.tw = core.en = name.Trim();
+        core.es = core.ko = null;
         // 改过的名各时代都用，不再按时代换旧称
         core.alt = new List<string>();
         Changed();

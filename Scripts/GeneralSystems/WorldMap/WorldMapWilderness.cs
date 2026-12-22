@@ -43,12 +43,15 @@ public sealed class WorldMapWildUnit
     public string zh = "";
     public string tw = "";
     public string en = "";
+    // 西语、韩语(没写的西语用英文、韩语用繁体再转读音)
+    public string es;
+    public string ko;
     // 经纬框 [西, 南, 东, 北]，可几个
     public List<float[]> box = new();
     // 锚点 [经度, 纬度]，离锚点 r 度以内(经向按纬度折算)算盖住
     public List<float[]> pts = new();
     public float r = 3f;
-    // 按年份的旧称："到某年为止|简体|英文|繁体"(同 cities.json)，也可写"某年~|…""某年~某年|…"
+    // 按年份的旧称："到某年为止|简体|英文|繁体|西语|韩语"(同 cities.json，西语、韩语可不写)，也可写"某年~|…""某年~某年|…"
     public List<string> alt = new();
     // 按文化的叫法：文化 id(可逗号分隔几个) → 若干条，写法同上，不带年份的写"简体|英文|繁体"
     [JsonProperty("c")] public Dictionary<string, List<string>> cultures = new();
@@ -862,18 +865,20 @@ public static class WorldMapWilderness
                 foreach (string entry in pair.Value) Add(Entry(entry, year));
             }
         foreach (string entry in unit.alt) Add(Entry(entry, year));
-        Add(WorldMapData.Pick(unit.zh, unit.tw, unit.en));
+        Add(WorldMapData.Pick(unit.zh, unit.tw, unit.en, unit.es, unit.ko));
         return names;
     }
 
-    // "简体|英文|繁体" 或 "年份|简体|英文|繁体"(年份："到某年为止"、"某年~"、"某年~某年")；不在年份里的为 null
+    // "简体|英文|繁体" 或 "年份|简体|英文|繁体"(年份："到某年为止"、"某年~"、"某年~某年")，后面都可再接"|西语|韩语"；
+    // 头一段只有数字、负号、~ 的算年份(五段的"简体|英文|繁体|西语|韩语"不当带年份的)；不在年份里的为 null
     private static string Entry(string entry, int year)
     {
         if (string.IsNullOrEmpty(entry)) return null;
         string[] parts = entry.Split('|');
-        if (parts.Length == 3) return WorldMapData.Pick(parts[0], parts[2], parts[1]);
-        if (parts.Length < 4 || !InYears(parts[0].Trim(), year)) return null;
-        return WorldMapData.Pick(parts[1], parts[3], parts[2]);
+        if (parts.Length < 3) return null;
+        if (parts.Length >= 4 && parts[0].All(c => char.IsDigit(c) || c == '-' || c == '~' || c == ' '))
+            return InYears(parts[0].Trim(), year) ? WorldMapData.PickAlt(parts) : null;
+        return WorldMapData.PickParts(entry);
     }
 
     private static bool InYears(string spec, int year)

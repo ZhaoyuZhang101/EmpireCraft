@@ -432,7 +432,8 @@ public static class ScenarioEventSystem
     private static bool Same(PersonView person, Actor actor) =>
         actor?.data != null && (person.Body == actor || person.Identity != null && actor.GetPersonalIdentity()?.id == person.Identity.id);
 
-    // 剧本人物的名字键：姓名"简体|英文|繁体"各拼一个(简体、繁体姓在前连写，英文姓名之间空一格；没有姓的只用名)
+    // 剧本人物的名字键：姓名"简体|英文|繁体|西语|韩语"各拼一个(简体、繁体、韩语姓在前连写，英文、西语姓名之间空一格；
+    // 韩语另拼一个空一格的，外国人名写成 율리우스 카이사르；没有姓的只用名)
     public static IEnumerable<string> NameKeys(string family, string given)
     {
         string[] fam = (family ?? "").Split('|'), giv = (given ?? "").Split('|');
@@ -440,7 +441,13 @@ public static class ScenarioEventSystem
         {
             string f = (i < fam.Length ? fam[i] : fam[0]).Trim(), g = (i < giv.Length ? giv[i] : giv[0]).Trim();
             if (g.Length == 0) continue;
-            yield return f.Length == 0 ? g : i == 1 ? f + " " + g : f + g;
+            if (f.Length == 0) yield return g;
+            else if (i == 1 || i == 3) yield return f + " " + g;
+            else
+            {
+                yield return f + g;
+                if (i == 4) yield return f + " " + g;
+            }
         }
     }
 

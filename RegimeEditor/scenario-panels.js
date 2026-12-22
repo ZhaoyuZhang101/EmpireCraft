@@ -100,11 +100,11 @@
     const problems = D.problems();
     const tech = era.tech || {};
     return card("剧本",
-      field("名称", text(era.zh, value => commit(() => { if (value && value !== era.zh) D.mutate(() => { const old = era.zh; era.zh = value; for (const key of ["tw", "en"]) if (!era[key] || era[key] === old) era[key] = value; }); }))),
+      field("名称", text(era.zh, value => commit(() => { if (value && value !== era.zh) D.mutate(() => { const old = era.zh; era.zh = value; for (const key of ["tw", "en"]) if (!era[key] || era[key] === old) era[key] = value; delete era.es; delete era.ko; }); }))),
       el("div", { class: "row" },
         field("开局年份(公元前写负数)", number(era.year, value => { if (Number.isInteger(value) && value !== 0) mutate(() => { era.year = value; }); })),
         field("作者", text(era.author, value => mutate(() => { era.author = value; })))),
-      field("简介", el("textarea", { style: "min-height:54px", onchange: event => mutate(() => { const value = event.target.value.trim(), old = era.dzh || ""; era.dzh = value; for (const key of ["dtw", "den"]) if (!era[key] || era[key] === old) era[key] = value; }) }, era.dzh || "")),
+      field("简介", el("textarea", { style: "min-height:54px", onchange: event => mutate(() => { const value = event.target.value.trim(), old = era.dzh || ""; era.dzh = value; for (const key of ["dtw", "den"]) if (!era[key] || era[key] === old) era[key] = value; delete era.des; delete era.dko; }) }, era.dzh || "")),
       el("div", { class: "row" },
         field("地图", select([["earth", "地球"], ["import", "导入 map.png"]], era.map ? "import" : "earth", value => {
           if (!confirm("更换地图将清空城市、国家、法理、关系、长城与事件(可撤销)。确定更换？")) { UI.refresh(); return; }
@@ -434,7 +434,7 @@
           item ? button("删", () => commit(() => { D.mutate(() => { era.titles.splice(s.title, 1); if (!era.titles.length) delete era.titles; }); s.title = -1; }), "small danger") : null),
         item ? el("div", { class: "row" },
           field("编号", text(item.id, value => { if (/^[a-z0-9_]+$/.test(value) && !list.some(title => title !== item && title.id === value)) mutate(() => { item.id = value; }); else UI.say("编号只用小写字母、数字、下划线，且不重复", true); })),
-          field("省份名", text(item.zh, value => mutate(() => { const old = item.zh; item.zh = value; for (const key of ["tw", "en"]) if (!item[key] || item[key] === old) item[key] = value; }))),
+          field("省份名", text(item.zh, value => mutate(() => { const old = item.zh; item.zh = value; for (const key of ["tw", "en"]) if (!item[key] || item[key] === old) item[key] = value; delete item.es; delete item.ko; }))),
           field("法理名", text(item.t, value => mutate(() => setKey(item, "t", value)), { placeholder: "陕|Shaan" }))) : null,
         item ? el("div", { class: "row" },
           field("首府" + (item.cap ? " · " + cityLabel(item.cap) : ""), text(item.cap, value => mutate(() => setKey(item, "cap", value)), { list: "dlCities" })),

@@ -27,11 +27,11 @@ def tw(text):
 
 
 def triple(text):
-    """"简体|英文" → "简体|英文|繁体"(已有繁体的重算)；空串、没写英文的原样。"""
+    """"简体|英文" → "简体|英文|繁体"(已有繁体的重算)；空串、没写英文的原样。后面接的"|西语|韩语"留着(见 scenario_langs.py)。"""
     if not text or "|" not in text:
         return text
     parts = text.split("|")
-    return "|".join(parts[:2] + [tw(parts[0])])
+    return "|".join(parts[:2] + [tw(parts[0])] + parts[3:])
 
 
 def dump_records(f, key, records, last):
@@ -53,14 +53,14 @@ def fix_cities(path):
         alts = []
         for entry in city.get("alt", []):
             parts = entry.split("|")
-            alts.append("|".join(parts[:3] + [tw(parts[1])]))
+            alts.append("|".join(parts[:3] + [tw(parts[1])] + parts[4:]))
         if alts:
             city["alt"] = alts
     for core in data.get("cores", []):
         core["tw"] = tw(core["zh"])
         # 按时代的旧称(东北那块：遼、金、满洲)，同城的 alt
         if core.get("alt"):
-            core["alt"] = ["|".join(entry.split("|")[:3] + [tw(entry.split("|")[1])]) for entry in core["alt"]]
+            core["alt"] = ["|".join(entry.split("|")[:3] + [tw(entry.split("|")[1])] + entry.split("|")[4:]) for entry in core["alt"]]
     data["tianxia"] = {key: triple(value) for key, value in data.get("tianxia", {}).items()}
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("{\n")
@@ -77,8 +77,8 @@ def fix_person(person):
         if person.get(key):
             person[key] = triple(person[key])
     parts = (person.get("fam") or "").split("|")
-    if parts[0] in SURNAMES and len(parts) == 3:
-        person["fam"] = "|".join(parts[:2] + [parts[0]])
+    if parts[0] in SURNAMES and len(parts) >= 3:
+        person["fam"] = "|".join(parts[:2] + [parts[0]] + parts[3:])
 
 
 def fix_era(path):

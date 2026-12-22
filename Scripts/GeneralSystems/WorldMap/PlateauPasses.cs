@@ -42,7 +42,8 @@ public static class PlateauPasses
                 _passes.Add(new Pass
                 {
                     Id = (string)item["id"] ?? "",
-                    Name = WorldMapData.Pick((string)item["zh"], (string)item["zh"], (string)item["en"]),
+                    Name = WorldMapData.Pick((string)item["zh"], (string)item["tw"] ?? (string)item["zh"], (string)item["en"],
+                        (string)item["es"], (string)item["ko"]),
                     From = new Vector2((float)from[0], (float)from[1]),
                     To = new Vector2((float)to[0], (float)to[1]),
                     Enter = (bool?)item["enter"] ?? true

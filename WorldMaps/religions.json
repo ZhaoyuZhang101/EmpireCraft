@@ -15,19 +15,19 @@
    "n": [
     [
      -9999,
-     "周礼|Rites of Zhou|周禮"
+     "周礼|Rites of Zhou|周禮|Ritos de Zhou|주례"
     ],
     [
      -200,
-     "儒教|Confucianism|儒教"
+     "儒教|Confucianism|儒教|Confucianismo|유교"
     ],
     [
      600,
-     "三教|Three Teachings|三教"
+     "三教|Three Teachings|三教|Tres Enseñanzas|삼교"
     ],
     [
      1368,
-     "儒教|Confucianism|儒教"
+     "儒教|Confucianism|儒教|Confucianismo|유교"
     ]
    ],
    "faith": "Sanjiao",
@@ -48,7 +48,7 @@
    "n": [
     [
      -9999,
-     "希腊罗马诸神|Graeco-Roman Gods|希臘羅馬諸神"
+     "希腊罗马诸神|Graeco-Roman Gods|希臘羅馬諸神|Dioses grecorromanos|그리스·로마 신앙"
     ]
    ],
    "faith": "Folk",
@@ -73,7 +73,7 @@
    "n": [
     [
      -9999,
-     "德鲁伊教|Druidism|德魯伊教"
+     "德鲁伊教|Druidism|德魯伊教|Druidismo|드루이드교"
     ]
    ],
    "faith": "Folk",
@@ -98,7 +98,7 @@
    "n": [
     [
      -9999,
-     "日耳曼诸神|Germanic Paganism|日耳曼諸神"
+     "日耳曼诸神|Germanic Paganism|日耳曼諸神|Paganismo germánico|게르만 신앙"
     ]
    ],
    "faith": "Folk",
@@ -119,7 +119,7 @@
    "n": [
     [
      -9999,
-     "斯拉夫诸神|Slavic Paganism|斯拉夫諸神"
+     "斯拉夫诸神|Slavic Paganism|斯拉夫諸神|Paganismo eslavo|슬라브 신앙"
     ]
    ],
    "faith": "Folk",
@@ -140,7 +140,7 @@
    "n": [
     [
      -9999,
-     "腾格里教|Tengrism|騰格里教"
+     "腾格里教|Tengrism|騰格里教|Tengrianismo|텡그리교"
     ]
    ],
    "faith": "Tengri",
@@ -161,7 +161,7 @@
    "n": [
     [
      -9999,
-     "萨满教|Shamanism|薩滿教"
+     "萨满教|Shamanism|薩滿教|Chamanismo|샤머니즘"
     ]
    ],
    "faith": "Tengri",
@@ -182,7 +182,7 @@
    "n": [
     [
      -9999,
-     "苯教|Bon|苯教"
+     "苯教|Bon|苯教|Bön|뵌교"
     ]
    ],
    "faith": "Folk",
@@ -203,7 +203,7 @@
    "n": [
     [
      -9999,
-     "摩尼教|Manichaeism|摩尼教"
+     "摩尼教|Manichaeism|摩尼教|Maniqueísmo|마니교"
     ]
    ],
    "faith": "Folk",
@@ -224,7 +224,7 @@
    "n": [
     [
      -9999,
-     "琐罗亚斯德教|Zoroastrianism|瑣羅亞斯德教"
+     "琐罗亚斯德教|Zoroastrianism|瑣羅亞斯德教|Zoroastrismo|조로아스터교"
     ]
    ],
    "faith": "Folk",
@@ -245,7 +245,7 @@
    "n": [
     [
      -9999,
-     "阿拉伯诸神|Arabian Polytheism|阿拉伯諸神"
+     "阿拉伯诸神|Arabian Polytheism|阿拉伯諸神|Politeísmo árabe|아라비아 다신교"
     ]
    ],
    "faith": "Folk",
@@ -266,7 +266,7 @@
    "n": [
     [
      -9999,
-     "埃及诸神|Egyptian Religion|埃及諸神"
+     "埃及诸神|Egyptian Religion|埃及諸神|Religión egipcia|이집트 신앙"
     ]
    ],
    "faith": "Folk",
@@ -287,7 +287,7 @@
    "n": [
     [
      -9999,
-     "迦太基诸神|Punic Religion|迦太基諸神"
+     "迦太基诸神|Punic Religion|迦太基諸神|Religión púnica|카르타고 신앙"
     ]
    ],
    "faith": "Folk",
@@ -308,7 +308,7 @@
    "n": [
     [
      -9999,
-     "非洲传统信仰|African Traditional Religion|非洲傳統信仰"
+     "非洲传统信仰|African Traditional Religion|非洲傳統信仰|Religión tradicional africana|아프리카 전통 신앙"
     ]
    ],
    "faith": "Folk",
@@ -329,7 +329,7 @@
    "n": [
     [
      -9999,
-     "伊斯兰教|Islam|伊斯蘭教"
+     "伊斯兰教|Islam|伊斯蘭教|Islam|이슬람교"
     ]
    ],
    "faith": "Islam",
@@ -350,7 +350,7 @@
    "n": [
     [
      -9999,
-     "什叶派|Shia Islam|什葉派"
+     "什叶派|Shia Islam|什葉派|Islam chií|시아파"
     ]
    ],
    "faith": "Islam",
@@ -371,7 +371,7 @@
    "n": [
     [
      -9999,
-     "犹太教|Judaism|猶太教"
+     "犹太教|Judaism|猶太教|Judaísmo|유대교"
     ]
    ],
    "faith": "Judaism",
@@ -392,11 +392,11 @@
    "n": [
     [
      -9999,
-     "大公教会|Catholic Church|大公教會"
+     "大公教会|Catholic Church|大公教會|Iglesia Católica|가톨릭교회"
     ],
     [
      1054,
-     "天主教会|Roman Catholic Church|天主教會"
+     "天主教会|Roman Catholic Church|天主教會|Iglesia Católica Romana|로마 가톨릭교회"
     ]
    ],
    "faith": "Church",
@@ -422,7 +422,7 @@
    "n": [
     [
      -9999,
-     "东正教会|Eastern Orthodox Church|東正教會"
+     "东正教会|Eastern Orthodox Church|東正教會|Iglesia Ortodoxa Oriental|동방 정교회"
     ]
    ],
    "faith": "Church",
@@ -443,7 +443,7 @@
    "n": [
     [
      -9999,
-     "亚美尼亚使徒教会|Armenian Apostolic Church|亞美尼亞使徒教會"
+     "亚美尼亚使徒教会|Armenian Apostolic Church|亞美尼亞使徒教會|Iglesia Apostólica Armenia|아르메니아 사도 교회"
     ]
    ],
    "faith": "Church",
@@ -464,7 +464,7 @@
    "n": [
     [
      -9999,
-     "科普特教会|Coptic Church|科普特教會"
+     "科普特教会|Coptic Church|科普特教會|Iglesia Copta|콥트 교회"
     ]
    ],
    "faith": "Church",
@@ -485,7 +485,7 @@
    "n": [
     [
      -9999,
-     "路德宗|Lutheran Church|路德宗"
+     "路德宗|Lutheran Church|路德宗|Iglesia Luterana|루터교"
     ]
    ],
    "faith": "Church",
@@ -506,7 +506,7 @@
    "n": [
     [
      -9999,
-     "英格兰国教会|Church of England|英格蘭國教會"
+     "英格兰国教会|Church of England|英格蘭國教會|Iglesia de Inglaterra|잉글랜드 국교회"
     ]
    ],
    "faith": "Church",
@@ -527,7 +527,7 @@
    "n": [
     [
      -9999,
-     "归正宗|Reformed Church|歸正宗"
+     "归正宗|Reformed Church|歸正宗|Iglesia Reformada|개혁교회"
     ]
    ],
    "faith": "Church",
@@ -548,11 +548,11 @@
    "n": [
     [
      -9999,
-     "婆罗门教|Brahmanism|婆羅門教"
+     "婆罗门教|Brahmanism|婆羅門教|Brahmanismo|브라만교"
     ],
     [
      500,
-     "印度教|Hinduism|印度教"
+     "印度教|Hinduism|印度教|Hinduismo|힌두교"
     ]
    ],
    "faith": "Dharmic",
@@ -573,7 +573,7 @@
    "n": [
     [
      -9999,
-     "佛教|Buddhism|佛教"
+     "佛教|Buddhism|佛教|Budismo|불교"
     ]
    ],
    "faith": "Dharmic",
@@ -598,7 +598,7 @@
    "n": [
     [
      -9999,
-     "万物有灵|Animism|萬物有靈"
+     "万物有灵|Animism|萬物有靈|Animismo|애니미즘"
     ]
    ],
    "faith": "Folk",
@@ -614,7 +614,7 @@
    "n": [
     [
      -9999,
-     "神道|Shinto|神道"
+     "神道|Shinto|神道|Sintoísmo|신토"
     ]
    ],
    "faith": "Shinto",

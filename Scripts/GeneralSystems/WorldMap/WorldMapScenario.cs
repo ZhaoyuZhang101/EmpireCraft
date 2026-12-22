@@ -2949,7 +2949,10 @@ public static class WorldMapScenario
         foreach (WorldMapTitle data in _era.titles)
         {
             if (string.IsNullOrEmpty(data?.id) || data.cities == null || data.cities.Count == 0) continue;
-            var region = new WorldMapRegion { id = data.id, zh = data.zh, tw = data.tw, en = data.en, title = data.title, capital = data.capital };
+            var region = new WorldMapRegion
+            {
+                id = data.id, zh = data.zh, tw = data.tw, en = data.en, es = data.es, ko = data.ko, title = data.title, capital = data.capital
+            };
             _eraTitleIds.Add(data.id);
             foreach (string id in data.cities) regionOf.TryAdd(id, region);
             foreach (string id in data.share ?? new List<string>()) _eraShares.Add((id, data.id));
@@ -3309,7 +3312,8 @@ public static class WorldMapScenario
         if (regime == null || regime.type != RegimeType.LvLing || lord.empire == null) return;
         WorldMapPolity data = polity.data;
         KingdomExtension.KingdomExtraData extra = kingdom.GetOrCreate();
-        extra.admin_name = $"{data.zh}|{(string.IsNullOrEmpty(data.en) ? data.zh : data.en)}|{(string.IsNullOrEmpty(data.tw) ? data.zh : data.tw)}";
+        extra.admin_name = Parts(data.zh, string.IsNullOrEmpty(data.en) ? data.zh : data.en, string.IsNullOrEmpty(data.tw) ? data.zh : data.tw,
+            data.es, data.ko);
         extra.admin_back = "";
         extra.admin_empire = lord.empire.id;
         regime.SetAllowDiplomacy(true);
@@ -4138,11 +4142,12 @@ public static class WorldMapScenario
     }
 
     // "安西都护府|Anxi Protectorate|安西都護府" → 地名"安西|Anxi|安西"；后缀是都护府的照政区类型起(空串)，
-    // 长史府、都督府另记("长史府|Protectorate|長史府")
+    // 长史府、都督府另记("长史府|Protectorate|長史府")。西语地名照英文去掉后缀的(拼音专名)，韩语去掉 도호부、장사부、도독부
     private static (string place, string back) SplitProtectorate(string name)
     {
         string[] parts = (name ?? "").Split('|');
         string zh = parts[0], en = parts.Length > 1 ? parts[1] : zh, tw = parts.Length > 2 ? parts[2] : zh;
+        string ko = parts.Length > 4 ? parts[4] : "";
         string suffix = zh.Length > 3 ? zh.Substring(zh.Length - 3) : "";
         string Cut(string text, params string[] tails)
         {
@@ -4150,12 +4155,13 @@ public static class WorldMapScenario
                 if (text.EndsWith(tail) && text.Length > tail.Length) return text.Substring(0, text.Length - tail.Length).Trim();
             return text.Trim();
         }
-        string place = $"{Cut(zh, "都护府", "长史府", "都督府")}|{Cut(en, " Protectorate", " Chief Clerk", " Commandery")}|" +
-                       $"{Cut(tw, "都護府", "長史府", "都督府")}";
+        string enPlace = Cut(en, " Protectorate", " Chief Clerk", " Commandery");
+        string place = Parts(Cut(zh, "都护府", "长史府", "都督府"), enPlace, Cut(tw, "都護府", "長史府", "都督府"),
+            ko.Length > 0 ? enPlace : null, ko.Length > 0 ? Cut(ko, "도호부", "장사부", "도독부") : null);
         string back = suffix switch
         {
-            "长史府" => "长史府|Protectorate|長史府",
-            "都督府" => "都督府|Governorate|都督府",
+            "长史府" => "长史府|Protectorate|長史府|Protectorado|장사부",
+            "都督府" => "都督府|Governorate|都督府|Gobernación|도독부",
             _ => ""
         };
         return (place, back);
@@ -4219,8 +4225,12 @@ public static class WorldMapScenario
     {
         if (!string.IsNullOrWhiteSpace(data.place)) return data.place;
         static string Strip(string name) => !string.IsNullOrEmpty(name) && name.Length > 2 && (name[1] == '属' || name[1] == '屬') ? name.Substring(2) : name;
-        return $"{Strip(data.zh)}|{data.en}|{Strip(string.IsNullOrEmpty(data.tw) ? data.zh : data.tw)}";
+        return Parts(Strip(data.zh), data.en, Strip(string.IsNullOrEmpty(data.tw) ? data.zh : data.tw), data.es, data.ko);
     }
+
+    // "简体|英文|繁体"，写了西语或韩语的再接"|西语|韩语"(没写的那段留空，取名时西语用英文、韩语用繁体)
+    private static string Parts(string zh, string en, string tw, string es, string ko) =>
+        string.IsNullOrEmpty(es) && string.IsNullOrEmpty(ko) ? $"{zh}|{en}|{tw}" : $"{zh}|{en}|{tw}|{es}|{ko}";
 
     private static void FoundColony(Kingdom metropole, WorldMapColony data, List<City> cities)
     {
