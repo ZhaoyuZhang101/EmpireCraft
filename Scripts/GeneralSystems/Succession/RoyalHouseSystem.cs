@@ -56,6 +56,8 @@ public static class RoyalHouseSystem
     private static double _lastMonth = -1d;
     private static int _months;
     private static object _world;
+    // 年结(每十二个月一回)：以前到期那一帧全做完(明清剧本一次一百六十多毫秒)，现在照原来的先后分帧推进(见 YearStages)
+    private static readonly YearlySlices Yearly = new("宗室·年结");
 
     public static bool IsRoyal(Actor actor) =>
         actor?.data != null && !actor.isRekt() && (actor.IsRulerPerson() || actor.kingdom != null && actor.kingdom.GetHeir() == actor);
@@ -473,6 +475,7 @@ public static class RoyalHouseSystem
         {
             _world = World.world;
             Pending.Clear();
+            Yearly.Cancel();
             _lastMonth = -1d;
             _months = 0;
         }
@@ -482,6 +485,8 @@ public static class RoyalHouseSystem
         bool first = _lastMonth < 0d;
         _lastMonth = now;
         if (first) return;
+        // 上一回的年结还没推完(极少)：先做完，月结照旧排在它后面
+        if (Yearly.Running) Yearly.Drain();
         try
         {
             PrinceStruggleSystem.Monthly();
@@ -497,34 +502,53 @@ public static class RoyalHouseSystem
             WesternRealm.Monthly();
             WarlordEraSystem.FounderCapitulation();
             if (++_months % 12 != 0) return;
-            if (ModClass.EMPIRE_MANAGER != null)
-                foreach (Empire empire in ModClass.EMPIRE_MANAGER.ToList())
-                {
-                    if (empire?.data == null || RepublicSystem.IsRepublic(empire)) continue;
-                    Mishap(empire);
-                    PrinceStruggleSystem.Yearly(empire);
-                    // 皇帝自己册立储君(见 HeirNamingSystem)
-                    HeirNamingSystem.Yearly(empire);
-                    // 宠臣专权(见 FavouriteSystem)
-                    FavouriteSystem.Yearly(empire);
-                    EmpirePartitionSystem.Yearly(empire);
-                    PrinceLineage.GrantPrinces(empire);
-                }
-            foreach (Kingdom kingdom in World.world.kingdoms.list.ToList()) Enfeoff(kingdom);
-            // 食邑之爵：承袭、除爵、借故夺爵(见 CityPeerageSystem)
-            CityPeerageSystem.Yearly();
-            // 质子：即位、身故、宗属关系没了(见 HostageSystem)
-            HostageSystem.Yearly();
-            // 个人恩怨：构陷、复仇、投敌(见 PersonalTieSystem)；志向(见 AmbitionSystem)
-            PersonalTieSystem.Yearly();
-            AmbitionSystem.Yearly();
-            if (CityPopulationSystem.AbstractPopulationEnabled || PureMapMode.Enabled)
-                foreach (Kingdom kingdom in World.world.kingdoms.list.ToList()) RoyalFamily(kingdom);
+            Yearly.StartStages(YearStages);
         }
         catch (Exception exception)
         {
             NeoModLoader.services.LogService.LogWarning($"[EmpireCraft][宗室] 结算失败: {exception.Message}");
         }
+    }
+
+    // 年结各项，照原来的先后：各帝国逐个一段，诸王就藩逐国，其后食邑、质子、恩怨各一项，志向逐人(一帧过完全世界的人明清二十多毫秒)，婚配添丁逐国。
+    // 名单轮到那一项才点；分帧时轮到的帝国、国家可能已经除名了(点名单时都在)，除了名的不做(当帧做完时也点不到它)。
+    // 一项出错照旧停下本年余下的(以前整段包在一个 try 里，见 YearlySlices)
+    private static SliceStages YearStages()
+    {
+        // 志向：兼任官职又在派系里的没有实体的人一轮只过一遍
+        var seen = new HashSet<long>();
+        return new SliceStages()
+        .Each(() => ModClass.EMPIRE_MANAGER?.ToList() ?? new List<Empire>(), EmpireYear)
+        .Each(Kingdoms, kingdom =>
+        {
+            if (Alive(kingdom)) Enfeoff(kingdom);
+        })
+        // 食邑之爵：承袭、除爵、借故夺爵(见 CityPeerageSystem)
+        .Then(CityPeerageSystem.Yearly)
+        // 质子：即位、身故、宗属关系没了(见 HostageSystem)
+        .Then(HostageSystem.Yearly)
+        // 个人恩怨：构陷、复仇、投敌(见 PersonalTieSystem)；志向(见 AmbitionSystem)
+        .Then(PersonalTieSystem.Yearly)
+        .Each(AmbitionSystem.Units, AmbitionSystem.YearlyOne)
+        .Each(AmbitionSystem.VirtualPeople, person => AmbitionSystem.YearlyVirtualOne(person, seen))
+        .Each(() => CityPopulationSystem.AbstractPopulationEnabled || PureMapMode.Enabled ? Kingdoms() : new List<Kingdom>(), RoyalFamily);
+    }
+
+    private static List<Kingdom> Kingdoms() => World.world?.kingdoms?.list?.ToList() ?? new List<Kingdom>();
+
+    private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt();
+
+    private static void EmpireYear(Empire empire)
+    {
+        if (empire?.data == null || !empire.isAlive() || RepublicSystem.IsRepublic(empire)) return;
+        Mishap(empire);
+        PrinceStruggleSystem.Yearly(empire);
+        // 皇帝自己册立储君(见 HeirNamingSystem)
+        HeirNamingSystem.Yearly(empire);
+        // 宠臣专权(见 FavouriteSystem)
+        FavouriteSystem.Yearly(empire);
+        EmpirePartitionSystem.Yearly(empire);
+        PrinceLineage.GrantPrinces(empire);
     }
 
     // 过生日时排下的生死，分帧执行(不在原版逐人更新年龄的循环里杀人)

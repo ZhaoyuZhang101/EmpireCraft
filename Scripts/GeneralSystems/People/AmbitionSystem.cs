@@ -43,67 +43,76 @@ public static class AmbitionSystem
         actor.IsOnOffice() || CorpsSystem.IsGeneral(actor) || CityLeaders.CityOf(actor) != null || FamousTalentSystem.IsFamous(actor) ||
         (actor.GetOwnedTitle()?.Count ?? 0) > 0;
 
+    // 一年过一遍各人的志向。宗室年结分帧逐人过(见 RoyalHouseSystem.YearStages：以前一帧过完全世界的人，明清二十多毫秒)，这里一口气过完
     public static void Yearly()
     {
         if (World.world?.units == null) return;
-        foreach (Actor actor in World.world.units.ToList())
-        {
-            if (actor?.data == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult() || actor.asset?.civ != true) continue;
-            PersonalClanIdentity identity = actor.GetPersonalIdentity();
-            if (identity == null) continue;
-            try
-            {
-                if (string.IsNullOrEmpty(identity.ambition))
-                {
-                    if (Notable(actor) && !actor.IsRulerPerson()) Assign(actor, identity);
-                    continue;
-                }
-                if (identity.ambition_done) continue;
-                if (Fulfilled(actor, identity.ambition))
-                {
-                    identity.ambition_done = true;
-                    BiographySystem.Note(actor, string.Format(LM.Get("bio_ambition_done"), LM.Get("ambition_" + identity.ambition)));
-                    continue;
-                }
-                Pursue(actor, identity.ambition);
-            }
-            catch (Exception exception)
-            {
-                LogService.LogWarning($"[EmpireCraft][野心] {actor.getName()} 结算失败: {exception.Message}");
-            }
-        }
-        if (PureMapMode.Enabled) YearlyVirtual();
+        foreach (Actor actor in Units()) YearlyOne(actor);
+        var seen = new HashSet<long>();
+        foreach (PersonView person in VirtualPeople()) YearlyVirtualOne(person, seen);
     }
 
-    // 纯净地图：没有实体的朝堂人物(官职表上的任上者、派系成员)按人物视图走志向
-    private static void YearlyVirtual()
+    // 开轮时点好的人(分帧逐人过，半路没了的 YearlyOne 照旧跳过)
+    internal static List<Actor> Units() => World.world?.units?.ToList() ?? new List<Actor>();
+
+    internal static void YearlyOne(Actor actor)
     {
-        var seen = new HashSet<long>();
-        foreach (PersonView person in FactionPeople.AllVirtualHolders().Concat(FactionPeople.AllVirtualMembers()).ToList())
+        if (actor?.data == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult() || actor.asset?.civ != true) return;
+        PersonalClanIdentity identity = actor.GetPersonalIdentity();
+        if (identity == null) return;
+        try
         {
-            if (person.Body != null || !seen.Add(person.Id) || !FactionPeople.Living(person) || !person.Adult) continue;
-            PersonalClanIdentity identity = person.Identity;
-            if (identity == null) continue;
-            try
+            if (string.IsNullOrEmpty(identity.ambition))
             {
-                if (string.IsNullOrEmpty(identity.ambition))
-                {
-                    if (Notable(person)) Assign(person, identity);
-                    continue;
-                }
-                if (identity.ambition_done) continue;
-                if (Fulfilled(person, identity.ambition))
-                {
-                    identity.ambition_done = true;
-                    person.Note(string.Format(LM.Get("bio_ambition_done"), LM.Get("ambition_" + identity.ambition)), major: true);
-                    continue;
-                }
-                Pursue(person, identity.ambition);
+                if (Notable(actor) && !actor.IsRulerPerson()) Assign(actor, identity);
+                return;
             }
-            catch (Exception exception)
+            if (identity.ambition_done) return;
+            if (Fulfilled(actor, identity.ambition))
             {
-                LogService.LogWarning($"[EmpireCraft][野心] {person.Name} 结算失败: {exception.Message}");
+                identity.ambition_done = true;
+                BiographySystem.Note(actor, string.Format(LM.Get("bio_ambition_done"), LM.Get("ambition_" + identity.ambition)));
+                return;
             }
+            Pursue(actor, identity.ambition);
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft][野心] {actor.getName()} 结算失败: {exception.Message}");
+        }
+    }
+
+    // 纯净地图：没有实体的朝堂人物(官职表上的任上者、派系成员)按人物视图走志向；别的模式没有
+    internal static List<PersonView> VirtualPeople() =>
+        World.world?.units != null && PureMapMode.Enabled
+            ? FactionPeople.AllVirtualHolders().Concat(FactionPeople.AllVirtualMembers()).ToList()
+            : new List<PersonView>();
+
+    // seen：这一轮过过的人(兼任官职又在派系里的只过一遍)
+    internal static void YearlyVirtualOne(PersonView person, HashSet<long> seen)
+    {
+        if (person.Body != null || !seen.Add(person.Id) || !FactionPeople.Living(person) || !person.Adult) return;
+        PersonalClanIdentity identity = person.Identity;
+        if (identity == null) return;
+        try
+        {
+            if (string.IsNullOrEmpty(identity.ambition))
+            {
+                if (Notable(person)) Assign(person, identity);
+                return;
+            }
+            if (identity.ambition_done) return;
+            if (Fulfilled(person, identity.ambition))
+            {
+                identity.ambition_done = true;
+                person.Note(string.Format(LM.Get("bio_ambition_done"), LM.Get("ambition_" + identity.ambition)), major: true);
+                return;
+            }
+            Pursue(person, identity.ambition);
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft][野心] {person.Name} 结算失败: {exception.Message}");
         }
     }
 

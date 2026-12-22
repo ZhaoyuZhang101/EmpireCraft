@@ -41,7 +41,8 @@ public static class RoyalMarriageSystem
     private static int _month;
 
     // 当月轮到的国分帧议婚，一段做到 1 毫秒就停(没抽中、不议婚的一段可以过好几国)：一国议婚要把各国王室挨个比一遍，
-    // 以前当月轮到的一帧全议完，明清后期一回几十毫秒(最多八十多)。独立核心照旧当场议完(见 YearlySlices)
+    // 以前当月轮到的一帧全议完，明清后期一回几十毫秒(最多八十多)；后来逐国分帧，一国还是一段议完，明清一段仍有二三十毫秒，
+    // 一国也分段议了(见 Round、TryArrange)。独立核心照旧当场议完(见 YearlySlices)
     private static readonly YearlySlices Arrangements = new("联姻·议婚");
 
     public static void Monthly()
@@ -50,22 +51,63 @@ public static class RoyalMarriageSystem
         // 世界法则「禁止AI和亲」(见 DiplomacyLaws)
         if (DiplomacyLaws.MarriageBlocked) return;
         int slot = _month++ % 12;
-        Arrangements.StartEach(() => World.world.kingdoms.list.Where(kingdom => kingdom?.data != null && (int)(kingdom.id % 12) == slot).ToList(),
-            Propose, batch: 8);
+        Round round = null;
+        Arrangements.Start(() => round = new Round(World.world.kingdoms.list.Where(kingdom => kingdom?.data != null && (int)(kingdom.id % 12) == slot).ToList()),
+            () => round.Step());
     }
 
-    private static void Propose(Kingdom kingdom)
+    // 能议婚、抽中了的起一回议婚(分段议，见 Round)；不议的为空
+    private static IEnumerator<bool> Propose(Kingdom kingdom)
     {
         // 议到一半立了「禁止AI和亲」的，剩下的不再议
-        if (DiplomacyLaws.MarriageBlocked || !Applies(kingdom) || UnityEngine.Random.value >= ProposalChance) return;
-        using var timing = FrameProfiler.Measure("联姻·议婚");
-        try
+        if (DiplomacyLaws.MarriageBlocked || !Applies(kingdom) || UnityEngine.Random.value >= ProposalChance) return null;
+        return TryArrange(kingdom).GetEnumerator();
+    }
+
+    // 当月轮到的这几国：逐国议婚(先后、抽签同以前)，一国也分段议，做满一段的时限就留到下一帧
+    private sealed class Round
+    {
+        private readonly List<Kingdom> _queue;
+        private int _at;
+        private Kingdom _kingdom;
+        private IEnumerator<bool> _arranging;
+
+        public Round(List<Kingdom> queue) => _queue = queue;
+
+        // 往下议一段：做满一段的时限还有剩下的返回 true
+        public bool Step()
         {
-            TryArrange(kingdom);
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft][联姻] {kingdom.data.name} 议婚失败: {exception.Message}");
+            while (true)
+            {
+                if (_arranging == null)
+                {
+                    if (_at >= _queue.Count) return false;
+                    _kingdom = _queue[_at++];
+                    _arranging = Propose(_kingdom);
+                    if (_arranging == null)
+                    {
+                        if (YearlySlices.StepDue()) return _at < _queue.Count;
+                        continue;
+                    }
+                }
+                bool more;
+                using (FrameProfiler.Measure("联姻·议婚"))
+                    try
+                    {
+                        while ((more = _arranging.MoveNext()) && !YearlySlices.StepDue())
+                        {
+                        }
+                    }
+                    catch (Exception exception)
+                    {
+                        more = false;
+                        LogService.LogWarning($"[EmpireCraft][联姻] {_kingdom.data?.name} 议婚失败: {exception.Message}");
+                    }
+                if (more) return true;
+                _arranging.Dispose();
+                _arranging = null;
+                if (YearlySlices.StepDue()) return _at < _queue.Count;
+            }
         }
     }
 
@@ -135,7 +177,8 @@ public static class RoyalMarriageSystem
         KinRoster.Virtual(person) && person.age >= MinAge && person.age <= MaxAge && !person.is_concubine &&
         person.IsFreeToMarry(-2L);
 
-    private static void TryArrange(Kingdom kingdom)
+    // 议一国的婚：挨国比各国王室，比一国停一停(分段议，见 Round)；比完定下来之前再看一遍两边还合不合格(见 StillOn)
+    private static IEnumerable<bool> TryArrange(Kingdom kingdom)
     {
         // 储君在先(同 Royals)：没有实体的储君(立储不落成)按族谱比，定下来才落成
         PersonView ownHeir = kingdom.GetHeirPerson();
@@ -143,7 +186,7 @@ public static class RoyalMarriageSystem
         Actor royal = heirPerson != null ? null : Royals(kingdom).Distinct().FirstOrDefault(actor => Marriageable(actor, kingdom));
         PersonalClanIdentity royalPerson = heirPerson ??
                                            (royal != null ? royal.GetPersonalIdentity() : VirtualRoyals(kingdom).FirstOrDefault(person => Marriageable(person, kingdom)));
-        if (royalPerson == null) return;
+        if (royalPerson == null) yield break;
         ActorSex royalSex = royal != null ? royal.data.sex : royalPerson.sex;
         (Actor partner, PersonalClanIdentity person, Kingdom other) best = (null, null, null);
         float bestScore = float.MinValue;
@@ -161,8 +204,10 @@ public static class RoyalMarriageSystem
         // 本国的文化(逐个候选算分时不再每回重取)
         string ownCulture = null;
         bool ownCultureKnown = false;
-        foreach (Kingdom other in World.world.kingdoms.list)
+        // 开议时点好各国(分段议，中间亡了的下面照旧跳过)
+        foreach (Kingdom other in World.world.kingdoms.list.ToList())
         {
+            yield return true;
             if (other == kingdom || other?.data == null || other.isRekt() || !other.HasRulerPerson() ||
                 !RegimeManager.IsMonarchy(other.GetRegime()?.type) || kingdom.isInWarWith(other)) continue;
             // 两国好感(原版 getOpinion 每取一回都把两边的好感从头重算一遍)：挑到第一个合格的候选时才取，好感太差(< -30)的国照旧整国跳过。
@@ -227,14 +272,16 @@ public static class RoyalMarriageSystem
                 best = (null, candidate, other);
             }
         }
-        if (best.other == null) return;
+        if (best.other == null) yield break;
+        // 分段比到这里可能隔了几帧：这期间立了「禁止AI和亲」、亡了国、两国开战，或两边谁婚配了、过世了的，这门亲作罢
+        if (!StillOn(kingdom, royal, royalPerson, heirPerson != null, best.other, best.partner, best.person)) yield break;
         using var wedding = FrameProfiler.Measure("联姻·成婚");
         // 纯净地图：按族谱成婚，谁都不落成(两边都有实体的照实体结亲，见 Wed)
         if (PureMapMode.Enabled)
         {
             Wed(kingdom, royal != null ? PersonView.Of(royal) : PersonView.Of(royalPerson), best.other,
                 best.partner != null ? PersonView.Of(best.partner) : PersonView.Of(best.person));
-            return;
+            yield break;
         }
         // 定下来了才落成：虚拟的一方落成后照样要成年、可婚，不合格的并回人口。
         // 一方落成了、另一方落成不了，或亲没结成：为这门亲事刚落成的一并并回人口(储君按族谱身份记着，并回后仍是储君)
@@ -245,11 +292,19 @@ public static class RoyalMarriageSystem
         if (royal != null && partner != null)
         {
             Marry(kingdom, royal, best.other, partner);
-            if (royal.lover == partner) return;
+            if (royal.lover == partner) yield break;
         }
         if (royalRealized) VirtualGenealogySystem.Unrealize(royal);
         if (partnerRealized) VirtualGenealogySystem.Unrealize(partner);
     }
+
+    // 比完定下来之前再看一遍(判法同开议、比各国时)：能议婚、两国都在、对方还是君主国、没开战，两边的人还合格(未婚、成年、在世)
+    private static bool StillOn(Kingdom kingdom, Actor royal, PersonalClanIdentity royalPerson, bool virtualHeir, Kingdom other, Actor partner,
+        PersonalClanIdentity person) =>
+        !DiplomacyLaws.MarriageBlocked && Applies(kingdom) &&
+        other?.data != null && !other.isRekt() && other.HasRulerPerson() && RegimeManager.IsMonarchy(other.GetRegime()?.type) && !kingdom.isInWarWith(other) &&
+        (royal != null ? Marriageable(royal, kingdom) : virtualHeir ? Marriageable(royalPerson) : Marriageable(royalPerson, kingdom)) &&
+        (partner != null ? Marriageable(partner, other) : person != null && Marriageable(person, other));
 
     // 议婚够得着(见类头)：contact 为本国派使节过去的强度(还没算为 -1)
     private static bool Reach(Kingdom kingdom, Kingdom other, out float contact)
