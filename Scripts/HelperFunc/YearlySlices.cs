@@ -10,6 +10,7 @@ namespace EmpireCraft.Scripts.HelperFunc;
 //   · 一年一次不变：下一年到期时上一年还没做完，先一口气补完再开新的一年(欠账追平，不会永远积压)；
 //   · 预算按欠账加码，不看帧时长、倍速：开轮后过了半年还没做完，每帧逐步多给，到一年时给到 5 倍；
 //   · 每段(step)只做一小块，返回"还有没有"；推进途中各国各城可能灭亡易主，各段自己做存活判断；
+//     逐个做的(StartEach、StartStages)一段做到 StepMs 就停：以前按个数分段，赶上大国、整图一遍的一段就是一两百毫秒；
 //   · 换了世界(读档时各系统的 ResetWorldState 也会 Cancel)就作废没做完的；
 //   · 独立核心(EC_SERVER)照旧到期一次做完；
 //   · selfPumped：由所属系统自己每帧调 Pump，PumpAll 不管。PumpAll 以前在原版逐城更新的途中跑，会建国、亡国、整国易主的活当时都改成了自己推
@@ -18,6 +19,8 @@ public sealed class YearlySlices
 {
     // 所有分帧年度扫描每帧共用的预算(毫秒)
     public const double FrameBudgetMs = 3d;
+    // 逐个做的一段做到这么久就停(做完手上这一个才看)
+    public const double StepMs = 1d;
     private const double MaxCatchUpFactor = 5d;
     private static int _frame = -1;
     private static double _spent;
@@ -51,7 +54,7 @@ public sealed class YearlySlices
 #endif
     }
 
-    // 逐个做的一轮：开轮时点好名单，每段做 batch 个(半路没了的由 each 自己认)。
+    // 逐个做的一轮：开轮时点好名单，每段至多做 batch 个、做到 StepMs 就停(半路没了的由 each 自己认)。
     // 单个很轻的多给几个：别的扫描把共用预算用完时每帧只轮到一段，一段一个会拖上几百帧
     public void StartEach<T>(Func<List<T>> list, Action<T> each, int batch = 1)
     {
@@ -59,10 +62,24 @@ public sealed class YearlySlices
         int at = 0;
         Start(() => items = list(), () =>
         {
-            for (int i = 0; i < batch && at < items.Count; i++) each(items[at++]);
+            long started = Stopwatch.GetTimestamp();
+            for (int i = 0; i < batch && at < items.Count; i++)
+            {
+                each(items[at++]);
+                if (StepOver(started)) break;
+            }
             return at < items.Count;
         });
     }
+
+    // 分几项先后做的一轮(见 SliceStages)：开轮时排好各项，轮到哪项才点那项的名单
+    public void StartStages(Func<SliceStages> build)
+    {
+        SliceStages stages = null;
+        Start(() => stages = build(), () => stages.Step());
+    }
+
+    internal static bool StepOver(long started) => Elapsed(started) >= StepMs;
 
     public void Cancel()
     {

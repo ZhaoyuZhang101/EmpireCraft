@@ -169,21 +169,22 @@ public static class NameCultureRepair
         double now = World.world.getCurWorldTime();
         if (_lastYear >= 0d && now >= _lastYear && Date.getYearsSince(_lastYear) < 1) return;
         _lastYear = now;
-        // 逐个头衔、逐国分帧核对，次序照旧；中途出错照旧停下本年余下的(见 YearlySlices.RunOne)
-        Yearly.StartEach(YearlySteps, step => step(), batch: 4);
+        // 逐个头衔、逐国、逐个城与宗族……分帧核对，次序照旧；中途出错照旧停下本年余下的(见 YearlySlices.RunOne)
+        Yearly.StartStages(YearlyStages);
     }
 
     private static readonly YearlySlices Yearly = new("年度扫描·国号文化·分帧");
 
-    private static List<Action> YearlySteps()
+    private static SliceStages YearlyStages()
     {
-        var steps = new List<Action>();
-        foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER?.ToList() ?? new List<KingdomTitle>())
-            steps.Add(() => { if (title != null && !title.isRekt()) RepairTitle(title, false); });
-        foreach (Kingdom kingdom in World.world.kingdoms.list.ToList())
-            steps.Add(() => { if (kingdom != null && !kingdom.isRekt()) RepairKingdom(kingdom, false); });
+        // 头衔、国家照旧开轮时点名
+        List<KingdomTitle> titles = ModClass.KINGDOM_TITLE_MANAGER?.ToList() ?? new List<KingdomTitle>();
+        List<Kingdom> kingdoms = World.world.kingdoms.list.ToList();
+        var stages = new SliceStages()
+            .Each(() => titles, title => { if (title != null && !title.isRekt()) RepairTitle(title, false); })
+            .Each(() => kingdoms, kingdom => { if (kingdom != null && !kingdom.isRekt()) RepairKingdom(kingdom, false); });
         // 原版按物种起的英文姓名、氏族名按文明重起(见 TemplateNameRepair)
-        steps.AddRange(TemplateNameRepair.RepairSteps());
-        return steps;
+        TemplateNameRepair.AddRepairStages(stages);
+        return stages;
     }
 }

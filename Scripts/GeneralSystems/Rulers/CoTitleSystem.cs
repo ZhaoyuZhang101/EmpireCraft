@@ -189,17 +189,13 @@ public static class CoTitleSystem
         if (_lastScan >= 0d && now >= _lastScan && Date.getYearsSince(_lastScan) < 1) return;
         _lastScan = now;
         if (CoTitleRules.Titles.Count == 0) return;
-        // 逐个帝国分帧做(以前到期那一帧做完，单次峰值两百多毫秒)
-        Yearly.StartEach(() => ModClass.EMPIRE_MANAGER.ToList(), empire =>
+        // 逐个帝国、逐个称号分帧做，清点那一圈政权也逐国分段(以前到期那一帧做完，单次峰值两百多毫秒；
+        // 后来一个帝国一段，大国清点一圈一段七十多毫秒)
+        Yearly.StartStages(() =>
         {
-            try
-            {
-                if (Alive(empire)) Scan(empire, World.world.getCurWorldTime());
-            }
-            catch (Exception exception)
-            {
-                LogService.LogWarning($"{Tag} 年度扫描出错：{exception.Message}");
-            }
+            var stages = new SliceStages();
+            foreach (Empire empire in ModClass.EMPIRE_MANAGER.ToList()) AddScanStages(stages, empire);
+            return stages;
         });
     }
 
@@ -217,82 +213,131 @@ public static class CoTitleSystem
         return string.IsNullOrEmpty(rule.holder_not_trait) || !culture.HasPoliticalTrait(rule.holder_not_trait);
     }
 
-    // 够得着的那一圈政权：臣服的(帝国成员、朝贡、封建附庸)、总数、有没有别的共主。别的帝国的成员随其核心，不另数
-    private static void Tally(Empire empire, CoTitleRule rule, List<Kingdom> subjects, out int total, out bool rival)
+    // 一个帝国这一轮的清点(分几段做，见 AddScanStages)
+    private sealed class ScanRun
     {
-        total = 0;
-        rival = false;
-        Kingdom core = empire.CoreKingdom;
-        foreach (Kingdom kingdom in World.world.kingdoms)
+        public bool stopped;   // 帝国没了或出了错：这一轮余下的不做
+        public bool counting;  // 这个称号够格，正在清点
+        public Kingdom core;
+        public readonly List<Kingdom> subjects = new();
+        public int total;
+        public bool rival;
+    }
+
+    // 一个帝国分几段：先清掉作废的称号；再逐个称号，够格的逐国清点那一圈政权，清点完定得号、失号、征调
+    private static void AddScanStages(SliceStages stages, Empire empire)
+    {
+        var run = new ScanRun();
+        stages.Then(() => Guarded(run, empire, () =>
         {
-            if (kingdom == core || !Alive(kingdom) ||
-                EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom)) continue;
-            Empire theirs = kingdom.GetEmpire();
-            // 帝国自己的成员：本国文化随了朝廷的都护府、羁縻州，看治所的风俗
-            if (theirs == empire)
-            {
-                if (!InSphere(kingdom, rule) && !SeatInSphere(kingdom, rule)) continue;
-                subjects.Add(kingdom);
-                total++;
-                continue;
-            }
-            if (!InSphere(kingdom, rule) || (theirs != null && theirs.CoreKingdom != kingdom)) continue;
-            if (kingdom.GetTakenAllianceEmpire() == empire || FeudalVassalService.GetOverlord(kingdom) == core)
-            {
-                subjects.Add(kingdom);
-                total++;
-                continue;
-            }
-            if (!TributaryRelations.InReach(kingdom, empire)) continue;
-            total++;
-            if (theirs != null && !EmpireFormationService.IsSubject(kingdom)) rival = true;
+            EmpireData data = empire.data;
+            data.co_titles ??= new List<CoTitleHold>();
+            data.co_titles.RemoveAll(hold => hold == null || CoTitleRules.Get(hold.id) == null);
+        }));
+        foreach (CoTitleRule rule in CoTitleRules.Titles)
+            stages.Then(() => Guarded(run, empire, () => BeginTally(empire, rule, run)))
+                .Each(() => run.counting && !run.stopped ? World.world.kingdoms.ToList() : new List<Kingdom>(),
+                    kingdom => Guarded(run, empire, () => Tally(empire, rule, kingdom, run)))
+                .Then(() => Guarded(run, empire, () => Settle(empire, rule, run)));
+    }
+
+    // 帝国还在才做；出了错记一笔，这个帝国这一轮余下的不做
+    private static void Guarded(ScanRun run, Empire empire, Action action)
+    {
+        if (run.stopped) return;
+        if (!Alive(empire))
+        {
+            run.stopped = true;
+            return;
+        }
+        try
+        {
+            action();
+        }
+        catch (Exception exception)
+        {
+            run.stopped = true;
+            LogService.LogWarning($"{Tag} 年度扫描出错：{exception.Message}");
         }
     }
 
-    private static void Scan(Empire empire, double now)
+    // 这个称号这一轮：帝国够不上的当场失号，够得上的开始清点
+    private static void BeginTally(Empire empire, CoTitleRule rule, ScanRun run)
     {
-        EmpireData data = empire.data;
-        data.co_titles ??= new List<CoTitleHold>();
-        data.co_titles.RemoveAll(hold => hold == null || CoTitleRules.Get(hold.id) == null);
-        long emperor = empire.EmperorPerson.Id;
-        var subjects = new List<Kingdom>();
-        foreach (CoTitleRule rule in CoTitleRules.Titles)
+        run.subjects.Clear();
+        run.total = 0;
+        run.rival = false;
+        run.core = empire.CoreKingdom;
+        run.counting = Eligible(empire, rule);
+        if (run.counting) return;
+        Tallies.Remove((empire.data.id, rule.id));
+        CoTitleHold hold = empire.data.co_titles.FirstOrDefault(item => item.id == rule.id);
+        if (hold != null) Lapse(empire, rule, hold, null);
+    }
+
+    // 够得着的那一圈政权，逐国清点：臣服的(帝国成员、朝贡、封建附庸)、总数、有没有别的共主。别的帝国的成员随其核心，不另数
+    private static void Tally(Empire empire, CoTitleRule rule, Kingdom kingdom, ScanRun run)
+    {
+        Kingdom core = run.core;
+        if (kingdom == core || !Alive(kingdom) ||
+            EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom)) return;
+        Empire theirs = kingdom.GetEmpire();
+        // 帝国自己的成员：本国文化随了朝廷的都护府、羁縻州，看治所的风俗
+        if (theirs == empire)
         {
-            CoTitleHold hold = data.co_titles.FirstOrDefault(item => item.id == rule.id);
-            if (!Eligible(empire, rule))
-            {
-                Tallies.Remove((data.id, rule.id));
-                if (hold != null) Lapse(empire, rule, hold, null);
-                continue;
-            }
-            subjects.Clear();
-            Tally(empire, rule, subjects, out int total, out bool rival);
-            Tallies[(data.id, rule.id)] = (subjects.Count, total, rival);
-            float share = total > 0 ? subjects.Count / (float)total : 0f;
-            if (hold == null)
-            {
-                if (emperor >= 0 && subjects.Count >= rule.min_subjects && share >= rule.min_share &&
-                    (!rule.no_rival_paramount || !rival) && empire.Legitimacy >= rule.min_legitimacy)
-                    Grant(empire, rule, emperor, now);
-                continue;
-            }
-            if (subjects.Count == 0 || share < rule.lose_share)
-            {
-                Lapse(empire, rule, hold, subjects);
-                continue;
-            }
-            // 换君没走即位登记的(读档修复、挪中央)：照换代算
-            if (hold.confirmed && emperor >= 0 && hold.holder != emperor) Suspend(empire, rule, hold, emperor, now);
-            if (!hold.confirmed)
-            {
-                if (emperor >= 0 && empire.Legitimacy >= rule.confirm_legitimacy && subjects.Count >= rule.min_subjects)
-                    Reconfirm(empire, rule, hold, emperor);
-                else if (hold.pending_since < 0d || Date.getYearsSince(hold.pending_since) >= rule.grace_years)
-                    Lapse(empire, rule, hold, subjects);
-                continue;
-            }
-            if (rule.levy) Levy(empire, rule, subjects);
+            if (!InSphere(kingdom, rule) && !SeatInSphere(kingdom, rule)) return;
+            run.subjects.Add(kingdom);
+            run.total++;
+            return;
         }
+        if (!InSphere(kingdom, rule) || (theirs != null && theirs.CoreKingdom != kingdom)) return;
+        if (kingdom.GetTakenAllianceEmpire() == empire || FeudalVassalService.GetOverlord(kingdom) == core)
+        {
+            run.subjects.Add(kingdom);
+            run.total++;
+            return;
+        }
+        if (!TributaryRelations.InReach(kingdom, empire)) return;
+        run.total++;
+        if (theirs != null && !EmpireFormationService.IsSubject(kingdom)) run.rival = true;
+    }
+
+    // 清点完了：记下进度，定得号、失号、待认、征调。清点途中亡了的臣服之国不算
+    private static void Settle(Empire empire, CoTitleRule rule, ScanRun run)
+    {
+        if (!run.counting) return;
+        EmpireData data = empire.data;
+        List<Kingdom> subjects = run.subjects;
+        int total = run.total - subjects.RemoveAll(kingdom => !Alive(kingdom));
+        bool rival = run.rival;
+        double now = World.world.getCurWorldTime();
+        long emperor = empire.EmperorPerson.Id;
+        CoTitleHold hold = data.co_titles.FirstOrDefault(item => item.id == rule.id);
+        Tallies[(data.id, rule.id)] = (subjects.Count, total, rival);
+        float share = total > 0 ? subjects.Count / (float)total : 0f;
+        if (hold == null)
+        {
+            if (emperor >= 0 && subjects.Count >= rule.min_subjects && share >= rule.min_share &&
+                (!rule.no_rival_paramount || !rival) && empire.Legitimacy >= rule.min_legitimacy)
+                Grant(empire, rule, emperor, now);
+            return;
+        }
+        if (subjects.Count == 0 || share < rule.lose_share)
+        {
+            Lapse(empire, rule, hold, subjects);
+            return;
+        }
+        // 换君没走即位登记的(读档修复、挪中央)：照换代算
+        if (hold.confirmed && emperor >= 0 && hold.holder != emperor) Suspend(empire, rule, hold, emperor, now);
+        if (!hold.confirmed)
+        {
+            if (emperor >= 0 && empire.Legitimacy >= rule.confirm_legitimacy && subjects.Count >= rule.min_subjects)
+                Reconfirm(empire, rule, hold, emperor);
+            else if (hold.pending_since < 0d || Date.getYearsSince(hold.pending_since) >= rule.grace_years)
+                Lapse(empire, rule, hold, subjects);
+            return;
+        }
+        if (rule.levy) Levy(empire, rule, subjects);
     }
 
     private static string Sphere(CoTitleRule rule) => string.IsNullOrEmpty(rule.sphere_key) ? "" : LM.Get(rule.sphere_key);

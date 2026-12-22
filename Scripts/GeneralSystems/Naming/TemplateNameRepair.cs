@@ -102,73 +102,67 @@ public static class TemplateNameRepair
     // 已经起坏的名字按文化重起(读档读完宗族、族谱之后)
     public static void RepairNames()
     {
-        foreach (Action step in RepairSteps()) step();
+        var stages = new SliceStages();
+        AddRepairStages(stages);
+        stages.RunAll();
     }
 
-    // 按先后分好的几步(年度核对一帧做一步，见 NameCultureRepair)
-    public static List<Action> RepairSteps()
+    // 按先后分好的几项，每项逐个(城、氏族、宗族、家族、人物、族谱里的人、国)做，年度核对分帧推进(见 NameCultureRepair)。
+    // 以前一项一整步：族谱那步要过全图每个宗族的每个人，大图一步三百多毫秒
+    public static void AddRepairStages(SliceStages stages)
     {
-        int clans = 0, specific = 0, families = 0, actors = 0, people = 0, kingdoms = 0;
-        if (World.world == null) return new List<Action>();
-        return new List<Action>
-        {
-            () =>
+        int cities = 0, clans = 0, specific = 0, families = 0, actors = 0, people = 0, kingdoms = 0;
+        if (World.world == null) return;
+        stages.Each(() => World.world.cities.ToList(), city => { if (NameCity(city)) cities++; })
+            .Then(() =>
             {
-                int cities = World.world.cities.Count(city => NameCity(city));
                 if (cities > 0) LogService.LogInfo($"[EmpireCraft][起名修复] 占位城名(City N)已按文化重起 {cities} 座");
-            },
-            () => clans = RepairClans(),
-            () => specific = RepairSpecificClans(),
-            () => families = RepairFamilies(),
-            () => actors = RepairActors(),
-            () => people = RepairPeople(),
-            () => kingdoms = RepairKingdoms(),
-            () =>
+            })
+            .Each(() => World.world.clans.ToList(), clan => { if (RepairClan(clan)) clans++; })
+            .Each(() => SpecificClanManager._specificClans.ToList(), clan => { if (RepairSpecificClan(clan)) specific++; })
+            .Each(() => World.world.families.ToList(), family => { if (RepairFamily(family)) families++; })
+            .Each(() => World.world.units.ToList(), actor => { if (RepairActor(actor)) actors++; })
+            // 族谱逐人做，轮到哪族才取那族的名单(几千年下来大族族谱上万人，一族一段也要二三十毫秒)
+            .Stream(() => SpecificClanManager._specificClans.ToList().SelectMany(PeopleOf),
+                entry => { if (RepairPerson(entry.clan, entry.person)) people++; })
+            .Each(() => World.world.kingdoms.ToList(), kingdom => { if (RepairKingdom(kingdom)) kingdoms++; })
+            .Then(() =>
             {
                 int talents = FamousTalentSystem.RefreshNames(IsRaw);
                 if (clans + specific + families + actors + people + kingdoms + talents > 0)
                     LogService.LogInfo($"[EmpireCraft][起名修复] 字表名当成的名字已按文化重起：氏族 {clans}、宗族 {specific}、" +
                                        $"家族 {families}、人物 {actors}、族谱 {people}、国名 {kingdoms}、名册 {talents}");
-            }
-        };
+            });
     }
 
-    // 原版氏族名("Clannames 氏")：按族人的文化重起，宗族的姓跟着改
-    private static int RepairClans()
+    // 原版氏族名("Clannames 氏")：按族人的文化重起，宗族的姓跟着改；重起了返回真
+    private static bool RepairClan(Clan clan)
     {
-        int count = 0;
-        foreach (Clan clan in World.world.clans)
+        if (clan?.data == null || clan.isRekt() || AncientWarfareCompatibility.OwnsObject(clan.units.FirstOrDefault())) return false;
+        bool renamed = false;
+        if (IsRaw(clan.data.name))
         {
-            if (clan?.data == null || AncientWarfareCompatibility.OwnsObject(clan.units.FirstOrDefault())) continue;
-            if (IsRaw(clan.data.name))
-            {
-                OnomasticsData names = CulturePatch.GetOnomasticDataSafe(CultureOf(clan), MetaType.Clan);
-                string name = Generate(() => names?.generateName()?.UseLocalizedNameSeparator());
-                if (string.IsNullOrEmpty(name)) continue;
-                clan.data.name = name;
-                count++;
-            }
-            SpecificClan specific = clan.GetSpecificClan();
-            if (specific != null && IsRaw(specific.name) && !IsRaw(clan.GetClanName())) specific.name = clan.GetClanName();
+            OnomasticsData names = CulturePatch.GetOnomasticDataSafe(CultureOf(clan), MetaType.Clan);
+            string name = Generate(() => names?.generateName()?.UseLocalizedNameSeparator());
+            if (string.IsNullOrEmpty(name)) return false;
+            clan.data.name = name;
+            renamed = true;
         }
-        return count;
+        SpecificClan specific = clan.GetSpecificClan();
+        if (specific != null && IsRaw(specific.name) && !IsRaw(clan.GetClanName())) specific.name = clan.GetClanName();
+        return renamed;
     }
 
     // 没有原版氏族的宗族(整族虚拟、或氏族已散)：按族人的文化起个姓
-    private static int RepairSpecificClans()
+    private static bool RepairSpecificClan(SpecificClan specific)
     {
-        int count = 0;
-        foreach (SpecificClan specific in SpecificClanManager._specificClans.ToList())
-        {
-            if (specific == null || !IsRaw(specific.name)) continue;
-            string culture = specific.SnapshotPeople()
-                .FirstOrDefault(person => CultureService.IsValidCulture(person?.culture))?.culture;
-            string surname = Generate(() => SurnameOf(CultureService.GenerateCulturalName(MetaType.Clan, specific.id, culture), culture));
-            if (string.IsNullOrEmpty(surname)) continue;
-            specific.name = surname;
-            count++;
-        }
-        return count;
+        if (specific == null || !IsRaw(specific.name)) return false;
+        string culture = specific.SnapshotPeople()
+            .FirstOrDefault(person => CultureService.IsValidCulture(person?.culture))?.culture;
+        string surname = Generate(() => SurnameOf(CultureService.GenerateCulturalName(MetaType.Clan, specific.id, culture), culture));
+        if (string.IsNullOrEmpty(surname)) return false;
+        specific.name = surname;
+        return true;
     }
 
     // 氏族名里的姓(同 ClanExtension.GetClanName：按文化配置的 name_pos 取一段)
@@ -184,65 +178,55 @@ public static class TemplateNameRepair
     }
 
     // 原版家族名("某城 Clannames 家")：城名 + 宗族的姓 + 家
-    private static int RepairFamilies()
+    private static bool RepairFamily(Family family)
     {
-        int count = 0;
-        foreach (Family family in World.world.families)
+        if (family?.data == null || !IsRaw(family.data.name)) return false;
+        Actor member = family.units.FirstOrDefault(actor => actor?.data != null && !actor.isRekt());
+        // 动物的群(原版也叫家族)不按文明起名
+        if (member == null || AncientWarfareCompatibility.OwnsObject(member) || member.kingdom?.isCiv() != true) return false;
+        string surname = member.hasClan() ? member.clan.GetMemberSurname() : null;
+        string name;
+        if (!string.IsNullOrEmpty(surname) && !IsRaw(surname))
         {
-            if (family?.data == null || !IsRaw(family.data.name)) continue;
-            Actor member = family.units.FirstOrDefault(actor => actor?.data != null && !actor.isRekt());
-            // 动物的群(原版也叫家族)不按文明起名
-            if (member == null || AncientWarfareCompatibility.OwnsObject(member) || member.kingdom?.isCiv() != true) continue;
-            string surname = member.hasClan() ? member.clan.GetMemberSurname() : null;
-            string name;
-            if (!string.IsNullOrEmpty(surname) && !IsRaw(surname))
-            {
-                name = OverallHelperFunc.JoinNameParts(member.city?.data?.name ?? "", surname, LM.Get("Family"));
-                family.data.name = name;
-                family.SetFamilyCityPre(member.city?.data != null);
-            }
-            else
-            {
-                OnomasticsData names = CulturePatch.GetOnomasticDataSafe(member.culture, MetaType.Family);
-                name = Generate(() => names?.generateName()?.UseLocalizedNameSeparator());
-                if (string.IsNullOrEmpty(name)) continue;
-                family.data.name = name;
-                family.SetFamilyCityPre(false);
-            }
-            count++;
+            name = OverallHelperFunc.JoinNameParts(member.city?.data?.name ?? "", surname, LM.Get("Family"));
+            family.data.name = name;
+            family.SetFamilyCityPre(member.city?.data != null);
         }
-        return count;
+        else
+        {
+            OnomasticsData names = CulturePatch.GetOnomasticDataSafe(member.culture, MetaType.Family);
+            name = Generate(() => names?.generateName()?.UseLocalizedNameSeparator());
+            if (string.IsNullOrEmpty(name)) return false;
+            family.data.name = name;
+            family.SetFamilyCityPre(false);
+        }
+        return true;
     }
 
     // 实体人物：名坏了按文化重起，姓坏了取氏族、家族的姓(同 ActorPatch.set_actor_culture)
-    private static int RepairActors()
+    private static bool RepairActor(Actor actor)
     {
-        int count = 0;
-        foreach (Actor actor in World.world.units)
+        if (actor?.data == null || actor.isRekt() || AncientWarfareCompatibility.OwnsObject(actor)) return false;
+        // 动物不按文明起名
+        if (actor.kingdom?.isCiv() != true) return false;
+        Name name = actor.GetModName();
+        if (name == null) return false;
+        bool dangling = Dangling(name.firstName);
+        if (dangling) name.firstName = TrimDangling(name.firstName);
+        bool first = IsRaw(name.firstName) || dangling && name.firstName.Length == 0, family = IsRaw(name.familyName);
+        if (!dangling && !first && !family && !IsRaw(actor.data.name)) return false;
+        if (actor.data.custom_name || actor.GetPersonalIdentity()?.custom_name == true) return false;
+        Culture culture = actor.culture ?? CultureService.GetNativeCultureObject(CultureService.GetActorCulture(actor));
+        if (first)
         {
-            if (actor?.data == null || actor.isRekt() || AncientWarfareCompatibility.OwnsObject(actor)) continue;
-            // 动物不按文明起名
-            if (actor.kingdom?.isCiv() != true) continue;
-            Name name = actor.GetModName();
-            if (name == null) continue;
-            bool dangling = Dangling(name.firstName);
-            if (dangling) name.firstName = TrimDangling(name.firstName);
-            bool first = IsRaw(name.firstName) || dangling && name.firstName.Length == 0, family = IsRaw(name.familyName);
-            if (!dangling && !first && !family && !IsRaw(actor.data.name)) continue;
-            if (actor.data.custom_name || actor.GetPersonalIdentity()?.custom_name == true) continue;
-            Culture culture = actor.culture ?? CultureService.GetNativeCultureObject(CultureService.GetActorCulture(actor));
-            if (first)
-            {
-                OnomasticsData names = CulturePatch.GetOnomasticDataSafe(culture, MetaType.Unit);
-                string given = PrehistoricClanSystem.AncientGivenName(TechnologySystem.GetCultureOf(actor), actor.isSexMale()) ??
-                               Generate(() => names?.generateName(actor.isSexMale() ? ActorSex.Male : ActorSex.Female));
-                if (given != null) name.firstName = given;
-            }
-            if (family) name.familyName = Surname(actor, culture) ?? "";
-            name.SetName(actor);
-            count++;
+            OnomasticsData names = CulturePatch.GetOnomasticDataSafe(culture, MetaType.Unit);
+            string given = PrehistoricClanSystem.AncientGivenName(TechnologySystem.GetCultureOf(actor), actor.isSexMale()) ??
+                           Generate(() => names?.generateName(actor.isSexMale() ? ActorSex.Male : ActorSex.Female));
+            if (given != null) name.firstName = given;
         }
-        return count;
+        if (family) name.familyName = Surname(actor, culture) ?? "";
+        name.SetName(actor);
+        return true;
     }
 
     private static string Surname(Actor actor, Culture culture)
@@ -254,76 +238,62 @@ public static class TemplateNameRepair
         return SurnameOf(Generate(() => names?.generateName()), CultureService.GetActorCulture(actor));
     }
 
-    // 族谱里的人(含已故、虚拟族人)：在世有实体的跟实体，否则名按文化重起、姓取宗族的姓
-    private static int RepairPeople()
+    // 各宗族族谱里的人，轮到哪族才取那族的名单
+    private static IEnumerable<(SpecificClan clan, PersonalClanIdentity person)> PeopleOf(SpecificClan clan) =>
+        clan == null ? Enumerable.Empty<(SpecificClan, PersonalClanIdentity)>() : clan.SnapshotPeople().Select(person => (clan, person));
+
+    // 族谱里的一个人(含已故、虚拟族人)：在世有实体的跟实体，否则名按文化重起、姓取宗族的姓；改了返回真
+    private static bool RepairPerson(SpecificClan specific, PersonalClanIdentity person)
     {
-        int count = 0;
-        foreach (SpecificClan specific in SpecificClanManager._specificClans.ToList())
+        if (person == null || person.custom_name) return false;
+        bool dangling = Dangling(person.given_name);
+        if (dangling)
         {
-            if (specific == null) continue;
-            foreach (PersonalClanIdentity person in specific.SnapshotPeople())
-            {
-                if (person == null || person.custom_name) continue;
-                bool dangling = Dangling(person.given_name);
-                if (dangling)
-                {
-                    string trimmed = TrimDangling(person.given_name);
-                    if (trimmed.Length > 0) person.name = person.name?.Replace(person.given_name, trimmed);
-                    person.given_name = trimmed;
-                }
-                bool given = IsRaw(person.given_name) || dangling && person.given_name.Length == 0, surname = IsRaw(person.surname), clanName = IsRaw(person.clanName),
-                    household = IsRaw(person.familyName);
-                if (!given && !surname && !clanName && !household && !IsRaw(person.name))
-                {
-                    if (dangling) count++;
-                    continue;
-                }
-                Actor actor = person.is_alive ? person._actor : null;
-                if (actor?.data != null && !actor.isRekt() && !IsRaw(actor.data.name))
-                {
-                    person.given_name = actor.GetModName()?.firstName ?? person.given_name;
-                    person.surname = actor.GetModName()?.familyName ?? person.surname;
-                    person.name = actor.getName();
-                }
-                else
-                {
-                    if (given)
-                    {
-                        string generated = Generate(() => CultureService.GenerateCulturalName(MetaType.Unit, person.id, person.culture, person.sex));
-                        string[] parts = (generated ?? "").SplitNameParts();
-                        person.given_name = parts.Length > 0 ? parts[parts.Length - 1] : generated ?? "";
-                    }
-                    if (surname || string.IsNullOrWhiteSpace(person.surname))
-                        person.surname = IsRaw(specific.name) ? "" : specific.name ?? "";
-                    person.name = string.IsNullOrWhiteSpace(person.surname) ? person.given_name
-                        : OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(person.culture ?? "", out Setting rule) && rule?.Unit?.is_invert == true
-                            ? OverallHelperFunc.JoinNameParts(person.given_name, person.surname)
-                            : OverallHelperFunc.JoinNameParts(person.surname, person.given_name);
-                }
-                if (clanName) person.clanName = IsRaw(specific.name) ? "" : specific.name ?? "";
-                // 户名(某某家)：姓 + 家
-                if (household)
-                    person.familyName = IsRaw(person.surname) || string.IsNullOrWhiteSpace(person.surname) ? ""
-                        : OverallHelperFunc.JoinNameParts(person.surname, LM.Get("Family"));
-                count++;
-            }
+            string trimmed = TrimDangling(person.given_name);
+            if (trimmed.Length > 0) person.name = person.name?.Replace(person.given_name, trimmed);
+            person.given_name = trimmed;
         }
-        return count;
+        bool given = IsRaw(person.given_name) || dangling && person.given_name.Length == 0, surname = IsRaw(person.surname), clanName = IsRaw(person.clanName),
+            household = IsRaw(person.familyName);
+        if (!given && !surname && !clanName && !household && !IsRaw(person.name)) return dangling;
+        Actor actor = person.is_alive ? person._actor : null;
+        if (actor?.data != null && !actor.isRekt() && !IsRaw(actor.data.name))
+        {
+            person.given_name = actor.GetModName()?.firstName ?? person.given_name;
+            person.surname = actor.GetModName()?.familyName ?? person.surname;
+            person.name = actor.getName();
+        }
+        else
+        {
+            if (given)
+            {
+                string generated = Generate(() => CultureService.GenerateCulturalName(MetaType.Unit, person.id, person.culture, person.sex));
+                string[] parts = (generated ?? "").SplitNameParts();
+                person.given_name = parts.Length > 0 ? parts[parts.Length - 1] : generated ?? "";
+            }
+            if (surname || string.IsNullOrWhiteSpace(person.surname))
+                person.surname = IsRaw(specific.name) ? "" : specific.name ?? "";
+            person.name = string.IsNullOrWhiteSpace(person.surname) ? person.given_name
+                : OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(person.culture ?? "", out Setting rule) && rule?.Unit?.is_invert == true
+                    ? OverallHelperFunc.JoinNameParts(person.given_name, person.surname)
+                    : OverallHelperFunc.JoinNameParts(person.surname, person.given_name);
+        }
+        if (clanName) person.clanName = IsRaw(specific.name) ? "" : specific.name ?? "";
+        // 户名(某某家)：姓 + 家
+        if (household)
+            person.familyName = IsRaw(person.surname) || string.IsNullOrWhiteSpace(person.surname) ? ""
+                : OverallHelperFunc.JoinNameParts(person.surname, LM.Get("Family"));
+        return true;
     }
 
     // 国家记下的初始随机国名("Countrynames")清掉，读档整理国家时重起(见 KingdomExtension.GetInitialRandomKingdomName)
-    private static int RepairKingdoms()
+    private static bool RepairKingdom(Kingdom kingdom)
     {
-        int count = 0;
-        foreach (Kingdom kingdom in World.world.kingdoms)
-        {
-            if (kingdom?.data == null || AncientWarfareCompatibility.Owns(kingdom)) continue;
-            KingdomExtension.KingdomExtraData data = kingdom.GetOrCreate();
-            if (!IsRaw(data.initial_random_name)) continue;
-            data.initial_random_name = "";
-            count++;
-        }
-        return count;
+        if (kingdom?.data == null || kingdom.isRekt() || AncientWarfareCompatibility.Owns(kingdom)) return false;
+        KingdomExtension.KingdomExtraData data = kingdom.GetOrCreate();
+        if (!IsRaw(data.initial_random_name)) return false;
+        data.initial_random_name = "";
+        return true;
     }
 
     private static Culture CultureOf(Clan clan)

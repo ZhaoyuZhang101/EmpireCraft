@@ -86,7 +86,7 @@ public static partial class NomadRaidSystem
     private static readonly List<Kingdom> YearRaiders = new();
     private static readonly List<Kingdom> YearLeaders = new();
     private static readonly HashSet<Kingdom> YearAssigned = new();
-    private static int _yearStage, _yearCursor;
+    private static int _yearStage, _yearCursor, _pastureCursor;
     private static double _yearNow;
     // 一段几国：一段做到底才看预算，批大了收不住(8 国一段时单次十几毫秒)
     private const int AssessPerStep = 2;
@@ -98,7 +98,23 @@ public static partial class NomadRaidSystem
         YearLeaders.Clear();
         YearAssigned.Clear();
         SteppeOrderSystem.AbortYear();
-        _yearStage = _yearCursor = 0;
+        _yearStage = _yearCursor = _pastureCursor = 0;
+    }
+
+    // 游牧国各城的草场逐城量好，记进当月缓存(见 AnimalHusbandrySystem.Rangeland)，草原压力里的牲畜一项就用现成的。
+    // 游戏里各城的草场轮到才现量，大的游牧国几十座城，以前算一国一段六七十毫秒。量到时限还没量完返回 true
+    private static bool WarmPastures(Kingdom kingdom, long started)
+    {
+        if (!IsNomad(kingdom)) return false;
+        List<City> cities = kingdom.cities;
+        while (_pastureCursor < cities.Count)
+        {
+            City city = cities[_pastureCursor++];
+            if (city?.data == null || city.isRekt()) continue;
+            AnimalHusbandrySystem.Rangeland(city);
+            if (YearlySlices.StepOver(started)) return _pastureCursor < cities.Count;
+        }
+        return false;
     }
 
     // 做一段，还有剩下的返回 true
@@ -109,12 +125,14 @@ public static partial class NomadRaidSystem
         {
             case 0:
             {
-                // 草原压力：逐国
+                // 草原压力：逐国；游牧国先分几段把各城的草场量好(见 WarmPastures)，再算这一国
+                long started = global::System.Diagnostics.Stopwatch.GetTimestamp();
                 int end = Math.Min(YearCandidates.Count, _yearCursor + AssessPerStep);
-                for (; _yearCursor < end; _yearCursor++)
+                for (; _yearCursor < end; _yearCursor++, _pastureCursor = 0)
                 {
                     Kingdom kingdom = YearCandidates[_yearCursor];
                     if (!IsRaider(kingdom)) continue;
+                    if (WarmPastures(kingdom, started)) return true;
                     try
                     {
                         using (FrameProfiler.Measure("游牧劫掠·草原压力")) Assess(kingdom, _yearNow);
