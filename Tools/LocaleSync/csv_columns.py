@@ -9,6 +9,7 @@
 #   es：人名地名国号这类专名照抄英文栏；普通词(书名、模板、地形荒野、宗教、党名……)照英文翻成西语。
 #   ko：汉字文化(HANZI_CULTURES)和各文化的汉字词(地形、荒野、宗教……)照读音表(KoreanReading.Data.cs)把繁体栏转成韩文，
 #       名字的后半(名)不按词首改；别的文化的专名照原文发音音译成韩文，书名和书名模板照英文按意思翻。
+#       近现代中国文化(Culture_China)的城名、姓、名照中文发音写(上海 상하이、毛泽东 마오쩌둥)，用 zh_hangul.py。
 #       别的文化的荒野名、未定名党名、词根名、姓氏和城堡后缀、宗教名、日本村名用字、绰号，和通用荒野词库的真实地名，
 #       也交给 ko_translit(TRANSLIT_LIB、WILD_LIB)；日本、琉球、越南的宗教名和后缀照汉字读音(HANZI_PLACE_CULTURES)。
 #
@@ -39,6 +40,10 @@ TITLE_TABLES = [os.path.join(ROOT, "Scripts", "Regimes", "Configs", "*", "Offici
 
 # 韩语栏照汉字读音转写的文化(本来就用汉字起名)
 HANZI_CULTURES = {"Huaxia", "China", "Shanhai", "Aosong", "Korea"}
+# 其中近现代的中国文化，城名、姓、名照中文发音写(北京 베이징、台北 타이베이、单 산，用户 12-22 定，辛亥革命为界)，
+# 和预设剧本用同一套转写(zh_hangul.py)；国名、书名、宗教名照旧读汉字音。华夏、山海这些古代文化照旧读汉字音
+MANDARIN_CULTURES = {"China"}
+MANDARIN_LIB = re.compile(r"^(CityNames|ClanNames|FamilyNames|UnitNames(Male|Female))$")
 # 专名词库：西语照抄英文；别的文化的韩语照发音音译
 NAME_LIB = re.compile(r"^(CityNames|UnitNames(?!Rootword)|Unit(Male|Female)Names|ClanNames|FamilyNames|CountryNames|KingdomNames|Surnames|"
                       r"VillageNames|TownNames|MiddenClanNames|Ancient(Male|Female)Names|AncientTribes|AncientSurnames|AncientKuni|"
@@ -276,6 +281,14 @@ def all_csvs():
             yield c
 
 
+def mandarin_reading(text, en, surname=False, place=False):
+    """照中文发音的韩文(zh_hangul，读音要 pypinyin)；转不出来的返回 None，交给 ko_translit"""
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import zh_hangul
+    return zh_hangul.convert(text, en or None, surname=surname, place=place)
+
+
 def is_name(c):
     return bool(c.culture) and bool(NAME_LIB.match(c.lib))
 
@@ -304,6 +317,10 @@ def plan(c, cells):
                 c.culture in HANZI_PLACE_CULTURES and HANZI_PLACE_LIB.match(c.lib))
             or c.rel.startswith("Cultures/Wilderness/") and WILD_LIB.match(c.lib)):
         ko = ("task", f"ko_translit|{c.culture or 'Wilderness'}|{en}|{ch}")
+    elif c.culture in MANDARIN_CULTURES and MANDARIN_LIB.match(c.lib) and HAN.search(ch):
+        simp = cells[cz_i].strip() if 0 < cz_i < len(cells) else ""
+        reading = mandarin_reading(simp or ch, en, surname=bool(SURNAME_LIB.match(c.lib)), place=c.lib == "CityNames")
+        ko = ("copy", reading) if reading else ("task", f"ko_translit|{c.culture}|{en}|{ch}")
     elif hanzi or not (is_name(c) or BOOK_LIB.match(c.lib)):
         source = ch if ch else en
         given = bool(GIVEN_LIB.match(c.lib))
