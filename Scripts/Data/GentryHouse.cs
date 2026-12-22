@@ -33,6 +33,8 @@ public sealed class HousePeerage : HeldPeerage
     public long kingdom_id = -1L;
     // 世袭罔替：承袭不降等
     public bool perpetual;
+    // 衍圣公(先师之后奉祀，见 GentrySystem.Sage)：世袭罔替，易代不降封、异族入主照封、不论罪夺爵
+    public bool sage;
     // 已除的爵：除爵的时间与缘由(extinct 绝嗣、faded 降尽、crime 夺爵、dynasty 改朝)；空 = 现行
     public double ended_at = -1d;
     public string ended_reason = "";

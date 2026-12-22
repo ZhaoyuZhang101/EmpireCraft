@@ -108,7 +108,13 @@ public static class AncientSchoolsSystem
             if (state.schools_seen.Contains(school.ToString())) continue;
             state.schools_seen.Add(school.ToString());
             Record(empire, string.Format(LM.Get("school_rise_history"), PartySystem.GetIdeologyName(school), seat?.GetCityName() ?? ""));
+            // 立先师(见 GentrySystem.Sage)
+            GentrySystem.FoundSage(empire, school, seat, backfill: false);
         }
+        // 旧档里早已兴起、还没有先师之后的学说，按信这一朝的世家补一家
+        foreach (PartyIdeology school in available)
+            if (state.schools_seen.Contains(school.ToString()) && GentrySystem.SageOf(school.ToString()) == null)
+                GentrySystem.FoundSage(empire, school, seat, backfill: true);
         if (string.IsNullOrEmpty(state.orthodox_school) && state.hundred_schools_since < 0d && available.Count >= ContendAt)
         {
             state.hundred_schools_since = World.world.getCurWorldTime();

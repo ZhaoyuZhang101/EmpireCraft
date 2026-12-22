@@ -89,4 +89,8 @@ public static class GentryHouseRules
 
     // 易代降封：前朝所封世爵，新朝降一等(两个等次)，降过伯爵就除
     public static int Regrant(int step) => step + StepsPerRank;
+
+    // 衍圣公(先师之后，见 GentrySystem.Sage)：门第保底；奉着衍圣公的一朝正统加多少
+    public const float SageFloor = 60f;
+    public const int SageLegitimacy = 3;
 }

@@ -196,6 +196,57 @@ public sealed class GenealogyRules
 
     #endregion
 
+    #region 谱牒：本姓、复姓、修谱、假托(见 LineageBook)
+
+    // 用户 2026-12-22："未来可能还会有人把姓氏改回来或者有人假托""不要忘干净，参考历史上的族谱"。
+    // 史上宋以后私家修谱，明清讲"三十年一修"；改姓的缘由、本姓都写在谱上，风头过了后人凭谱复姓、认祖归宗；
+    // 开国之君自称前朝或古贤之后、起事的冒称前朝皇子、新起的人家修谱攀附名门郡望，修谱联宗时能查出一部分
+    public sealed class Register
+    {
+        // 几年一修谱(世家、豪族；按宗族错开)
+        public int revise_years = 30;
+        // 清算之后留在新朝境内的前朝宗室，每一支整支改姓避祸的机会
+        public float flee_rename = 0.5f;
+        // 缘由没了(逼他改姓的那一朝亡了、换了姓)每年复本姓的机会：避祸改的、易俗改的；修谱那一年乘 revise_factor；
+        // 离改姓每过 restore_half_life 年减半(几代以后新姓也成了自家的姓：避祸的终究多半复了，易俗的大多沿用，史上北魏所改汉姓多传下来)
+        public float restore_flee = 0.1f, restore_reform = 0.005f, revise_factor = 2f, restore_half_life = 60f;
+        // 开国之君假托：同姓的前朝(做过一朝之君的皇族)、同姓的先师之后；前朝亡了至多 claim_years 年还托得上
+        public float claim_dynasty = 0.6f, claim_sage = 0.3f;
+        public int claim_years = 500, claim_window = 5;
+        // 假托的正统加减：托着的时候 +claim_bonus；被揭穿以后 exposed_years 年里 exposed_penalty
+        public int claim_bonus = 6, exposed_penalty = -6, exposed_years = 30;
+        // 假托每年被揭穿的机会；被托的那一族谱牒可考(还有族人在世、近年修过谱)乘 kept_factor
+        public float claim_expose = 0.01f, kept_factor = 2f;
+        // 豪族修谱攀附同姓名门：机会、门第(先世官爵一项)加多少；名门头一回修谱时查出冒认的机会(没查出就认作同宗)
+        public float attach_chance = 0.25f, attach_bonus = 8f, attach_expose = 0.3f;
+        // 起事冒名前朝之后(见 PretenderSystem)：前朝谱牒可考的，揭穿机会乘这么多
+        public float pretender_kept = 1.5f;
+
+        // 这一年修不修谱：上回修谱满 revise_years 年；从没修过的按宗族 id 错开
+        public bool Revises(int yearsSince, long clanId, int year) =>
+            yearsSince < 0 ? (year + clanId) % Math.Max(1, revise_years) == 0 : yearsSince >= revise_years;
+
+        // 复本姓的机会：缘由没了才复；手改的、缘由还在的不复。yearsSinceChange：离改姓几年
+        public float RestoreChance(string reason, bool causeGone, bool revising, float yearsSinceChange)
+        {
+            if (!causeGone) return 0f;
+            float chance = reason == "flee" ? restore_flee : reason == "reform" ? restore_reform : 0f;
+            float fade = restore_half_life > 0f ? (float)Math.Pow(0.5d, Math.Max(0f, yearsSinceChange) / restore_half_life) : 1f;
+            return Math.Min(1f, chance * fade * (revising ? revise_factor : 1f));
+        }
+
+        // 假托被揭穿的机会
+        public float ExposeChance(bool kept) => Math.Min(1f, claim_expose * (kept ? kept_factor : 1f));
+
+        // 假托的正统：托着的 +claim_bonus，揭穿后 exposed_years 年里 exposed_penalty，再往后不计
+        public int ClaimLegitimacy(bool claimed, double exposedYears) =>
+            !claimed ? 0 : exposedYears < 0d ? claim_bonus : exposedYears < exposed_years ? exposed_penalty : 0;
+    }
+
+    public Register register = new();
+
+    #endregion
+
     public const string FileName = "GenealogyRules.json";
     private static GenealogyRules _config;
 

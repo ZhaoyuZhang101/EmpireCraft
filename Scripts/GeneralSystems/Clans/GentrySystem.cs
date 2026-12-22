@@ -82,6 +82,7 @@ public static partial class GentrySystem
         Recorded.Clear();
         Registry.Clear();
         RetainedNews.Clear();
+        LineageBook.ResetWorldState();
         Facts.Clear();
         Regards.Clear();
         Seated.Clear();
@@ -756,6 +757,8 @@ public static partial class GentrySystem
     {
         if (World.world == null) return;
         Monthly();
+        // 谱牒(修谱、复姓、攀附)跟着世家年结分帧做(见 LineageBook)
+        LineageBook.Tick();
         if (Queue.Active)
         {
             if (Queue.Tick()) FinishPass();
@@ -791,6 +794,10 @@ public static partial class GentrySystem
         TendHouses();
         // 新朝照用了哪几家旧族(见 GentrySystem.Bonds)
         RecordRetained();
+        // 衍圣公：确认、易代照封、改尊别家降爵(见 GentrySystem.Sage)
+        TendSages();
+        // 修谱、复姓、攀附、开国假托(见 LineageBook)
+        LineageBook.Yearly();
     }
 
     // 各宗族的私田：合计占地(按城的分数加总)、占地最多的城
@@ -902,6 +909,8 @@ public static partial class GentrySystem
         if (clan.gentry) fall *= GentryHouseRules.FallFactor(GreatYears(clan));
         pedigree += (target - pedigree) * (target > pedigree ? RiseRate : fall);
         if (nobility) pedigree = Mathf.Max(pedigree, NobilityRules.Floor(clan.noble_title));
+        // 衍圣公：天下第一家，门第有底(见 GentrySystem.Sage)
+        if (IsSageHouse(clan)) pedigree = Mathf.Max(pedigree, GentryHouseRules.SageFloor);
         clan.gentry_pedigree = Mathf.Clamp(pedigree, 0f, 100f);
         NoteTrend(clan);
         if (!IsLanded(clan) && clan.gentry_pedigree >= EnterAt)
@@ -1043,7 +1052,8 @@ public static partial class GentrySystem
         parts[PartOffice] = Mathf.Min(GentryHouseRules.OfficeCap, office);
         // 几代无人出仕：先世官爵、族大两项逐年减(见 GentrySystem.Grades)
         float fade = GentryHouseRules.Fade(IdleYears(clan));
-        parts[PartAncestry] = Ancestry(clan, living) * fade;
+        // 修谱攀附同姓名门的，先世官爵加一截(见 LineageBook.AttachBonus)
+        parts[PartAncestry] = Mathf.Min(GentryHouseRules.AncestryCap, Ancestry(clan, living) * fade + LineageBook.AttachBonus(clan));
         // 田产、族大开方算：一族多是几个人、一两份地(玩家 10-30 存档：在世宗族九成五不到五人)，照人头、份数算到不了顶
         if (Land.TryGetValue(clan.id, out var held)) parts[PartLand] = Mathf.Min(15f, 5f * Mathf.Sqrt(held.share));
         parts[PartRenown] = Mathf.Min(10f, renown.OrderByDescending(value => value).Take(3).Sum() / 30f);

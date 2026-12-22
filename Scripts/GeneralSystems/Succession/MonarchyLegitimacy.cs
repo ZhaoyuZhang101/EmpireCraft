@@ -116,6 +116,8 @@ public static class MonarchyLegitimacy
         // 南渡偏安：士民仍奉为正朔，正统保底(见 SouthernRetreatSystem)
         int retreat = SouthernRetreatSystem.LegitimacyBonus(empire, items.Sum(item => item.value));
         if (retreat > 0) items.Add(("mandate_southern_retreat", retreat));
+        // 自称前代之后、被揭穿，奉衍圣公(见 LineageBook)
+        LineageBook.LegitimacyItems(empire, items);
         return items;
     }
 }

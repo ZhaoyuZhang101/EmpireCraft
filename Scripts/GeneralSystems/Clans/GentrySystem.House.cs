@@ -58,6 +58,12 @@ public static partial class GentrySystem
             return;
         }
         PersonalClanIdentity heir = new GentryHeadLine(clan, Kin(clan).ToList()).FindHeir(holder, out HeirWay way);
+        // 衍圣公宗子无后：访求远支续封(见 GentrySystem.Sage)
+        if (heir == null && SageKinsman(clan) is { } kinsman)
+        {
+            heir = kinsman;
+            way = HeirWay.Distant;
+        }
         if (heir == null)
         {
             if (HoldsPeerage(clan)) EndPeerage(clan, "extinct");
@@ -126,13 +132,14 @@ public static partial class GentrySystem
         return person;
     }
 
-    // 世家之名换到别的支、本宗凋尽由支脉承嗣：历代宗子、世爵整份移交
+    // 世家之名换到别的支、本宗凋尽由支脉承嗣：历代宗子、世爵整份移交；先师之后的名分跟着走，衍圣公压过别的世爵
     private static void MoveHouse(SpecificClan from, SpecificClan to)
     {
         if (from?.house == null) return;
         MovePast(from, to);
         if (to.house == null) to.house = from.house;
-        else if (!HoldsPeerage(to) && from.house.peerage != null) to.house.peerage = from.house.peerage;
+        else if (from.house.peerage != null && (!HoldsPeerage(to) || IsSageHouse(from) && !IsSageHouse(to))) to.house.peerage = from.house.peerage;
         from.house = null;
+        MoveSage(from, to);
     }
 }

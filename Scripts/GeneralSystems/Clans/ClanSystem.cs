@@ -183,6 +183,31 @@ public class SpecificClan
     // 与历朝的往来：起止、历任中枢、后妃、抄没、恩怨(见 GentrySystem.Bonds)
     public List<EmpireCraft.Scripts.Data.GentryBond> bonds { get; set; }
     public bool ShouldSerializebonds() => bonds != null && bonds.Count > 0;
+    // —— 谱牒(见 LineageBook) ——
+    // 族谱上记的历次改姓(本姓、缘由)，复了本姓就退掉最后一条
+    public List<EmpireCraft.Scripts.Data.SurnameChange> surname_changes { get; set; }
+    public bool ShouldSerializesurname_changes() => surname_changes != null && surname_changes.Count > 0;
+    // 上回修谱的时间(-1 = 没修过)
+    public double revised_at { get; set; } = -1d;
+    public bool ShouldSerializerevised_at() => revised_at >= 0d;
+    // 自称出自哪一族(开国假托前朝、先师之后，豪族攀附名门；-1 = 没有)，claim_kind：dynasty / sage / house；
+    // claim_at：哪年托的(开国之君只看一回，没托也记下时间)；claim_exposed_at：哪年被揭穿(-1 = 没有)
+    public long claimed_clan { get; set; } = -1L;
+    public bool ShouldSerializeclaimed_clan() => claimed_clan >= 0;
+    public string claim_kind { get; set; } = "";
+    public bool ShouldSerializeclaim_kind() => !string.IsNullOrEmpty(claim_kind);
+    public double claim_at { get; set; } = -1d;
+    public bool ShouldSerializeclaim_at() => claim_at >= 0d;
+    public double claim_exposed_at { get; set; } = -1d;
+    public bool ShouldSerializeclaim_exposed_at() => claim_exposed_at >= 0d;
+    // 攀附名门已经过了名门那一回修谱、认作同宗(以后不再查)
+    public bool claim_settled { get; set; }
+    public bool ShouldSerializeclaim_settled() => claim_settled;
+    // 先师之后(见 GentrySystem.Sage)：哪一家学说的先师(PartyIdeology 名)，先师的名字
+    public string sage_school { get; set; } = "";
+    public bool ShouldSerializesage_school() => !string.IsNullOrEmpty(sage_school);
+    public string sage_founder { get; set; } = "";
+    public bool ShouldSerializesage_founder() => !string.IsNullOrEmpty(sage_founder);
 
     // 姓氏体系(华夏，用户 2026-10-16 选定"姓—氏两层")：始祖宗族是"姓"(姬姓)，支脉是"氏"(鲁氏)，原版氏族是每个氏的实体；
     // 姓氏合一(郡县)以后，有氏的支脉升为新的姓(鲁氏宗族，出自姬姓)，再往下分的是郡望、房支。见 PrehistoricClanSystem
@@ -218,8 +243,11 @@ public class SpecificClan
 
     private static string SurnameOfRoot(SpecificClan root) => !string.IsNullOrEmpty(root.shi) ? root.shi : root.name;
 
-    // 人物档案的"姓氏"一行：合一前"姬姓·鲁氏"，合一后"鲁氏(出自姬姓)"；非华夏照旧"谈氏(本宗)""谈氏·越国支"
-    public string SurnameLine()
+    // 人物档案的"姓氏"一行：合一前"姬姓·鲁氏"，合一后"鲁氏(出自姬姓)"；非华夏照旧"谈氏(本宗)""谈氏·越国支"；
+    // 改过姓还没复的，后面带上本姓(见 LineageBook.WithOrigin)
+    public string SurnameLine() => LineageBook.WithOrigin(this, SurnameLineOwn());
+
+    private string SurnameLineOwn()
     {
         SpecificClan top = GetRootClan();
         if (!HuaxiaLine())

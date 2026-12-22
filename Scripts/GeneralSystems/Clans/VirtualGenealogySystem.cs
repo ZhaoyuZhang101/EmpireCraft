@@ -987,7 +987,9 @@ public static partial class VirtualGenealogySystem
             if (!old) return;
         }
         // 绝嗣满百年：只留要人(见 ThinCentury)，一个要人都没有的整族销户
-        if (Date.getYearsSince(clan.extinct_since) >= CenturyYears && !IsEmpireClan(clan) && !clan.tenno_house)
+        // 先师之后不销户(见 GentrySystem.Sage)
+        if (Date.getYearsSince(clan.extinct_since) >= CenturyYears && !IsEmpireClan(clan) && !clan.tenno_house &&
+            string.IsNullOrEmpty(clan.sage_school))
         {
             if (!ThinCentury(clan, people)) return;
             clan.dispose();

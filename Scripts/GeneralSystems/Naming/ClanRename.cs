@@ -91,6 +91,8 @@ public static class ClanRename
         string surname = NewSurname(clan, typed);
         if (surname.Length == 0) return -1;
         List<PersonalClanIdentity> bearers = Bearers(clan);
+        // 族谱记下本姓(见 LineageBook；手改的只记不自动复)
+        LineageBook.NoteSurnameChange(clan, surname, LineageBook.Manual);
         foreach (PersonalClanIdentity person in bearers)
         {
             PersonView view = PersonView.Of(person);

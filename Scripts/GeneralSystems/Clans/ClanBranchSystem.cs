@@ -29,6 +29,8 @@ public static class ClanBranchSystem
     public const string ReasonEnfeoff = "enfeoff";
     public const string ReasonMigration = "migration";
     public const string ReasonMourning = "mourning";
+    // 清算之后避祸改姓、别为一支(见 LineageBook)
+    public const string ReasonRefuge = "refuge";
 
     private const int BranchCooldownYears = 15;
     private const int MinRemainingMembers = 5;
@@ -354,6 +356,17 @@ public static class ClanBranchSystem
     #region 工具
 
     // 在世族人：有实体的，加上虚拟族人
+    // 避祸别为一支(见 LineageBook.OnPurgeSurvivors)：这几位族人连配偶分出去，开基祖是辈分最高、最年长的那位
+    internal static SpecificClan SplitRefuge(SpecificClan parent, List<PersonalClanIdentity> people, PersonalClanIdentity founder, City seat)
+    {
+        if (parent == null || founder == null || people.Count == 0) return null;
+        List<PersonalClanIdentity> members = WithSpouses(parent, people.Where(person => person.specific_clan_id == parent.id).ToList(),
+            parent.LivingPeople.ToList());
+        if (members.Count == 0) return null;
+        string label = seat != null ? string.Format(LM.Get("clan_branch_label_place"), seat.GetCityName()) : parent.branch_label;
+        return Split(parent, founder, founder, members, ReasonRefuge, label, seat, seat?.GetCityName());
+    }
+
     internal static List<PersonalClanIdentity> LivingMembers(SpecificClan clan) =>
         clan.SnapshotPeople().Where(identity => identity != null && identity.is_alive &&
                                                 (identity.is_virtual || identity._actor != null && !identity._actor.isRekt()))

@@ -116,6 +116,8 @@ public static class PretenderSystem
                 break;
             }
         bool real = heir.Exists;
+        // 避祸改了姓的真宗室出面，当场复本姓号召(见 LineageBook)
+        if (real) LineageBook.Reclaim(heir.Identity?._specificClan);
         string dynasty = DynastyName(clan);
         Kingdom rebel = LateDynasty.Raise(site, heir, "rebellion_reason_restore",
             string.Format(LM.Get("pretender_rising_detail"), dynasty), real ? Rules.real_bonus : Rules.fake_bonus,
@@ -142,7 +144,8 @@ public static class PretenderSystem
             var data = rebel.GetOrCreate();
             if (data.pretender_clan_id < 0 || data.pretender_real || data.pretender_exposed) continue;
             SpecificClan clan = ClanById(data.pretender_clan_id);
-            if (UnityEngine.Random.value >= Rules.ExposeChance(HeirAlive(clan))) continue;
+            // 前朝谱牒可考的更容易揭穿(见 LineageBook)
+            if (UnityEngine.Random.value >= Rules.ExposeChance(HeirAlive(clan)) * LineageBook.PretenderFactor(clan)) continue;
             data.pretender_exposed = true;
             foreach (var corps in CorpsSystem.Of(rebel).ToList())
                 CorpsSystem.Casualties(corps, corps.strength * Rules.expose_loss);

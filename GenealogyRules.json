@@ -28,5 +28,26 @@
   "heir_kinsman_from": 48,
   "heir_kinsman_chance": 0.3,
   "heir_by_merit": 0.12,
-  "heir_by_merit_wise": 0.35
+  "heir_by_merit_wise": 0.35,
+  "register": {
+    "revise_years": 30,
+    "flee_rename": 0.5,
+    "restore_flee": 0.1,
+    "restore_reform": 0.005,
+    "revise_factor": 2,
+    "restore_half_life": 60,
+    "claim_dynasty": 0.6,
+    "claim_sage": 0.3,
+    "claim_years": 500,
+    "claim_window": 5,
+    "claim_bonus": 6,
+    "exposed_penalty": -6,
+    "exposed_years": 30,
+    "claim_expose": 0.01,
+    "kept_factor": 2,
+    "attach_chance": 0.25,
+    "attach_bonus": 8,
+    "attach_expose": 0.3,
+    "pretender_kept": 1.5
+  }
 }

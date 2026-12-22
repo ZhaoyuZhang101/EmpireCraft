@@ -339,6 +339,8 @@ public static class FallenDynastySystem
             FactionPeople.Execute(view, cause, chief);
             killed++;
         }
+        // 活下来的按支避祸改姓(见 LineageBook)
+        LineageBook.OnPurgeSurvivors(people, person => Within(person, rebel, null), rebel);
         int money = (int)Math.Min(int.MaxValue, seized);
         if (money > 0) rebel.AddMoney(money, TreasuryCategory.RecoveredFunds);
         string house = House(fallen);
@@ -476,8 +478,9 @@ public static class FallenDynastySystem
         SpecificClanManager.SameLineage(FactionPeople.ClanOf(person), fallen);
 
     // 前朝宗室在世的(不算妾室、不算在位的君主)
+    // 避祸改了姓还没复的支脉不在名单上(见 LineageBook.Hidden)
     private static List<PersonalClanIdentity> Living(SpecificClan fallen) => SpecificClanManager.LineageClans(fallen)
-        .SelectMany(clan => clan.LivingPeople)
+        .Where(clan => !LineageBook.Hidden(clan)).SelectMany(clan => clan.LivingPeople)
         .Where(person => person != null && person.is_alive && !person.is_concubine && !KingdomRulers.IsRuler(PersonView.Of(person)))
         .Distinct().ToList();
 
@@ -505,6 +508,8 @@ public static class FallenDynastySystem
             FactionPeople.Execute(view, cause, killer);
             killed++;
         }
+        // 活下来留在境内的，按支避祸改姓(见 LineageBook)
+        LineageBook.OnPurgeSurvivors(people, inside, killer.Kingdom);
         return killed;
     }
 

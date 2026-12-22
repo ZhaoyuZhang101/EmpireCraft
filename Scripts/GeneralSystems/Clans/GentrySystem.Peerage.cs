@@ -33,7 +33,8 @@ public static partial class GentrySystem
 
     // "清河侯"
     public static string PeerageName(SpecificClan clan) => clan?.house?.peerage is { } peerage
-        ? ActorExtension.JoinRealmRank(peerage.place, TranslateHelper.PeerageName(LineOf(clan) + "_" + LevelOf(peerage.step))) : "";
+        ? peerage.sage ? LM.Get("gentry_peerage_sage_title")
+        : ActorExtension.JoinRealmRank(peerage.place, TranslateHelper.PeerageName(LineOf(clan) + "_" + LevelOf(peerage.step))) : "";
 
     // 这个人持的世爵；没有返回空
     public static string PeerageOf(PersonalClanIdentity person) => PeeredHouse(person) is { } clan ? PeerageName(clan) : "";
@@ -102,6 +103,8 @@ public static partial class GentrySystem
     private static bool Regrant(SpecificClan clan)
     {
         HousePeerage peerage = clan.house.peerage;
+        // 衍圣公不随故国而废，也不降封(见 GentrySystem.Sage)
+        if (peerage.sage) return RebindSage(clan);
         City seat = Seat(clan);
         CompanyRealm realm = RealmOf(clan);
         if (realm == null || !GrantsPeerage(realm) || IsRoyal(clan, realm) || Foreign(realm, seat)) return false;
@@ -192,8 +195,9 @@ public static partial class GentrySystem
     private static void GrantPeerage(Empire empire)
     {
         if (!GrantsPeerage(CompanyRealm.Of(empire))) return;
+        // 衍圣公不占名额
         List<SpecificClan> held = SpecificClanManager._specificClans
-            .Where(clan => HoldsPeerage(clan) && clan.house.peerage.empire_id == empire.data.id).ToList();
+            .Where(clan => HoldsPeerage(clan) && !clan.house.peerage.sage && clan.house.peerage.empire_id == empire.data.id).ToList();
         if (held.Count >= GentryHouseRules.Quota(empire.countCities())) return;
         if (UnityEngine.Random.value < RestoreChance && RestorePeerage(empire)) return;
         bool founding = empire.InFoundingGrace;
@@ -272,7 +276,8 @@ public static partial class GentrySystem
         if (!context.AppliedPunishments.Contains(PunishmentLevel.剥夺爵位)) return;
         PersonalClanIdentity person = context.Identity;
         SpecificClan clan = PeeredHouse(person);
-        if (clan == null) return;
+        // 衍圣公罪止其身，爵照传(见 GentrySystem.Sage)
+        if (clan == null || clan.house.peerage.sage) return;
         bool grave = context.AppliedPunishments.Any(punishment =>
             punishment is PunishmentLevel.流放 or PunishmentLevel.死刑 or PunishmentLevel.夷三族);
         HousePeerage peerage = clan.house.peerage;

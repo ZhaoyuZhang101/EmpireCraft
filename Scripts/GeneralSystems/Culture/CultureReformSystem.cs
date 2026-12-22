@@ -252,9 +252,14 @@ public static class CultureReformSystem
         HashSet<Kingdom> scope = ScopeOf(kingdom);
         string old = royal.name;
         long root = Root(royal).id;
+        CompanyRealm realm = CompanyRealm.Of(kingdom);
         foreach (SpecificClan branch in SpecificClanManager._specificClans.ToList())
             if (branch == royal || branch != null && string.Equals(branch.name, old, StringComparison.Ordinal) && Root(branch).id == root && Touches(branch, scope) && !Spans(branch, scope))
+            {
+                // 族谱记下本姓(见 LineageBook)
+                LineageBook.NoteSurnameChange(branch, surname, LineageBook.Reform, realm);
                 SurnameInheritanceSystem.RenameClan(branch, surname);
+            }
         return old;
     }
 
@@ -361,6 +366,8 @@ public static class CultureReformSystem
                 continue;
             }
             if (!home && !Touches(branch, scope)) continue;
+            // 族谱记下本姓(见 LineageBook)
+            LineageBook.NoteSurnameChange(branch, surname, LineageBook.Reform, CompanyRealm.Of(scope.FirstOrDefault()));
             Convert(branch, target, native, surname, scope, home);
             branch.name = surname;
             renamed = true;
@@ -409,7 +416,7 @@ public static class CultureReformSystem
     }
 
     // 按新文化的宗族词库取一个姓；尽量不与现有宗族重名
-    private static string NewSurname(string culture, Culture native, HashSet<string> taken, long seed)
+    internal static string NewSurname(string culture, Culture native, HashSet<string> taken, long seed)
     {
         int pos = OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(culture, out Setting setting) && setting?.Clan != null
             ? setting.Clan.name_pos
