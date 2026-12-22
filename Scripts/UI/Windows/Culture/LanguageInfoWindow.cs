@@ -96,8 +96,13 @@ public class LanguageInfoWindow : ShellWindow<LanguageInfoWindow>
         bool known = Alive(_language);
         Dictionary<Language, Tally> census = Census(out _, out _);
         Tally own = known && census.TryGetValue(_language, out Tally found) ? found : new Tally();
+        Language language = _language;
         var head = new RealmShell.RailHead
         {
+            Rename = known ? text =>
+            {
+                if (MetaRename.Apply(language, text)) Refresh();
+            } : null,
             Centered = true, Icon = ShellArt.Icon("open_book"), Nation = known ? Ink(_language) : ShellArt.DefaultNation,
             Name = known ? _language.data.name : LM.Get(All), Line = known ? string.Format(LM.Get("culture_nav_line"), own.Realms.Count, own.Cities) : null,
             Foot = new List<(Sprite, string, UnityAction, string)>()

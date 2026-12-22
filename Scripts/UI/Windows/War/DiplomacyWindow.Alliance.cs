@@ -47,7 +47,11 @@ public partial class DiplomacyWindow
             ("banners", TextOf("dip_ally_count", members.Count), ShellColors.Gold, LM.Get("dip_ally_members")),
             ("calendar", TextOf("dip_ally_years", years), ShellColors.Text, LM.Get("dip_ally_kpi_age")),
             ("swords", wars.Count.ToString(), wars.Count > 0 ? ShellColors.Red : ShellColors.Muted, LM.Get("dip_ally_wars")));
-        page.Text(alliance.data.name, 2f, 0f, 520f, 30f, ShellColors.Gold, 18f);
+        // 同盟名能就地改(原版同盟窗口能改，这里是它的去处，见 AllianceWindowRedirectPatch)
+        page.NameText(alliance.data.name, 2f, 0f, 520f, 30f, ShellColors.Gold, 18f, text =>
+        {
+            if (MetaRename.Apply(alliance, text)) Refresh();
+        });
 
         // ── 盟土 ──
         const float map = 400f;

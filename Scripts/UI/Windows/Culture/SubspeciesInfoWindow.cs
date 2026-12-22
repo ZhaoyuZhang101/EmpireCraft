@@ -116,8 +116,13 @@ public class SubspeciesInfoWindow : ShellWindow<SubspeciesInfoWindow>
     protected override void DrawRail()
     {
         bool known = Alive(_subspecies);
+        Subspecies subspecies = _subspecies;
         var head = new RealmShell.RailHead
         {
+            Rename = known ? text =>
+            {
+                if (MetaRename.Apply(subspecies, text)) Refresh();
+            } : null,
             Centered = true, Icon = (known ? Face(_subspecies) : null) ?? ShellArt.Icon("people"), Nation = known ? Ink(_subspecies) : ShellArt.DefaultNation,
             Name = known ? _subspecies.data.name : LM.Get(All),
             Line = known ? string.Format(LM.Get("subspecies_rail_line"), SpeciesName(_subspecies), _subspecies.getGeneration()) : null,

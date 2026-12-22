@@ -232,7 +232,7 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
         {
             Centered = true, Icon = ShellArt.Icon(_ruling != null ? "crown" : "gentry"), Nation = PeopleKit.Tone(ClanHex(_sc)),
             Name = landed ? GentrySystem.JunWang(_sc) : _sc.GetDisplayName(), Line = _standing.text,
-            Title = _sc.GetDisplayName(), Facts = string.Join("\n", facts), Open = () => Go(Page.Overview), Foot = foot
+            Title = _sc.GetDisplayName(), Facts = string.Join("\n", facts), Open = () => Go(Page.Overview), Foot = foot, Rename = RenameClan
         }, _page.ToString(), new List<RailNavItem>
         {
             Nav("gentry", "clanw_nav_overview", Page.Overview),
@@ -261,14 +261,39 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
 
     private static string Count(int? count) => count is > 0 ? UIHelper.ShortCount(count.Value) : null;
 
-    // 改族名：本族在世的人姓氏、原版氏族名一起改
+    // 概况页页首的改族名框(填的是姓)：没改不动，改了同抬头一样问改法
     private void Rename(string text)
     {
-        string surname = TypedName.Surname(text, LM.Get("Clan"));
-        if (_sc == null || surname.Length == 0 || surname == _sc.name) return;
-        SurnameInheritanceSystem.RenameClan(_sc, surname);
-        LogService.LogInfo("[EmpireCraft][宗族] 改族名: " + surname);
-        this.Later(Refresh);
+        text = text?.Trim();
+        if (_sc == null || string.IsNullOrEmpty(text) || text == _sc.name) return;
+        RenameClan(text);
+    }
+
+    // 改宗族名：打的里拆得出新姓的，问只改称呼、还是族人一起改姓(用户 2026-12-22：改的时候自己选)；拆不出的只改称呼(见 ClanRename)
+    private void RenameClan(string text)
+    {
+        SpecificClan clan = _sc;
+        if (clan == null) return;
+        string before = ClanRename.Shown(clan), surname = ClanRename.NewSurname(clan, text);
+        void Title()
+        {
+            if (ClanRename.Title(clan, text)) LogService.LogInfo($"[EmpireCraft][宗族] 改称呼: {before} → {text}");
+            this.Later(Refresh);
+        }
+        if (surname.Length == 0)
+        {
+            Title();
+            return;
+        }
+        int bearers = ClanRename.Bearers(clan).Count;
+        Shell.Ask(string.Format(LM.Get("clan_rename_ask"), text), LM.Get("clan_rename_ask_body"),
+            (LM.Get("clan_rename_title_only"), LM.Get("clan_rename_title_only_tip"), Title),
+            (string.Format(LM.Get("clan_rename_surname"), surname), string.Format(LM.Get("clan_rename_surname_tip"), bearers, surname), () =>
+            {
+                int changed = ClanRename.Surname(clan, text);
+                if (changed >= 0) LogService.LogInfo($"[EmpireCraft][宗族] 改姓: {before} → {surname}，{changed} 人");
+                this.Later(Refresh);
+            }));
     }
 
     // 改这个人的姓名(没有实体的也能改)

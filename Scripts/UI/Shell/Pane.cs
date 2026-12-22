@@ -95,23 +95,25 @@ public sealed class Pane
         }
     }
 
-    // 卡片：框、标题(图标 + 名字 + 右侧灰字)、分隔线；返回里面能用的那块
-    public Pane Card(float x, float y, float width, float height, string title = null, string icon = null, string right = null, bool on = false) =>
-        Card(x, y, width, height, title, string.IsNullOrEmpty(icon) ? null : ShellArt.Icon(icon), right, on);
+    // 卡片：框、标题(图标 + 名字 + 右侧灰字)、分隔线；返回里面能用的那块。给了 rename 的标题后面跟一支笔，点了就地改名(见 PaneParts.NameText)
+    public Pane Card(float x, float y, float width, float height, string title = null, string icon = null, string right = null, bool on = false,
+        UnityAction<string> rename = null) =>
+        Card(x, y, width, height, title, string.IsNullOrEmpty(icon) ? null : ShellArt.Icon(icon), right, on, rename);
 
-    public Pane Card(float x, float y, float width, float height, string title, Sprite icon, string right, bool on = false)
+    public Pane Card(float x, float y, float width, float height, string title, Sprite icon, string right, bool on = false, UnityAction<string> rename = null)
     {
         bool headed = !string.IsNullOrEmpty(title) || icon != null;
         float top = CardPadY + (headed ? CardHead + 2f : 0f);
-        return WholeCard(x, y, width, height, title, icon, right, on).Sub(CardPadX, top, width - 2f * CardPadX, height - top - CardPadY, "CardBody");
+        return WholeCard(x, y, width, height, title, icon, right, on, rename).Sub(CardPadX, top, width - 2f * CardPadX, height - top - CardPadY, "CardBody");
     }
 
     // 同上，但返回整张卡：坐标从卡的左上角量起，标题行也能摆东西；内容自己让开边距与标题(左右 11、有标题的从 45 起)。
     // 已经按 11、45 写的用它，用 Card 会多让一遍，整片往右下错出框外
-    public Pane WholeCard(float x, float y, float width, float height, string title = null, string icon = null, string right = null, bool on = false) =>
-        WholeCard(x, y, width, height, title, string.IsNullOrEmpty(icon) ? null : ShellArt.Icon(icon), right, on);
+    public Pane WholeCard(float x, float y, float width, float height, string title = null, string icon = null, string right = null, bool on = false,
+        UnityAction<string> rename = null) =>
+        WholeCard(x, y, width, height, title, string.IsNullOrEmpty(icon) ? null : ShellArt.Icon(icon), right, on, rename);
 
-    public Pane WholeCard(float x, float y, float width, float height, string title, Sprite icon, string right, bool on = false)
+    public Pane WholeCard(float x, float y, float width, float height, string title, Sprite icon, string right, bool on = false, UnityAction<string> rename = null)
     {
         Pane card = Sub(x, y, width, height, "Card").Style(on ? ShellStyle.CardOn : ShellStyle.Card);
         float inner = width - 2f * CardPadX, top = CardPadY;
@@ -124,7 +126,7 @@ public sealed class Pane
                 at += 36f;
             }
             float rightWidth = string.IsNullOrEmpty(right) ? 0f : Mathf.Min(inner * 0.5f, TextWidth(right, 14f) + 2f);
-            card.Text(title, at, top - 2f, CardPadX + inner - at - rightWidth - (rightWidth > 0f ? 8f : 0f), 26f, ShellColors.Gold);
+            card.NameText(title, at, top - 2f, CardPadX + inner - at - rightWidth - (rightWidth > 0f ? 8f : 0f), 26f, ShellColors.Gold, 16f, rename);
             if (rightWidth > 0f) card.Text(right, CardPadX + inner - rightWidth, top - 2f, rightWidth, 26f, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
             card.Fill(CardPadX, top + 28f, inner, 2f, ShellColors.Rule);
         }

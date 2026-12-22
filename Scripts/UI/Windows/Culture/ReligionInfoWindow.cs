@@ -141,6 +141,10 @@ public partial class ReligionInfoWindow : ShellWindow<ReligionInfoWindow>
         {
             Centered = true, Icon = ReligionBadge.Of(religion), Nation = Color.HSVToRGB(hue, Mathf.Min(saturation, 0.78f), Mathf.Clamp(value, 0.28f, 0.5f)),
             Name = religion.name, Line = F("religion_rail_age", religion.getAge()), Title = $"{religion.name} · {standing}",
+            Rename = text =>
+            {
+                if (MetaRename.Apply(religion, text)) Refresh();
+            },
             Facts = F("religion_rail_summary", ReligionDisplay.FaithName(religion), ReligionDisplay.SphereName(religion)) +
                     (branch.Length > 0 ? $"\n{L("religion_row_branch")} {branch}" : ""),
             Foot = foot

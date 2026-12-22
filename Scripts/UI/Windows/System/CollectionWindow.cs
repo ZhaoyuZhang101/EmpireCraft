@@ -241,7 +241,15 @@ public class CollectionWindow : ShellWindow<CollectionWindow>
             });
         }
 
-        Pane info = page.Card(page.W - Side, top, Side, tall, picked?.getName() ?? LM.Get(Items), "sword", null, true);
+        // 器物名能就地改(同原版器物窗口)
+        Pane info = page.Card(page.W - Side, top, Side, tall, picked?.getName() ?? LM.Get(Items), "sword", null, true, Ok(picked) ? text =>
+        {
+            if (MetaRename.Apply(picked, text, picked.getName()))
+            {
+                _things = null;
+                Refresh();
+            }
+        } : null);
         if (!Ok(picked)) info.Empty("sword", LM.Get("collection_no_items"));
         else DrawItem(info, picked);
     }

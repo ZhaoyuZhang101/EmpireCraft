@@ -49,7 +49,9 @@ public class PlotInfoWindow : ShellWindow<PlotInfoWindow>
 
     private static List<Plot> Running() => (World.world?.plots?.list ?? new List<Plot>()).Where(plot => Alive(plot) && plot.isActive()).ToList();
 
-    private static string NameOf(Plot plot) => LM.Get(plot.getAsset().getLocaleID());
+    // 手改过名字的照改的(见 MetaRename)，其余写这类谋划的名目
+    private static string NameOf(Plot plot) =>
+        plot.data.custom_name && !string.IsNullOrWhiteSpace(plot.data.name) ? plot.data.name : LM.Get(plot.getAsset().getLocaleID());
 
     private static string Plain(string text) => string.IsNullOrEmpty(text) ? "" : Regex.Replace(text, "<[^>]+>", "");
 
@@ -73,8 +75,13 @@ public class PlotInfoWindow : ShellWindow<PlotInfoWindow>
     {
         bool known = Alive(_plot);
         Actor author = known ? _plot.getAuthor() : null;
+        Plot plot = _plot;
         var head = new RealmShell.RailHead
         {
+            Rename = known ? text =>
+            {
+                if (MetaRename.Apply(plot, text, NameOf(plot))) Refresh();
+            } : null,
             Centered = true, Icon = (known ? _plot.getSprite() : null) ?? ShellArt.Icon("brush"), Nation = ShellArt.DefaultNation,
             Name = known ? NameOf(_plot) : LM.Get(All),
             Line = known ? string.Format(LM.Get("plot_rail_line"), author != null && author.isAlive() ? author.getName() : _plot.data.founder_name) : null,

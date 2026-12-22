@@ -324,7 +324,11 @@ public sealed partial class MilitaryPage
 
     private void DrawChosen(Pane page, float x, float y, float width, float height, Kingdom kingdom, CorpsData corps)
     {
-        Pane card = page.Card(x, y, width, height, CorpsSystem.Name(corps), "military", TaskText(corps, false), true);
+        // 番号能就地改(原版军队窗口能改军队名，这里是它的去处，见 ArmyWindowRedirectPatch)
+        Pane card = page.Card(x, y, width, height, CorpsSystem.Name(corps), "military", TaskText(corps, false), true, text =>
+        {
+            if (CorpsSystem.Rename(corps, text)) _redraw();
+        });
         PersonView general = CorpsSystem.GeneralView(corps);
         bool led = CorpsSystem.HasGeneral(corps);
         card.Avatar(general, 0f, 0f, 84f, ShellPeople.Faction(general, kingdom.GetEmpire()), general.Exists ? () => ShellPeople.Open(general) : null, kingdom);

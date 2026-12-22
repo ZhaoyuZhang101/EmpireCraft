@@ -29,6 +29,12 @@ public sealed class ShellFrame : MonoBehaviour
     private Vector2 _size;
     private Kingdom _shownRealm;
     private bool _flagged;
+    // 横屏标题条上的国号能改(国家、帝国窗口：左栏抬头是君主，国号只写在标题条上)，见 SetTitleRename
+    private RealmShell.RailHead _named;
+    private Pane _wideBar, _pen;
+    private string _penFor;
+    private float _titleWidth;
+    private const string PenStale = "\0";
 
     // ───────── 竖屏 ─────────
     // 标题条(安全区以下)多高、两头的方钮多大
@@ -213,7 +219,32 @@ public sealed class ShellFrame : MonoBehaviour
         if (!string.IsNullOrEmpty(_head.Facts)) _tag.Hit(_head.Open != null ? left : 0f, 0f, width - (_head.Open != null ? left : 0f), TallHeader, null, about, _head.Facts);
         if (_head.Rename == null) return;
         _tag.Icon("brush", width + 6f, (TallHeader - 28f) / 2f);
-        _tag.Hit(width, 0f, 40f, TallHeader, RealmShell.NameEditor(_tag, _title, _head, left, two ? 1f : 10f, width - left, 32f), LM.Get("company_rename"));
+        _tag.Hit(width, 0f, 40f, TallHeader, _tag.NameEditor(_title, _head.RenameText ?? _head.Name, _head.Rename, left, two ? 1f : 10f, width - left, 32f),
+            LM.Get("company_rename"));
+    }
+
+    // 横屏：标题条上的国号后面跟一支笔，点国号或笔就地改(head 为空收起)。窗口每次重画都会再叫，国号没变就不重摆，免得打到一半被拆掉
+    public void SetTitleRename(RealmShell.RailHead head)
+    {
+        RealmShell.RailHead named = head?.Rename != null ? head : null;
+        if ((named == null) != (_named == null) || named?.RenameText != _named?.RenameText) _penFor = PenStale;
+        _named = named;
+    }
+
+    private void DrawPen(string key)
+    {
+        _penFor = key;
+        if (_pen?.Rect != null) Destroy(_pen.Object);
+        _pen = null;
+        if (_named == null || _wideBar?.Rect == null || _title == null) return;
+        float left = _title.rectTransform.anchoredPosition.x / Pane.K;
+        string text = _title.Text ?? "";
+        float shown = Mathf.Min(Pane.TextWidth(text, 20f), _titleWidth - 34f);
+        _pen = _wideBar.Sub(left, 0f, _titleWidth, HeaderHeight, "TitleRename");
+        _pen.Icon("brush", shown + 6f, (HeaderHeight - 24f) / 2f, 24f);
+        UnityEngine.Events.UnityAction edit = _pen.NameEditor(_title, _named.RenameText ?? text, typed => _named?.Rename?.Invoke(typed), -6f,
+            (HeaderHeight - 32f) / 2f, Mathf.Min(_titleWidth, Mathf.Max(280f, shown + 60f)), 32f);
+        _pen.Hit(0f, 0f, shown + 36f, HeaderHeight, edit, text, LM.Get("company_rename"));
     }
 
     // 第二行小字：抬头的名字(君主、文化名……) · 抬头的小字(年号、几国几城)
@@ -241,7 +272,11 @@ public sealed class ShellFrame : MonoBehaviour
         Square(bar, right - 2f * ButtonSize - 6f, top, "?", () => ScrollWindow.showWindow("GuideWindow"), "shell_help");
         _back = Square(bar, 9f, top, "‹", WindowHistory.clickBack, "shell_back");
         _flag = bar.Picture(null, 46f, 8f, 42f, 30f);
-        _title = bar.Text("", 96f, 0f, right - 2f * ButtonSize - 20f - 96f, HeaderHeight, ShellColors.Cream, 20f);
+        _titleWidth = right - 2f * ButtonSize - 20f - 96f;
+        _title = bar.Text("", 96f, 0f, _titleWidth, HeaderHeight, ShellColors.Cream, 20f);
+        _wideBar = bar;
+        _pen = null;
+        _penFor = PenStale;
         _flagged = false;
     }
 
@@ -283,6 +318,8 @@ public sealed class ShellFrame : MonoBehaviour
             if (_window.titleText.enabled) _window.titleText.enabled = false;
             _title.Text = _window.titleText.text;
         }
+        string pen = _named == null ? null : _title.Text + "|" + _title.rectTransform.anchoredPosition.x;
+        if (pen != _penFor) DrawPen(pen);
         bool back = WindowHistory.canReturnWindowBack();
         if (_back.activeSelf != back) _back.SetActive(back);
 

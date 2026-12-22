@@ -43,6 +43,59 @@ public static class PaneParts
         return input.input;
     }
 
+    // 就地改名的输入框最多几个字：国号、战争名比搜索框长
+    public const int NameLimit = 40;
+
+    // 名字就地换成输入框：回车或点开别处时收起，打的和 current 不同、不是空的才叫 rename。
+    // 输入框在自己的回调里不能当场拆：下一帧收起再叫 rename，叫的那头可以当场整页重画。label 可为空(输入框直接盖在字上)
+    public static UnityAction NameEditor(this Pane pane, PixelLabel label, string current, UnityAction<string> rename, float x, float y, float width, float height)
+    {
+        bool open = false;
+        return () =>
+        {
+            if (open || rename == null) return;
+            open = true;
+            if (label != null) label.gameObject.SetActive(false);
+            InputField field = null;
+            bool ended = false;
+            field = pane.Input(x, y, width, height, current, null, typed =>
+            {
+                // 回车收起时输入框失焦会再报一回
+                if (ended) return;
+                ended = true;
+                typed = typed?.Trim();
+                bool changed = !string.IsNullOrEmpty(typed) && typed != current?.Trim();
+                void Close()
+                {
+                    open = false;
+                    if (field != null) UnityEngine.Object.Destroy(field.transform.parent.gameObject);
+                    if (label != null) label.gameObject.SetActive(true);
+                    if (changed) rename(typed);
+                }
+                if (field.gameObject.activeInHierarchy) Windows.PeopleKit.Later(field, Close);
+                else Close();
+            }, NameLimit);
+            field.ActivateInputField();
+        };
+    }
+
+    // 一行能改的名字：字后面跟一支笔，点字或笔就地改(见 NameEditor)；rename 为空只画字。返回那行字
+    public static PixelLabel NameText(this Pane pane, string name, float x, float y, float width, float height, Color32 color, float size,
+        UnityAction<string> rename, TextAnchor anchor = TextAnchor.MiddleLeft)
+    {
+        if (rename == null) return pane.Text(name, x, y, width, height, color, size, anchor);
+        const float pen = 22f;
+        float room = width - pen - 6f, shown = Mathf.Min(Pane.TextWidth(name ?? "", size), room);
+        PixelLabel label = pane.Text(name, x, y, room, height, color, size, anchor);
+        float from = anchor is TextAnchor.UpperCenter or TextAnchor.MiddleCenter or TextAnchor.LowerCenter ? x + (room - shown) / 2f
+            : anchor is TextAnchor.UpperRight or TextAnchor.MiddleRight or TextAnchor.LowerRight ? x + room - shown : x;
+        pane.Icon("brush", from + shown + 4f, y + (height - pen) / 2f, pen);
+        float box = Mathf.Max(30f, height);
+        UnityAction edit = pane.NameEditor(label, name, rename, x - 4f, y + (height - box) / 2f, width + 4f, box);
+        pane.Hit(from, y, shown + pen + 8f, height, edit, name, LM.Get("company_rename"));
+        return label;
+    }
+
     public static void Search(this Pane pane, float x, float y, float width, string value, string hint, Action<string> commit) =>
         pane.Input(x, y, width, 30f, value, hint, text =>
         {

@@ -109,6 +109,11 @@ public class SpecificClan
     public string branch_label { get; set; } = "";
     // 华夏姓氏合一以前分出的支脉的"氏"(见 PrehistoricClanSystem)；空 = 没有氏，称宗族的姓
     public string shi { get; set; } = "";
+    // 宗族窗口手改的称呼(空 = 照姓、郡望拼)；custom_surname：族人跟着改过姓，读档修正不再按始祖、故人的姓改回去(见 ClanRename)
+    public string custom_name { get; set; } = "";
+    public bool ShouldSerializecustom_name() => !string.IsNullOrEmpty(custom_name);
+    public bool custom_surname { get; set; }
+    public bool ShouldSerializecustom_surname() => custom_surname;
     public string branch_reason { get; set; } = "";
     public double last_branch_timestamp { get; set; } = -1d;
     // 族人在各城最早定居的时间，用来判定"迁徙开基"
@@ -243,9 +248,10 @@ public class SpecificClan
     // 族人的姓不从这里取(见 ClanExtension.GetMemberSurname)
     public string VanillaClanName() => HuaxiaLine() && NearestShi() is string shiName ? shiName : name;
 
-    // 显示名：始祖宗族是"谈宗族"，分支是"谈宗族·越国支"；华夏合一前"姬姓·鲁氏"，合一后"鲁宗族·清河支"
+    // 显示名：始祖宗族是"谈宗族"，分支是"谈宗族·越国支"；华夏合一前"姬姓·鲁氏"，合一后"鲁宗族·清河支"；手改过称呼的照改的
     public string GetDisplayName()
     {
+        if (!string.IsNullOrWhiteSpace(custom_name)) return custom_name;
         if (HuaxiaLine())
         {
             SpecificClan top = GetRootClan();

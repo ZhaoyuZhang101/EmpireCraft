@@ -120,6 +120,10 @@ public partial class WarInfoWindow : ShellWindow<WarInfoWindow>, IShellRealm
             Centered = true, Flag = Banner(war.main_attacker), Rival = Banner(war.main_defender),
             Nation = ShellArt.Nation(war.main_attacker), Name = war.data.name, Line = war.hasEnded() ? WarDisplay.Standing(war).text : Format("war_year_n", war.getDuration() + 1),
             Title = war.data.name, Facts = kinds + "\n" + when,
+            Rename = text =>
+            {
+                if (MetaRename.Apply(war, text)) Refresh();
+            },
             Foot = new List<(Sprite, string, UnityAction, string)> { (ShellArt.Icon("list"), LM.Get("war_foot_vanilla"), () => WarWindowRedirectPatch.OpenVanilla(war), LM.Get("war_open_vanilla")) }
         }, _page.ToString(), items);
     }

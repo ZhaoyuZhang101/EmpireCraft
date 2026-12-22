@@ -250,8 +250,12 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         // 竖屏的页签、底栏占多高由目录定，所以先画目录再画页
         try
         {
+            // 国号在标题条上，点国号或旁边的笔就地改(见 RealmRename)
             _shell.DrawRail(kingdom, kingdom.GetKingdomFullName(), string.Join("\n", Facts(kingdom)), string.Format(LM.Get("annals_years"), kingdom.getAge()),
-                _page, Directory(kingdom, OpenPage));
+                _page, Directory(kingdom, OpenPage), text =>
+                {
+                    if (RealmRename.Apply(kingdom, text)) this.Later(RedrawShell);
+                });
         }
         catch (Exception exception)
         {

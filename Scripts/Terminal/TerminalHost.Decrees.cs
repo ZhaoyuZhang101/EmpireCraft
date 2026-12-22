@@ -999,7 +999,7 @@ public static partial class TerminalHost
                 if (!ScaleRoll(order, realm, chance)) return string.Format(LM.Get("terminal_fail_era"), Mathf.RoundToInt(chance * 100f));
                 // 照游戏里两个窗口改名的办法落地。王国：记成自定国名(KingdomWindowPatch.BeforeKingdomRename)——只写存名的话，
                 // 每月按法理重拼国名时又改回去(群里 2026-11-12 "我改的国号怎么消失了")；帝国：现代政权、已另有称号的记成
-                // 核心国的自定国名，其余改帝国名号(EmpireWindow.name_change)
+                // 核心国的自定国名，其余改帝国名号(RealmRename.ApplyEmpire)
                 Empire empire = OwnEmpire(seat);
                 if (empire != null && realm.GetRegime()?.type != RegimeType.Modern && empire.GetEmpireFullName() == empire.GetBaseEmpireFullName())
                     empire.SetEmpireName(order.Arg);

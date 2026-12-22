@@ -23,7 +23,7 @@ public sealed partial class RealmShell
     private readonly Transform _background;
     private readonly WideWindowScrollArea _scroll;
     private ShellFrame _frame;
-    private Pane _rail, _page;
+    private Pane _rail, _page, _ask;
 
     public RealmShell(Transform background)
     {
@@ -44,6 +44,46 @@ public sealed partial class RealmShell
         Drop(ref _rail);
         Drop(ref _page);
         ForgetTall();
+        _frame?.SetTitleRename(null);
+        Drop(ref _ask);
+    }
+
+    // 盖在整个窗口上的一问：题目、一段说明、一列按钮(末尾总有「取消」)，点按钮或卡外收起。
+    // 按钮的 act 为空是灰的(tip 写为什么不行)。如改宗族名时问只改称呼、还是族人一起改姓
+    public void Ask(string title, string body, params (string text, string tip, UnityAction act)[] choices)
+    {
+        Drop(ref _ask);
+        Rect area = ((RectTransform)_background).rect;
+        float lift = Tall ? 0f : ShellFrame.Lift / Pane.K, width = area.width / Pane.K, height = area.height / Pane.K + lift;
+        _ask = Pane.Create(_background, 0f, -lift, width, height, "ShellAsk");
+        _ask.Rect.SetAsLastSibling();
+        _ask.Fill(0f, 0f, width, height, new Color32(0, 0, 0, 140));
+        _ask.Hit(0f, 0f, width, height, () => Drop(ref _ask));
+        const float pad = 16f, button = 36f, gap = 8f;
+        float wide = Mathf.Min(440f, width - 40f), inner = wide - 2f * pad;
+        float said = string.IsNullOrEmpty(body) ? 0f : Mathf.Ceil(Pane.TextWidth(body, 14f) / inner + 0.15f) * 22f;
+        int count = choices.Length + 1;
+        float tall = pad + 28f + (said > 0f ? 8f + said : 0f) + 14f + count * button + (count - 1) * gap + pad;
+        Pane card = _ask.Sub((width - wide) / 2f, Mathf.Max(20f, (height - tall) / 2f), wide, tall, "Card").Style(ShellStyle.Card);
+        card.Paint.raycastTarget = true;
+        card.Text(title, pad, pad, inner, 28f, ShellColors.Gold, 18f);
+        float y = pad + 28f;
+        if (said > 0f)
+        {
+            card.Text(body, pad, y + 8f, inner, said, ShellColors.Muted, 14f, TextAnchor.UpperLeft, true);
+            y += 8f + said;
+        }
+        y += 14f;
+        foreach ((string text, string tip, UnityAction act) in choices)
+        {
+            card.Button(text, pad, y, inner, button, act == null ? null : () =>
+            {
+                Drop(ref _ask);
+                act();
+            }, false, act != null, text, tip, 15f);
+            y += button + gap;
+        }
+        card.Button(LMText("shell_cancel"), pad, y, inner, button, () => Drop(ref _ask), true);
     }
 
     private static void Drop(ref Pane pane)
@@ -106,6 +146,8 @@ public sealed partial class RealmShell
         public UnityAction Open;
         // 抬头的名字能改：点名字或角上的笔，就地换成输入框，改了才叫它(窗口改完下一帧重画)
         public UnityAction<string> Rename;
+        // 改名框里先填的字，不填用 Name。国家、帝国窗口的抬头是君主，改的是国号：国号在标题条上(横屏见 ShellFrame.SetTitleRename)
+        public string RenameText;
         // 左栏最底下的去处(图、字、点了去哪、悬停)：所属国家、换一个、关闭……
         public List<(Sprite icon, string text, UnityAction action, string tip)> Foot;
     }
@@ -132,32 +174,13 @@ public sealed partial class RealmShell
         if (head.Open != null || !string.IsNullOrEmpty(head.Title)) card.Hit(6f, 6f, width - 12f, height - 12f, head.Open, head.Title ?? head.Name, head.Facts);
         if (head.Rename != null)
         {
-            UnityAction edit = NameEditor(card, name, head, 5f, top - 3f, width - 10f, 30f);
+            UnityAction edit = card.NameEditor(name, head.RenameText ?? head.Name, head.Rename, 5f, top - 3f, width - 10f, 30f);
             card.Icon("brush", width - 29f, 6f, 24f);
             card.Hit(width - 34f, 2f, 32f, 32f, edit, LMText("company_rename"));
             card.Hit(6f, top, width - 12f, 24f, edit, head.Name, LMText("company_rename"));
         }
         return height;
     }
-
-    // 名字就地换成输入框；没改的下一帧收起来，露出原来的名字(输入框在自己的回调里不能当场拆)
-    internal static UnityAction NameEditor(Pane card, PixelLabel label, RailHead head, float x, float y, float width, float height) => () =>
-    {
-        if (!label.gameObject.activeSelf) return;
-        label.gameObject.SetActive(false);
-        UnityEngine.UI.InputField field = null;
-        field = card.Input(x, y, width, height, head.Name, null, typed =>
-        {
-            typed = typed?.Trim();
-            if (!string.IsNullOrEmpty(typed) && typed != head.Name?.Trim()) head.Rename(typed);
-            else field.Later(() =>
-            {
-                field.transform.parent.gameObject.SetActive(false);
-                label.gameObject.SetActive(true);
-            });
-        });
-        field.ActivateInputField();
-    };
 
     private static void DrawFoot(Pane rail, RailHead head, float top)
     {
@@ -178,14 +201,16 @@ public sealed partial class RealmShell
 
     private const float FootHeight = 38f;
 
-    public void DrawRail(Kingdom realm, string title, string facts, string year, string current, IEnumerable<RailNavItem> items)
+    // rename：国号能改(改的是 title 这个国号，见 RailHead.RenameText)
+    public void DrawRail(Kingdom realm, string title, string facts, string year, string current, IEnumerable<RailNavItem> items, UnityAction<string> rename = null)
     {
         PersonView ruler = realm.RulerPerson();
         DrawRail(new RailHead
         {
             Open = MetaColorWindow.CanEdit(realm) ? () => MetaColorWindow.OpenKingdom(realm) : null,
             Flag = KingdomFlagSystem.FlagPicture(realm) ?? KingdomFlagSystem.BadgePicture(realm), Nation = ShellArt.Nation(realm), Person = ruler,
-            Title = title, Facts = facts, Name = ruler.Alive ? ruler.Name : LMText("office_vacant"), Line = year, Vacant = !ruler.Alive
+            Title = title, Facts = facts, Name = ruler.Alive ? ruler.Name : LMText("office_vacant"), Line = year, Vacant = !ruler.Alive,
+            Rename = rename, RenameText = rename != null ? title : null
         }, current, items);
     }
 
@@ -197,6 +222,8 @@ public sealed partial class RealmShell
             DrawTall(head, current, items);
             return;
         }
+        // 名字居中的抬头在左栏就地改；旗 + 君主的抬头改的是国号，在标题条上改
+        _frame?.SetTitleRename(head.Centered ? null : head);
         _rail = Create(Pad, RailWidth, "ShellRail");
         Color32 nation = head.Nation;
 

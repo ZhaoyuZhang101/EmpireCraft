@@ -3736,6 +3736,7 @@ public static partial class CorpsSystem
 
     public static string Name(CorpsData corps)
     {
+        if (!string.IsNullOrWhiteSpace(corps.custom_name)) return corps.custom_name;
         if (corps.militia)
             return string.Format(LM.Get("corps_name_militia"), Home(corps)?.GetCityName() ?? "");
         // 有建制番号的按建制写(见 FormationSystem)；骑士团、旧档头一个月前退回旧写法
@@ -3743,6 +3744,16 @@ public static partial class CorpsSystem
         if (formal != null) return formal;
         string format = LM.Get("corps_name");
         return string.Format(format, ChineseNumerals ? Chinese(corps.serial) : Ordinal(corps.serial));
+    }
+
+    // 军事页改番号：改回照建制拼出来的那个就不另记；没改成答 false
+    public static bool Rename(CorpsData corps, string typed)
+    {
+        string name = typed?.Trim() ?? "";
+        if (corps == null || name.Length == 0 || name == Name(corps)) return false;
+        corps.custom_name = null;
+        if (name != Name(corps)) corps.custom_name = name;
+        return true;
     }
 
     // 兵力简写：中文按"万"，英文按 k

@@ -70,8 +70,8 @@ public static class PersonRename
         return true;
     }
 
-    // 各国历代国君、各城历任守臣里记的名字跟着改(原版只照实体改，纯数据的人改不到)
-    private static void SyncReigns(long id, string name)
+    // 各国历代国君、各城历任守臣里记的名字跟着改(原版只照实体改，纯数据的人改不到)；宗族改姓也走这里(见 ClanRename)
+    internal static void SyncReigns(long id, string name)
     {
         if (id <= 0 || World.world == null) return;
         foreach (Kingdom kingdom in World.world.kingdoms) Sync(kingdom?.data?.past_rulers, id, name);

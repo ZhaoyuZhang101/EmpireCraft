@@ -145,6 +145,10 @@ public class WorldAffairsWindow : ShellWindow<WorldAffairsWindow>
         var head = new RealmShell.RailHead
         {
             Centered = true, Icon = ShellArt.Icon("compass"), Nation = ShellArt.DefaultNation, Name = World.world.map_stats.name,
+            Rename = text =>
+            {
+                if (MetaRename.ApplyWorld(text)) Refresh();
+            },
             Line = string.Format(LM.Get("world_year"), Date.getCurrentYear()),
             Foot = new List<(Sprite, string, UnityAction, string)>
             {

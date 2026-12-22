@@ -115,6 +115,8 @@ public static partial class GentrySystem
     public static string JunWang(SpecificClan clan)
     {
         if (clan == null) return "";
+        // 宗族窗口手改过称呼的照改的(见 ClanRename)
+        if (!string.IsNullOrWhiteSpace(clan.custom_name)) return clan.custom_name;
         string surname = !string.IsNullOrEmpty(clan.shi) ? clan.shi.TrimEnd('氏') : clan.name ?? "";
         City seat = Seat(clan);
         return string.Format(Term("gentry_junwang", clan), seat?.GetCityName() ?? "", surname);

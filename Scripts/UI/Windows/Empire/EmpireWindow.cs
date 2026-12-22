@@ -32,10 +32,7 @@ namespace EmpireCraft.Scripts.UI.Windows
         private AutoVertLayoutGroup _root;
         // The ruler card is 68 units high with a 72-unit frame. Keep the scroll content just
         // below it; a larger shared padding creates a conspicuous hole on short tabs.
-        private TextInput _empireNameInput;
         private Empire _empire;
-        private Empire _textInputEmpire;
-        private bool _textInputInitialized;
         private readonly Dictionary<string, GameObject> _groups = new Dictionary<string, GameObject>();
         private int _renderGeneration;
         // 横屏骨架：左栏国家档案常驻，右栏是当前页签内容(见 UIHelper 卷册组件)
@@ -92,14 +89,6 @@ namespace EmpireCraft.Scripts.UI.Windows
             _affairs.SchemeRequested = OpenSchemes;
             _law = new Shell.Pages.LawPage(() => OpenPage("empire_law"));
             _scales = new Shell.Pages.ScalesPage(() => OpenPage("empire_scales"));
-            // 国号输入框挂在窗口背景上(外壳整窗缩放时跟着缩)，摆在标题条正中；必须脱离布局并锚点居中
-            _empireNameInput = Instantiate(TextInput.Prefab, BackgroundTransform);
-            var inputElement = _empireNameInput.gameObject.GetComponent<LayoutElement>()
-                               ?? _empireNameInput.gameObject.AddComponent<LayoutElement>();
-            inputElement.ignoreLayout = true;
-            var inputRect = (RectTransform)_empireNameInput.transform;
-            inputRect.anchorMin = inputRect.anchorMax = inputRect.pivot = new Vector2(0.5f, 0.5f);
-            _empireNameInput.Setup("", name_change);
         }
         public void Clear()
         {
@@ -126,7 +115,6 @@ namespace EmpireCraft.Scripts.UI.Windows
             // 一建好就登记：后面任何一项绘制出错，Clear() 也能把它删掉
             AddIntoGroup("page", main.gameObject);
             drawHeader(main);
-            SyncNameInputText();
             return main;
         }
 
@@ -141,17 +129,6 @@ namespace EmpireCraft.Scripts.UI.Windows
             {
                 NeoModLoader.services.LogService.LogError($"帝国窗口左栏绘制失败({_empire?.data?.name}): {exception}");
             }
-        }
-
-        // 窗口开着时国号变了也跟着刷新；玩家正在输入时不打断
-        private void SyncNameInputText()
-        {
-            _empireNameInput?.transform.SetAsLastSibling();
-            // 竖屏的标题条窄，国号照写在标题上；改国号在横屏的标题条里
-            if (_empireNameInput != null) _empireNameInput.gameObject.SetActive(!Shell.TallLayout.On);
-            if (_empireNameInput != null && !_empireNameInput.input.isFocused &&
-                _empireNameInput.input.text != _empire.GetEmpireFullName())
-                _empireNameInput.input.text = _empire.GetEmpireFullName();
         }
 
         // 左栏：国旗、君主、年号与目录；政体文化、傀儡与旧制、国号来历都收进国旗的悬停里
@@ -190,42 +167,14 @@ namespace EmpireCraft.Scripts.UI.Windows
             string year = republic ? RepublicSystem.GetCalendarText(_empire)
                 : transmigrant ? string.Format(LM.Get("republic_common_era_format"), Date.getYearsSince(0d) + 1)
                 : _empire.GetYearNameWithTime();
+            // 国号写在标题条上(国号可能在窗口关着时变了：军阀时期改称中央、临时政府等，每次照当前完整国号写)，点国号或旁边的笔就地改
+            ScrollWindow window = GetComponent<ScrollWindow>();
+            if (window?.titleText != null) window.titleText.text = _empire.GetEmpireFullName();
             _shell.DrawRail(core, _empire.GetEmpireFullName(), string.Join("\n", facts.Where(line => !string.IsNullOrWhiteSpace(line))),
-                year, _page, Directory(_empire, OpenPage));
-        }
-
-        private void InitialTextInput()
-        {
-            string text = _empire.GetEmpireFullName();
-            BackgroundTransform.GenerateTextInput(size: new Vector2(180f, 15f), default_text: text, input: _empireNameInput);
-            // 标题条正中：外壳顶边往下 35 像素
-            ((RectTransform)_empireNameInput.transform).anchoredPosition =
-                new Vector2(0f, ((RectTransform)BackgroundTransform).rect.height * 0.5f + Shell.ShellFrame.Lift - 35f * Shell.Pane.K);
-        }
-
-        // Initialize the text input once. Re-opening the same empire must not overwrite
-        // what the player is currently typing; switching to another empire should sync it.
-        private void SyncEmpireNameInput(bool forceValueSync = false)
-        {
-            if (_empireNameInput == null || _empire == null) return;
-
-            bool empireChanged = _textInputEmpire != _empire;
-
-            if (!_textInputInitialized)
-            {
-                InitialTextInput();
-                _textInputInitialized = true;
-                _textInputEmpire = _empire;
-                return;
-            }
-
-            if (forceValueSync || empireChanged)
-            {
-                _empireNameInput.input.text = _empire.GetEmpireFullName();
-                _textInputEmpire = _empire;
-            }
-
-            _empireNameInput.transform.SetAsLastSibling();
+                year, _page, Directory(_empire, OpenPage), text =>
+                {
+                    if (RealmRename.Apply(core, text)) this.Later(RedrawShell);
+                });
         }
 
         private static string GetCultureDisplayName(string culture)
@@ -318,7 +267,6 @@ namespace EmpireCraft.Scripts.UI.Windows
             {
                 NeoModLoader.services.LogService.LogError($"帝国窗口「{_page}」页绘制失败({_empire?.data?.name}): {exception}");
             }
-            SyncNameInputText();
         }
 
         public override void OnFirstEnable()
@@ -331,7 +279,6 @@ namespace EmpireCraft.Scripts.UI.Windows
                 Clear();
                 return;
             }
-            SyncEmpireNameInput(forceValueSync: true);
         }
         // 打开窗口时直接切到的页(只用一次)，如地图兵牌点进来的军团页
         private static string _pendingTab;
@@ -411,8 +358,6 @@ namespace EmpireCraft.Scripts.UI.Windows
                 Clear();
                 return;
             }
-            // 国号可能在窗口关闭期间变了(军阀时期改称中央、临时政府等)，每次打开都按当前完整国号刷新
-            SyncEmpireNameInput(forceValueSync: true);
             OpenPage(pendingTab ?? Overview);
         }
 
@@ -423,29 +368,8 @@ namespace EmpireCraft.Scripts.UI.Windows
             Clear();
         }
 
-        // 名称框显示与提示框、地图铭牌相同的完整国号；只有玩家真的改了名才生效
-        public void name_change(string name) => Rename(_empire, name);
-
         // 改帝国国号(旗帜与颜色窗口的国号页也走这里)；没改成答 false
-        public static bool Rename(Empire empire, string name)
-        {
-            if (empire?.CoreKingdom == null) return false;
-            name = name?.Trim() ?? "";
-            if (name.Length == 0 || name == empire.GetEmpireFullName()) return false;
-            // 现代政权、军阀时期改称的政权(中央、临时政府)：国号不是"名号 + 类型"拼出来的，按玩家输入的完整国号定名
-            if (empire.CoreKingdom.GetRegime()?.type == RegimeType.Modern ||
-                empire.GetEmpireFullName() != empire.GetBaseEmpireFullName())
-            {
-                empire.CoreKingdom.SetCustomCountryName(name);
-                empire.CoreKingdom.SetCustomCountrySuffix("");
-                return true;
-            }
-            string typeKey = OverallHelperFunc.ResolveEmpireTypeKey(empire.CoreKingdom.GetRegime(), empire.CoreKingdom);
-            name = TypedName.Realm(name, OverallHelperFunc.LocalizeDirectPrefix(empire.data), LM.Has(typeKey ?? "") ? LM.Get(typeKey) : "",
-                OverallHelperFunc.SurnameSuffix(empire.data));
-            empire.SetEmpireName(name);
-            return true;
-        }
+        public static bool Rename(Empire empire, string name) => RealmRename.ApplyEmpire(empire, name);
 
         public void AddIntoGroup(string title, GameObject obj)
         {

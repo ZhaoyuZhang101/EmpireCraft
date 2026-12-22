@@ -68,9 +68,14 @@ public class FamilyInfoWindow : ShellWindow<FamilyInfoWindow>
     protected override void DrawRail()
     {
         bool known = Alive(_family);
+        Family family = _family;
         List<Actor> living = Living();
         var head = new RealmShell.RailHead
         {
+            Rename = known ? text =>
+            {
+                if (MetaRename.Apply(family, text)) Refresh();
+            } : null,
             Centered = true, Icon = ShellArt.Icon("phoenix"), Nation = known ? (Color32)_family.getColor().getColorMain() : ShellArt.DefaultNation,
             Name = known ? _family.data.name : LM.Get("label_none"), Line = known ? string.Format(LM.Get("family_rail_line"), living.Count, _family.getFoundedYear()) : null,
             Foot = new List<(Sprite, string, UnityAction, string)>()

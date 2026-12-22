@@ -38,6 +38,9 @@ public sealed class CorpsData
     public double raised_at = -1d;
     // 手动组建的军(军事页"组建新军"，见 CorpsSystem.RaiseManual)：不按军制兵额自动增减、裁撤，照常补员，可手动解散
     public bool manual;
+    // 军事页手改的番号(空 = 照建制、序号拼，见 CorpsSystem.Name)
+    public string custom_name;
+    public bool ShouldSerializecustom_name() => !string.IsNullOrEmpty(custom_name);
     // 兵员来源：退伍时按来源还回人口，阵亡按比例扣减
     public List<LegionPopulationContribution> population = new();
     // 义军：起义、革命时临时武装，仗打完就地解散
