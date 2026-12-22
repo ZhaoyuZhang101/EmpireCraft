@@ -136,19 +136,20 @@ public static class ReligionConversionSystem
         if (_yearCursor < YearRealms.Count)
         {
             int end = Math.Min(YearRealms.Count, _yearCursor + RealmsPerStep);
-            for (; _yearCursor < end; _yearCursor++)
+            while (_yearCursor < end)
             {
-                Kingdom realm = YearRealms[_yearCursor];
-                if (!Alive(realm)) continue;
-                try
-                {
-                    if (!TryAdoptSubjectsFaith(realm) && !TryReturnToNative(realm)) TryConvert(realm, realms);
-                    FollowRealm(realm);
-                }
-                catch (Exception exception)
-                {
-                    LogService.LogWarning($"[EmpireCraft][宗教] {realm.data?.name} 皈依结算失败: {exception.Message}");
-                }
+                Kingdom realm = YearRealms[_yearCursor++];
+                if (Alive(realm))
+                    try
+                    {
+                        if (!TryAdoptSubjectsFaith(realm) && !TryReturnToNative(realm)) TryConvert(realm, realms);
+                        FollowRealm(realm);
+                    }
+                    catch (Exception exception)
+                    {
+                        LogService.LogWarning($"[EmpireCraft][宗教] {realm.data?.name} 皈依结算失败: {exception.Message}");
+                    }
+                if (YearlySlices.StepDue()) break;
             }
             return true;
         }

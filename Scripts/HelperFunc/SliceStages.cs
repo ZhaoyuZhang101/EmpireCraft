@@ -43,8 +43,9 @@ public sealed class SliceStages
 
     private sealed class StreamStage<T> : Stage
     {
-        // 隔这么多个才看一次时限：每个人只查几个名字，回回看表反倒占了一截
-        private const int CheckEvery = 32;
+        // 隔这么多个才看一次时限：每个人只查几个名字，回回看表反倒占了一截；
+        // 也不能隔太多：要重起名的人一个零点几毫秒，以前隔 32 个看一次，一段二十毫秒
+        private const int CheckEvery = 4;
         private readonly IEnumerator<T> _items;
         private readonly Action<T> _each;
         private int _done;

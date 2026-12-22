@@ -78,7 +78,11 @@ public static class SyncretismSystem
         if (_yearCursor < YearCities.Count)
         {
             int end = Math.Min(YearCities.Count, _yearCursor + CitiesPerStep);
-            for (; _yearCursor < end; _yearCursor++) ContactCity(YearCities[_yearCursor], config);
+            while (_yearCursor < end)
+            {
+                ContactCity(YearCities[_yearCursor++], config);
+                if (YearlySlices.StepDue()) break;
+            }
             return true;
         }
         foreach (HashSet<Religion> set in YearRealmFaiths.Values)

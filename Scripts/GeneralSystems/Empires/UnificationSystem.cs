@@ -155,8 +155,6 @@ public static partial class UnificationSystem
         MonthQueue.Clear();
         _monthBegun = false;
         Adjacency.Clear();
-        _adjacencyFrame = -1;
-        _adjacencyAt = -1d;
         ResetSway();
     }
 
@@ -865,44 +863,50 @@ public static partial class UnificationSystem
     private static bool Belongs(Kingdom sovereign, Realm realm) => Alive(sovereign) && realm.members.Contains(sovereign);
 
     // 两家接壤：法理相连且走得通(邻城地块相接、或只隔着无人区，两边军队走得到一起，见 WarReach.WalkableNeighbours)，或隔海相望(见 StraitReach)。
-    // 各家的接壤表一轮结算建一次(以前每问一次就把全世界的城扫一遍，统一者对每个对手各问一次)：月结一家一段分到多帧(见 MonthStep)，
-    // 半个月内的照用，不逐帧重建；各处都先核对两家还在不在，半个月里易手的几座城下个月就认得。
+    // 接壤按家现查(见 NeighboursOf)：问到哪一家才量那一家的城，半个月内照用，不逐帧重建；各处都先核对两家还在不在，半个月里易手的几座城下个月就认得。
     // 2026-11-07 群友"然后还是老问题，帝国不会主动出击统一天下"：以前只认原版邻城(地块真正相接)。10-29 起连片的山脉沙漠划成无人区、
     // 不归任何城，隔着它的两座城不再是原版邻城(三国剧本 90 年存档：法理相邻却不接壤的城 429 对)；11-04 开战闸与 AI 挑目标已改成
     // "法理相连且走得通才算邻国"(见 WarReach)，这里漏了——隔着无人区的天下各家：问鼎时算"够不着别家"、统一者不对它们宣战、
     // 连着三年"够不着"就把统一草草收束(过半的还受天命、得三十年开国气象)、共主收拾残局也不去平定。
     // 真接壤却走不通的(隔着过不去的高山)同样不算，同 11-04 的定案；没开无人区时与原版邻城一样
-    private static readonly Dictionary<Kingdom, HashSet<Kingdom>> Adjacency = new();
-    private static int _adjacencyFrame = -1;
-    private static double _adjacencyAt = -1d;
+    private static readonly Dictionary<Kingdom, (double at, HashSet<Kingdom> near)> Adjacency = new();
     private const double AdjacencyKeep = 2.5d;
 
-    private static bool Borders(Kingdom sovereign, Kingdom rival)
+    private static bool Borders(Kingdom sovereign, Kingdom rival) =>
+        NeighboursOf(sovereign).Contains(rival) || StraitReach.Across(sovereign, rival);
+
+    // 一家(按宗主算，见 Sovereign)走得通的邻家：只量这一家连同附庸、帝国成员的城。
+    // 以前头一问就把全图各家的接壤一起建好，大图一次五六十毫秒，年结、月结赶上的那一帧就卡住；问到的只是几家统一者、共主、霸主
+    private static HashSet<Kingdom> NeighboursOf(Kingdom own)
     {
         double now = World.world.getCurWorldTime();
-        if (_adjacencyFrame != UnityEngine.Time.frameCount && (_adjacencyAt < 0d || now < _adjacencyAt || now - _adjacencyAt >= AdjacencyKeep))
+        if (own == null) return new HashSet<Kingdom>();
+        if (Adjacency.TryGetValue(own, out var hit) && now >= hit.at && now - hit.at < AdjacencyKeep) return hit.near;
+        using var measure = FrameProfiler.Measure("天下大势·接壤表");
+        var near = new HashSet<Kingdom>();
+        // 每座城只认一次宗主(同一国的城都一样)
+        var sovereigns = new Dictionary<Kingdom, Kingdom>();
+        Kingdom SovereignOf(Kingdom kingdom)
         {
-            using var measure = FrameProfiler.Measure("天下大势·接壤表");
-            _adjacencyFrame = UnityEngine.Time.frameCount;
-            _adjacencyAt = now;
-            Adjacency.Clear();
-            foreach (City city in World.world.cities.list)
+            if (!sovereigns.TryGetValue(kingdom, out Kingdom sovereign)) sovereigns[kingdom] = sovereign = Sovereign(kingdom);
+            return sovereign;
+        }
+        foreach (City city in World.world.cities.list)
+        {
+            if (city?.data == null || city.isRekt() || city.kingdom == null || SovereignOf(city.kingdom) != own) continue;
+            foreach (City next in WarReach.WalkableNeighbours(city))
             {
-                if (city?.data == null || city.isRekt() || city.kingdom == null) continue;
-                Kingdom own = Sovereign(city.kingdom);
-                if (own == null) continue;
-                foreach (City next in WarReach.WalkableNeighbours(city))
-                {
-                    if (next?.kingdom == null || next.isRekt()) continue;
-                    Kingdom other = Sovereign(next.kingdom);
-                    if (other == null || other == own) continue;
-                    if (!Adjacency.TryGetValue(own, out HashSet<Kingdom> set)) Adjacency[own] = set = new HashSet<Kingdom>();
-                    set.Add(other);
-                }
+                if (next?.kingdom == null || next.isRekt()) continue;
+                Kingdom other = SovereignOf(next.kingdom);
+                if (other == null || other == own) continue;
+                near.Add(other);
             }
         }
-        return Adjacency.TryGetValue(sovereign, out HashSet<Kingdom> near) && near.Contains(rival) ||
-               StraitReach.Across(sovereign, rival);
+        // 过了期的顺手清掉(亡了的国不留在表里)
+        foreach (Kingdom stale in Adjacency.Where(pair => now < pair.Value.at || now - pair.Value.at >= AdjacencyKeep).Select(pair => pair.Key).ToList())
+            Adjacency.Remove(stale);
+        Adjacency[own] = (now, near);
+        return near;
     }
 
     private static bool Exempt(Kingdom sovereign) => ZhouEraSystem.SphereOf(sovereign) != null;
@@ -1382,15 +1386,16 @@ public static partial class UnificationSystem
         WorldTile home = holder.capital?.getTile();
         string dynasty = empire.GetEmpireName();
         double ours = WarSituation.Power(holder);
-        List<Kingdom> targets = realm.members
+        // 按离都城远近挨家看，轮到才查够不够格(开战闸、走不走得到)：以前先把天下各家都查一遍再排，大天下一回几十毫秒，
+        // 多半头一家就动成了。先后同以前(排序是稳定的，先排后挑与先挑后排一样)
+        IEnumerable<Kingdom> targets = realm.members
+            .OrderBy(member => home == null || member?.capital?.getTile() == null ? float.MaxValue
+                : Toolbox.SquaredDistTile(home, member.capital.getTile()))
             .Where(member => member != holder && Alive(member) && Sovereign(member) == member && !Exempt(member) &&
                              !holder.isInWarWith(member) && Borders(holder, member) &&
                              !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(member) &&
                              WarGate.CanDeclare(holder, member, ownTributary: true) && WarReach.Reachable(holder, member) &&
-                             TributaryBlock(holder, member, empire) == null)
-            .OrderBy(member => home == null || member.capital?.getTile() == null ? float.MaxValue
-                : Toolbox.SquaredDistTile(home, member.capital.getTile()))
-            .ToList();
+                             TributaryBlock(holder, member, empire) == null);
         string mode = monthly ? "，动荡期按月" : "";
         foreach (Kingdom target in targets)
         {

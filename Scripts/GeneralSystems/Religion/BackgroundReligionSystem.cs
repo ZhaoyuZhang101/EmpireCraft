@@ -133,7 +133,11 @@ public static class BackgroundReligionSystem
                 using (FrameProfiler.Measure("宗教·背景·君主国教"))
                 {
                     int end = Math.Min(PassKingdoms.Count, _cursor + ChunkSize);
-                    for (; _cursor < end; _cursor++) SyncRuler(PassKingdoms[_cursor]);
+                    while (_cursor < end)
+                    {
+                        SyncRuler(PassKingdoms[_cursor++]);
+                        if (YearlySlices.StepDue()) break;
+                    }
                 }
                 if (_cursor < PassKingdoms.Count) return true;
                 PassKingdoms.Clear();
@@ -145,8 +149,12 @@ public static class BackgroundReligionSystem
                 using (FrameProfiler.Measure("宗教·背景·城主随改"))
                 {
                     int end = Math.Min(PassCities.Count, _cursor + ChunkSize);
-                    for (; _cursor < end; _cursor++)
-                        if (Valid(PassCities[_cursor])) CityLeaderBonus.FollowLeader(PassCities[_cursor]);
+                    while (_cursor < end)
+                    {
+                        City city = PassCities[_cursor++];
+                        if (Valid(city)) CityLeaderBonus.FollowLeader(city);
+                        if (YearlySlices.StepDue()) break;
+                    }
                 }
                 if (_cursor < PassCities.Count) return true;
                 Ranges.Clear();
@@ -157,13 +165,16 @@ public static class BackgroundReligionSystem
                 using (FrameProfiler.Measure("宗教·背景·年初快照"))
                 {
                     int end = Math.Min(PassCities.Count, _cursor + ChunkSize);
-                    for (; _cursor < end; _cursor++)
+                    while (_cursor < end)
                     {
-                        City city = PassCities[_cursor];
-                        if (city?.data == null || city.isRekt()) continue;
-                        PassFaith[city] = city.hasReligion() ? city.religion : null;
-                        PassPeople[city] = Mathf.Max(1, city.CountLivingPopulation());
-                        PassSpheres[city] = ReligionSphere.SphereOfCity(city);
+                        City city = PassCities[_cursor++];
+                        if (city?.data != null && !city.isRekt())
+                        {
+                            PassFaith[city] = city.hasReligion() ? city.religion : null;
+                            PassPeople[city] = Mathf.Max(1, city.CountLivingPopulation());
+                            PassSpheres[city] = ReligionSphere.SphereOfCity(city);
+                        }
+                        if (YearlySlices.StepDue()) break;
                     }
                 }
                 if (_cursor < PassCities.Count) return true;
@@ -173,11 +184,11 @@ public static class BackgroundReligionSystem
                 using (FrameProfiler.Measure("宗教·背景·逐城传教"))
                 {
                     int end = Math.Min(PassCities.Count, _cursor + ChunkSize);
-                    for (; _cursor < end; _cursor++)
+                    while (_cursor < end)
                     {
-                        City city = PassCities[_cursor];
-                        if (!Valid(city) || !PassFaith.ContainsKey(city)) continue;
-                        ConvertCity(city);
+                        City city = PassCities[_cursor++];
+                        if (Valid(city) && PassFaith.ContainsKey(city)) ConvertCity(city);
+                        if (YearlySlices.StepDue()) break;
                     }
                 }
                 if (_cursor < PassCities.Count) return true;

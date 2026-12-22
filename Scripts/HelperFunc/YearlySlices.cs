@@ -11,6 +11,7 @@ namespace EmpireCraft.Scripts.HelperFunc;
 //   · 预算按欠账加码，不看帧时长、倍速：开轮后过了半年还没做完，每帧逐步多给，到一年时给到 5 倍；
 //   · 每段(step)只做一小块，返回"还有没有"；推进途中各国各城可能灭亡易主，各段自己做存活判断；
 //     逐个做的(StartEach、StartStages)一段做到 StepMs 就停：以前按个数分段，赶上大国、整图一遍的一段就是一两百毫秒；
+//     各系统自己按个数分块的循环逐个看 StepDue，做满 StepMs 也停(块的个数只是上限)；
 //   · 换了世界(读档时各系统的 ResetWorldState 也会 Cancel)就作废没做完的；
 //   · 独立核心(EC_SERVER)照旧到期一次做完；
 //   · selfPumped：由所属系统自己每帧调 Pump，PumpAll 不管。PumpAll 以前在原版逐城更新的途中跑，会建国、亡国、整国易主的活当时都改成了自己推
@@ -25,6 +26,8 @@ public sealed class YearlySlices
     private static int _frame = -1;
     private static double _spent;
     private static readonly List<YearlySlices> All = new();
+    // 正在做的这一段从哪一刻开始(RunOne 里设；不在分帧里跑时为 0)
+    private static long _stepStarted;
 
     private readonly string _label;
     private Func<bool> _step;
@@ -81,6 +84,10 @@ public sealed class YearlySlices
 
     internal static bool StepOver(long started) => Elapsed(started) >= StepMs;
 
+    // 正在做的这一段做满 StepMs 了：各系统按个数分块的循环做完手上这一个就看，到了就停、留给下一段。
+    // 不在分帧里跑(读档、一口气做完)时恒为否，照旧一块做满
+    public static bool StepDue() => _stepStarted != 0 && Elapsed(_stepStarted) >= StepMs;
+
     public void Cancel()
     {
         _step = null;
@@ -107,9 +114,10 @@ public sealed class YearlySlices
             return;
         }
         bool more;
-#if !EC_SERVER
         long started = Stopwatch.GetTimestamp();
-#endif
+        // 一段里可能又开别的分帧扫描(天下大势年结里开称帝诊断)：那一段做完把外面这一段的起点还回去
+        long outer = _stepStarted;
+        _stepStarted = started;
         try
         {
             more = _step();
@@ -118,6 +126,10 @@ public sealed class YearlySlices
         {
             LogService.LogWarning($"[EmpireCraft] {_label} 分帧结算失败: {exception}");
             more = false;
+        }
+        finally
+        {
+            _stepStarted = outer;
         }
 #if !EC_SERVER
         // 一段就超过 SlowStepMs：分帧切得太粗，这一帧必卡。开着性能诊断时记下是哪项(12-15 宗教两项、游牧劫掠一段四五十毫秒)

@@ -55,9 +55,11 @@ public static class SectUprisingSystem
             _yearCursor = 0;
         }
         HashSet<Kingdom> risen = YearRisen;
-        int end = Math.Min(YearCities.Count, _yearCursor + CitiesPerStep);
+        int end = Math.Min(YearCities.Count, _yearCursor + CitiesPerStep), first = _yearCursor;
         while (_yearCursor < end)
         {
+            // 做满一段的时限就停(至少做一城)
+            if (_yearCursor > first && EmpireCraft.Scripts.HelperFunc.YearlySlices.StepDue()) break;
             City city = YearCities[_yearCursor++];
             Kingdom kingdom = city?.kingdom;
             if (city?.data == null || city.isRekt() || kingdom?.data == null || kingdom.wild ||

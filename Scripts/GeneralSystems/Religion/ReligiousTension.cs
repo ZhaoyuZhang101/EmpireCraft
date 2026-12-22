@@ -179,7 +179,11 @@ public static class ReligiousTension
                 using (FrameProfiler.Measure("宗教·人头税与叛乱"))
                 {
                     int end = Math.Min(_cities.Count, _cursor + CitiesPerStep);
-                    for (; _cursor < end; _cursor++) YearlyCity(_cities[_cursor]);
+                    while (_cursor < end)
+                    {
+                        YearlyCity(_cities[_cursor++]);
+                        if (YearlySlices.StepDue()) break;
+                    }
                 }
                 if (_cursor < _cities.Count) return true;
                 _cities.Clear();

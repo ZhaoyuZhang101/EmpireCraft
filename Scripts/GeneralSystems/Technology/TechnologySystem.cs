@@ -448,6 +448,7 @@ public static partial class TechnologySystem
         _lastScan = -1d;
         // 做到一半的年结作废(换了世界)
         YearlySlicesRun.Cancel();
+        _contactBuild = null;
         SliceCultures.Clear();
         ClearAdopt();
         TechRollbackSystem.ResetWorldState();
@@ -1498,7 +1499,7 @@ public static partial class TechnologySystem
             }
             return;
         }
-        // 平常年份分帧推进(以前到期那一帧全做完，单次三百多毫秒，见 YearlySlices)：先在一帧里按城分好文化、重建文化接触(全世界快照)，
+        // 平常年份分帧推进(以前到期那一帧全做完，单次三百多毫秒，见 YearlySlices)：开轮那一帧按城分好文化，前几段逐城重建文化接触，
         // 之后逐文化照原来的先后做；国家采纳按城、按国分块。中途出错照旧停下本年余下的(含前代帝制承袭)
         YearlySlicesRun.Start(PrepareSlicedYear, StepSlicedYear);
     }
@@ -1506,6 +1507,7 @@ public static partial class TechnologySystem
     private static readonly HelperFunc.YearlySlices YearlySlicesRun = new("年度扫描·科技·分帧");
     private static readonly List<KeyValuePair<string, List<City>>> SliceCultures = new();
     private static int _sliceCulture, _slicePhase, _sliceCursor;
+    private static ContactBuild _contactBuild;
     private const int AdoptCitiesPerStep = 48, AdoptRealmsPerStep = 8;
     private static readonly List<RealmTechState> AdoptOrder = new();
     private static readonly Dictionary<RealmTechState, List<City>> AdoptGroups = new();
@@ -1513,13 +1515,15 @@ public static partial class TechnologySystem
 
     private static void PrepareSlicedYear()
     {
+        _contactBuild = null;
         SliceCultures.Clear();
         _sliceCulture = _slicePhase = _sliceCursor = 0;
         ClearAdopt();
         LandmarkBookSystem.AbortYearly();
         EnsureLoaded();
         Dictionary<string, List<City>> citiesByCulture = GroupCitiesByCulture();
-        using (FrameProfiler.Measure("科技·文化接触")) RebuildContacts(citiesByCulture);
+        // 文化接触逐城分段重建(见 StepContacts)：以前开轮那一帧整张重建，大图一次五六十到八十多毫秒
+        _contactBuild = new ContactBuild(citiesByCulture);
         SliceCultures.AddRange(citiesByCulture);
     }
 
@@ -1533,6 +1537,16 @@ public static partial class TechnologySystem
     // 做一段，还有剩下的返回 true
     private static bool StepSlicedYear()
     {
+        if (_contactBuild != null)
+        {
+            using (FrameProfiler.Measure("科技·文化接触"))
+            {
+                if (StepContacts(_contactBuild)) return true;
+                FinishContacts(_contactBuild);
+            }
+            _contactBuild = null;
+            return true;
+        }
         if (_sliceCulture >= SliceCultures.Count)
         {
             SliceCultures.Clear();
@@ -1564,7 +1578,11 @@ public static partial class TechnologySystem
                 using (FrameProfiler.Measure("科技·国家采纳"))
                 {
                     int end = Math.Min(cities.Count, _sliceCursor + AdoptCitiesPerStep);
-                    for (; _sliceCursor < end; _sliceCursor++) GroupAdoptCity(cities[_sliceCursor], AdoptOrder, AdoptGroups);
+                    while (_sliceCursor < end)
+                    {
+                        GroupAdoptCity(cities[_sliceCursor++], AdoptOrder, AdoptGroups);
+                        if (HelperFunc.YearlySlices.StepDue()) break;
+                    }
                 }
                 if (_sliceCursor < cities.Count) return true;
                 // 本文化已发明的科技按分好国那一刻记下，各国按同一份采纳
@@ -1577,8 +1595,12 @@ public static partial class TechnologySystem
                 using (FrameProfiler.Measure("科技·国家采纳"))
                 {
                     int end = Math.Min(AdoptOrder.Count, _sliceCursor + AdoptRealmsPerStep);
-                    for (; _sliceCursor < end; _sliceCursor++)
-                        AdoptRealm(AdoptOrder[_sliceCursor], AdoptGroups[AdoptOrder[_sliceCursor]], AdoptKnown);
+                    while (_sliceCursor < end)
+                    {
+                        RealmTechState realm = AdoptOrder[_sliceCursor++];
+                        AdoptRealm(realm, AdoptGroups[realm], AdoptKnown);
+                        if (HelperFunc.YearlySlices.StepDue()) break;
+                    }
                 }
                 if (_sliceCursor < AdoptOrder.Count) return true;
                 ClearAdopt();
@@ -1740,80 +1762,122 @@ public static partial class TechnologySystem
     private static readonly Dictionary<string, Dictionary<string, float>> ContactWeights = new(StringComparer.Ordinal);
     private static bool _weightedContacts;
 
+    // 一年重建一次的接触表：逐城记进一份新表，记完才换上(分帧时记到一半的不让别处看见，别处照用上一年的)
+    private sealed class ContactBuild
+    {
+        public readonly Dictionary<string, List<City>> cities;
+        public readonly List<KeyValuePair<string, City>> order = new();
+        public readonly bool weighted = ConnectivitySystem.Ready;
+        public readonly Dictionary<string, HashSet<string>> contacts = new(StringComparer.Ordinal), war = new(StringComparer.Ordinal);
+        public readonly Dictionary<string, Dictionary<string, float>> weights = new(StringComparer.Ordinal);
+        public readonly Dictionary<long, HashSet<string>> empires = new(), tributaries = new();
+        public int at;
+
+        public ContactBuild(Dictionary<string, List<City>> cities)
+        {
+            this.cities = cities;
+            foreach (KeyValuePair<string, List<City>> pair in cities)
+            foreach (City city in pair.Value)
+                order.Add(new KeyValuePair<string, City>(pair.Key, city));
+        }
+    }
+
     private static void RebuildContacts(Dictionary<string, List<City>> citiesByCulture)
     {
-        Contacts.Clear();
-        WarContacts.Clear();
-        ContactWeights.Clear();
-        _weightedContacts = ConnectivitySystem.Ready;
-        var empireCultures = new Dictionary<long, HashSet<string>>();
-        var tributaryCultures = new Dictionary<long, HashSet<string>>();
-        foreach (KeyValuePair<string, List<City>> pair in citiesByCulture)
-        foreach (City city in pair.Value)
+        var build = new ContactBuild(citiesByCulture);
+        while (StepContacts(build)) { }
+        FinishContacts(build);
+    }
+
+    // 逐城记一段，还有剩下的返回 true(分帧时做满一段的时限就停，见 YearlySlices.StepDue)
+    private static bool StepContacts(ContactBuild build)
+    {
+        while (build.at < build.order.Count)
         {
-            foreach (City neighbour in (IEnumerable<City>)city.neighbours_cities ?? Array.Empty<City>())
-            {
-                if (neighbour == null || neighbour.isRekt()) continue;
-                string other = GetCultureOf(neighbour);
-                if (!CultureService.IsValidCulture(other)) continue;
-                Link(Contacts, pair.Key, other);
-                Link(Contacts, other, pair.Key);
-                if (city.kingdom != null && neighbour.kingdom != null && city.kingdom.isEnemy(neighbour.kingdom))
-                {
-                    Link(WarContacts, pair.Key, other);
-                    Link(WarContacts, other, pair.Key);
-                }
-            }
-            // 教化：四方文化教化到本城一成五以上，也算接触过(见 CultureRadiation)；通达层算好后由它统一按强度给
-            IReadOnlyDictionary<string, float> radiance = _weightedContacts ? null : CultureRadiation.SharesOf(city);
-            if (radiance != null)
-                foreach (KeyValuePair<string, float> influence in radiance)
-                {
-                    if (influence.Value < CultureRadiation.ContactShare || !CultureService.IsValidCulture(influence.Key)) continue;
-                    Link(Contacts, pair.Key, influence.Key);
-                    Link(Contacts, influence.Key, pair.Key);
-                }
-            // 列岛文化：隔海相望的外国也算接触(见 CitiesAcrossStrait)。只记列岛这一边，对岸的文化不因此多出接触
-            if (!_weightedContacts && TianxiaSystem.IsArchipelago(pair.Key))
-                foreach (City across in CitiesAcrossStrait(city))
-                {
-                    if (across.isRekt() || across.kingdom == city.kingdom) continue;
-                    string other = GetCultureOf(across);
-                    if (CultureService.IsValidCulture(other)) Link(Contacts, pair.Key, other);
-                }
-            long empireId = city.kingdom?.GetEmpireID() ?? -1L;
-            // 朝贡国与宗主也算一家(以前注释说含朝贡国，代码只看帝国成员；见 TributaryRelations)
-            bool tributary = false;
-            if (empireId < 0 && city.kingdom?.GetTakenAllianceEmpire() is { } suzerain)
-            {
-                empireId = suzerain.id;
-                tributary = true;
-            }
-            if (empireId < 0) continue;
-            if (!empireCultures.TryGetValue(empireId, out HashSet<string> cultures))
-                empireCultures[empireId] = cultures = new HashSet<string>(StringComparer.Ordinal);
-            cultures.Add(pair.Key);
-            if (!tributary) continue;
-            if (!tributaryCultures.TryGetValue(empireId, out HashSet<string> tributaries))
-                tributaryCultures[empireId] = tributaries = new HashSet<string>(StringComparer.Ordinal);
-            tributaries.Add(pair.Key);
+            KeyValuePair<string, City> next = build.order[build.at++];
+            ContactCity(build, next.Key, next.Value);
+            if (HelperFunc.YearlySlices.StepDue()) break;
         }
-        foreach (HashSet<string> cultures in empireCultures.Values)
+        return build.at < build.order.Count;
+    }
+
+    // 一城：邻城、教化、隔海、所属帝国(分帧时轮到这一城可能已经没了：分好文化那一刻都是活的)
+    private static void ContactCity(ContactBuild build, string culture, City city)
+    {
+        if (city == null || city.isRekt()) return;
+        foreach (City neighbour in (IEnumerable<City>)city.neighbours_cities ?? Array.Empty<City>())
+        {
+            if (neighbour == null || neighbour.isRekt()) continue;
+            string other = GetCultureOf(neighbour);
+            if (!CultureService.IsValidCulture(other)) continue;
+            Link(build.contacts, culture, other);
+            Link(build.contacts, other, culture);
+            if (city.kingdom != null && neighbour.kingdom != null && city.kingdom.isEnemy(neighbour.kingdom))
+            {
+                Link(build.war, culture, other);
+                Link(build.war, other, culture);
+            }
+        }
+        // 教化：四方文化教化到本城一成五以上，也算接触过(见 CultureRadiation)；通达层算好后由它统一按强度给
+        IReadOnlyDictionary<string, float> radiance = build.weighted ? null : CultureRadiation.SharesOf(city);
+        if (radiance != null)
+            foreach (KeyValuePair<string, float> influence in radiance)
+            {
+                if (influence.Value < CultureRadiation.ContactShare || !CultureService.IsValidCulture(influence.Key)) continue;
+                Link(build.contacts, culture, influence.Key);
+                Link(build.contacts, influence.Key, culture);
+            }
+        // 列岛文化：隔海相望的外国也算接触(见 CitiesAcrossStrait)。只记列岛这一边，对岸的文化不因此多出接触
+        if (!build.weighted && TianxiaSystem.IsArchipelago(culture))
+            foreach (City across in CitiesAcrossStrait(city))
+            {
+                if (across.isRekt() || across.kingdom == city.kingdom) continue;
+                string other = GetCultureOf(across);
+                if (CultureService.IsValidCulture(other)) Link(build.contacts, culture, other);
+            }
+        long empireId = city.kingdom?.GetEmpireID() ?? -1L;
+        // 朝贡国与宗主也算一家(以前注释说含朝贡国，代码只看帝国成员；见 TributaryRelations)
+        bool tributary = false;
+        if (empireId < 0 && city.kingdom?.GetTakenAllianceEmpire() is { } suzerain)
+        {
+            empireId = suzerain.id;
+            tributary = true;
+        }
+        if (empireId < 0) return;
+        if (!build.empires.TryGetValue(empireId, out HashSet<string> cultures))
+            build.empires[empireId] = cultures = new HashSet<string>(StringComparer.Ordinal);
+        cultures.Add(culture);
+        if (!tributary) return;
+        if (!build.tributaries.TryGetValue(empireId, out HashSet<string> tributaries))
+            build.tributaries[empireId] = tributaries = new HashSet<string>(StringComparer.Ordinal);
+        tributaries.Add(culture);
+    }
+
+    // 记完各城：同一帝国(含朝贡国)的文化互相接触，通达层算好的按强度加权，然后换上
+    private static void FinishContacts(ContactBuild build)
+    {
+        foreach (HashSet<string> cultures in build.empires.Values)
         foreach (string a in cultures)
         foreach (string b in cultures)
-            Link(Contacts, a, b);
-        if (_weightedContacts) WeighContacts(citiesByCulture, empireCultures, tributaryCultures);
+            Link(build.contacts, a, b);
+        if (build.weighted) WeighContacts(build);
+        Contacts.Clear();
+        foreach (KeyValuePair<string, HashSet<string>> pair in build.contacts) Contacts[pair.Key] = pair.Value;
+        WarContacts.Clear();
+        foreach (KeyValuePair<string, HashSet<string>> pair in build.war) WarContacts[pair.Key] = pair.Value;
+        ContactWeights.Clear();
+        foreach (KeyValuePair<string, Dictionary<string, float>> pair in build.weights) ContactWeights[pair.Key] = pair.Value;
+        _weightedContacts = build.weighted;
     }
 
     // 按通达强度给接触权重(见 RebuildContacts)，再按权重重排"接触中"的文化
-    private static void WeighContacts(Dictionary<string, List<City>> citiesByCulture, Dictionary<long, HashSet<string>> empireCultures,
-        Dictionary<long, HashSet<string>> tributaryCultures)
+    private static void WeighContacts(ContactBuild build)
     {
         ConnectivityConfig config = ConnectivitySystem.Config;
         var political = new Dictionary<(string, string), float>();
-        foreach (KeyValuePair<long, HashSet<string>> empire in empireCultures)
+        foreach (KeyValuePair<long, HashSet<string>> empire in build.empires)
         {
-            tributaryCultures.TryGetValue(empire.Key, out HashSet<string> tributaries);
+            build.tributaries.TryGetValue(empire.Key, out HashSet<string> tributaries);
             foreach (string a in empire.Value)
             foreach (string b in empire.Value)
             {
@@ -1824,13 +1888,13 @@ public static partial class TechnologySystem
             }
         }
         var cultures = new List<string>();
-        foreach (string culture in citiesByCulture.Keys)
+        foreach (string culture in build.cities.Keys)
             if (CultureService.IsValidCulture(culture)) cultures.Add(culture);
         var contacts = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (string learner in cultures)
         {
-            Contacts.TryGetValue(learner, out HashSet<string> binary);
-            WarContacts.TryGetValue(learner, out HashSet<string> enemies);
+            build.contacts.TryGetValue(learner, out HashSet<string> binary);
+            build.war.TryGetValue(learner, out HashSet<string> enemies);
             var weights = new Dictionary<string, float>(StringComparer.Ordinal);
             var touching = new HashSet<string>(StringComparer.Ordinal);
             foreach (string source in cultures)
@@ -1854,12 +1918,12 @@ public static partial class TechnologySystem
                 weights[source] = Math.Min(1f, weight);
                 if (strong) touching.Add(source);
             }
-            ContactWeights[learner] = weights;
+            build.weights[learner] = weights;
             contacts[learner] = touching;
         }
-        Contacts.Clear();
+        build.contacts.Clear();
         foreach (KeyValuePair<string, HashSet<string>> pair in contacts)
-            if (pair.Value.Count > 0) Contacts[pair.Key] = pair.Value;
+            if (pair.Value.Count > 0) build.contacts[pair.Key] = pair.Value;
     }
 
     // 列岛文化(CultureRule 标了 archipelago 的，见 TianxiaSystem.IsArchipelago)隔海相望的近邻(用户 2026-10-21 选文明平衡 D2"日本能出岛")：
