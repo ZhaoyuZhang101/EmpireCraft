@@ -30,7 +30,7 @@ public static class CityStyleSystem
         "Huaxia" or "China" or "Shanhai" => "huaxia",
         "Japan" => "japan",
         "Western" or "Frankish" or "Germanic" or "Slavonic" or "ElfFancy" or "Emperor" or "Corporate" => "western",
-        "Roma" => "roma",
+        "Roma" or "Hellenic" => "roma",
         "Viking" => "viking",
         "Arab" or "Kosher" => "arab",
         "Persepolis" => "persia",

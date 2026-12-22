@@ -46,7 +46,7 @@ public static partial class KingdomFlagSystem
     {
         "Huaxia" or "China" or "Shanhai" or "Aosong" => "华夏",
         "Youmu" or "Manzhou" or "Xizang" => "游牧",
-        "Roma" or "Emperor" => "罗马",
+        "Roma" or "Emperor" or "Hellenic" => "罗马",
         "Egypt" => "埃及",
         "Japan" => "日本",
         "Western" or "Frankish" or "Germanic" or "Viking" or "Slavonic" or "Kosher" or "Corporate" or "ElfFancy" => "西方",

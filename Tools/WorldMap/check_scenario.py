@@ -28,7 +28,7 @@ PERSON = {"fam", "giv", "age", "sex", "rel", "of", "heir", "mo", "in", "house", 
 FAMOUS = {"fam", "giv", "age", "sex", "kind", "rank", "post", "in"}
 RELS = {"son", "daughter", "grandson", "granddaughter", "brother", "sister", "nephew", "cousin", "wife", "consort"}
 CULTURES = {"Huaxia", "China", "Youmu", "Japan", "Roma", "Frankish", "Germanic", "Viking", "Slavonic", "Arab", "Persepolis", "India", "Egypt",
-            "Kosher", "Manzhou", "Xizang", "Swahili", "Bantu", "Zulu", "Aztec", "Ojibwe"}
+            "Kosher", "Manzhou", "Xizang", "Swahili", "Bantu", "Zulu", "Aztec", "Ojibwe", "Korea", "Viet", "Ryukyu", "Hellenic"}
 RELATIONS = {"war", "truce", "alliance", "marriage", "pact", "protect", "tribute", "vassal", "union", "friend", "feud", "puppet"}
 GOALS = {"夺城", "收复", "争法理", "劫掠", "侵略", "争夺资源", "吞并", "迫使附庸", "保护国", "租借"}
 DECLINE = {"strain", "graft", "annexation", "bloat", "military", "factionalism", "levies", "age"}
