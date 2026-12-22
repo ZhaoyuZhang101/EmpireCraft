@@ -9,6 +9,7 @@
 #   es：人名地名国号这类专名照抄英文栏；普通词(书名、模板、地形荒野、宗教、党名……)照英文翻成西语。
 #   ko：汉字文化(HANZI_CULTURES)和各文化的汉字词(地形、荒野、宗教……)照读音表(KoreanReading.Data.cs)把繁体栏转成韩文，
 #       名字的后半(名)不按词首改；别的文化的专名照原文发音音译成韩文，书名和书名模板照英文按意思翻。
+#       别的文化的荒野名、未定名党名、词根名、姓氏和城堡后缀，和通用荒野词库的真实地名，也照发音音译(TRANSLIT_LIB、WILD_LIB)。
 #
 # 用法(工作目录放在仓库外)：
 #   python Tools/LocaleSync/csv_columns.py status                    各类要填多少、还缺多少
@@ -40,6 +41,14 @@ HANZI_CULTURES = {"Huaxia", "China", "Shanhai", "Aosong", "Korea"}
 NAME_LIB = re.compile(r"^(CityNames|UnitNames(?!Rootword)|Unit(Male|Female)Names|ClanNames|FamilyNames|CountryNames|KingdomNames|Surnames|"
                       r"VillageNames|TownNames|MiddenClanNames|Ancient(Male|Female)Names|AncientTribes|AncientSurnames|AncientKuni|"
                       r"GrandNames|AncestralDynasties|GreekLetters|EnglishLetters|YurtWords)")
+# 别的文化里照发音起的名字(荒野名、未定名的党和武装、词根名、姓氏和城堡后缀)：西语照旧，韩语照发音音译。
+# 12-22 以前这些按繁体逐字读(阿爾卑斯 아이비사、dorf 多夫 다부)，已改过一轮；描述性的英文照 ko_translit 的说明按意思翻
+TRANSLIT_LIB = re.compile(r"^(Wild(Mountain|Desert|Tundra|Jungle|Swamp|Lava|Plateau)|Untitled[A-Za-z]+|Provisional[A-Za-z]+|"
+                          r"UnitNamesRootword|SurnameSuffix|FortSuffix)$")
+# 汉字文化圈的文化：上面这些词库照旧按汉字读音
+HANZI_PLACE_CULTURES = {"Japan", "Ryukyu", "Viet", "Manzhou", "Youmu", "Xizang", "ElfFancy"}
+# 通用荒野词库(Cultures/Wilderness)的名字是世界各地的真实地名(Sahara 撒哈拉)，韩语照通行写法音译；后缀、方位、大某某照汉字读音
+WILD_LIB = re.compile(r"^Wild(Mountain|Desert|Tundra|Jungle|Swamp|Lava|Plateau)$")
 # 名(姓后面那段)：韩语不按词首改(诸葛亮 제갈량、张辽 장료)；朝鲜文化的名照朝鲜人名的习惯，头一个字按词首改(禮 예、蓮 연)，第二个字起不改
 GIVEN_LIB = re.compile(r"^(UnitNames|Unit(Male|Female)Names|Ancient(Male|Female)Names)")
 HEAD_GIVEN_CULTURES = {"Korea"}
@@ -67,7 +76,8 @@ TASK_NOTES = {
                    "照韩国国立国语院外来语标记法：日本、琉球照日语读音，越南照越南语，满洲照满语，藏照藏语，游牧照蒙古、突厥语，"
                    "Frankish 照法语，Germanic 照德语，Roma 照拉丁语，Slavonic 照俄语等斯拉夫语，Viking 照古诺尔斯语，Arab 照阿拉伯语，"
                    "Persepolis 照波斯语，India 照印地/梵语，Egypt 照古埃及名的通行韩文写法，Kosher 照希伯来语，Aztec 照纳瓦特尔语，"
-                   "Zulu/Bantu/Swahili/Ojibwe 照原语，ElfFancy 是奇幻名照英文读音，Western/Corporate 照英语)。"
+                   "Zulu/Bantu/Swahili/Ojibwe 照原语，ElfFancy 是奇幻名照英文读音，Western/Corporate 照英语，"
+                   "Wilderness 是世界各地的真实地名，照韩语通行写法(Sahara 사하라、Himalayas 히말라야)，中国地名照汉字音(天山 천산)，日本地名照日语)。"
                    "en 若是描述性的英文短语(如 Trade Zone)就按意思翻成韩语。只用韩文和必要的空格，不许有汉字、半角逗号；"
                    "原文里的 _ 开头、| 分隔、结尾的 !(表示整名)原样保留。",
     "ko_title": "把称谓译成韩语(한글)：官职、爵位、国家与行政区类别、后妃称号。culture 是政体(LvLing 律令制、ZhouFeudalism 周制分封、"
@@ -232,6 +242,10 @@ def plan(c, cells):
         ko = ("task", f"ko_title|{c.regime}|{en}|{ch}") if (en or ch) and not special(en or ch) else ("copy", korean_reading(ch or en))
     elif not c.culture and (BOOK_LIB.match(c.lib) or LABEL_LIB.match(c.lib)) and en and not special(en):
         ko = ("task", f"ko_translate||{en}|")
+    elif en and not special(en) and HAN.search(ch) and (
+            c.culture and not hanzi and c.culture not in HANZI_PLACE_CULTURES and TRANSLIT_LIB.match(c.lib)
+            or c.rel.startswith("Cultures/Wilderness/") and WILD_LIB.match(c.lib)):
+        ko = ("task", f"ko_translit|{c.culture or 'Wilderness'}|{en}|{ch}")
     elif hanzi or not (is_name(c) or BOOK_LIB.match(c.lib)):
         source = ch if ch else en
         given = bool(GIVEN_LIB.match(c.lib))
@@ -288,7 +302,7 @@ def collect():
                 if choice[0] == "task" and not have[lang]:
                     key = choice[1]
                     task = key.split("|", 1)[0]
-                    culture = c.culture if task == "ko_translit" else c.regime if task == "ko_title" else ""
+                    culture = key.split("|")[1] if task in ("ko_translit", "ko_title") else ""
                     tasks.setdefault(key, {"task": task, "culture": culture, "lib": c.lib, "en": en,
                                            "ch": ch if task in ("ko_translit", "ko_title") else ""})
     return tasks, stats
