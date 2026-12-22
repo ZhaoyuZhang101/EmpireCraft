@@ -368,9 +368,7 @@ public readonly struct PersonView
             if (!string.IsNullOrEmpty(post) && !family.Contains(post)) family += post;
         }
         if (string.IsNullOrWhiteSpace(family)) return given ?? "";
-        return rule?.Unit?.is_invert == true
-            ? OverallHelperFunc.JoinNameParts(given, family)
-            : OverallHelperFunc.JoinNameParts(family, given);
+        return OverallHelperFunc.JoinPersonName(family, given, rule?.Unit?.is_invert == true, rule);
     }
 
     // 迁到某城：有实体的入城；虚拟族人改族谱记下的城

@@ -767,7 +767,7 @@ public static class WorldMapScenario
             birthplace = home?.GetCityName() ?? ""
         };
         person.name = string.IsNullOrWhiteSpace(surname) ? given
-            : invert ? OverallHelperFunc.JoinNameParts(given, surname) : OverallHelperFunc.JoinNameParts(surname, given);
+            : OverallHelperFunc.JoinPersonName(surname, given, invert, rule);
         clan.Upsert(person);
         SpecificClanManager._globalPersonLookup[person.id] = person;
         SpecificClanManager._actorToPersonLookup[person.actor_id] = person;

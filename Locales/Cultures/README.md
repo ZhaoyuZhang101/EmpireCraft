@@ -69,7 +69,7 @@ Locales/Cultures/
   完整列表见 `Scripts/Enums/OnomasticsType.cs`。
 - `name_pos`：名字按空格拆开后，第几段是“有效名字”(从 0 数)。比如 “XX 市” 是 0，“钢铁 德莱尔” 取“德莱尔”是 1。
 - Clan / Family：`has_sex_post` 姓氏有阴阳词性，`use_local_as_lastname` 用所在城市的名字当姓，
-  `sex_post_Male` / `sex_post_Female` 为 [繁体, 英文, 简体, 韩语] 的后缀(韩语可不写，退回繁体)。Unit：`is_invert` 名在前(西式)。
+  `sex_post_Male` / `sex_post_Female` 为 [繁体, 英文, 简体, 韩语] 的后缀(韩语可不写，退回繁体)。Unit：`is_invert` 名在前(西式)；`korean_spaced` 韩语下姓和名之间空一格(日本：사토 미노루，不写照中文连写)。
 - Clan：`ancient_group` 古姓词库(可写“别的文化:词库名”)，原始群、母系氏族阶段新立的氏族从这里取姓，华夏配的是姬、姜、姒、嬴这类女字旁古姓
   (`HuaxiaAncientSurnames.csv`)；不配就照常起姓。
 - Clan：`shi_office_group` / `shi_craft_group` 氏的词库：支脉起氏时做官的族人一半以官为氏(司马、司徒)，平民三成以职业为氏(陶、巫、匠)，

@@ -164,6 +164,8 @@ public class UnitSetting
     public OnomasticsType[] rule;
     public int name_pos;
     public bool is_invert;
+    // 韩语下姓和名之间空一格(日本人名 사토 미노루，照韩国写法)；不写照中文连写(마오쩌둥)。见 OverallHelperFunc.JoinPersonName
+    public bool korean_spaced;
     // 上古人名词库(男、女)：本文化还在原始阶段(宗法以前)时，新生儿取这里的古朴名字(弃、契、禹、嫄)；不配照常起名
     public string ancient_male_group = "";
     public string ancient_female_group = "";

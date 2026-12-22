@@ -394,9 +394,7 @@ public static class CultureReformSystem
             if (string.IsNullOrWhiteSpace(surname)) continue;
             person.surname = surname;
             person.name = string.IsNullOrWhiteSpace(person.given_name) ? person.name
-                : OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(target, out Setting rule) && rule?.Unit?.is_invert == true
-                    ? OverallHelperFunc.JoinNameParts(person.given_name, surname)
-                    : OverallHelperFunc.JoinNameParts(surname, person.given_name);
+                : OverallHelperFunc.JoinPersonName(target, surname, person.given_name);
         }
     }
 

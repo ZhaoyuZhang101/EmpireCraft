@@ -58,7 +58,7 @@ public static class PersonRename
             else
                 identity.name = tail.Length > 0 ? OverallHelperFunc.JoinNameParts(given, tail)
                     : written.Length == 0 ? given
-                    : invert ? OverallHelperFunc.JoinNameParts(given, written) : OverallHelperFunc.JoinNameParts(written, given);
+                    : OverallHelperFunc.JoinPersonName(written, given, invert, rule);
         }
         string now = body != null ? body.getName() : identity.name;
         if (person.Record != null)

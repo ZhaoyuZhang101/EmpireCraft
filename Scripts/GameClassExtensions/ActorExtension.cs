@@ -46,6 +46,8 @@ public class Name
     public string sex_post_Female;
     public ActorSex sex;
 
+    private Setting Rule => cultureName != null && OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(cultureName, out Setting rule) ? rule : null;
+
     public bool has_whole_name(Actor actor)
     {
         return firstName != "" && familyName != ""&&firstName!=null&&familyName!=null;
@@ -144,9 +146,7 @@ public class Name
             // 华夏早期姓氏演变：无姓只称名、男子称氏、平民无氏(见 PrehistoricClanSystem)；族谱里的姓不变
             string shown = PrehistoricClanSystem.DisplaySurname(actor, real_family_name);
             actor.data.name = string.IsNullOrEmpty(shown) ? firstName ?? ""
-                : is_invert
-                    ? OverallHelperFunc.JoinNameParts(firstName, shown)
-                    : OverallHelperFunc.JoinNameParts(shown, firstName);
+                : OverallHelperFunc.JoinPersonName(shown, firstName, is_invert, Rule);
             if (actor.HasSpecificClan())
             {
                 PersonalClanIdentity identity = actor.GetPersonalIdentity();
@@ -203,6 +203,15 @@ public class Name
         string current = actor.data.name.UseLocalizedNameSeparator();
         // Only correct a recognized composed name; arbitrary player names stay intact.
         if (current != expected && current == reversed) SetName(actor);
+        else if (current == expected)
+        {
+            // 韩语下姓和名之间空一格的文化(日本)：以前存的连写名字补上记号(只认原样拼出来的，手改的不动)
+            string spaced = OverallHelperFunc.JoinPersonName(surname, firstName, is_invert, Rule);
+            if (spaced == expected || actor.data.name == spaced) return;
+            PersonalClanIdentity identity = actor.GetPersonalIdentity();
+            if (identity != null && identity.name == actor.data.name) identity.name = spaced;
+            actor.data.name = spaced;
+        }
     }
 }
 public class OfficeIdentity

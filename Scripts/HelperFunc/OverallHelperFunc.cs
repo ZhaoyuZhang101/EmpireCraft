@@ -132,6 +132,24 @@ namespace EmpireCraft.Scripts.HelperFunc
             return string.Join(NamePartSeparator, parts.Where(part => !string.IsNullOrWhiteSpace(part)));
         }
 
+        // 人名：姓、名按文化的先后(Unit.is_invert，名在前的西式)用窄空格连起来，没有姓的只有名。
+        // 韩语下要空一格的文化(Unit.korean_spaced，日本：사토 미노루)在窄空格后多存一个 NameGap.SpacedMark，显示成普通空格；
+        // 拆名照旧认窄空格(记号是空白，切开后 Trim 掉)，UseLocalizedNameSeparator 重拼也会去掉它
+        public static string JoinPersonName(string culture, string surname, string given)
+        {
+            Setting rule = OnomasticsRule.ALL_CULTURE_RULE != null && OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(culture ?? "", out Setting found) ? found : null;
+            return JoinPersonName(surname, given, rule?.Unit?.is_invert == true, rule);
+        }
+
+        public static string JoinPersonName(string surname, string given, bool invert, Setting rule)
+        {
+            if (string.IsNullOrWhiteSpace(surname)) return given ?? "";
+            string first = invert ? given : surname, second = invert ? surname : given;
+            if (rule?.Unit?.korean_spaced == true && WordColumn() == "ko" && !string.IsNullOrWhiteSpace(first) && !string.IsNullOrWhiteSpace(second))
+                return first + NamePartSeparator + NameGap.SpacedMark + second;
+            return JoinNameParts(first, second);
+        }
+
         private static readonly char[] NarrowSplit = { '\u200A' };
 
         public static string[] SplitNameParts(this string text)

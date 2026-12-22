@@ -77,7 +77,7 @@ public static class PersonRecruit
             birthplace = home.GetCityName() ?? ""
         };
         person.name = string.IsNullOrWhiteSpace(surname) ? given
-            : invert ? OverallHelperFunc.JoinNameParts(given, surname) : OverallHelperFunc.JoinNameParts(surname, given);
+            : OverallHelperFunc.JoinPersonName(surname, given, invert, rule);
         SpecificClan clan = house;
         if (clan == null)
         {

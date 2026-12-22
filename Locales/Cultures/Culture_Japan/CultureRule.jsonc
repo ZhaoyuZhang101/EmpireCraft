@@ -110,7 +110,9 @@
                 "coin_flip"
             ],
             "name_pos": 1,
-            "is_invert": false
+            "is_invert": false,
+            // 韩语下姓和名之间空一格(사토 미노루)
+            "korean_spaced": true
         },
         "Kingdom": {
             "groups": {

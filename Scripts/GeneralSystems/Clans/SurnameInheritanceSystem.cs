@@ -138,9 +138,7 @@ public static class SurnameInheritanceSystem
         }
         else if (!string.IsNullOrWhiteSpace(person.given_name))
         {
-            bool invert = OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(person.culture ?? "", out var rule) && rule?.Unit?.is_invert == true;
-            person.name = invert ? OverallHelperFunc.JoinNameParts(person.given_name, person.surname)
-                : OverallHelperFunc.JoinNameParts(person.surname, person.given_name);
+            person.name = OverallHelperFunc.JoinPersonName(person.culture, person.surname, person.given_name);
         }
     }
 
@@ -228,9 +226,7 @@ public static class SurnameInheritanceSystem
         }
         else if (!string.IsNullOrWhiteSpace(person.given_name))
         {
-            bool invert = OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(person.culture ?? "", out var rule) && rule?.Unit?.is_invert == true;
-            person.name = invert ? OverallHelperFunc.JoinNameParts(person.given_name, surname)
-                : OverallHelperFunc.JoinNameParts(surname, person.given_name);
+            person.name = OverallHelperFunc.JoinPersonName(person.culture, surname, person.given_name);
         }
         return true;
     }

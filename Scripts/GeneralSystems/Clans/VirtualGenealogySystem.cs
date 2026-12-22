@@ -1734,10 +1734,7 @@ public static partial class VirtualGenealogySystem
         // 天皇家只称名(见 JapanCourt)
         if (JapanCourt.IsHouse(clan)) return given;
         return string.IsNullOrWhiteSpace(child.surname) ? given
-            : OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(parent.culture ?? "", out var rule) &&
-              rule?.Unit?.is_invert == true
-                ? OverallHelperFunc.JoinNameParts(given, child.surname)
-                : OverallHelperFunc.JoinNameParts(child.surname, given);
+            : OverallHelperFunc.JoinPersonName(parent.culture, child.surname, given);
     }
 
     private static void Die(PersonalClanIdentity person)

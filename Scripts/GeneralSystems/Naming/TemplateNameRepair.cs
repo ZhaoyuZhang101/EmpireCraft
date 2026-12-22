@@ -274,9 +274,7 @@ public static class TemplateNameRepair
             if (surname || string.IsNullOrWhiteSpace(person.surname))
                 person.surname = IsRaw(specific.name) ? "" : specific.name ?? "";
             person.name = string.IsNullOrWhiteSpace(person.surname) ? person.given_name
-                : OnomasticsRule.ALL_CULTURE_RULE.TryGetValue(person.culture ?? "", out Setting rule) && rule?.Unit?.is_invert == true
-                    ? OverallHelperFunc.JoinNameParts(person.given_name, person.surname)
-                    : OverallHelperFunc.JoinNameParts(person.surname, person.given_name);
+                : OverallHelperFunc.JoinPersonName(person.culture, person.surname, person.given_name);
         }
         if (clanName) person.clanName = IsRaw(specific.name) ? "" : specific.name ?? "";
         // 户名(某某家)：姓 + 家
