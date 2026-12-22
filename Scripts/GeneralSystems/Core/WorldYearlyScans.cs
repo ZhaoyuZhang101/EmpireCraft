@@ -63,6 +63,9 @@ public static class WorldYearlyScans
         ("年度扫描·旧制", LegacyInstitutionSystem.TryYearlyScan),
         ("年度扫描·游牧劫掠", NomadRaidSystem.TryMonthlyScan),
         // 中原衰弱时游牧南下：内迁起兵(每年)、内战借兵(每月)，见 NomadSouth
+        ("年度扫描·内迁起兵", NomadRising.TryScan),
+        ("年度扫描·游牧借兵", NomadHire.TryScan),
+        ("年度扫描·雄主南下", NomadCampaign.TryScan),
         ("年度扫描·远战清理", WarReach.TryMonthlyScan),
         ("年度扫描·国号文化", NameCultureRepair.TryYearlyScan),
         ("年度扫描·历年城数", NationAnnals.YearlyMarks),

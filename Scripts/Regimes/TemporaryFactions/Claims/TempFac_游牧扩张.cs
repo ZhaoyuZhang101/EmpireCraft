@@ -10,14 +10,14 @@ namespace EmpireCraft.Scripts.Regimes.TemporaryFactions.Claims;
 
 // 游牧扩张(朝堂诉求)。游牧高扩张(用户 2026-10-20 定的游牧基调"高扩张，低控制")：雄主(开国雄主、中兴雄主)在位时势头更猛——
 // 冷却 HeroCooldownYears 年，手上的游牧扩张之战不到 HeroMaxWars 场就能再开，不看过度扩张(打下来管不住的交给低控制
-// 转间接统治，见 AdministrativeControlSystem)，可南下打定居帝国的边地。
+// 转间接统治，见 AdministrativeControlSystem)，可南下打定居帝国的边地；中原衰到底时连中央直辖的城也打(见 NomadSouth.SouthTarget)。
 // 平时不大扩张(用户 2026-10-20 定的草原常态，见 SteppeOrderSystem)：没有雄主在位，NormalCooldownYears 年一次、
 // 一场仗都没在打才提，只打 PeaceMaxCities 城以内、不在任何帝国里、兵力不到本国一半的小国——至多小打小闹。
 // 这是诉求里的扩张，与天下大势的统一战争(只有雄主能打，见 UnificationSystem)是两回事
 public class TempFac_游牧扩张 : TemporaryFaction
 {
     private const int NormalCooldownYears = 8, HeroCooldownYears = 2, HeroMaxWars = 2;
-    private const double PeacePowerLead = 2d;
+    private const double PeacePowerLead = 2d, FriendlyPowerLead = 2d;
 
     public override TemporaryFaction Clone(FixedFaction faction)
     {
@@ -37,8 +37,9 @@ public class TempFac_游牧扩张 : TemporaryFaction
         var target = GetKingdomTarget();
         if (target != null)
         {
-            // 定了策先集结，大军陈兵边境再宣战(见 WarMuster)
-            WarMuster.Declare(empire.CoreKingdom, target, EmpireWarType.游牧扩张, announce: false);
+            // 定了策先集结，大军陈兵边境再宣战(见 WarMuster)。南下的兵力定策时已按肯来救的比过，集结期间不再拿整个帝国比
+            // (以前走 Gate.Full，每月复核都拿整个帝国比，南下的集结一律被取消)
+            WarMuster.Declare(empire.CoreKingdom, target, EmpireWarType.游牧扩张, announce: false, gate: Gate(target));
         }
         // 平时八年一次(用户 2026-10-17 选"游牧扩张加冷却比兵力"时是五年，2026-10-20 定平时不大扩张)；雄主在位两年一次
         CountDown = empire?.CoreKingdom != null && RulerTraitSystem.FounderReigns(empire.CoreKingdom) ? HeroCooldownYears : NormalCooldownYears;
@@ -56,9 +57,7 @@ public class TempFac_游牧扩张 : TemporaryFaction
         if (!ClaimRules.HasTrait(empire, EmpireCraft.Scripts.Data.OnomasticsRule.NomadTrait)) return false;
         Kingdom core = empire.CoreKingdom;
         // 雄主在位：手上的游牧扩张之战不到两场、没被全面侵略、出得起军费就能再开，不看过度扩张
-        if (RulerTraitSystem.FounderReigns(core))
-            return !(ExpansionWars(core) >= HeroMaxWars || WarGoalSystem.FightingForSurvival(core) || CorpsSystem.CannotFundWar(core) ||
-                     core.getWars().Count(war => war?.data != null && !war.hasEnded()) > HeroMaxWars);
+        if (RulerTraitSystem.FounderReigns(core)) return HeroFree(core, HeroMaxWars);
         if (core.hasEnemies()) return false;
         // 同对外扩张(用户 2026-10-17 "游牧太强了")：打仗太多、发不出军饷不开新仗；只打不在任何帝国里的邻国，
         // 自己给出去、收进来的不打，对方有核自己没有不敢碰，兵力(战力)要占优
@@ -67,10 +66,23 @@ public class TempFac_游牧扩张 : TemporaryFaction
         return core.GetOrCreate().admin_overextension <= 0f;
     }
 
-    public override List<ClaimTargetOption> BuiltinCandidates()
+    // 候选照朝廷自己挑的先后排(取第一个)：衰弱帝国的南邻按有隙从大到小排前头，其余照邻国的先后(试跑里雄主回纥南邻北庭可打，
+    // 列表里可萨排在前，打了可萨)
+    public override List<ClaimTargetOption> BuiltinCandidates() =>
+        Candidates(GetEmpire()).Select(entry => ClaimTargetOption.Of(entry.kingdom)).ToList();
+
+    // 施行时集结走哪道闸：南下(目标在帝国里)的兵力定策时已比过
+    public static WarMuster.Gate Gate(Kingdom target) => target.IsInEmpire() ? WarMuster.Gate.PowerChecked : WarMuster.Gate.Full;
+
+    // 雄主腾得出手：手上的游牧扩张之战不到 most 场、仗不超过两场、没被全面侵略、出得起军费(雄主亲征见 NomadCampaign，至多一场)
+    public static bool HeroFree(Kingdom core, int most) =>
+        !(ExpansionWars(core) >= most || WarGoalSystem.FightingForSurvival(core) || CorpsSystem.CannotFundWar(core) ||
+          core.getWars().Count(war => war?.data != null && !war.hasEnded()) > HeroMaxWars);
+
+    // 游牧扩张打得了的邻国与它的有隙(南下的为它帝国的有隙，其余为 0)，已排好先后(见 BuiltinCandidates)
+    public static List<(Kingdom kingdom, float gap)> Candidates(Empire empire)
     {
-        var result = new List<ClaimTargetOption>();
-        Empire empire = GetEmpire();
+        var result = new List<(Kingdom kingdom, float gap)>();
         Kingdom core = empire?.CoreKingdom;
         if (core == null || core.isRekt()) return result;
         bool hero = RulerTraitSystem.FounderReigns(core);
@@ -79,34 +91,27 @@ public class TempFac_游牧扩张 : TemporaryFaction
         foreach (Kingdom kingdom in empire.GetKingdomNeighbours())
         {
             if (kingdom == null || kingdom.isRekt() || empire.given_Kingdoms.Contains(kingdom) ||
-                empire.taken_Kingdoms.Contains(kingdom) || core.isOpinionTowardsKingdomGood(kingdom) ||
-                core.isInWarWith(kingdom)) continue;
+                empire.taken_Kingdoms.Contains(kingdom) || core.isInWarWith(kingdom)) continue;
             // 平时只打两城以内、不在帝国里、兵力不到本国一半的小国
             if (!hero && (kingdom.IsInEmpire() || kingdom.IsEmpire() || (kingdom.cities?.Count ?? 0) > SteppeOrderSystem.PeaceMaxCities ||
                           power < WarSituation.Power(kingdom) * PeacePowerLead)) continue;
-            if (kingdom.IsInEmpire() && !BorderTarget(empire, kingdom, power)) continue;
+            // 南下(只有雄主走到这里)：兵力已按肯来救的比过，开战闸只看名分
+            bool south = kingdom.IsInEmpire();
+            if (south && !NomadSouth.SouthTarget(empire, kingdom, power)) continue;
             if (EmpireCraft.Scripts.Compatibility.NuclearDoctrineSystem.IsDeterred(core, kingdom)) continue;
-            if (!kingdom.IsInEmpire() && power <= WarSituation.Power(kingdom)) continue;
-            if (!WarGate.CanDeclare(core, kingdom)) continue;
-            result.Add(ClaimTargetOption.Of(kingdom));
+            if (!south && power <= WarSituation.Power(kingdom)) continue;
+            // 好感不差的邻国(原版的"好"是好感 >= 0，没结仇就算)：平时不打；雄主照原版宣战挑目标的规矩(见 WarTargetPatch)，
+            // 兵力是它两倍以上才打——以前雄主也一概不打，南邻几乎都没结过仇，试跑里雄主汗国的候选一直是 0。好感每问都重算，放在后头
+            if (core.isOpinionTowardsKingdomGood(kingdom) && (!hero || power < kingdom.GetNationalPower() * FriendlyPowerLead)) continue;
+            if (!WarGate.CanDeclare(core, kingdom, powerChecked: south)) continue;
+            result.Add((kingdom, south ? NomadSouth.GapOf(kingdom) : 0f));
         }
-        return result;
+        // OrderByDescending 是稳定排序：有隙一样(都是 0)的照邻国的先后
+        return result.OrderByDescending(entry => entry.gap).ToList();
     }
 
     // 本国手上的游牧扩张之战(攻方)
-    private static int ExpansionWars(Kingdom core) =>
+    public static int ExpansionWars(Kingdom core) =>
         core.getWars().Count(war => war?.data != null && !war.hasEnded() && war.isAttacker(core) &&
                                     war.GetEmpireWarType() == EmpireWarType.游牧扩张);
-
-    // 南下(用户 2026-10-19 选"游牧扩张可打中原帝国的边地")：定居帝国(统治族群不游牧)的成员——不是它的核心——
-    // 也可以打：对这一国要强出一半，对它整个帝国也不能不到一半(中央出兵救援时不至于送死)。
-    // 打下的城照常易手，不整国并入、不收朝贡(见 CityPatch)
-    public static bool BorderTarget(Empire empire, Kingdom kingdom, double power)
-    {
-        Empire theirs = kingdom?.GetEmpire();
-        if (theirs == null || theirs == empire || theirs.isRekt() || theirs.IsArchived() ||
-            theirs.CoreKingdom == null || theirs.CoreKingdom == kingdom ||
-            ClaimRules.HasTrait(theirs, EmpireCraft.Scripts.Data.OnomasticsRule.NomadTrait)) return false;
-        return power > kingdom.GetNationalPower() * 1.5d && power * 2d >= WarSituation.Power(theirs);
-    }
 }

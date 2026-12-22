@@ -5017,7 +5017,7 @@
   "steppe_era_dark": "{0}: las cosechas fallan",
   "steppe_era_calm": "{0}: sin grandes penurias en la estepa",
   "steppe_row_parts": "Fuentes",
-  "steppe_parts_value": "era {0}, rebaños y alimento {1}, tesoro {2}, comercio y tributo {3}",
+  "steppe_parts_value": "era {0}, rebaños y alimento {1}, tesoro {2}, comercio y tributo {3}, vecino débil {4}",
   "steppe_parts_pending": "Aún sin evaluar (una vez al año)",
   "steppe_row_uluses": "Ulus adheridos",
   "steppe_uluses_value": "{0} vinieron por voluntad propia",

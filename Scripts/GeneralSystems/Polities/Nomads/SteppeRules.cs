@@ -9,6 +9,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 牲畜粮食(白灾)：闹饥荒的城占比 ×25 + (游牧)牧群不满栏的比例 ×15，至多 30；
 //   · 国库：欠饷 25；不欠饷时国库不到安全储备，差几成算几成 ×15，经常收支还亏 +5，至多 25；
 //   · 互市岁币(只算游牧)：十年内岁币停付 +12、互市断绝 +8、朝贡赏赐断绝 +12，至多 20；
+//   · 中原有隙(只算游牧)：接壤的定居帝国衰弱(正统、积弊、内战、割据)，至多 45(见 SteppeSouthRules)；
 //   · 合计到 RaidThreshold(40)就要南下劫掠。
 public static class SteppeRules
 {
@@ -49,6 +50,10 @@ public static class SteppeRules
 
     public static float Total(float era, float herd, float treasury, float market) =>
         Math.Min(100f, Math.Max(0f, era + herd + treasury + market));
+
+    // 再加中原有隙(只算游牧，算法见 SteppeSouthRules.Pressure)
+    public static float Total(float era, float herd, float treasury, float market, float opening) =>
+        Math.Min(100f, Math.Max(0f, era + herd + treasury + market + opening));
 
     // 应召入盟的机会：自身压力越大越想去；同文化 +0.2、姻亲 +0.25、同一汗国(或同奉一主) +0.3、比盟主弱一半以上 +0.1(依附强者)；
     // 对盟主好感很差(−20 以下)−0.25。夹 0.05~0.9

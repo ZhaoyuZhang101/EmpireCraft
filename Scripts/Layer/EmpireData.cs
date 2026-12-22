@@ -457,6 +457,8 @@ public class EmpireData : MetaObjectData
     public double composite_route_since { get; set; } = -1d;
     // 本俗反扑(国语骑射，见 CompositeEmpireService.ProclaimNativism)：重申的时间，二十年内不从俗
     public double nativist_revival_at { get; set; } = -1d;
+    // 内迁起兵(五胡，见 NomadRising)：帝国里的游牧之城上回起兵的时间；-1 = 没有
+    public double nomad_rising_at { get; set; } = -1d;
     public InstitutionEmpireState institution_state { get; set; } = new InstitutionEmpireState();
     // 帝国对本文化科技的采纳(帝国成员共用，见 TechnologySystem.RealmHasTech)
     public EmpireCraft.Scripts.Data.RealmTechState realm_tech { get; set; }

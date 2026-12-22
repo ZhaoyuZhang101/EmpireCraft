@@ -359,6 +359,8 @@ public class WarPatch: GamePatch
             EmpireCraft.Scripts.GeneralSystems.NomadRaidSystem.OnWarEnded(pWar, pWinner);
             // 游牧争草场收场：割争城或赔款(见 SteppeOrderSystem)
             EmpireCraft.Scripts.GeneralSystems.SteppeOrderSystem.OnWarEnded(pWar, pWinner);
+            // 借了游牧兵的内战收场：记下借兵一方输赢，下个月结账(见 NomadHire)
+            EmpireCraft.Scripts.GeneralSystems.NomadHire.OnWarEnded(pWar, pWinner);
             ReignRecordSystem.OnWarEnded(pWar, pWinner);
             // 战后：败方的代价、复员、战债、重建(见 PostwarSystem)
             PostwarSystem.OnWarEnded(pWar, pWinner);

@@ -43,7 +43,10 @@ public static class WarMuster
     {
         Full,
         OwnTributary,
-        Law
+        Law,
+        // 兵力已在定策时按别的规矩比过(雄主南下只比肯来救的，见 NomadSouth.SouthTarget)：集结期间只看名分与法则。
+        // 存档里按数存(muster_gate)，新值只往后加
+        PowerChecked
     }
 
     // 真开战那一刻的善后(见类头)
@@ -341,6 +344,7 @@ public static class WarMuster
     {
         Gate.Law => !DiplomacyLaws.WarBlocked,
         Gate.OwnTributary => WarGate.CanDeclare(kingdom, target, ownTributary: true),
+        Gate.PowerChecked => WarGate.CanDeclare(kingdom, target, powerChecked: true),
         _ => WarGate.CanDeclare(kingdom, target)
     };
 

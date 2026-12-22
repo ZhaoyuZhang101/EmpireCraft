@@ -222,6 +222,8 @@ public static class ClaimAgendaSystem
             TemporaryFactionType.册立储君 => !empire.HasEmperorPerson() ? 0f
                 : Mathf.Clamp((empire.EmperorPerson.Age - 30) * 0.5f, 0f, 20f),
             TemporaryFactionType.谋求统一 => UnificationUrgency(empire),
+            // 雄主在位扩张心切，南边越乱越急(见 NomadSouth.ExpansionUrgency)；没雄主为 0
+            TemporaryFactionType.游牧扩张 => NomadSouth.ExpansionUrgency(empire),
             // 新议题(用户 2026-11-11 "增加更多的议题，比如开战，或者其他的符合利益的"，问答全选)
             TemporaryFactionType.兴兵讨伐 => 8f,
             TemporaryFactionType.罢兵议和 => 12f + Peasantry() * 0.1f,

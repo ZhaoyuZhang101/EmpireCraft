@@ -15,8 +15,10 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 public static class WarGate
 {
     // raid：劫掠只抢不占，不看国力与宣称(征服战要压过对方整个帝国，草原诸部对大国永远开不了战)，
-    // 强弱由劫掠自己按全盟的兵力比(见 NomadRaidSystem.RankTargets)
-    public static bool CanDeclare(Kingdom attacker, Kingdom target, bool ownTributary = false, bool raid = false)
+    // 强弱由劫掠自己按全盟的兵力比(见 NomadRaidSystem.RankTargets)；
+    // powerChecked：调用方已按自己的规矩比过兵力(雄主南下只比肯来救的兵力，见 NomadSouth.SouthTarget)，同样只看名分
+    public static bool CanDeclare(Kingdom attacker, Kingdom target, bool ownTributary = false, bool raid = false,
+        bool powerChecked = false)
     {
         if (attacker?.data == null || target?.data == null || attacker == target || attacker.isRekt() || !target.isAlive())
             return false;
@@ -40,7 +42,7 @@ public static class WarGate
         if (Forbidden(attacker, target, ownTributary)) return false;
         double lastWarEnded = World.world?.diplomacy?.getRelation(attacker, target)?.data?.timestamp_last_war_ended ?? -1d;
         if (lastWarEnded >= 0d && Date.getYearsSince(lastWarEnded) < SimGlobals.m.minimum_years_between_wars) return false;
-        if (raid) return !FeudalVassalService.BarredFromWar(attacker, target);
+        if (raid || powerChecked) return !FeudalVassalService.BarredFromWar(attacker, target);
         return FeudalVassalService.CanDeclareExternalWar(attacker, target, includeImperialMembers: attacker.IsEmpire());
     }
 

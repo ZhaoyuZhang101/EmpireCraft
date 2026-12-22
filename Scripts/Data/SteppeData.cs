@@ -30,6 +30,8 @@ public sealed class SteppeState
     // 劫掠收场后待办(下个月办，不在战争收尾那一帧里改帝国、开仗)：成雄主转汗国与要并入的各部；被打退后要反目的各部
     public bool hero_pending;
     public List<long> hero_members;
+    // 成雄主的缘由：空 = 劫掠得手；rising = 内迁起兵(见 NomadRising)
+    public string hero_cause;
     public List<long> rift_members;
     // 争草场(见 SteppeOrderSystem)：与哪国、上回开打的时间(同一对十年内不再打)
     public Dictionary<long, double> feud_at;
@@ -42,6 +44,22 @@ public sealed class SteppeState
     public long gift_from = -1L;
     public double gift_cut_at = -1d;
     public long gift_cut_from = -1L;
+    // 中原有隙(见 SteppeSouthRules)：上回结算时压力里这一项多少分、最衰的是哪家定居帝国的核心；旧档没有这项按 0 / -1
+    public float opening;
+    public long opening_realm_id = -1L;
+    // 借兵(见 NomadHire)：应谁之请、为哪场仗出兵，许了哪几座城(空 = 许钱)、许多少钱、应请的时间；-1 = 没有
+    public long hire_war_id = -1L;
+    public long hire_client_id = -1L;
+    public List<long> hire_cities;
+    public long hire_money;
+    public double hire_at = -1d;
+    // 仗打完了：0 = 还没打完，1 = 借兵一方没输(该给)，2 = 输了(约作废)
+    public int hire_due;
+    // 赖了借兵之账的那家(核心或独立的国)与时间：劫掠时这家分数加倍、草原压力照岁币停付算
+    public long hire_grudge_id = -1L;
+    public double hire_grudge_at = -1d;
+    // 雄主上回亲自南下的时间(见 NomadCampaign)；-1 = 没有，旧档没有这项按 -1
+    public double campaign_at = -1d;
 }
 
 // 争草场之战(见 SteppeOrderSystem)：存在 WarExtraData.pasture 里

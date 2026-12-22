@@ -95,11 +95,16 @@ public sealed partial class EmpireSummaryPage
             float at = 34f;
             if (assessed)
             {
-                var parts = new (string icon, float value)[] { ("calendar", state.era), ("wheat", state.herd), ("cash_coins", state.treasury), ("market", state.market) };
+                // 第五项中原有隙：接壤的定居帝国衰弱(见 NomadSouth.Opening)
+                var parts = new (string icon, float value)[] { ("calendar", state.era), ("wheat", state.herd), ("cash_coins", state.treasury), ("market", state.market), ("fire", state.opening) };
                 float part = card.W / parts.Length;
                 for (int i = 0; i < parts.Length; i++) card.IconText(parts[i].icon, $"{parts[i].value:0}", i * part, at, ShellColors.Text, 15f, part - 36f);
-                card.Hit(0f, at, card.W, 28f, null, LM.Get("steppe_row_parts"), string.Format(LM.Get("steppe_parts_value"), state.era.ToString("0"), state.herd.ToString("0"),
-                    state.treasury.ToString("0"), state.market.ToString("0")));
+                Kingdom weak = state.opening > 0f ? World.world.kingdoms.get(state.opening_realm_id) : null;
+                string partsText = string.Format(LM.Get("steppe_parts_value"), state.era.ToString("0"), state.herd.ToString("0"),
+                    state.treasury.ToString("0"), state.market.ToString("0"), state.opening.ToString("0"));
+                if (weak?.data != null && !weak.isRekt())
+                    partsText += "\n" + string.Format(LM.Get("steppe_opening_from"), weak.GetEmpire()?.GetEmpireName() ?? weak.GetKingdomName());
+                card.Hit(0f, at, card.W, 28f, null, LM.Get("steppe_row_parts"), partsText);
                 at += 30f;
             }
             if (age != null)

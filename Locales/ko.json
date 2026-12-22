@@ -5021,7 +5021,7 @@
   "steppe_era_dark": "{0}: 오곡이 자라지 않음",
   "steppe_era_calm": "{0}: 초원에 큰 재해 없음",
   "steppe_row_parts": "압박 구성",
-  "steppe_parts_value": "기원 {0}, 가축 식량 {1}, 국고 {2}, 호시 세폐 {3}",
+  "steppe_parts_value": "기원 {0}, 가축 식량 {1}, 국고 {2}, 호시 세폐 {3}, 이웃 나라의 틈 {4}",
   "steppe_parts_pending": "아직 결산 전(연 1회)",
   "steppe_row_uluses": "의탁 울루스",
   "steppe_uluses_value": "{0}개 부가 자원해 의탁함",

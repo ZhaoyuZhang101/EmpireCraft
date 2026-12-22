@@ -155,7 +155,8 @@ public static partial class NomadRaidSystem
                     SteppeState state = State(kingdom);
                     report.Append(report.Length > 0 ? "；" : "")
                         .Append($"{kingdom.GetKingdomName()} {state.pressure:0}(纪元{state.era:0} 牲畜{state.herd:0} " +
-                                $"国库{state.treasury:0} 互市{state.market:0}){(IsNomad(kingdom) ? "" : "[非游牧]")}" +
+                                $"国库{state.treasury:0} 互市{state.market:0}{(state.opening > 0f ? $" 中原有隙{state.opening:0}" : "")})" +
+                                $"{(IsNomad(kingdom) ? "" : "[非游牧]")}" +
                                 (state.prestige > 0 ? $" 盟主威望{state.prestige}" : ""));
                 }
                 if (report.Length > 0) LogService.LogInfo($"{LogTag} 草原压力：{report}");
@@ -327,8 +328,11 @@ public static partial class NomadRaidSystem
         }
         else state.treasury = 0f;
         TrackTribute(kingdom, state, now);
-        state.market = SteppeRules.Market(nomad, TributeCut(state) != null, MarketCut(state), SteppeOrderSystem.GiftCut(state) != null);
-        state.pressure = SteppeRules.Total(state.era, state.herd, state.treasury, state.market);
+        state.market = SteppeRules.Market(nomad, TributeCut(state) != null || NomadHire.Grudge(state) != null, MarketCut(state),
+            SteppeOrderSystem.GiftCut(state) != null);
+        // 中原有隙：接壤的定居帝国衰弱(见 NomadSouth.Opening)，只算游牧
+        (state.opening, state.opening_realm_id) = nomad ? NomadSouth.Opening(kingdom) : (0f, -1L);
+        state.pressure = SteppeRules.Total(state.era, state.herd, state.treasury, state.market, state.opening);
         state.pressure_at = now;
     }
 
@@ -571,6 +575,8 @@ public static partial class NomadRaidSystem
         {
             SteppeState state = State(member);
             if (TributeCut(state)?.id == realm || SteppeOrderSystem.GiftCut(state)?.id == realm) return true;
+            // 借了兵赖账的那家(见 NomadHire；可能是帝国里的成员国)
+            if (NomadHire.Grudge(state) is Kingdom grudge && (grudge.id == realm || grudge == target)) return true;
             if (MarketCut(state) && state.market_partner_id == realm) return true;
         }
         return false;
