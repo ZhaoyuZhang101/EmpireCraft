@@ -1560,7 +1560,18 @@ public static partial class TechnologySystem
             case 0:
                 // 前几帧里灭亡的城不算(分好文化那一刻都是活的)
                 cities.RemoveAll(city => city == null || city.isRekt());
-                CultureYearHead(culture, cities, true);
+                // 前半分三段：研究点、投进研究、时代(大文化投进研究一项就七八毫秒，以前三项连在一段里十几毫秒)
+                CultureYearIncome(culture, cities, true);
+                _slicePhase = 4;
+                return true;
+            case 4:
+                cities.RemoveAll(city => city == null || city.isRekt());
+                CultureYearSpend(culture, cities);
+                _slicePhase = 5;
+                return true;
+            case 5:
+                cities.RemoveAll(city => city == null || city.isRekt());
+                CultureYearEra(culture, cities);
                 _slicePhase = 3;
                 return true;
             case 3:
@@ -1681,6 +1692,15 @@ public static partial class TechnologySystem
     // 一个文化一年的前半(到时代为止，之后是名著)；返回 false 表示本年不发研究点(读档后第一次)，后面的不做
     private static bool CultureYearHead(string culture, List<City> cities, bool addResearch)
     {
+        if (!CultureYearIncome(culture, cities, addResearch)) return false;
+        CultureYearSpend(culture, cities);
+        CultureYearEra(culture, cities);
+        return true;
+    }
+
+    // 前半之一：补登旧档、发现材料、算研究点、加速事件(不加研究点时只做到发现材料，返回 false)
+    private static bool CultureYearIncome(string culture, List<City> cities, bool addResearch)
+    {
         KeyValuePair<string, List<City>> pair = new(culture, cities);
         {
             CultureTechState state = GetState(culture);
@@ -1731,12 +1751,23 @@ public static partial class TechnologySystem
             state.research_bank += points;
             using (FrameProfiler.Measure("科技·加速事件")) CheckBoosts(culture, pair.Value);
             state.last_unfunded = 0f;
-            using (FrameProfiler.Measure("科技·自动研究")) if (state.auto_research) SpendBank(culture, pair.Value, null);
-            float bankCap = points * CalendarBankYears;
-            if (state.research_bank > bankCap && CalendarActive && GetResearchTargets(culture).Count == 0) state.research_bank = bankCap;
-            using (FrameProfiler.Measure("科技·时代")) CheckEra(culture, pair.Value);
             return true;
         }
+    }
+
+    // 前半之二：储备投进研究(按今年的研究点封顶储备)
+    private static void CultureYearSpend(string culture, List<City> cities)
+    {
+        CultureTechState state = GetState(culture);
+        using (FrameProfiler.Measure("科技·自动研究")) if (state.auto_research) SpendBank(culture, cities, null);
+        float bankCap = state.last_yearly_points * CalendarBankYears;
+        if (state.research_bank > bankCap && CalendarActive && GetResearchTargets(culture).Count == 0) state.research_bank = bankCap;
+    }
+
+    // 前半之三：时代
+    private static void CultureYearEra(string culture, List<City> cities)
+    {
+        using (FrameProfiler.Measure("科技·时代")) CheckEra(culture, cities);
     }
 
     // 一个文化一年的后半(国家采纳之后)

@@ -153,6 +153,7 @@ public static partial class UnificationSystem
         YearSlices.Cancel();
         MonthSlices.Cancel();
         MonthQueue.Clear();
+        YearPacify.Clear();
         _monthBegun = false;
         Adjacency.Clear();
         ResetSway();
@@ -959,21 +960,34 @@ public static partial class UnificationSystem
     private static readonly YearlySlices MonthSlices = new("天下大势·月结", selfPumped: true);
     private static int _yearStep;
 
-    // 年结一步一帧。清点天下到统一结算那一步不拆：对手表清了又重排，拆开的话中间几帧统一者一个对手都没有
+    // 年结一步一帧。清点天下到统一结算那一步不拆：对手表清了又重排，拆开的话中间几帧统一者一个对手都没有。
+    // 收拾残局掷中了的共主挑目标、开战排在结算之后，逐家挨着看，自己分段(见 StepPacify)
     private static bool YearStep()
     {
-        switch (_yearStep++)
+        switch (_yearStep)
         {
             case 0:
                 // 先把城记的核心按法理对齐，天下才认得全(见 EmpireCoreManager.ReconcileCityCores)
                 using (FrameProfiler.Measure("天下大势·法理对齐")) EmpireCoreManager.ReconcileCityCores();
+                _yearStep++;
                 return true;
             case 1:
                 // 天下自动并分(按文化配置的天下标识，见 TianxiaSystem.AutoArrange)
                 using (FrameProfiler.Measure("天下大势·自动并分")) TianxiaSystem.AutoArrange();
+                _yearStep++;
                 return true;
             case 2:
                 Yearly();
+                _yearStep++;
+                return true;
+            case 3:
+                if (YearPacify.Count > 0)
+                {
+                    using (FrameProfiler.Measure("天下大势·收拾残局"))
+                        if (!StepPacify(YearPacify.Peek(), sliced: true)) YearPacify.Dequeue();
+                    return true;
+                }
+                _yearStep++;
                 return true;
             default:
                 // 称帝、开战卡在哪一关(诊断，只记日志，自己再分帧)
@@ -989,6 +1003,7 @@ public static partial class UnificationSystem
         var lastRivals = new Dictionary<long, List<Kingdom>>(Rivals);
         Rivals.Clear();
         Pacifying.Clear();
+        YearPacify.Clear();
         double now = World.world.getCurWorldTime();
         List<Realm> realms;
         using (FrameProfiler.Measure("天下大势·清点")) realms = Survey();
@@ -1103,7 +1118,7 @@ public static partial class UnificationSystem
             Record(top, "unify_start_history", top.GetKingdomName(), $"{topShare:P0}");
             Rivals[top.id] = Opponents(top, realm);
         }
-        // 收拾残局：受了天命的共主平定天下里剩下的接壤独立之国(见 Pacify)
+        // 收拾残局：受了天命的共主平定天下里剩下的接壤独立之国(见 Pacify；这里只记下、掷骰，挑目标、开战在后面几段)
         using (FrameProfiler.Measure("天下大势·收拾残局"))
             foreach (Realm realm in realms)
                 Pacify(realm);
@@ -1352,7 +1367,32 @@ public static partial class UnificationSystem
         // 动荡期按月挑(C)：这一年交给每月结算
         if (PacifyMonthly(holder, realm.lead)) return;
         if (UnityEngine.Random.value >= UnificationDrive.PacifyChance(holder, PacifyChance)) return;
-        PacifyOne(realm, holder, empire, monthly: false);
+        // 挑目标、开战排到年结后面几段，逐家挨着看(见 YearStep)：以前当场挑，大天下一回几毫秒到几十毫秒，都压在结算那一帧
+        YearPacify.Enqueue(new PacifyJob(realm, holder, empire, monthly: false));
+    }
+
+    // 这一年掷中了、排着挑目标的共主(年结第四步逐家做，见 YearStep)
+    private static readonly Queue<PacifyJob> YearPacify = new();
+
+    // 一回收拾残局：按离都城远近排好的天下各家，挑到哪一家了
+    private sealed class PacifyJob
+    {
+        public readonly Realm realm;
+        public readonly Kingdom holder;
+        public readonly Empire empire;
+        public readonly bool monthly;
+        public List<Kingdom> order;
+        public int cursor;
+        public string dynasty;
+        public double ours;
+
+        public PacifyJob(Realm realm, Kingdom holder, Empire empire, bool monthly)
+        {
+            this.realm = realm;
+            this.holder = holder;
+            this.empire = empire;
+            this.monthly = monthly;
+        }
     }
 
     // 收拾残局的共主所在的帝国：受着这个天下的天命、自成一家的帝国，不在统一战争里，不是周室一系、不归古战争模组管；不够格为空
@@ -1381,57 +1421,87 @@ public static partial class UnificationSystem
     // 被别的规矩挡回来)不挡下一家；一家也没动成记诊断
     private static void PacifyOne(Realm realm, Kingdom holder, Empire empire, bool monthly)
     {
-        // 手上已有两场仗(不论什么仗，统一、平定之战至多 MaxWars 场自然在内)、正在死战、打不起：这一回作罢
-        if (WarSituation.TooBusyForWar(holder) || CorpsSystem.CannotFundWar(holder)) return;
-        WorldTile home = holder.capital?.getTile();
-        string dynasty = empire.GetEmpireName();
-        double ours = WarSituation.Power(holder);
-        // 按离都城远近挨家看，轮到才查够不够格(开战闸、走不走得到)：以前先把天下各家都查一遍再排，大天下一回几十毫秒，
-        // 多半头一家就动成了。先后同以前(排序是稳定的，先排后挑与先挑后排一样)
-        IEnumerable<Kingdom> targets = realm.members
-            .OrderBy(member => home == null || member?.capital?.getTile() == null ? float.MaxValue
-                : Toolbox.SquaredDistTile(home, member.capital.getTile()))
-            .Where(member => member != holder && Alive(member) && Sovereign(member) == member && !Exempt(member) &&
-                             !holder.isInWarWith(member) && Borders(holder, member) &&
-                             !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(member) &&
-                             WarGate.CanDeclare(holder, member, ownTributary: true) && WarReach.Reachable(holder, member) &&
-                             TributaryBlock(holder, member, empire) == null);
-        string mode = monthly ? "，动荡期按月" : "";
-        foreach (Kingdom target in targets)
+        var job = new PacifyJob(realm, holder, empire, monthly);
+        while (StepPacify(job, sliced: false)) { }
+    }
+
+    // 挑一段，还要接着挑返回 true。按离都城远近挨家看，轮到才查够不够格(开战闸、走不走得到)，先后同以前一口气挑；
+    // sliced 时一段做满时限就停、下一帧接着挑(年结里，见 YearStep)
+    private static bool StepPacify(PacifyJob job, bool sliced)
+    {
+        Kingdom holder = job.holder;
+        if (job.order == null)
         {
-            string name = target.GetKingdomName();
-            double theirs = WarSituation.Power(target);
-            float ratio = ours > 0d ? (float)(theirs / ours) : 1f;
-            // 已在向共主朝贡的不再索称臣，直接兴师(A)
-            bool tributary = target.GetTakenAllianceEmpire() == empire;
-            if (!tributary && !target.IsEmpire() && ratio < PacifyYieldShare &&
-                UnityEngine.Random.value < PacifyYieldChance * (1f - ratio / PacifyYieldShare) &&
-                TributaryRelations.Submit(holder, target))
-            {
-                LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：{name} 慑于共主 {dynasty}(国力 {ratio:P0}{mode})，称臣纳贡");
-                Record(holder, "unify_pacify_tribute_history", name, dynasty);
-                return;
-            }
-            // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
-            void Begun(War war)
-            {
-                // 平定之战算统一战争(B)：不受代际侵占上限、不因过度扩张改称臣，打下的城记作统一所得
-                war.SetEmpireWarType(EmpireWarType.统一);
-                if (target.GetTakenAllianceEmpire() == empire)
-                {
-                    TributaryRelations.Renounce(target, empire);
-                    LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：共主 {dynasty} 罢朝贡国 {name} 的朝贡，兴师平定(国力 {ratio:P0}{mode})");
-                    Record(holder, "unify_pacify_tributary_history", dynasty, name);
-                    return;
-                }
-                LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：共主 {dynasty} 兴师平定 {name}(国力 {ratio:P0}{mode})");
-                Record(holder, "unify_pacify_war_history", dynasty, name);
-                return;
-            }
-            if (!WarMuster.Declare(holder, target, EmpireWarType.统一, after: Begun, gate: WarMuster.Gate.OwnTributary)) continue;
-            return;
+            // 手上已有两场仗(不论什么仗，统一、平定之战至多 MaxWars 场自然在内)、正在死战、打不起：这一回作罢
+            if (WarSituation.TooBusyForWar(holder) || CorpsSystem.CannotFundWar(holder)) return false;
+            WorldTile home = holder.capital?.getTile();
+            job.dynasty = job.empire.GetEmpireName();
+            job.ours = WarSituation.Power(holder);
+            job.order = job.realm.members
+                .OrderBy(member => home == null || member?.capital?.getTile() == null ? float.MaxValue
+                    : Toolbox.SquaredDistTile(home, member.capital.getTile())).ToList();
         }
-        DiagnosePacify(realm, holder, empire, dynasty);
+        // 隔了几帧接着挑：这期间失了天命、不再自成一家、手上的仗满了、打不起的，这一回作罢
+        else if (Pacifier(job.realm, holder) != job.empire || WarSituation.TooBusyForWar(holder) || CorpsSystem.CannotFundWar(holder))
+            return false;
+        while (job.cursor < job.order.Count)
+        {
+            Kingdom member = job.order[job.cursor++];
+            if (PacifyCandidate(job, member) && PacifyMove(job, member)) return false;
+            if (sliced && YearlySlices.StepDue()) return true;
+        }
+        DiagnosePacify(job.realm, holder, job.empire, job.dynasty);
+        return false;
+    }
+
+    // 天下里这一家打得打不得(开战闸、走不走得到、朝贡国暂不打的)
+    private static bool PacifyCandidate(PacifyJob job, Kingdom member)
+    {
+        Kingdom holder = job.holder;
+        return member != holder && Alive(member) && Sovereign(member) == member && !Exempt(member) &&
+               !holder.isInWarWith(member) && Borders(holder, member) &&
+               !EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(member) &&
+               WarGate.CanDeclare(holder, member, ownTributary: true) && WarReach.Reachable(holder, member) &&
+               TributaryBlock(holder, member, job.empire) == null;
+    }
+
+    // 对这一家动手：索称臣或兴师。动成了(称臣，或集结开战)返回 true；开不了仗(开战那一下被别的规矩挡回来)不挡下一家
+    private static bool PacifyMove(PacifyJob job, Kingdom target)
+    {
+        Realm realm = job.realm;
+        Kingdom holder = job.holder;
+        Empire empire = job.empire;
+        string dynasty = job.dynasty;
+        string mode = job.monthly ? "，动荡期按月" : "";
+        string name = target.GetKingdomName();
+        double theirs = WarSituation.Power(target);
+        float ratio = job.ours > 0d ? (float)(theirs / job.ours) : 1f;
+        // 已在向共主朝贡的不再索称臣，直接兴师(A)
+        bool tributary = target.GetTakenAllianceEmpire() == empire;
+        if (!tributary && !target.IsEmpire() && ratio < PacifyYieldShare &&
+            UnityEngine.Random.value < PacifyYieldChance * (1f - ratio / PacifyYieldShare) &&
+            TributaryRelations.Submit(holder, target))
+        {
+            LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：{name} 慑于共主 {dynasty}(国力 {ratio:P0}{mode})，称臣纳贡");
+            Record(holder, "unify_pacify_tribute_history", name, dynasty);
+            return true;
+        }
+        // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
+        void Begun(War war)
+        {
+            // 平定之战算统一战争(B)：不受代际侵占上限、不因过度扩张改称臣，打下的城记作统一所得
+            war.SetEmpireWarType(EmpireWarType.统一);
+            if (target.GetTakenAllianceEmpire() == empire)
+            {
+                TributaryRelations.Renounce(target, empire);
+                LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：共主 {dynasty} 罢朝贡国 {name} 的朝贡，兴师平定(国力 {ratio:P0}{mode})");
+                Record(holder, "unify_pacify_tributary_history", dynasty, name);
+                return;
+            }
+            LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：共主 {dynasty} 兴师平定 {name}(国力 {ratio:P0}{mode})");
+            Record(holder, "unify_pacify_war_history", dynasty, name);
+        }
+        return WarMuster.Declare(holder, target, EmpireWarType.统一, after: Begun, gate: WarMuster.Gate.OwnTributary);
     }
 
     // 共主自己的朝贡国暂且不打的缘由(A)：称臣未满停战年限(称臣如同停战)；都城鞭长莫及(打下来仍只是迫其称臣)。

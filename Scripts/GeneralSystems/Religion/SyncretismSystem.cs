@@ -44,6 +44,11 @@ public static class SyncretismSystem
     private static readonly Dictionary<(Religion learner, Religion source), float> YearContacts = new();
     private static readonly Dictionary<Kingdom, HashSet<Religion>> YearRealmFaiths = new();
     private static readonly List<City> YearCities = new();
+    // 结账分两步逐个做(以前一段做完，明清一年二十几毫秒)：逐对攒接触度，再逐教消退、融合
+    private static readonly List<KeyValuePair<(Religion learner, Religion source), float>> YearPairs = new();
+    private static readonly List<Religion> YearReligions = new();
+    private static readonly Dictionary<Religion, bool> YearTolerant = new();
+    private static readonly Dictionary<Religion, HashSet<long>> YearTouched = new();
     private static int _yearStage, _yearCursor;
 
     public static void AbortYearly()
@@ -51,6 +56,10 @@ public static class SyncretismSystem
         YearContacts.Clear();
         YearRealmFaiths.Clear();
         YearCities.Clear();
+        YearPairs.Clear();
+        YearReligions.Clear();
+        YearTolerant.Clear();
+        YearTouched.Clear();
         _yearStage = _yearCursor = 0;
     }
 
@@ -75,27 +84,55 @@ public static class SyncretismSystem
             YearCities.AddRange(World.world.cities.list);
             _yearStage = 1;
         }
-        if (_yearCursor < YearCities.Count)
+        if (_yearStage == 1)
         {
-            int end = Math.Min(YearCities.Count, _yearCursor + CitiesPerStep);
-            while (_yearCursor < end)
+            if (_yearCursor < YearCities.Count)
             {
-                ContactCity(YearCities[_yearCursor++], config);
-                if (YearlySlices.StepDue()) break;
+                int end = Math.Min(YearCities.Count, _yearCursor + CitiesPerStep);
+                while (_yearCursor < end)
+                {
+                    ContactCity(YearCities[_yearCursor++], config);
+                    if (YearlySlices.StepDue()) break;
+                }
+                return true;
             }
+            foreach (HashSet<Religion> set in YearRealmFaiths.Values)
+            {
+                if (set.Count < 2) continue;
+                foreach (Religion a in set)
+                foreach (Religion b in set)
+                    if (a != b) Link(a, b, config.same_realm_weight);
+            }
+            LinkTributaries(Link, config.tributary_weight);
+            YearPairs.AddRange(YearContacts);
+            YearContacts.Clear();
+            YearRealmFaiths.Clear();
+            YearCities.Clear();
+            _yearCursor = 0;
+            _yearStage = 2;
             return true;
         }
-        foreach (HashSet<Religion> set in YearRealmFaiths.Values)
+        if (_yearStage == 2)
         {
-            if (set.Count < 2) continue;
-            foreach (Religion a in set)
-            foreach (Religion b in set)
-                if (a != b) Link(a, b, config.same_realm_weight);
+            // 结账一：逐对攒接触度
+            while (_yearCursor < YearPairs.Count)
+            {
+                Expose(YearPairs[_yearCursor++], config);
+                if (YearlySlices.StepDue()) return true;
+            }
+            YearPairs.Clear();
+            YearReligions.AddRange(World.world.religions.list);
+            _yearCursor = 0;
+            _yearStage = 3;
+            return true;
         }
-        LinkTributaries(Link, config.tributary_weight);
-        var contacts = new Dictionary<(Religion learner, Religion source), float>(YearContacts);
+        // 结账二：逐教消退、融合
+        while (_yearCursor < YearReligions.Count)
+        {
+            Settle(YearReligions[_yearCursor++], config);
+            if (YearlySlices.StepDue()) return true;
+        }
         AbortYearly();
-        Accumulate(contacts, config);
         return false;
     }
 
@@ -157,60 +194,60 @@ public static class SyncretismSystem
                 if (i != j) link(list[i], list[j], weight);
     }
 
-    private static void Accumulate(Dictionary<(Religion learner, Religion source), float> contacts, ReligionSyncretismConfig config)
+    // 宽容与否一年只量一次
+    private static bool Tolerant(Religion religion)
     {
-        var tolerant = new Dictionary<Religion, bool>();
-        bool Tolerant(Religion religion)
-        {
-            if (!tolerant.TryGetValue(religion, out bool value)) tolerant[religion] = value = ReligionTenets.Tolerant(religion);
-            return value;
-        }
+        if (!YearTolerant.TryGetValue(religion, out bool value)) YearTolerant[religion] = value = ReligionTenets.Tolerant(religion);
+        return value;
+    }
 
-        var touched = new Dictionary<Religion, HashSet<long>>();
-        foreach (KeyValuePair<(Religion learner, Religion source), float> pair in contacts)
+    // 这一对今年攒的接触度(记下来，消退时这一对不减)。几帧前记的，其间灭了的不算
+    private static void Expose(KeyValuePair<(Religion learner, Religion source), float> pair, ReligionSyncretismConfig config)
+    {
+        Religion learner = pair.Key.learner, source = pair.Key.source;
+        if (!Alive(learner) || !Alive(source)) return;
+        bool open = Tolerant(learner);
+        if (ReligionTenets.Absorbed(learner).Count >= ReligionTenets.Slots(learner, open)) return;
+        if (ReligionTenets.Candidates(learner, source).Count == 0) return;
+        float gain = config.exposure_per_year * pair.Value * ReligionTenets.Openness(learner, open);
+        if (gain <= 0f) return;
+        ReligionExtension.ReligionExtraData data = learner.GetOrCreate();
+        data.Contact ??= new Dictionary<long, float>();
+        data.ContactYears ??= new Dictionary<long, int>();
+        long id = source.data.id;
+        data.Contact.TryGetValue(id, out float current);
+        data.Contact[id] = Mathf.Min(config.max_exposure, current + gain);
+        data.ContactYears.TryGetValue(id, out int years);
+        data.ContactYears[id] = years + 1;
+        if (!YearTouched.TryGetValue(learner, out HashSet<long> set)) YearTouched[learner] = set = new HashSet<long>();
+        set.Add(id);
+    }
+
+    // 一教今年没接触上的消退、多出来的来源去掉，再看融不融
+    private static void Settle(Religion religion, ReligionSyncretismConfig config)
+    {
+        if (!Alive(religion)) return;
+        ReligionExtension.ReligionExtraData data = religion.GetOrCreate();
+        if (data.Contact == null || data.Contact.Count == 0) return;
+        data.ContactYears ??= new Dictionary<long, int>();
+        YearTouched.TryGetValue(religion, out HashSet<long> hit);
+        foreach (long id in data.Contact.Keys.ToList())
         {
-            Religion learner = pair.Key.learner, source = pair.Key.source;
-            bool open = Tolerant(learner);
-            if (ReligionTenets.Absorbed(learner).Count >= ReligionTenets.Slots(learner, open)) continue;
-            if (ReligionTenets.Candidates(learner, source).Count == 0) continue;
-            float gain = config.exposure_per_year * pair.Value * ReligionTenets.Openness(learner, open);
-            if (gain <= 0f) continue;
-            ReligionExtension.ReligionExtraData data = learner.GetOrCreate();
-            data.Contact ??= new Dictionary<long, float>();
-            data.ContactYears ??= new Dictionary<long, int>();
-            long id = source.data.id;
-            data.Contact.TryGetValue(id, out float current);
-            data.Contact[id] = Mathf.Min(config.max_exposure, current + gain);
-            data.ContactYears.TryGetValue(id, out int years);
-            data.ContactYears[id] = years + 1;
-            if (!touched.TryGetValue(learner, out HashSet<long> set)) touched[learner] = set = new HashSet<long>();
-            set.Add(id);
-        }
-        foreach (Religion religion in World.world.religions.list.ToList())
-        {
-            if (!Alive(religion)) continue;
-            ReligionExtension.ReligionExtraData data = religion.GetOrCreate();
-            if (data.Contact == null || data.Contact.Count == 0) continue;
-            data.ContactYears ??= new Dictionary<long, int>();
-            touched.TryGetValue(religion, out HashSet<long> hit);
-            foreach (long id in data.Contact.Keys.ToList())
+            if (!Alive(World.world.religions.get(id)))
             {
-                if (!Alive(World.world.religions.get(id)))
-                {
-                    Forget(data, id);
-                    continue;
-                }
-                if (hit != null && hit.Contains(id)) continue;
-                float value = data.Contact[id] - config.decay_per_year;
-                if (value <= 0f) Forget(data, id);
-                else data.Contact[id] = value;
+                Forget(data, id);
+                continue;
             }
-            if (data.Contact.Count > config.max_sources)
-                foreach (long id in data.Contact.OrderBy(pair => pair.Value).Take(data.Contact.Count - config.max_sources).Select(pair => pair.Key)
-                             .ToList())
-                    Forget(data, id);
-            TryAbsorb(religion, Tolerant(religion), config);
+            if (hit != null && hit.Contains(id)) continue;
+            float value = data.Contact[id] - config.decay_per_year;
+            if (value <= 0f) Forget(data, id);
+            else data.Contact[id] = value;
         }
+        if (data.Contact.Count > config.max_sources)
+            foreach (long id in data.Contact.OrderBy(pair => pair.Value).Take(data.Contact.Count - config.max_sources).Select(pair => pair.Key)
+                         .ToList())
+                Forget(data, id);
+        TryAbsorb(religion, Tolerant(religion), config);
     }
 
     private static void Forget(ReligionExtension.ReligionExtraData data, long id)
