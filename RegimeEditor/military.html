@@ -70,7 +70,7 @@
           <button id="reloadBtn">重新读取</button>
           <button id="openBtn">打开配置目录</button>
         </div>
-        <p class="hint">写入 Formations.json、OfficialRanks.json、Locales/OfficialRanks.csv，建制名写入三份语言文件；重启游戏后生效。</p>
+        <p class="hint">写入 Formations.json、OfficialRanks.json、Locales/OfficialRanks.csv，建制名写入各语言文件；重启游戏后生效。</p>
       </div>
     </aside>
     <main class="panel" id="editor"><p class="muted">读取中…</p></main>
@@ -94,6 +94,10 @@
     const TITLE_CSV = "Locales/OfficialRanks.csv";
     const HONORARY_CSV = "Locales/HonoraryOfficial.csv";
     const LANGS = [["cz", "简体"], ["en", "English"], ["ch", "繁體"]];
+    // 西语、韩语：语言文件只写改过的；称谓表只在表头有这两栏时才显示、才写。留空时游戏里用英文、繁体
+    const EXTRA_LANGS = [["es", "Español"], ["ko", "한국어"]];
+    const ALL_LANGS = [...LANGS, ...EXTRA_LANGS];
+    const FALLBACK_OF = { es: "en", ko: "ch" };
     const FALLBACK_REGIMES = ["LvLing", "Feudalism", "ZhouFeudalism", "Modern", "Arabic", "YouMu", "Republic", "Origin", "ClassicalRepublic", "Bakufu", "HuaxiaOrigin", "NomadFeudalism", "Transmigrant", "Colonial", "Company"];
     const FALLBACK_ARMS = ["Infantry", "Archer", "Chariot", "Cavalry", "Musket", "Rifle", "Artillery", "Mechanized", "Tank", "Helicopter", "Fighter", "Bomber", "Militia", "HeavyArtillery"];
 
@@ -283,15 +287,24 @@
       const endsNl = /\n$/.test(src);
       const raw = src.split(/\r?\n/);
       if (endsNl) raw.pop();
-      const headerRaw = raw.length && raw[0].trim() ? raw[0] : "key,cz,en,ch";
+      const headerRaw = raw.length && raw[0].trim() ? raw[0] : "key,cz,en,ch,es,ko";
       const header = parseCsvLine(headerRaw).map(s => s.trim());
       const col = { key: Math.max(0, header.indexOf("key")) };
       LANGS.forEach(([l], i) => { const at = header.indexOf(l); col[l] = at < 0 ? i + 1 : at; });
+      // 西语、韩语不按位置猜：表头里没有这一栏就不显示、不写，免得一行的格子比表头多
+      const langs = [...LANGS, ...EXTRA_LANGS.filter(([l]) => header.includes(l))];
+      for (const [l] of EXTRA_LANGS) if (header.includes(l)) col[l] = header.indexOf(l);
       const lines = raw.slice(1).map(r => r.trim() === "" ? { blank: true, raw: r } : { raw: r, cells: parseCsvLine(r) });
-      return { nl, endsNl: endsNl || !src, headerRaw, header, col, lines, dirty: false };
+      return { nl, endsNl: endsNl || !src, headerRaw, header, col, langs, lines, dirty: false };
     }
+    const csvLangs = () => S.csv?.langs || LANGS;
     const csvKeyOf = l => l.cells[S.csv.col.key];
-    const csvEmpty = l => LANGS.every(([lang]) => !(l.cells[S.csv.col[lang]] || "").trim());
+    const csvEmpty = l => csvLangs().every(([lang]) => !(l.cells[S.csv.col[lang]] || "").trim());
+    // 加载器按半角逗号分栏，格子里不能有逗号
+    const csvSafe = (v, lang) => String(v ?? "").replace(/,/g, lang === "cz" || lang === "ch" ? "，" : ";");
+    // 西语、韩语格子的灰字：留空时游戏里显示的(英文、繁体)
+    const namePh = (key, l, get) => FALLBACK_OF[l] ? csvGet(key, FALLBACK_OF[l]) : get(key, l);
+    const extraNote = () => csvLangs().length > LANGS.length ? "；西语、韩语留空时游戏里用英文、繁体" : "";
     function csvFind(key) {
       let hit = null;
       for (const l of S.csv.lines) if (!l.blank && csvKeyOf(l) === key) hit = l;
@@ -323,6 +336,8 @@
       return line;
     }
     function csvSet(key, lang, value) {
+      if (S.csv.col[lang] === undefined) return;
+      value = csvSafe(value, lang);
       let l = csvFind(key);
       if (!l) { if (!String(value).trim()) return; l = csvInsert(key); }
       if (l.deleted) l.deleted = false;
@@ -335,6 +350,25 @@
     function csvDelete(key) {
       for (const l of S.csv.lines) if (!l.blank && csvKeyOf(l) === key) l.deleted = true;
       S.csv.dirty = true;
+    }
+    // 保存前补改过、新加的行：英文空着先用简体、繁体空着按简体转换(只管简繁英)；
+    // 西语空着写英文(空格子游戏里显示空白)；行尾空着的韩语(及西语)格子去掉，游戏里韩语拿繁体顶上、西语退回英文
+    function csvFillLine(l, col, trad) {
+      const n = { en: 0, ch: 0 };
+      const cz = l.cells[col.cz] || "";
+      if (cz.trim()) {
+        while (l.cells.length <= Math.max(col.en, col.ch)) l.cells.push("");
+        if (!l.cells[col.en].trim()) { l.cells[col.en] = cz; n.en++; }
+        if (!l.cells[col.ch].trim()) { l.cells[col.ch] = trad(cz); n.ch++; }
+      }
+      const en = l.cells[col.en] || "";
+      if (col.es !== undefined && !(l.cells[col.es] || "").trim() && en.trim()) {
+        while (l.cells.length <= col.es) l.cells.push("");
+        l.cells[col.es] = en;
+      }
+      const tail = new Set([col.es, col.ko].filter(i => i !== undefined));
+      while (tail.has(l.cells.length - 1) && !String(l.cells[l.cells.length - 1] ?? "").trim()) l.cells.pop();
+      return n;
     }
     function serializeTitleCsv(m) {
       const out = [];
@@ -384,13 +418,15 @@
         await readJson("formations", FORM_FILE, () => ({ version: 1, formations: {}, regimes: {}, fallback: {} }));
         await readJson("ranks", RANK_FILE, () => ({ version: 1 }));
         const csv = await api.readText(TITLE_CSV);
-        S.csv = parseTitleCsv(csv.exists ? csv.text : "key,cz,en,ch\n");
+        S.csv = parseTitleCsv(csv.exists ? csv.text : "key,cz,en,ch,es,ko\n");
         S.honorary = {};
         const hon = await api.readText(HONORARY_CSV);
         if (hon.exists) {
           const p = parseCsv(hon.text);
-          const ci = l => Math.max(0, p.header.indexOf(l));
-          for (const row of p.rows) S.honorary[row[0]] = Object.fromEntries(LANGS.map(([l]) => [l, row[ci(l)] || ""]));
+          const head = p.header.map(s => s.trim());
+          const ci = l => Math.max(0, head.indexOf(l));
+          const langs = [...LANGS, ...EXTRA_LANGS.filter(([l]) => head.includes(l))];
+          for (const row of p.rows) S.honorary[row[0]] = Object.fromEntries(langs.map(([l]) => [l, row[ci(l)] || ""]));
         }
         S.regimeNotes = {};
         S.regimes = await enumFrom("Scripts/Regimes/RegimeSystem.cs", "RegimeType", FALLBACK_REGIMES, S.regimeNotes);
@@ -488,7 +524,8 @@
       return optSelect(attrs, value ?? 0, STAGES.map((t, i) => [i, `${i} · ${t}`]));
     }
     function langInputs(key, attr = "data-loc") {
-      return LANGS.map(([l, t]) => fl(t, l, "", `<input ${attr}="${esc(key)}" data-lang="${l}" value="${esc(attr === "data-loc" ? locText(key, l) : csvGet(key, l))}">`)).join("");
+      const get = attr === "data-loc" ? locText : csvGet;
+      return (attr === "data-loc" ? ALL_LANGS : csvLangs()).map(([l, t]) => fl(t, l, "", `<input ${attr}="${esc(key)}" data-lang="${l}" value="${esc(get(key, l))}"${FALLBACK_OF[l] ? ` placeholder="${esc(get(key, FALLBACK_OF[l]))}"` : ""}>`)).join("");
     }
 
     function markDirty(key) {
@@ -649,7 +686,7 @@
         <div class="card">
           <h3>名称与番号</h3>
           <div class="grid three">${langInputs(nameKey)}</div>
-          <p class="fh ${miss.length ? "warn" : ""}" id="fNameNote">简体、繁體会互相自动填写；英文留空，保存时先用简体代替${miss.length ? `。现在缺 ${miss.join("、")}` : ""}。</p>
+          <p class="fh ${miss.length ? "warn" : ""}" id="fNameNote">简体、繁體会互相自动填写；英文留空，保存时先用简体代替；西语、韩语留空时游戏里用英文、繁体${miss.length ? `。现在缺 ${miss.join("、")}` : ""}。</p>
           <div class="grid two" style="margin-top:8px">
             ${fl("番号的数字写法", "numeral", "", optSelect(`data-f="numeral"`, d.numeral, NUMERALS))}
             <div></div>
@@ -770,7 +807,7 @@
       if (blanks.delete("/formations/" + from)) blanks.add("/formations/" + to);
       if (!(isObj(d) && d.name)) {
         const entry = {};
-        for (const [l] of LANGS) { const t = locText(oldKey, l); if (t) entry[l] = t; }
+        for (const [l] of ALL_LANGS) { const t = locText(oldKey, l); if (t) entry[l] = t; }
         if (Object.keys(entry).length) S.locEdits["formation_" + to] = { ...(S.locEdits["formation_" + to] || {}), ...entry };
         S.loc["formation_" + to] = S.loc["formation_" + to] || {};
       }
@@ -857,11 +894,11 @@
         const arr = o.get();
         const rows = Array.isArray(arr) ? arr : [];
         const nameCols = o.cols.some(c => c.names);
-        wrap.innerHTML = `<table class="sheet"><thead><tr><th class="act">#</th>${o.cols.map(c => c.names ? LANGS.map(([l, t]) => `<th>${t}</th>`).join("") : `<th ${c.width ? `style="width:${c.width}"` : ""}>${c.label}</th>`).join("")}<th class="act"></th></tr></thead><tbody>
+        wrap.innerHTML = `<table class="sheet"><thead><tr><th class="act">#</th>${o.cols.map(c => c.names ? csvLangs().map(([l, t]) => `<th>${t}</th>`).join("") : `<th ${c.width ? `style="width:${c.width}"` : ""}>${c.label}</th>`).join("")}<th class="act"></th></tr></thead><tbody>
           ${rows.map((row, i) => {
-            if (!isObj(row)) return `<tr><td class="act">${i + 1}</td><td class="txt muted" colspan="${o.cols.length + (nameCols ? 2 : 0)}">${esc(JSON.stringify(row))}(不是对象，原样保留)</td><td class="act"></td></tr>`;
+            if (!isObj(row)) return `<tr><td class="act">${i + 1}</td><td class="txt muted" colspan="${o.cols.length + (nameCols ? csvLangs().length - 1 : 0)}">${esc(JSON.stringify(row))}(不是对象，原样保留)</td><td class="act"></td></tr>`;
             return `<tr><td class="act">${i + 1}</td>${o.cols.map(c => cell(c, row, i)).join("")}<td class="act"><button class="small" data-up="${i}" title="上移">↑</button><button class="small" data-dn="${i}" title="下移">↓</button><button class="small danger" data-del="${i}" title="删除">×</button></td></tr>`;
-          }).join("") || `<tr><td class="txt muted" colspan="${o.cols.length + (nameCols ? 4 : 2)}">(空)</td></tr>`}
+          }).join("") || `<tr><td class="txt muted" colspan="${o.cols.length + (nameCols ? csvLangs().length + 1 : 2)}">(空)</td></tr>`}
           </tbody></table>
           <div class="toolbar" style="margin-top:6px"><button class="small" data-add>${o.addLabel || "添加一行"}</button>${o.note ? `<span class="fh">${o.note}</span>` : ""}</div>`;
         const unknown = rows.filter(isObj).flatMap(r => Object.keys(r).filter(k => !o.order.includes(k)));
@@ -900,7 +937,7 @@
       const cell = (c, row, i) => {
         if (c.names) {
           const key = row[c.namesOf];
-          return LANGS.map(([l]) => `<td>${key ? `<input data-ck="${esc(key)}" data-lang="${l}" value="${esc(csvGet(key, l))}" placeholder="${esc(locText(key, l))}">` : ""}</td>`).join("");
+          return csvLangs().map(([l]) => `<td>${key ? `<input data-ck="${esc(key)}" data-lang="${l}" value="${esc(csvGet(key, l))}" placeholder="${esc(namePh(key, l, locText))}">` : ""}</td>`).join("");
         }
         const v = row[c.key];
         if (c.type === "tier") return `<td>${tierSelect(`data-c="${c.key}" data-t="int" data-i="${i}"`, v, c.defLabel)}</td>`;
@@ -919,15 +956,15 @@
       const draw = () => {
         const obj = isObj(o.get()) ? o.get() : {};
         const keys = Object.keys(obj);
-        wrap.innerHTML = `<table class="sheet"><thead><tr><th>${o.keyLabel}</th><th ${o.names ? `style="width:32%"` : ""}>${o.valLabel}</th>${o.names ? LANGS.map(([, t]) => `<th>${t}</th>`).join("") : ""}<th class="act"></th></tr></thead><tbody>
+        wrap.innerHTML = `<table class="sheet"><thead><tr><th>${o.keyLabel}</th><th ${o.names ? `style="width:32%"` : ""}>${o.valLabel}</th>${o.names ? csvLangs().map(([, t]) => `<th>${t}</th>`).join("") : ""}<th class="act"></th></tr></thead><tbody>
           ${keys.map(k => {
             const v = obj[k];
-            const names = o.names ? LANGS.map(([l]) => `<td>${typeof v === "string" && v ? `<input data-ck="${esc(v)}" data-lang="${l}" value="${esc(csvGet(v, l))}" placeholder="${esc(locText(v, l))}">` : ""}</td>`).join("") : "";
+            const names = o.names ? csvLangs().map(([l]) => `<td>${typeof v === "string" && v ? `<input data-ck="${esc(v)}" data-lang="${l}" value="${esc(csvGet(v, l))}" placeholder="${esc(namePh(v, l, locText))}">` : ""}</td>`).join("") : "";
             const kn = o.keyName?.(k);
             return `<tr><td><input data-dk="${esc(k)}" value="${esc(k)}" ${o.keyList ? `list="${o.keyList}"` : ""}>${kn ? `<div class="fh" style="padding:0 6px">${esc(kn)}</div>` : ""}</td>
               <td>${typeof v === "string" ? `<input data-dv="${esc(k)}" value="${esc(v)}" ${o.valList ? `list="${o.valList}"` : ""}>` : `<span class="fh">${esc(JSON.stringify(v))}(原样保留)</span>`}</td>${names}
               <td class="act"><button class="small danger" data-dd="${esc(k)}" title="删除">×</button></td></tr>`;
-          }).join("") || `<tr><td class="txt muted" colspan="${o.names ? 6 : 3}">(空)</td></tr>`}</tbody></table>
+          }).join("") || `<tr><td class="txt muted" colspan="${o.names ? 3 + csvLangs().length : 3}">(空)</td></tr>`}</tbody></table>
           <div class="toolbar" style="margin-top:6px"><button class="small" data-da>${o.addLabel}</button></div>`;
         $$("[data-dk]", wrap).forEach(el => el.addEventListener("change", () => {
           const from = el.dataset.dk, to = el.value.trim();
@@ -1491,7 +1528,7 @@
       const dupNote = dup.length ? `<div class="note warn">称谓表里这些键重复了：${esc(dup.join("、"))}，编辑器改的是最后一行。</div>` : "";
       if (!sel) {
         panel.innerHTML = `<h2>${ico("iconBooks", "lg")}官阶 · 称谓表</h2>${dupNote}
-          <p class="hint">Locales/OfficialRanks.csv：键是 official_rank_&lt;套名&gt;_&lt;档&gt;，0 最高、8 最低；简体(cz)、English(en)、繁體(ch)写在同一行。
+          <p class="hint">Locales/OfficialRanks.csv：键是 official_rank_&lt;套名&gt;_&lt;档&gt;，0 最高、8 最低；${csvLangs().map(([l, t]) => `${t}(${l})`).join("、")}写在同一行。
           缺称谓的一档先退到通用回退那一套，再不行显示数字。律令制的散官(Huaxia_honoraryofficial_…)在 Locales/HonoraryOfficial.csv，不在这里改。</p>
           <p class="muted">从左侧选一套称谓。</p>
           <div class="toolbar" style="margin-top:12px"><button class="small" id="tFillAll">补全全部繁体(只填空格)</button></div>`;
@@ -1503,13 +1540,13 @@
       const rows = [];
       for (let t = 0; t <= 8; t++) {
         const key = setKey(sel, t);
-        rows.push(`<tr><td class="txt">${esc(tierLabel(t))}<div class="fk">${esc(key)}</div></td>${LANGS.map(([l]) => `<td><input data-ck="${esc(key)}" data-lang="${l}" value="${esc(csvGet(key, l))}"></td>`).join("")}</tr>`);
+        rows.push(`<tr><td class="txt">${esc(tierLabel(t))}<div class="fk">${esc(key)}</div></td>${csvLangs().map(([l]) => `<td><input data-ck="${esc(key)}" data-lang="${l}" value="${esc(csvGet(key, l))}" placeholder="${esc(namePh(key, l, () => ""))}"></td>`).join("")}</tr>`);
       }
       panel.innerHTML = `<div class="row-head"><h2>${ico("iconBooks", "lg")}${esc(setRange(sel) || sel)}<span class="badge">${esc(sel)}</span></h2><span class="spacer"></span>
           <button class="small" id="tFill">补全繁体</button><button class="small" id="tCopy">复制成新的一套</button><button class="small danger" id="tDel">删除整套</button></div>${dupNote}
         <div class="card"><h3>用在</h3><div class="chips">${uses.length ? uses.map(([fk, t]) => `<span class="chip link" data-form="${esc(fk)}">${esc(t)}</span>`).join("") : `<span class="muted">还没有形态用这一套：到“政体形态”里给某个文明组选上它</span>`}</div></div>
-        <div class="card"><table class="sheet"><thead><tr><th>档</th>${LANGS.map(([l, t]) => `<th>${t}<span class="fk">${l}</span></th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>
-          <p class="fh">简体、繁體会互相自动填写；英文留空，保存时先用简体代替。三种语言都清空的一行会从表里删掉(这一档退到通用回退)。键是 official_rank_${esc(sel)}_&lt;档&gt;。</p></div>`;
+        <div class="card"><table class="sheet"><thead><tr><th>档</th>${csvLangs().map(([l, t]) => `<th>${t}<span class="fk">${l}</span></th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>
+          <p class="fh">简体、繁體会互相自动填写；英文留空，保存时先用简体代替${extraNote()}。全部清空的一行会从表里删掉(这一档退到通用回退)。键是 official_rank_${esc(sel)}_&lt;档&gt;。</p></div>`;
       $("#tFill").addEventListener("click", () => { fillTraditional(Array.from({ length: 9 }, (_, t) => setKey(sel, t))); renderPanel(); });
       $$("[data-form]", panel).forEach(c => c.addEventListener("click", () => {
         if (!c.dataset.form) return switchSection("general");
@@ -1531,8 +1568,8 @@
       const special = ladderKeys();
       panel.innerHTML = `<h2>${ico("iconBooks", "lg")}其它条目</h2>${dupNote}
         <p class="hint">不属于九档称谓套的行：元老、元帅、士兵军衔阶梯的各级等。带“已引用”的是士兵阶梯或专属军衔在用的键。</p>
-        <div class="card"><table class="sheet"><thead><tr><th>键</th>${LANGS.map(([l, t]) => `<th>${t}<span class="fk">${l}</span></th>`).join("")}<th class="act"></th></tr></thead><tbody>
-          ${lines.map(l => { const key = csvKeyOf(l); return `<tr><td class="txt">${esc(key)}${special.has(key) ? `<div class="fh">已引用</div>` : ""}</td>${LANGS.map(([lang]) => `<td><input data-ck="${esc(key)}" data-lang="${lang}" value="${esc(l.cells[S.csv.col[lang]] ?? "")}"></td>`).join("")}<td class="act"><button class="small danger" data-xdel="${esc(key)}" title="删除这一行">×</button></td></tr>`; }).join("") || `<tr><td class="txt muted" colspan="5">(空)</td></tr>`}
+        <div class="card"><table class="sheet"><thead><tr><th>键</th>${csvLangs().map(([l, t]) => `<th>${t}<span class="fk">${l}</span></th>`).join("")}<th class="act"></th></tr></thead><tbody>
+          ${lines.map(l => { const key = csvKeyOf(l); return `<tr><td class="txt">${esc(key)}${special.has(key) ? `<div class="fh">已引用</div>` : ""}</td>${csvLangs().map(([lang]) => `<td><input data-ck="${esc(key)}" data-lang="${lang}" value="${esc(l.cells[S.csv.col[lang]] ?? "")}" placeholder="${esc(namePh(key, lang, () => ""))}"></td>`).join("")}<td class="act"><button class="small danger" data-xdel="${esc(key)}" title="删除这一行">×</button></td></tr>`; }).join("") || `<tr><td class="txt muted" colspan="${csvLangs().length + 2}">(空)</td></tr>`}
         </tbody></table>
         <div class="toolbar" style="margin-top:6px"><button class="small" id="tAddRow">添加一行</button><button class="small" id="tFill">补全繁体</button></div></div>`;
       $("#tFill").addEventListener("click", () => { fillTraditional(lines.map(csvKeyOf)); renderPanel(); });
@@ -1541,12 +1578,12 @@
         csvDelete(b.dataset.xdel); updateSaveBtn(); renderPanel(); renderList();
       }));
       $("#tAddRow").addEventListener("click", async () => {
-        const r = await ask("添加一行", [{ label: "语言键", value: "official_rank_" }, ...LANGS.map(([l, t]) => ({ label: t }))], "繁体、英文可以留空：繁体按简体转换，英文保存时先用简体。");
+        const r = await ask("添加一行", [{ label: "语言键", value: "official_rank_" }, ...csvLangs().map(([l, t]) => ({ label: t }))], `繁体、英文可以留空：繁体按简体转换，英文保存时先用简体${extraNote()}。`);
         if (!r || !r[0]) return;
         if (csvFind(r[0]) && !csvFind(r[0]).deleted) return toast(`已经有 ${r[0]}`, true);
         if (r[1] && !r[3] && hasZh()) r[3] = zhToTrad(r[1]);
-        LANGS.forEach(([l], i) => csvSet(r[0], l, r[i + 1]));
-        if (!csvFind(r[0])) return toast("三种语言至少填一种", true);
+        csvLangs().forEach(([l], i) => csvSet(r[0], l, r[i + 1]));
+        if (!csvFind(r[0])) return toast("至少填一种语言", true);
         updateSaveBtn(); renderPanel(); renderList();
       });
     }
@@ -1572,7 +1609,7 @@
         while (taken(`${base}_v${n}`)) n++;
         name = `${base}_v${n}`;
       }
-      if (src) for (let t = 0; t <= 8; t++) for (const [l] of LANGS) {
+      if (src) for (let t = 0; t <= 8; t++) for (const [l] of csvLangs()) {
         const v = titleText(setKey(src, t), l);
         if (v) csvSet(setKey(name, t), l, v);
       }
@@ -1723,6 +1760,12 @@
         if (S.section === "formations") { const t = $("#fTitle"); if (t && lang === "cz") t.textContent = el.value || S.sel.formations; }
       } else if (el.dataset.ck) {
         const k = el.dataset.ck, before = csvGet(k, lang);
+        if (el.value.includes(",")) {
+          const at = el.selectionStart;
+          el.value = csvSafe(el.value, lang);
+          el.setSelectionRange(at, at);
+          toast("称谓表的格子里不能有半角逗号(游戏按逗号分栏)，已换掉", true);
+        }
         csvSet(k, lang, el.value);
         autoPair("data-ck", k, lang, before, el.value, l => csvGet(k, l), (l, v) => csvSet(k, l, v));
         updateSaveBtn();
@@ -1749,6 +1792,19 @@
 
     // ================= 保存 =================
 
+    // 拼 writeLocales 的一条：简繁英照改动传；西语、韩语只传和读进来的不一样的，
+    // 清空了原来有的传 ""(删掉这条，游戏里退回英文、繁体)；不拿英文、简体代填
+    function locEntry(k, v) {
+      const out = {};
+      for (const [l] of LANGS) if (v[l] !== undefined) out[l] = v[l];
+      for (const [l] of EXTRA_LANGS) {
+        if (typeof v[l] !== "string") continue;
+        const now = v[l].trim() ? v[l] : "", was = S.loc[k]?.[l] || "";
+        if (now !== was) out[l] = now;
+      }
+      return out;
+    }
+
     async function saveAll() {
       if (!api) return toast("只有桌面版才能保存", true);
       const done = [], skipped = [];
@@ -1761,14 +1817,10 @@
         if (!(v.en ?? S.loc[k]?.en ?? "").trim()) { v.en = cz; enFallback++; }
         if (!(v.ch ?? S.loc[k]?.ch ?? "").trim()) { v.ch = trad(cz); chFilled++; }
       }
-      const col = S.csv.col;
       for (const l of S.csv.lines) {
         if (l.blank || l.deleted || !l.changed) continue;
-        const cz = l.cells[col.cz] || "";
-        if (!cz.trim()) continue;
-        while (l.cells.length <= Math.max(col.en, col.ch)) l.cells.push("");
-        if (!l.cells[col.en].trim()) { l.cells[col.en] = cz; enFallback++; }
-        if (!l.cells[col.ch].trim()) { l.cells[col.ch] = trad(cz); chFilled++; }
+        const n = csvFillLine(l, S.csv.col, trad);
+        enFallback += n.en; chFilled += n.ch;
       }
       const extra = [enFallback && `${enFallback} 处英文留空，已先用简体代替`, chFilled && `${chFilled} 处繁体留空，已按简体自动转换`].filter(Boolean).join("；");
       try {
@@ -1789,13 +1841,13 @@
           done.push("OfficialRanks.csv");
         }
         const edits = {};
-        for (const [k, v] of Object.entries(S.locEdits)) if (k) edits[k] = v;
+        for (const [k, v] of Object.entries(S.locEdits)) { const e = k ? locEntry(k, v) : {}; if (Object.keys(e).length) edits[k] = e; }
         if (Object.keys(edits).length) {
           await api.writeLocales(edits);
           for (const [k, v] of Object.entries(edits)) S.loc[k] = { ...(S.loc[k] || {}), ...v };
-          S.locEdits = {};
           done.push("语言文件");
         }
+        S.locEdits = {};
         updateSaveBtn();
         renderList();
         if (skipped.length) toast(`${skipped.join("、")} 读取失败，没有保存` + (done.length ? `；已保存 ${done.join("、")}` : ""), true);

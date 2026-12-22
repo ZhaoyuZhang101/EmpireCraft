@@ -218,82 +218,114 @@
     "{R}_empire": {
       "cz": "军政府",
       "en": "Junta",
-      "ch": "軍政府"
+      "ch": "軍政府",
+      "es": "Junta",
+      "ko": "군사정부"
     },
     "{R}_centre": {
       "cz": "首都军区",
       "en": "Capital Command",
-      "ch": "首都軍區"
+      "ch": "首都軍區",
+      "es": "Mando de la Capital",
+      "ko": "수도군구"
     },
     "{R}_military_region": {
       "cz": "军区",
       "en": "Military Region",
-      "ch": "軍區"
+      "ch": "軍區",
+      "es": "Región Militar",
+      "ko": "군구"
     },
     "{R}_city": {
       "cz": "卫",
       "en": "Garrison Town",
-      "ch": "衛"
+      "ch": "衛",
+      "es": "Plaza Fuerte",
+      "ko": "위"
     },
     "{R}_army_guard": {
       "cz": "近卫军",
       "en": "Guards",
-      "ch": "近衛軍"
+      "ch": "近衛軍",
+      "es": "Guardias",
+      "ko": "근위군"
     },
     "{R}_army_field": {
       "cz": "野战军",
       "en": "Field Army",
-      "ch": "野戰軍"
+      "ch": "野戰軍",
+      "es": "Ejército de Campaña",
+      "ko": "야전군"
     },
     "{R}_officiallevel_0": {
       "cz": "元帅",
       "en": "Marshal",
-      "ch": "元帥"
+      "ch": "元帥",
+      "es": "Mariscal",
+      "ko": "원수"
     },
     "{R}_officiallevel_1": {
       "cz": "总司令",
       "en": "Commander-in-Chief",
-      "ch": "總司令"
+      "ch": "總司令",
+      "es": "Comandante en jefe",
+      "ko": "총사령관"
     },
     "{R}_officiallevel_2": {
       "cz": "参谋总长",
       "en": "Chief of Staff",
-      "ch": "參謀總長"
+      "ch": "參謀總長",
+      "es": "Jefe de estado mayor",
+      "ko": "참모총장"
     },
     "{R}_officiallevel_3": {
       "cz": "处长",
       "en": "Director",
-      "ch": "處長"
+      "ch": "處長",
+      "es": "Director",
+      "ko": "처장"
     },
     "{R}_officiallevel_4": {
       "cz": "军区司令",
       "en": "Regional Commander",
-      "ch": "軍區司令"
+      "ch": "軍區司令",
+      "es": "Comandante Regional",
+      "ko": "군구사령관"
     },
     "{R}_officiallevel_5": {
       "cz": "城防司令",
       "en": "Garrison Commander",
-      "ch": "城防司令"
+      "ch": "城防司令",
+      "es": "Comandante de la Guarnición",
+      "ko": "수비사령관"
     },
     "{R}_officiallevel_6": {
       "cz": "近卫军司令",
       "en": "Commander of the Guards",
-      "ch": "近衛軍司令"
+      "ch": "近衛軍司令",
+      "es": "Comandante de las Guardias",
+      "ko": "근위군사령관"
     },
     "{R}_officiallevel_7": {
       "cz": "野战军司令",
       "en": "Field Army Commander",
-      "ch": "野戰軍司令"
+      "ch": "野戰軍司令",
+      "es": "Comandante del Ejército de Campaña",
+      "ko": "야전군사령관"
     },
     "{R}_logistics_full": {
       "cz": "后勤部",
       "en": "Logistics Department",
-      "ch": "後勤部"
+      "ch": "後勤部",
+      "es": "Departamento de Logística",
+      "ko": "병참부"
     },
     "{R}_security_full": {
       "cz": "治安部",
       "en": "Security Department",
-      "ch": "治安部"
+      "ch": "治安部",
+      "es": "Departamento de Seguridad",
+      "ko": "치안부"
     }
   }
 }

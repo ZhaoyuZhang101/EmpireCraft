@@ -195,62 +195,86 @@
     "{R}_empire": {
       "cz": "汗国",
       "en": "Khanate",
-      "ch": "汗國"
+      "ch": "汗國",
+      "es": "Kanato",
+      "ko": "칸국"
     },
     "{R}_centre": {
       "cz": "汗庭",
       "en": "Khan's Court",
-      "ch": "汗庭"
+      "ch": "汗庭",
+      "es": "Corte del Kan",
+      "ko": "칸 조정"
     },
     "{R}_ulus": {
       "cz": "兀鲁思",
       "en": "Ulus",
-      "ch": "兀魯思"
+      "ch": "兀魯思",
+      "es": "Ulus",
+      "ko": "울루스"
     },
     "{R}_tumen": {
       "cz": "万户",
       "en": "Tumen",
-      "ch": "萬戶"
+      "ch": "萬戶",
+      "es": "Tumen",
+      "ko": "만호"
     },
     "{R}_city": {
       "cz": "帐",
       "en": "Camp",
-      "ch": "帳"
+      "ch": "帳",
+      "es": "Campamento",
+      "ko": "장막"
     },
     "{R}_officiallevel_0": {
       "cz": "大汗",
       "en": "Great Khan",
-      "ch": "大汗"
+      "ch": "大汗",
+      "es": "Gran Kan",
+      "ko": "대칸"
     },
     "{R}_officiallevel_1": {
       "cz": "大断事官",
       "en": "Grand Judge",
-      "ch": "大斷事官"
+      "ch": "大斷事官",
+      "es": "Gran Juez",
+      "ko": "대단사관"
     },
     "{R}_officiallevel_2": {
       "cz": "怯薛长",
       "en": "Keshig Commander",
-      "ch": "怯薛長"
+      "ch": "怯薛長",
+      "es": "Comandante del Keshig",
+      "ko": "케식장"
     },
     "{R}_officiallevel_3": {
       "cz": "汗",
       "en": "Khan",
-      "ch": "汗"
+      "ch": "汗",
+      "es": "Kan",
+      "ko": "칸"
     },
     "{R}_officiallevel_4": {
       "cz": "万户长",
       "en": "Tumen Commander",
-      "ch": "萬戶長"
+      "ch": "萬戶長",
+      "es": "Comandante de Tumen",
+      "ko": "만호장"
     },
     "{R}_officiallevel_5": {
       "cz": "达鲁花赤",
       "en": "Darughachi",
-      "ch": "達魯花赤"
+      "ch": "達魯花赤",
+      "es": "Darughachi",
+      "ko": "다루가치"
     },
     "{R}_officiallevel_6": {
       "cz": "可敦",
       "en": "Khatun",
-      "ch": "可敦"
+      "ch": "可敦",
+      "es": "Jatun",
+      "ko": "카툰"
     }
   }
 }

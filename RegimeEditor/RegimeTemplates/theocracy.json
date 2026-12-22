@@ -216,67 +216,93 @@
     "{R}_empire": {
       "cz": "圣座",
       "en": "Holy See",
-      "ch": "聖座"
+      "ch": "聖座",
+      "es": "Santa Sede",
+      "ko": "성좌"
     },
     "{R}_centre": {
       "cz": "圣城",
       "en": "Holy City",
-      "ch": "聖城"
+      "ch": "聖城",
+      "es": "Ciudad Santa",
+      "ko": "성도"
     },
     "{R}_diocese": {
       "cz": "教区",
       "en": "Diocese",
-      "ch": "教區"
+      "ch": "教區",
+      "es": "Diócesis",
+      "ko": "교구"
     },
     "{R}_fief": {
       "cz": "护教领",
       "en": "Protectorate Fief",
-      "ch": "護教領"
+      "ch": "護教領",
+      "es": "Feudo Protegido",
+      "ko": "호교령"
     },
     "{R}_city": {
       "cz": "城",
       "en": "Town",
-      "ch": "城"
+      "ch": "城",
+      "es": "Villa",
+      "ko": "성"
     },
     "{R}_officiallevel_0": {
       "cz": "大祭司",
       "en": "High Priest",
-      "ch": "大祭司"
+      "ch": "大祭司",
+      "es": "Sumo Sacerdote",
+      "ko": "대제사장"
     },
     "{R}_officiallevel_1": {
       "cz": "枢机",
       "en": "Cardinal",
-      "ch": "樞機"
+      "ch": "樞機",
+      "es": "Cardenal",
+      "ko": "추기경"
     },
     "{R}_officiallevel_2": {
       "cz": "长老",
       "en": "Elder",
-      "ch": "長老"
+      "ch": "長老",
+      "es": "Anciano",
+      "ko": "장로"
     },
     "{R}_officiallevel_3": {
       "cz": "主教",
       "en": "Bishop",
-      "ch": "主教"
+      "ch": "主教",
+      "es": "Obispo",
+      "ko": "주교"
     },
     "{R}_officiallevel_4": {
       "cz": "护教领主",
       "en": "Defender of the Faith",
-      "ch": "護教領主"
+      "ch": "護教領主",
+      "es": "Defensor de la Fe",
+      "ko": "호교 영주"
     },
     "{R}_officiallevel_5": {
       "cz": "司铎",
       "en": "Priest",
-      "ch": "司鐸"
+      "ch": "司鐸",
+      "es": "Sacerdote",
+      "ko": "사제"
     },
     "{R}_inquisition_full": {
       "cz": "裁判所",
       "en": "Inquisition",
-      "ch": "裁判所"
+      "ch": "裁判所",
+      "es": "Inquisición",
+      "ko": "종교재판소"
     },
     "{R}_mission_full": {
       "cz": "传教会",
       "en": "Mission",
-      "ch": "傳教會"
+      "ch": "傳教會",
+      "es": "Misión",
+      "ko": "선교회"
     }
   }
 }

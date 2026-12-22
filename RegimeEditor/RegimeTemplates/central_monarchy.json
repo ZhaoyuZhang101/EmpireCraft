@@ -358,127 +358,177 @@
     "{R}_empire": {
       "cz": "朝",
       "en": "Dynasty",
-      "ch": "朝"
+      "ch": "朝",
+      "es": "Dinastía",
+      "ko": "조"
     },
     "{R}_centre": {
       "cz": "京畿",
       "en": "Capital Region",
-      "ch": "京畿"
+      "ch": "京畿",
+      "es": "Región Capital",
+      "ko": "경기"
     },
     "{R}_prefecture": {
       "cz": "州",
       "en": "Prefecture",
-      "ch": "州"
+      "ch": "州",
+      "es": "Prefectura",
+      "ko": "주"
     },
     "{R}_kingdom": {
       "cz": "国",
       "en": "Kingdom",
-      "ch": "國"
+      "ch": "國",
+      "es": "Reino",
+      "ko": "국"
     },
     "{R}_city": {
       "cz": "县",
       "en": "County",
-      "ch": "縣"
+      "ch": "縣",
+      "es": "Condado",
+      "ko": "현"
     },
     "{R}_army_guard": {
       "cz": "禁军",
       "en": "Imperial Guard",
-      "ch": "禁軍"
+      "ch": "禁軍",
+      "es": "Guardia Imperial",
+      "ko": "금군"
     },
     "{R}_army_border": {
       "cz": "边军",
       "en": "Frontier Army",
-      "ch": "邊軍"
+      "ch": "邊軍",
+      "es": "Ejército de Frontera",
+      "ko": "변군"
     },
     "{R}_army_garrison": {
       "cz": "镇兵",
       "en": "Garrison",
-      "ch": "鎮兵"
+      "ch": "鎮兵",
+      "es": "Guarnición",
+      "ko": "진병"
     },
     "{R}_officiallevel_0": {
       "cz": "皇帝",
       "en": "Emperor",
-      "ch": "皇帝"
+      "ch": "皇帝",
+      "es": "Emperador",
+      "ko": "황제"
     },
     "{R}_officiallevel_1": {
       "cz": "宰相",
       "en": "Chancellor",
-      "ch": "宰相"
+      "ch": "宰相",
+      "es": "Canciller",
+      "ko": "와지르"
     },
     "{R}_officiallevel_2": {
       "cz": "尚书",
       "en": "Minister",
-      "ch": "尚書"
+      "ch": "尚書",
+      "es": "Ministro",
+      "ko": "상서"
     },
     "{R}_officiallevel_3": {
       "cz": "王",
       "en": "Prince",
-      "ch": "王"
+      "ch": "王",
+      "es": "Príncipe",
+      "ko": "왕"
     },
     "{R}_officiallevel_4": {
       "cz": "刺史",
       "en": "Prefect",
-      "ch": "刺史"
+      "ch": "刺史",
+      "es": "Prefecto",
+      "ko": "자사"
     },
     "{R}_officiallevel_5": {
       "cz": "县令",
       "en": "Magistrate",
-      "ch": "縣令"
+      "ch": "縣令",
+      "es": "Magistrado",
+      "ko": "현령"
     },
     "{R}_officiallevel_7": {
       "cz": "皇后",
       "en": "Empress",
-      "ch": "皇后"
+      "ch": "皇后",
+      "es": "Emperatriz",
+      "ko": "황후"
     },
     "{R}_officiallevel_8": {
       "cz": "贵妃",
       "en": "Noble Consort",
-      "ch": "貴妃"
+      "ch": "貴妃",
+      "es": "Consorte Noble",
+      "ko": "귀비"
     },
     "{R}_officiallevel_9": {
       "cz": "禁军统领",
       "en": "Commander of the Guard",
-      "ch": "禁軍統領"
+      "ch": "禁軍統領",
+      "es": "Comandante de la Guardia",
+      "ko": "금군통령"
     },
     "{R}_officiallevel_10": {
       "cz": "边将",
       "en": "Frontier General",
-      "ch": "邊將"
+      "ch": "邊將",
+      "es": "General de Frontera",
+      "ko": "변장"
     },
     "{R}_officiallevel_11": {
       "cz": "镇将",
       "en": "Garrison Commander",
-      "ch": "鎮將"
+      "ch": "鎮將",
+      "es": "Comandante de la Guarnición",
+      "ko": "진장"
     },
     "{R}_personnel_full": {
       "cz": "吏部",
       "en": "Ministry of Personnel",
-      "ch": "吏部"
+      "ch": "吏部",
+      "es": "Ministerio de Personal",
+      "ko": "이부"
     },
     "{R}_revenue_full": {
       "cz": "户部",
       "en": "Ministry of Revenue",
-      "ch": "戶部"
+      "ch": "戶部",
+      "es": "Ministerio de Ingresos",
+      "ko": "호부"
     },
     "{R}_rites_full": {
       "cz": "礼部",
       "en": "Ministry of Rites",
-      "ch": "禮部"
+      "ch": "禮部",
+      "es": "Ministerio de Ritos",
+      "ko": "예부"
     },
     "{R}_war_full": {
       "cz": "兵部",
       "en": "Ministry of War",
-      "ch": "兵部"
+      "ch": "兵部",
+      "es": "Ministerio de Guerra",
+      "ko": "병부"
     },
     "{R}_justice_full": {
       "cz": "刑部",
       "en": "Ministry of Justice",
-      "ch": "刑部"
+      "ch": "刑部",
+      "es": "Ministerio de Justicia",
+      "ko": "형부"
     },
     "{R}_works_full": {
       "cz": "工部",
       "en": "Ministry of Works",
-      "ch": "工部"
+      "ch": "工部",
+      "es": "Ministerio de Obras",
+      "ko": "공부"
     }
   }
 }

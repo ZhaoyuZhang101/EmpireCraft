@@ -39,6 +39,7 @@
     .loc-wrap{max-height:62vh;overflow:auto}
     table.sheet td.use{padding:4px 6px;white-space:nowrap;color:var(--muted);font-size:12px}
     table.sheet td.k input{font-family:Consolas,monospace}
+    #locTable td.k{width:210px;min-width:210px}
     .side #statusText{position:static;display:block;max-width:none;padding:0;margin:6px 0;box-shadow:none;background:none;border:none;color:var(--good);word-break:break-all}
     .side #statusText.err{color:var(--danger)}
     .preview textarea{min-height:360px}
@@ -96,7 +97,7 @@
           <li>“新建政体”只要填中文名称、挑一个模板：常用原型、照着现有政体改，或空白模板。键名、文件夹名、类别名都自动生成，不会覆盖原有政体。</li>
           <li>在“模组里的政体”选一个再点“打开”，就能编辑现有政体；一个目录里有几个政体(如殖民地政府与特许公司)时分开列出。</li>
           <li>“写入政体目录”只改编辑器管的字段：原文件里的注释、排版和编辑器不认识的字段都原样保留，目录里的其他文件不动。</li>
-          <li>简体、繁體名称填一个，另一个自动转换；英文不填时写入简体。官职名、类别名写在同目录的 <code>OfficialType.csv</code>，“译名表”里能看到全部译名行。</li>
+          <li>简体、繁體名称填一个，另一个自动转换；英文不填时写入简体；西语、韩语可以留空，游戏里分别用英文、繁体。官职名、类别名写在同目录的 <code>OfficialType.csv</code>，“译名表”里能看到全部译名行。</li>
           <li>写入时自动补上缺的译名、修正指向不存在类别的引用；有新键名时自动“同步代码枚举”(只在末尾追加，不改旧档的枚举值)，之后要重新编译模组。</li>
           <li>文化绑定只改各文化 <code>CultureRule.jsonc</code> 里的 <code>setting.regime</code>。</li>
           <li>军制(Formations.json)与文武等级(OfficialRanks.json)不在本页编辑。</li>
@@ -135,8 +136,14 @@
           <span class="lang-label">English</span>
           <input data-regime-name="en" />
           <input data-loc-meta="empire" data-loc-lang="en" />
+          <span class="lang-label">Español</span>
+          <input data-regime-name="es" placeholder="留空用英文" />
+          <input data-loc-meta="empire" data-loc-lang="es" placeholder="留空用英文" />
+          <span class="lang-label">한국어</span>
+          <input data-regime-name="ko" placeholder="留空用繁体" />
+          <input data-loc-meta="empire" data-loc-lang="ko" placeholder="留空用繁体" />
         </div>
-        <p class="field-hint" style="margin-top:6px">政体名称写在 Locales 的三份语言文件里；帝国称号写在本目录的 OfficialType.csv，只有开启“中央与帝国分离”时用来称呼帝国(如律令制的“朝”)。</p>
+        <p class="field-hint" style="margin-top:6px">政体名称写在 Locales 的五份语言文件里；帝国称号写在本目录的 OfficialType.csv，只有开启“中央与帝国分离”时用来称呼帝国(如律令制的“朝”)。</p>
         <label class="field" style="margin-top:10px">政体描述 <span class="key-hint">description</span><textarea data-meta="description"></textarea><span class="field-hint">政体窗口里直接显示这段文字，不分语言</span></label>
 
         <h3>运作方式</h3>
@@ -306,7 +313,8 @@
     };
     const namedScopes=new Set(["cores","division"]);
     const dictScopes=new Set(["kingdoms","cities","armies"]);
-    const LANGS=["cz","en","ch"]; // 游戏里 cz 是简体中文、ch 是繁体中文
+    const LANGS=["cz","en","ch","es","ko"]; // 游戏里 cz 是简体中文、ch 是繁体中文、es 西语、ko 韩语(后两种可以留空)
+    const blankLoc=()=>({cz:"",en:"",ch:"",es:"",ko:""});
     const LEADER_METHODS=[["Succession","世袭继承"],["Exam","科举考试"],["Vote","投票推选"],["Army","军权决定"],["Harem","后宫生育"],["Default","跟随默认"]];
     const POWER_OPTIONS=["宗教","天子智教","天子政教","天子护理","备选","拟定","审核","执行","人事","财政","礼仪","军事","司法","建设","教育","生育"].map(v=>[v,v]);
     const TRAIT_OPTIONS=["jingshi","gongshi","juren","cleric","officer","ambitious","bloodlust","greedy","pacifist","peaceful","revolutionary","moonchild","golden_tooth","death_mark","soft_skin","weightless","empireSoldier","empireArmedProvinceSoldier","officerLeave"].map(v=>[v,v]);
@@ -654,7 +662,7 @@
         const lines=s.split(/\r?\n/);
         const endNl=lines.length>1&&lines[lines.length-1]==="";
         if(endNl||(lines.length===1&&lines[0]==="")) lines.pop();
-        const header=lines.length?parseLine(lines[0]).map(h=>h.trim()):["key","cz","en","ch"];
+        const header=lines.length?parseLine(lines[0]).map(h=>h.trim()):["key","cz","en","ch","es","ko"];
         const rows=[];
         lines.forEach((ln,idx)=>{
           if(idx===0||!ln.trim()) return;
@@ -664,18 +672,19 @@
         });
         return {nl,lines,endNl,header,rows};
       }
-      // 改过、新加的行：西语、韩语两栏清掉(旧译文对不上新名字)，末尾的空格子不写——空格子加载器会读成空字，
-      // 不写才退回英文(西语)、繁体(韩语，见 KoreanDisplayPatch)
-      const DERIVED=["es","ko"];
+      // 改过、新加的行：只写表头里有的栏。空格子加载器会读成空字，所以西语留空写英文；
+      // 韩语留空且在行尾就不写，退回繁体(见 KoreanDisplayPatch)
       function rowText(header,key,vals,old){
-        const cells=header.map(h=>h==="key"?key:LANGS.includes(h)?(vals[h]??""):DERIVED.includes(h)?"":(old?.[h]??""));
-        while(cells.length>1&&cells[cells.length-1]===""&&DERIVED.includes(header[cells.length-1])) cells.pop();
+        const cells=header.map(h=>h==="key"?key:LANGS.includes(h)?String(vals[h]??""):(old?.[h]??""));
+        const es=header.indexOf("es");
+        if(es>0&&!cells[es].trim()) cells[es]=String(vals.en??"");
+        while(cells.length>1&&cells[cells.length-1]===""&&(header[cells.length-1]==="ko"||header[cells.length-1]==="es")) cells.pop();
         return cells.map(cell).join(",");
       }
-      // changes：key → {cz,en,ch}(改或加) / null(删)；没在 changes 里的行原样保留
+      // changes：key → {cz,en,ch,es,ko}(改或加) / null(删)；没在 changes 里的行原样保留
       function apply(text,changes){
         const isNew=text===null||text===undefined;
-        const doc=parse(isNew?"key,cz,en,ch\n":text);
+        const doc=parse(isNew?"key,cz,en,ch,es,ko\n":text);
         const byIdx=new Map(doc.rows.map(r=>[r.idx,r]));
         const out=[];const applied=new Set();
         doc.lines.forEach((ln,idx)=>{
@@ -690,7 +699,7 @@
         for(const [k,v] of changes) if(!applied.has(k)&&v&&LANGS.some(l=>String(v[l]??"").trim())) out.push(rowText(doc.header,k,v));
         return out.join(doc.nl)+(doc.endNl||isNew?doc.nl:"");
       }
-      function toMap(text){const m=new Map();for(const r of parse(text).rows) if(r.key&&!m.has(r.key)) m.set(r.key,{cz:r.rec.cz??"",en:r.rec.en??"",ch:r.rec.ch??""});return m}
+      function toMap(text){const m=new Map();for(const r of parse(text).rows) if(r.key&&!m.has(r.key)) m.set(r.key,{cz:r.rec.cz??"",en:r.rec.en??"",ch:r.rec.ch??"",es:r.rec.es??"",ko:r.rec.ko??""});return m}
       return {parse,apply,toMap};
     })();
 
@@ -702,7 +711,7 @@
       regimeNode:null,
       metaLoaded:{},
       metaLists:{},
-      names:{cz:"",en:"",ch:""},namesLoaded:{cz:"",en:"",ch:""},namesKeyLoaded:"",
+      names:blankLoc(),namesLoaded:blankLoc(),namesKeyLoaded:"",
       offices:{cores:[],division:[],harems:[],kingdoms:[],cities:[],armies:[]},
       factions:[],options:{},optionsLoaded:{},laws:[],lawsLoaded:[],
       loc:{base:new Map(),edits:new Map()},
@@ -718,7 +727,7 @@
     function hasText(v){return !!v&&LANGS.some(l=>String(v[l]??"").trim())}
     function setLoc(key,lang,value){
       if(!key) return;
-      const cur={...(getLoc(key)||{cz:"",en:"",ch:""})};
+      const cur={...(getLoc(key)||blankLoc())};
       cur[lang]=value;
       state.loc.edits.set(key,cur);
     }
@@ -1394,7 +1403,11 @@
     function locInputs(key,labels,placeholders={}){
       const v=getLoc(key)||{};
       const dis=key?"":"disabled";
-      return `<div class="grid three">${[["cz",labels[0]],["ch",labels[1]],["en",labels[2]]].map(([lang,label])=>`<label class="field">${label}<input data-loc-key="${esc(key)}" data-loc-lang="${lang}" value="${esc(v[lang]??"")}" placeholder="${esc(placeholders[lang]||"")}" ${dis} /></label>`).join("")}</div>`;
+      // 西语、韩语留空时游戏里用英文、繁体：占位里显示会用到的字
+      const stem=String(labels[0]).replace(/\s*简体$/,"");
+      const fields=[["cz",labels[0]],["ch",labels[1]],["en",labels[2]],["es",`${stem} Español`],["ko",`${stem} 한국어`]];
+      const ph={...placeholders,es:placeholders.es||v.en||"留空用英文",ko:placeholders.ko||v.ch||"留空用繁体"};
+      return `<div class="grid three">${fields.map(([lang,label])=>`<label class="field">${esc(label)}<input data-loc-key="${esc(key)}" data-loc-lang="${lang}" value="${esc(v[lang]??"")}" placeholder="${esc(ph[lang]||"")}" ${dis} /></label>`).join("")}</div>`;
     }
     function officeTitle(office){
       const name=locLabel(officialLocaleKey(office));
@@ -1544,10 +1557,10 @@
       const filter=(document.getElementById("locFilter").value||"").trim().toLowerCase();
       const bound=boundLocKeys();
       const rows=locKeyOrder().filter(k=>state.loc.edits.get(k)!==null);
-      const shown=rows.filter(k=>{if(!filter) return true;const v=getLoc(k)||{};return [k,v.cz,v.ch,v.en].some(x=>String(x||"").toLowerCase().includes(filter))});
+      const shown=rows.filter(k=>{if(!filter) return true;const v=getLoc(k)||{};return [k,v.cz,v.ch,v.en,v.es,v.ko].some(x=>String(x||"").toLowerCase().includes(filter))});
       const deleted=[...state.loc.edits].filter(([,v])=>v===null).map(([k])=>k);
-      document.getElementById("locTable").innerHTML=`<table class="sheet"><thead><tr><th>key</th><th>简体 <span class="key-hint">cz</span></th><th>繁體 <span class="key-hint">ch</span></th><th>English <span class="key-hint">en</span></th><th>用途</th><th></th></tr></thead><tbody>
-        ${shown.map(k=>{const v=getLoc(k)||{};const edited=state.loc.edits.has(k);return `<tr><td class="k"><input value="${esc(k)}" readonly title="${edited?"已改动":""}" /></td>${["cz","ch","en"].map(l=>`<td><input data-loc-key="${esc(k)}" data-loc-lang="${l}" value="${esc(v[l]??"")}" /></td>`).join("")}<td class="use">${esc(bound.get(k)||(state.loc.base.has(k)?"":"新增"))}${edited?" ●":""}</td><td class="act"><button type="button" class="small danger" data-loc-delete="${esc(k)}" title="删除这一行">×</button></td></tr>`}).join("")}
+      document.getElementById("locTable").innerHTML=`<table class="sheet"><thead><tr><th>key</th><th>简体 <span class="key-hint">cz</span></th><th>繁體 <span class="key-hint">ch</span></th><th>English <span class="key-hint">en</span></th><th>Español <span class="key-hint">es</span></th><th>한국어 <span class="key-hint">ko</span></th><th>用途</th><th></th></tr></thead><tbody>
+        ${shown.map(k=>{const v=getLoc(k)||{};const edited=state.loc.edits.has(k);return `<tr><td class="k"><input value="${esc(k)}" readonly title="${edited?"已改动":""}" /></td>${["cz","ch","en","es","ko"].map(l=>`<td><input data-loc-key="${esc(k)}" data-loc-lang="${l}" value="${esc(v[l]??"")}"${l==="es"?` placeholder="${esc(v.en??"")}"`:l==="ko"?` placeholder="${esc(v.ch??"")}"`:""} /></td>`).join("")}<td class="use">${esc(bound.get(k)||(state.loc.base.has(k)?"":"新增"))}${edited?" ●":""}</td><td class="act"><button type="button" class="small danger" data-loc-delete="${esc(k)}" title="删除这一行">×</button></td></tr>`}).join("")}
       </tbody></table>${shown.length?"":'<div class="note">没有译名行。</div>'}${deleted.length?`<div class="note warn" style="margin-top:8px">写入时会删掉：${esc(deleted.join("、"))} <button type="button" class="small" data-loc-undelete="1">撤销删除</button></div>`:""}`;
     }
     function renderCultureSummary(){
@@ -1638,9 +1651,9 @@
       for(const o of allOffices()) o.locKeys=officeLocKeys(o);
     }
     async function loadRegimeNames(key){
-      state.names={cz:"",en:"",ch:""};
+      state.names=blankLoc();
       if(key&&isDesktopApp()&&desktopApi.readLocales){
-        try{const r=await desktopApi.readLocales([`regime_type_${key}`]);const v=r?.[`regime_type_${key}`]||{};state.names={cz:v.cz||"",en:v.en||"",ch:v.ch||""}}catch{}
+        try{const r=await desktopApi.readLocales([`regime_type_${key}`]);const v=r?.[`regime_type_${key}`]||{};state.names={cz:v.cz||"",en:v.en||"",ch:v.ch||"",es:v.es||"",ko:v.ko||""}}catch{}
       }
       state.namesLoaded={...state.names};state.namesKeyLoaded=key||"";
     }
@@ -1654,7 +1667,7 @@
         state.csvOnly=true;
         applyRegime(null,{key:"",folder,docText:null,node:null,regimeKeys:[],otherFiles,csvText,hasSystem:false});
         state.regimeRaw=null;
-        state.names={cz:"",en:"",ch:""};state.namesLoaded={...state.names};
+        state.names=blankLoc();state.namesLoaded={...state.names};
         renderAll();openSection("locales");markClean();
         return;
       }
@@ -1695,22 +1708,22 @@
         }
       },
       locales:{
-        "{R}_empire":{cz:"帝国",en:"Empire",ch:"帝國"},
-        "{R}_centre":{cz:"直辖",en:"Crown Domain",ch:"直轄"},
-        "{R}_county":{cz:"领",en:"County",ch:"領"},
-        "{R}_city":{cz:"城",en:"Town",ch:"城"},
-        "{R}_officiallevel_0":{cz:"大执政",en:"Grand Archon",ch:"大執政"},
-        "{R}_officiallevel_1":{cz:"执政官",en:"Archon",ch:"執政官"},
-        "{R}_officiallevel_2":{cz:"内政官",en:"Chancellor",ch:"內政官"},
-        "{R}_officiallevel_3":{cz:"领主",en:"Lord",ch:"領主"},
-        "{R}_officiallevel_4":{cz:"城督",en:"Castellan",ch:"城督"},
-        "{R}_council_full":{cz:"大议会",en:"Grand Council",ch:"大議會"},
-        "{R}_court_full":{cz:"内廷",en:"Inner Court",ch:"內廷"}
+        "{R}_empire":{cz:"帝国",en:"Empire",ch:"帝國",es:"Imperio",ko:"제국"},
+        "{R}_centre":{cz:"直辖",en:"Crown Domain",ch:"直轄",es:"Dominio de la Corona",ko:"직할령"},
+        "{R}_county":{cz:"领",en:"County",ch:"領",es:"Condado",ko:"영지"},
+        "{R}_city":{cz:"城",en:"Town",ch:"城",es:"Villa",ko:"성"},
+        "{R}_officiallevel_0":{cz:"大执政",en:"Grand Archon",ch:"大執政",es:"Gran Arconte",ko:"대집정"},
+        "{R}_officiallevel_1":{cz:"执政官",en:"Archon",ch:"執政官",es:"Arconte",ko:"집정관"},
+        "{R}_officiallevel_2":{cz:"内政官",en:"Chancellor",ch:"內政官",es:"Canciller",ko:"내정관"},
+        "{R}_officiallevel_3":{cz:"领主",en:"Lord",ch:"領主",es:"Señor",ko:"영주"},
+        "{R}_officiallevel_4":{cz:"城督",en:"Castellan",ch:"城督",es:"Alcaide",ko:"성주"},
+        "{R}_council_full":{cz:"大议会",en:"Grand Council",ch:"大議會",es:"Gran Consejo",ko:"대의회"},
+        "{R}_court_full":{cz:"内廷",en:"Inner Court",ch:"內廷",es:"Corte Interior",ko:"내정"}
       }
     };
     function instantiatePlaceholder(t,key){
       const o=JSON.parse(JSON.stringify({regime:t.regime,locales:t.locales||{}}).split("{R}").join(key));
-      const locs=new Map(Object.entries(o.locales).map(([k,v])=>[k,Array.isArray(v)?{cz:v[0]||"",en:v[1]||"",ch:v[2]||""}:{cz:v.cz||"",en:v.en||"",ch:v.ch||""}]));
+      const locs=new Map(Object.entries(o.locales).map(([k,v])=>[k,Array.isArray(v)?{cz:v[0]||"",en:v[1]||"",ch:v[2]||"",es:v[3]||"",ko:v[4]||""}:{cz:v.cz||"",en:v.en||"",ch:v.ch||"",es:v.es||"",ko:v.ko||""}]));
       return {raw:o.regime,locs};
     }
     // 以模组里现有的政体为模板：照搬整套配置，原政体键名开头的类别名、译名换成新键名开头，原目录不动
@@ -1756,8 +1769,8 @@
       state.csvOnly=false;
       resetLoc("",[...inst.locs]);
       applyRegime(inst.raw,{key,folder,docText:null,node:null,detached:true,label:`新政体，${label}`});
-      state.names={cz:names?.cz||"",en:names?.en||"",ch:names?.ch||""};
-      state.namesLoaded={cz:"",en:"",ch:""};state.namesKeyLoaded="";
+      state.names={cz:names?.cz||"",en:names?.en||"",ch:names?.ch||"",es:names?.es||"",ko:names?.ko||""};
+      state.namesLoaded=blankLoc();state.namesKeyLoaded="";
       state.folderFollowsKey=true;
       renderAll();
       state.cleanSnapshot="";
@@ -1767,8 +1780,8 @@
       state.csvOnly=false;
       resetLoc("",[...inst.locs]);
       applyRegime(inst.raw,{key:TEMPLATE_KEY,folder:TEMPLATE_KEY,docText:null,node:null,detached:true,label:"空白模板"});
-      state.names={cz:"自定义政体模板",en:"Custom Regime Template",ch:"自訂政體模板"};
-      state.namesLoaded={cz:"",en:"",ch:""};state.namesKeyLoaded="";
+      state.names={cz:"自定义政体模板",en:"Custom Regime Template",ch:"自訂政體模板",es:"Plantilla de régimen personalizada",ko:"사용자 정의 정체 템플릿"};
+      state.namesLoaded=blankLoc();state.namesKeyLoaded="";
       state.folderFollowsKey=true;
       renderAll();markClean();
     }
@@ -1896,9 +1909,9 @@
           return o;
         });
       }
-      for(const [k,v] of Object.entries(json.locales||{})) if(v) state.loc.edits.set(k,{cz:v.cz||"",en:v.en||"",ch:v.ch||""});
+      for(const [k,v] of Object.entries(json.locales||{})) if(v) state.loc.edits.set(k,{cz:v.cz||"",en:v.en||"",ch:v.ch||"",es:v.es||"",ko:v.ko||""});
       const names=json.names||(isObj(json.regimeName)?{cz:json.regimeName.ch||"",ch:json.regimeName.cz||"",en:json.regimeName.en||""}:{cz:meta.regimeNameCh||"",ch:meta.regimeNameCz||"",en:meta.regimeNameEn||""});
-      state.names={cz:names.cz||"",en:names.en||"",ch:names.ch||""};state.namesLoaded={cz:"",en:"",ch:""};state.namesKeyLoaded="";
+      state.names={cz:names.cz||"",en:names.en||"",ch:names.ch||"",es:names.es||"",ko:names.ko||""};state.namesLoaded=blankLoc();state.namesKeyLoaded="";
       state.empireKeyLinked=empireTitleKey();
       renderAll();markClean();
     }
@@ -1975,6 +1988,8 @@
         if(!names.en.trim()&&(names.cz||names.ch).trim()){names.en=names.cz||names.ch;info.enFallback++}
         if(!names.ch.trim()&&names.cz.trim()) names.ch=zhConvert("cz",names.cz)??names.cz;
         if(!names.cz.trim()&&names.ch.trim()) names.cz=zhConvert("ch",names.ch)??names.ch;
+        // 西语、韩语空着：读进来过、这回清空的传空字(删掉这条，退回英文)，否则不传，不碰文件里现有的译文
+        for(const l of ["es","ko"]) if(!String(names[l]??"").trim()){if(meta.regimeKey===state.namesKeyLoaded&&state.namesLoaded[l]) names[l]="";else delete names[l]}
         await desktopApi.writeLocales({[`regime_type_${meta.regimeKey}`]:names});
         namesWritten=true;
       }
@@ -2052,7 +2067,7 @@
       const need=uniqStr(keys).filter(k=>k&&!ib.names.has(k));
       if(!need.length||!desktopApi?.readLocales) return;
       const r=await desktopApi.readLocales(need);
-      for(const k of need){const v=r?.[k]||{};ib.names.set(k,{cz:v.cz||"",en:v.en||"",ch:v.ch||""})}
+      for(const k of need){const v=r?.[k]||{};ib.names.set(k,{cz:v.cz||"",en:v.en||"",ch:v.ch||"",es:v.es||"",ko:v.ko||""})}
     }
     function ibMakeOffice(scope,ideology,raw,srcIndex,note){const o=makeOffice(scope,{},{raw,srcIndex,note});o.ib=ideology;return o}
     async function loadIdeologyBureaus(){
@@ -2105,7 +2120,7 @@
     // 本次要写进 Locales 的机构名：改过的、缺的(自动补)，英文空的写简体
     function ibNameChanges(info){
       const changes={};
-      for(const [k,v] of ib.nameEdits){const base=ib.names.get(k)||{cz:"",en:"",ch:""};if(!deepEqual(v,base)) changes[k]={...v}}
+      for(const [k,v] of ib.nameEdits){const base=ib.names.get(k)||blankLoc();if(!deepEqual(v,base)) changes[k]={...v}}
       for(const o of ibAllOffices()){
         if(!ib.sets[o.ib]||ib.deleted.has(o.ib)) continue;
         const k=officePreValue(o);
@@ -2162,7 +2177,7 @@
         ${o.note?`<div class="field-hint">配置注释：${esc(o.note)}</div>`:""}
         ${extra.length?`<div class="field-hint">其他字段原样保留：${esc(extra.join("、"))}</div>`:""}
         ${o.collapsed?"":`
-        <div class="grid three" style="margin-top:8px">${[["cz","机构名 简体","如 国务院"],["ch","機構名 繁體",""],["en","Institution English","不填时写入简体"]].map(([l,t,ph])=>`<label class="field">${t}<input data-ibname-key="${esc(pre)}" data-ibname-lang="${l}" value="${esc(v[l]||"")}" placeholder="${esc(ph)}" ${pre?"":"disabled"} /></label>`).join("")}</div>
+        <div class="grid three" style="margin-top:8px">${[["cz","机构名 简体","如 国务院"],["ch","機構名 繁體",""],["en","Institution English","不填时写入简体"],["es","机构名 Español",v.en||"留空用英文"],["ko","机构名 한국어",v.ch||"留空用繁体"]].map(([l,t,ph])=>`<label class="field">${t}<input data-ibname-key="${esc(pre)}" data-ibname-lang="${l}" value="${esc(v[l]||"")}" placeholder="${esc(ph)}" ${pre?"":"disabled"} /></label>`).join("")}</div>
         <div class="grid two" style="margin-top:8px">
           <label class="field">职位(等级号) <span class="key-hint">type</span><select ${a("officeType")}>${levels.map(t=>`<option value="${t}" ${toInt(o.officeType,0)===t?"selected":""}>${esc(ibLevelLabel(t))}</option>`).join("")}</select><span class="field-hint">职位名取现代政体的等级名</span></label>
           <label class="field">选拔方式 <span class="key-hint">leader_select_method</span><select ${a("select")}>${selectOptions.map(([x,t])=>`<option value="${esc(x)}" ${o.select===x?"selected":""}>${esc(t)}</option>`).join("")}</select></label>
@@ -2349,7 +2364,7 @@
       if(t.dataset.kind==="office"&&t.tagName!=="SELECT"){onOfficeField(t,false);return}
       if(t.dataset.ibnameKey!==undefined){
         const key=t.dataset.ibnameKey;const lang=t.dataset.ibnameLang;const other=zhOther(lang);
-        const cur={...(ibName(key)||{cz:state.localeCz?.[key]||"",en:"",ch:""})};
+        const cur={...(ibName(key)||{...blankLoc(),cz:state.localeCz?.[key]||""})};
         const prev=cur[lang]||"";
         cur[lang]=t.value;
         if(other){const conv=autoFillValue(`ib|${key}`,lang,t.value,prev,cur[other]||"");if(conv!==null) cur[other]=conv}
@@ -2620,7 +2635,7 @@
       const input=document.getElementById("locNewKey");const k=input.value.trim();
       if(!k) return;
       if(getLoc(k)){setStatus(`译名行 ${k} 已经有了`,true);return}
-      state.loc.edits.set(k,{cz:"",en:"",ch:""});input.value="";renderLocTable();refreshPreview();
+      state.loc.edits.set(k,blankLoc());input.value="";renderLocTable();refreshPreview();
     });
     const confirmDiscard=()=>!isDirty()||confirm("当前有没写入的改动，确定放弃吗？");
     document.getElementById("openRegimeBtn").addEventListener("click",async()=>{

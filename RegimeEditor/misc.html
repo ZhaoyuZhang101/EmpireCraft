@@ -51,7 +51,7 @@
     .grid.five{grid-template-columns:repeat(5,minmax(0,1fr))}
     .head-path{margin:-4px 0 10px}
     h3 button{margin-left:auto}
-    /* 律法：三种语言的名称与条文、现行刑罚 */
+    /* 律法：五种语言的名称与条文(一行三种，西语、韩语排第二行)、现行刑罚 */
     .lawloc{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
     .lawloc .col{display:grid;gap:4px;align-content:start}
     .lawloc .col > span{font-size:12px;color:var(--muted)}
@@ -99,7 +99,7 @@
     .cof-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
     .cof-head .acts{margin-left:auto;display:flex;gap:4px}
     .cof-head label.kv{font-size:13px;gap:4px}
-    .tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:4px;align-items:center}
+    .tri{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:4px;align-items:center}
     .tri.stack{grid-template-columns:60px minmax(0,1fr)}
     .tri.stack button{grid-column:2;justify-self:start}
     .tri input{padding:4px 8px}
@@ -138,8 +138,8 @@
         <ol>
           <li>每个文件单独保存；改过还没保存的文件左边标 ●。Ctrl+S 保存当前文件。</li>
           <li>保存时只重写改动过的值或行：注释、空行、缩进、键的顺序、编辑器不认识的字段都原样保留。</li>
-          <li>称谓表、律法名称填简体会自动补上繁体；英文留空的，保存时用简体代替。</li>
-          <li>律法的名称、条文存在语言文件(Locales/cz、ch、en.json)，保存「帝国律法」时一起写。</li>
+          <li>称谓表、律法名称填简体会自动补上繁体；英文留空的，保存时用简体代替。西语、韩语不自动补。</li>
+          <li>律法的名称、条文存在语言文件(Locales/cz、ch、en、es、ko.json)，保存「帝国律法」时一起写。</li>
           <li>改完要重启游戏才生效。</li>
           <li>文武官阶称谓表(OfficialRanks.csv)在「军制与官阶」页。</li>
         </ol>
@@ -497,11 +497,11 @@
       { id: "performance", label: "官员考绩事件", icon: "iconHistory", path: "Scripts/Data/PerformanceData.json", kind: "json", empty: "{}\n", render: renderPerformance },
       { id: "companies", label: "公司与商号", icon: "iconMoney", path: "CompanyRules.json", kind: "json", empty: "{}\n", render: renderCompanies },
       { id: "modern", label: "近代国策与外交", icon: "iconWorldInfo", path: "ModernRules.json", kind: "json", empty: "{}\n", render: renderModern },
-      { id: "peerages", label: "爵位名称", icon: "iconTitleLayer", path: "Locales/PeeragesLevelNames.csv", kind: "csv", quoting: true, empty: "key,cz,en,ch\n", render: renderLocaleTable,
+      { id: "peerages", label: "爵位名称", icon: "iconTitleLayer", path: "Locales/PeeragesLevelNames.csv", kind: "csv", quoting: true, empty: "key,cz,en,ch,es,ko\n", render: renderLocaleTable,
         about: "人物爵位的显示名。键 = 文化_peerages_档位：0 最高(皇帝、天子)，6 为无爵；本文化没配的档位退回 default_peerages_档位。default_peerages_2(王)还用作封王的后缀。" },
-      { id: "honorary", label: "散官名称", icon: "iconKings", path: "Locales/HonoraryOfficial.csv", kind: "csv", quoting: true, empty: "key,cz,en,ch\n", render: renderLocaleTable,
+      { id: "honorary", label: "散官名称", icon: "iconKings", path: "Locales/HonoraryOfficial.csv", kind: "csv", quoting: true, empty: "key,cz,en,ch,es,ko\n", render: renderLocaleTable,
         about: "文散官、武散官的名号。键 = 文化_honoraryofficial_类别_档位：类别 Civil 文、Military 武、Both 文武兼；档位 0 最高、8 最低。" },
-      { id: "merit", label: "勋级名称", icon: "iconArmy", path: "Locales/MeritLevel.csv", kind: "csv", quoting: true, empty: "key,cz,en,ch\n", render: renderLocaleTable,
+      { id: "merit", label: "勋级名称", icon: "iconArmy", path: "Locales/MeritLevel.csv", kind: "csv", quoting: true, empty: "key,cz,en,ch,es,ko\n", render: renderLocaleTable,
         about: "勋官(勋级)的名号。键 = 文化_meritlevel_类别_档位：类别 Civil 文、Military 武、Both 文武兼；档位 0 最高(上柱国)、10 最低。" }
     ];
     const BY_ID = Object.fromEntries(FILES.map(f => [f.id, f]));
@@ -730,19 +730,38 @@
       return CsvDoc.serialize(st.csv);
     }
 
-    // 保存前的整理：称谓表英文留空的用简体代替；名册检查逗号
+    // 称谓表保存前整理改过、新加的行(没改的行原样保留)：英文留空用简体，西语留空用英文(表头有这一栏才写)；
+    // 行尾空着的西语、韩语格子去掉：缺的语言加载器不设(西语退回英文，韩语由补丁拿繁体顶上)，空格子却会读成空字。
+    // 加载器按逗号分列、一行比表头多就报错：格子不许带逗号，多出表头的空格子去掉
+    function finishLocaleRows(doc) {
+      const head = doc.lines[0]?.cells || [];
+      const czI = head.indexOf("cz"), enI = head.indexOf("en"), esI = head.indexOf("es"), koI = head.indexOf("ko");
+      const blank = s => !String(s ?? "").trim();
+      const out = { en: 0, es: 0 };
+      doc.lines.forEach((l, li) => {
+        if (!CsvDoc.isData(l, li) || !l.edited) return;
+        const who = l.cells[0] || `第 ${li + 1} 行`;
+        if (l.cells.some(c => /[,\r\n]/.test(String(c ?? "")))) throw new Error(`${who} 有格子带英文逗号或换行，游戏按逗号分列会错位，请先改掉`);
+        if (l.cells.length > head.length) {
+          if (l.cells.slice(head.length).some(c => !blank(c))) throw new Error(`${who} 比表头多出几格，游戏读这个文件会出错，请先在文件里删掉`);
+          l.cells.length = head.length;
+        }
+        if (czI >= 0 && enI >= 0 && blank(l.cells[enI]) && !blank(l.cells[czI])) { CsvDoc.setCell(l, enI, l.cells[czI]); out.en++; }
+        if (esI >= 0 && enI >= 0 && blank(l.cells[esI]) && !blank(l.cells[enI])) { CsvDoc.setCell(l, esI, l.cells[enI]); out.es++; }
+        const tail = [esI, koI].filter(i => i > 0);
+        while (l.cells.length > 1 && tail.includes(l.cells.length - 1) && blank(l.cells[l.cells.length - 1])) l.cells.pop();
+      });
+      return out;
+    }
+
+    // 保存前的整理：称谓表见 finishLocaleRows；名册检查逗号
     function beforeSave(f, st) {
       const notes = [];
       if (f.kind !== "csv") return notes;
-      const head = st.csv.lines[0]?.cells || [];
       if (f.render === renderLocaleTable) {
-        const czI = head.indexOf("cz"), enI = head.indexOf("en");
-        let n = 0;
-        if (czI >= 0 && enI >= 0) st.csv.lines.forEach((l, li) => {
-          if (!CsvDoc.isData(l, li) || !l.edited) return;
-          if (!(l.cells[enI] || "").trim() && (l.cells[czI] || "").trim()) { CsvDoc.setCell(l, enI, l.cells[czI]); n++; }
-        });
-        if (n) notes.push(`英文留空的 ${n} 条已用简体代替`);
+        const n = finishLocaleRows(st.csv);
+        if (n.en) notes.push(`英文留空的 ${n.en} 条已用简体代替`);
+        if (n.es) notes.push(`西语留空的 ${n.es} 条已用英文代替`);
       } else {
         const bad = st.csv.lines.some((l, li) => li > 0 && l.edited && l.cells.some(c => /[,\r\n]/.test(c)));
         if (bad) throw new Error("名册里有格子带英文逗号或换行，游戏按逗号分列会错位，请先改掉");
@@ -1319,9 +1338,12 @@
     }
 
     // ================= 4. 帝国律法 =================
-    // 罪名、条文在游戏里取自语言文件(law_name_罪名、law_desc_罪名，cz 简体、ch 繁体、en 英文)；
+    // 罪名、条文在游戏里取自语言文件(law_name_罪名、law_desc_罪名，cz 简体、ch 繁体、en 英文、es 西语、ko 韩语)；
     // 律法表里的 Name、Description 只在语言文件缺键时顶用(EmpireLawSystem.GetLawName / GetLawDescription)
-    const LANGS = [["cz", "简体中文"], ["ch", "繁体中文"], ["en", "English"]];
+    const LANGS = [["cz", "简体中文"], ["ch", "繁体中文"], ["en", "English"], ["es", "Español"], ["ko", "한국어"]];
+    // 西语、韩语是照英文、简体翻的：不自动补，留空(传 "")就从语言文件里删掉这一条，游戏里退回英文
+    const LANGS_TR = ["es", "ko"];
+    const locBlank = () => Object.fromEntries(LANGS.map(([l]) => [l, ""]));
     function lawsList(data) {
       if (Array.isArray(data)) return data;
       if (isObj(data) && Array.isArray(data.Laws)) return data.Laws;
@@ -1350,14 +1372,14 @@
       try {
         const r = await api.readLocales(keys);
         for (const k of keys) {
-          const v = { cz: String(r?.[k]?.cz ?? ""), ch: String(r?.[k]?.ch ?? ""), en: String(r?.[k]?.en ?? "") };
+          const v = Object.fromEntries(LANGS.map(([l]) => [l, String(r?.[k]?.[l] ?? "")]));
           st.locOrig[k] = v;
           st.locCur[k] = { ...v };
         }
       } catch (e) { st.locError = e?.message || String(e); }
     }
     function locEntry(st, k) {
-      if (!st.locCur[k]) { st.locCur[k] = { cz: "", ch: "", en: "" }; st.locOrig[k] = { cz: "", ch: "", en: "" }; }
+      if (!st.locCur[k]) { st.locCur[k] = locBlank(); st.locOrig[k] = locBlank(); }
       return st.locCur[k];
     }
     const locEdited = (st, k) => !!st.locCur?.[k] && LANGS.some(([l]) => (st.locCur[k][l] ?? "") !== (st.locOrig[k]?.[l] ?? ""));
@@ -1386,8 +1408,8 @@
       return filled;
     }
 
-    // 保存「帝国律法」前：改过的名称、条文补齐(繁体留空按简体转换，英文留空用简体)，律法表里对应的 Name / Description 跟着改成简体。
-    // 返回要写进语言文件的 { 键: { 语言: 值 } }(只含真改了的语言)
+    // 保存「帝国律法」前：改过的名称、条文补齐(繁体留空按简体转换，英文留空用简体；西语、韩语不补)，律法表里对应的 Name / Description 跟着改成简体。
+    // 返回要写进语言文件的 { 键: { 语言: 值 } }(只含真改了的语言；西语、韩语清空了的传 "")
     function prepareLawLocales(st, notes) {
       const entries = {};
       if (!st.locCur) return entries;
@@ -1401,7 +1423,7 @@
           if (!v.en.trim()) { v.en = v.cz; enN++; }
         }
         const e = {};
-        for (const [l] of LANGS) if ((v[l] ?? "") !== (st.locOrig[k]?.[l] ?? "")) e[l] = v[l];
+        for (const [l] of LANGS) if ((v[l] ?? "") !== (st.locOrig[k]?.[l] ?? "")) e[l] = v[l] ?? "";
         if (Object.keys(e).length) entries[k] = e;
       }
       for (const law of lawsList(st.data) || []) {
@@ -1420,12 +1442,14 @@
     }
 
     const escRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    // 写语言文件：先照 writeLocales 的办法核对三份文件(标准 JSON、要改的键各只出现一次，免得改了一处游戏读的却是另一处)，写完再读回来核对
+    // 写语言文件：先照 writeLocales 的办法核对简繁英三份文件、这次要写的西语韩语文件(标准 JSON、要改的键各只出现一次，免得改了一处游戏读的却是另一处；
+    // 西语、韩语整份读出再写回，读不进会写成只剩新条目)，写完再读回来核对(传 "" 的西语、韩语读回应是空的)
     async function writeLocalesChecked(entries) {
       const keys = Object.keys(entries);
       if (!keys.length) return;
       if (typeof api.writeLocales !== "function") throw new Error("这个版本的编辑器不能写语言文件");
       for (const [lang] of LANGS) {
+        if (LANGS_TR.includes(lang) && !keys.some(k => entries[k][lang] !== undefined)) continue;
         const r = await api.readText(`Locales/${lang}.json`);
         if (!r || !r.exists) throw new Error(`找不到 Locales/${lang}.json，没有写语言文件`);
         const text = String(r.text ?? "").replace(/^﻿/, "");
@@ -1518,7 +1542,7 @@
       const missing = S.lawTypes.map(t => t.name).filter(t => !have.has(t));
       panel.innerHTML = fileHead(f, st) +
         `<p class="hint">每条律法对应代码里的一个罪名(LawType)：犯了这个罪按「刑罚」论处，再按本国所处的科技时代、政体改判，按一国宽严加减一等(见「律法时代与宽严」页)。` +
-        `判决、卷宗、史书里显示的罪名和条文取自语言文件(键 law_name_罪名、law_desc_罪名，简体、繁体、英文各一份)；律法表里的 Name、Description 只在语言文件缺这个键时顶用，改了名称、条文保存时跟着改成简体。</p>` +
+        `判决、卷宗、史书里显示的罪名和条文取自语言文件(键 law_name_罪名、law_desc_罪名，五种语言各一份，西语、韩语留空时用英文)；律法表里的 Name、Description 只在语言文件缺这个键时顶用，改了名称、条文保存时跟着改成简体。</p>` +
         (S.lawLoaded === false ? `<p class="hint warn">注意：当前代码里没有调用 EmpireLawSystem.init()，游戏不会读律法文件，这里的改动暂时不生效。</p>` : "") +
         (st.locError ? `<p class="hint warn">读不到语言文件(${esc(st.locError)})：这里只能改律法表里的后备名称，游戏里一般看不到。</p>` : "") +
         (missing.length ? `<p class="hint">代码里这些罪名还没有律法，不会定罪：${esc(missing.join("、"))}</p>` : "") +
@@ -1580,7 +1604,7 @@
           if (!t) return `<p class="hint warn">罪名不对，没法对应语言文件里的名称和条文。</p>`;
           const nk = lawKey("name", t), dk = lawKey("desc", t);
           const nv = locEntry(st, nk), dv = locEntry(st, dk);
-          const ph = (l, kind) => l === "cz" ? (kind === "name" ? (law.Name || `${t}罪`) : (law.Description || "条文")) : l === "ch" ? "留空按简体自动转换" : "留空保存时用简体代替";
+          const ph = (l, kind) => l === "cz" ? (kind === "name" ? (law.Name || `${t}罪`) : (law.Description || "条文")) : l === "ch" ? "留空按简体自动转换" : l === "en" ? "留空保存时用简体代替" : "留空时游戏用英文";
           return `<div class="field"><span>${lab("罪名与条文(游戏里显示的)", `${nk}、${dk}`)}</span><div class="grid lawloc">` +
             LANGS.map(([l, label]) => `<div class="col"><span>${label}</span>` +
               `<input data-loc="${esc(nk)}" data-lang="${l}" value="${esc(nv[l])}" placeholder="${esc(ph(l, "name"))}">` +
@@ -2539,7 +2563,8 @@
       const header = doc.lines[0]?.cells || ["key", "cz", "en", "ch"];
       const ncol = header.length;
       const czI = header.indexOf("cz"), enI = header.indexOf("en"), chI = header.indexOf("ch");
-      const COL = { key: ["键", "游戏代码按它取名字"], cz: ["简体中文", ""], en: ["English", "留空保存时用简体代替"], ch: ["繁体中文", "留空或没手改过时，按简体自动转换"] };
+      const COL = { key: ["键", "游戏代码按它取名字"], cz: ["简体中文", ""], en: ["English", "留空保存时用简体代替"], ch: ["繁体中文", "留空或没手改过时，按简体自动转换"],
+        es: ["Español", "留空保存时用英文"], ko: ["한국어", "留空时游戏用繁体"] };
       // 按空行分组
       const groups = [];
       let cur = null;
@@ -2552,13 +2577,13 @@
       const keyCount = {};
       for (const g of groups) for (const li of g.lines) { const k = (doc.lines[li].cells[0] || "").trim(); if (k) keyCount[k] = (keyCount[k] || 0) + 1; }
       const dups = Object.keys(keyCount).filter(k => keyCount[k] > 1);
-      panel.innerHTML = fileHead(f, st) + `<p class="hint">${esc(f.about || "")}三种语言在同一行；空行只是分组，游戏不管。</p>` +
+      panel.innerHTML = fileHead(f, st) + `<p class="hint">${esc(f.about || "")}各种语言在同一行，西语、韩语留空时用英文、繁体；空行只是分组，游戏不管。</p>` +
         (dups.length ? `<p class="hint warn">重复的键：${esc(dups.join("、"))}(游戏只用其中一个)</p>` : "") +
         (zhOK() ? "" : `<p class="hint warn">没有载入简繁转换(zh-convert.js)，繁体不会自动补。</p>`) +
         `<div class="toolbar" style="margin-bottom:8px"><input id="locQ" placeholder="搜索键或名称…" style="max-width:220px" value="${esc(ui.q)}">` +
         (chI >= 0 && czI >= 0 ? `<button class="small" id="locTrad" ${zhOK() ? "" : "disabled"} title="只补繁体为空的格子">补全繁体</button>` : "") +
         `<button class="small" id="locGroup">${ico("iconShovelPlus", "sm")}新建一组</button></div>` +
-        `<div class="table-wrap free"><table class="sheet"><colgroup>${header.map((h, i) => `<col style="width:${i === 0 ? "30%" : "auto"}">`).join("")}<col style="width:96px"></colgroup>` +
+        `<div class="table-wrap free"><table class="sheet"><colgroup>${header.map((h, i) => `<col style="width:${i === 0 ? (header.length > 4 ? "22%" : "30%") : "auto"}">`).join("")}<col style="width:96px"></colgroup>` +
         `<thead><tr>${header.map(h => `<th title="${esc(COL[h]?.[1] || "")}">${esc(COL[h]?.[0] || h)}<span class="fname">${esc(h)}</span></th>`).join("")}<th></th></tr></thead><tbody></tbody></table></div>`;
       const tbody = panel.querySelector("tbody");
       const draw = () => {
@@ -2692,7 +2717,8 @@
     // ================= 7. 公司与商号(CompanyRules.json) =================
     // 游戏读法见 Scripts/GeneralSystems/Companies/CompanyRules.cs：Newtonsoft 整份读——缺的键按代码默认，不认识的键忽略；
     // 值的类型不对(整数写成小数、该是列表的写成别的)整份读不进、按默认(日志记 [公司])。forms / families / names / tables 写了就整项替换代码默认。
-    // 显示的名字都是"简体|English|繁體"三段(同剧本地名，WorldMapData.PickParts)：只写一段三种语言都用它，English、繁體 空着用简体。
+    // 显示的名字都是"简体|English|繁體|西语|韩语"至多五段(同剧本地名，WorldMapData.PickParts)：只写一段各语言都用它，English、繁體 空着用简体，
+    // 西语空着用 English、韩语空着用繁體(再转韩文读音)；只写了三段的照旧三段。
     const CO_KNOWN = ["_about", "forms", "families", "default_family", "names", "tables", "company", "guild", "charter", "stock", "conglomerate", "capital"];
     // 厂区种类(公司的行业)；charter 是特许公司(CompanyRules.CharterSector)
     const CO_SECTORS = ["kiln", "mint", "paper_mill", "print_shop", "iron_foundry", "wooden_shipyard", "gunpowder_mill", "steel_mill", "light_factory",
@@ -2891,12 +2917,22 @@
       await coLoadLoc(["tech_era_primitive", ...CO_SECTORS.flatMap(x => [`company_sector_${x}`, `factory_type_${x}`]), ...S.co.techs.map(x => `tech_${x}`), ...coTableLocKeys(fams)]);
     }
 
-    // ---------- 三段字 ----------
+    // ---------- 分段字(简体|English|繁體|西语|韩语) ----------
+    const CO_PARTS = [["简体", "简体"], ["English", "English(空着用简体)"], ["繁體", "繁體(空着用简体)"], ["Español", "Español(空着用英文)"], ["한국어", "한국어(空着用繁體)"]];
     const coStr = v => typeof v === "string" ? v : "";
-    const coSplit = v => { const p = String(v ?? "").split("|"); return [p[0] ?? "", p[1] ?? "", p[2] ?? ""]; };
-    const coPack = ([a, b, c]) => !b && !c ? a : `${a}|${b}|${c}`;
-    // 同 WorldMapData.PickParts：缺的段、空的段都用简体
-    const coPick = (raw, lang) => { const p = String(raw ?? "").split("|"), a = p[0] ?? ""; return (lang === "en" ? p[1] : lang === "ch" ? p[2] : a) || a; };
+    const coSplit = v => { const p = String(v ?? "").split("|"); return CO_PARTS.map((_, i) => p[i] ?? ""); };
+    // 行尾空着的段去掉：后面几段都空只写简体；写了别的段至少写三段(同原来的三段)，西语、韩语空着不写，不写成 a|b|c||
+    const coPack = parts => {
+      const p = CO_PARTS.map((_, i) => String(parts[i] ?? ""));
+      let n = p.length;
+      while (n > 1 && p[n - 1] === "") n--;
+      return n === 1 ? p[0] : p.slice(0, Math.max(n, 3)).join("|");
+    };
+    // 同 WorldMapData.PickParts：English、繁體 缺的、空的用简体；西语缺了用 English，韩语缺了用繁體
+    const coPick = (raw, lang) => {
+      const p = String(raw ?? "").split("|"), a = p[0] ?? "", en = p[1] || a, ch = p[2] || a;
+      return lang === "en" ? en : lang === "ch" ? ch : lang === "es" ? p[3] || en : lang === "ko" ? p[4] || ch : a;
+    };
     // 同 CompanyNaming.Fill(按顺序替换 head、trade、shop、city1、city)；改组记事另替换 {realm}
     function coFill(fmt, lang, v, realm = false) {
       const city = v.city ?? "";
@@ -2927,8 +2963,9 @@
     }
     function coCountHtml(raw) {
       const n = coSplit(raw).map(p => p.split(",").map(x => x.trim()).filter(Boolean).length);
-      if (!n[0] && !n[1] && !n[2]) return `<span>空着：游戏改用语言文件里的同名字表</span>`;
-      const txt = [["简体", n[0]], ["English", n[1]], ["繁體", n[2]]].map(([l, c], i) => `${l} ${i && !c ? "空着用简体" : `${c} 个`}`).join(" · ");
+      if (n.every(c => !c)) return `<span>空着：游戏改用语言文件里的同名字表</span>`;
+      const fb = ["", "空着用简体", "空着用简体", "空着用英文", "空着用繁體"];
+      const txt = CO_PARTS.map(([l], i) => `${l} ${i && !n[i] ? fb[i] : `${n[i]} 个`}`).join(" · ");
       return `<span>${txt}</span>` + (n.slice(1).some(c => c && c !== n[0]) ? `<div class="hint">各语言个数不一样：同一个公司起名时按界面语言取词，换了语言取到的不一定对得上</div>` : "");
     }
     function coPreview(spec, raw) {
@@ -2944,19 +2981,18 @@
       if (spec.count) html += coCountHtml(raw);
       return html + coPhWarn(spec, raw);
     }
-    // 三段字输入框。spec：{ get: () => 所在对象(可能没有), ensure: () => 所在对象(没有就建), key, kind, pv, fallback, clip, count }
+    // 分段字输入框(五种语言)。spec：{ get: () => 所在对象(可能没有), ensure: () => 所在对象(没有就建), key, kind, pv, fallback, clip, count }
     function coTri(reg, spec, { stack = false } = {}) {
       const id = reg.push(spec) - 1;
       const c = spec.get();
       const raw = c && has(c, spec.key) ? c[spec.key] : undefined;
       const str = typeof raw === "string" ? raw : "";
       const parts = coSplit(str);
-      const ph = ["简体", "English(空着用简体)", "繁體(空着用简体)"];
       return `<div class="tri ${stack ? "stack" : ""}" data-tri="${id}">` +
-        parts.map((p, i) => (stack ? `<span class="hint">${["简体", "English", "繁體"][i]}</span>` : "") + `<input data-part="${i}" value="${esc(p)}" placeholder="${esc(ph[i])}">`).join("") +
+        parts.map((p, i) => (stack ? `<span class="hint">${CO_PARTS[i][0]}</span>` : "") + `<input data-part="${i}" value="${esc(p)}" placeholder="${esc(CO_PARTS[i][1])}">`).join("") +
         `<button type="button" class="small" data-trad title="按简体重新转出繁体" ${zhOK() ? "" : "disabled"}>繁</button></div>` +
         (raw !== undefined && raw !== null && typeof raw !== "string" ? `<div class="hint warn">文件里的值 ${esc(JSON.stringify(raw))} 不是文字；在这里改了会换成文字</div>` : "") +
-        (str.split("|").length > 3 ? `<div class="hint warn">多于三段，第四段起游戏不用；在这里改了会去掉</div>` : "") +
+        (str.split("|").length > CO_PARTS.length ? `<div class="hint warn">多于五段，第六段起游戏不用；在这里改了会去掉</div>` : "") +
         `<div class="pv" data-pv="${id}">${coPreview(spec, str)}</div>`;
     }
     function coTriRow(reg, label, fname, spec, hint = "", extra = "", triOpts = {}) {
@@ -3168,7 +3204,7 @@
         `<p class="hint">公司、商号的规则：企业形态按本国科技时代逐档改组(古代商号 → 工业时代的公司与局 → 电气时代公司法下的有限公司 → 现代集团)，每档能不能上市、结行会、得皇商特许、国库入股；` +
         `各文化按分系起名(字号取法、全名与简称、官办名号、店名)，字号从字表里取字；另有公司竞争与外资、行会与皇商、特许公司、股市、财阀各段数值。` +
         `文件里缺的项按代码默认，读不进整份按默认(游戏日志记 [公司])。改完重启游戏生效。</p>` +
-        `<p class="hint">名字都是「简体|English|繁體」三段：English、繁體 空着用简体(简体改了繁体跟着自动转，按「繁」重新转)。` +
+        `<p class="hint">名字按「简体|English|繁體|Español|한국어」分段：English、繁體 空着用简体，西语、韩语空着用英文、繁体(简体改了繁体跟着自动转，按「繁」重新转)。` +
         `占位：{head} 字号、{trade} 行业、{shop} 店名、{city} 城名、{city1} 城名头一个字、{realm} 国名(只在改组记事里)。</p>` +
         (typeof d._about === "string" ? `<details class="help"><summary>文件自带说明(_about，保存时原样保留)</summary><p class="hint">${esc(d._about)}</p></details>` : "") +
         (S.co.fromCode ? "" : `<p class="hint warn">没读出 CompanyRules.cs 里的默认值，「数值」页的代码默认是编辑器自带的一份，可能已经过时。</p>`) +
@@ -3354,7 +3390,7 @@
       const fams = coFamilyIds(d);
       const sugg = uniq([...Object.keys(use), ...fams.flatMap(x => [`hao_${x}`, `prefixes_${x}`, `yago_${x}`]), "prefixes_crown"]).filter(k => !has(t, k));
       const used = Object.keys(use).filter(k => !(typeof t[k] === "string" && t[k].trim()));
-      return `<p class="hint">起字号用的字表，三段各是一串用英文逗号隔开的字词。游戏按名字找：文件里有(不是空的)用文件，否则用语言文件里的 company_名字。` +
+      return `<p class="hint">起字号用的字表，每段各是一串用英文逗号隔开的字词。游戏按名字找：文件里有(不是空的)用文件，否则用语言文件里的 company_名字。` +
         `字号取法「两个吉字」用 hao_分系(本系没有用 hao_huaxia)，「通用名头」用 prefixes_分系，「屋号吉字」用 yago_分系；prefixes_crown 里的名头只许君主国用。</p>` +
         (isObj(d.tables) ? "" : `<p class="hint">文件里没写 tables，游戏用代码默认(只有 yago_japan)；在这里加一张就整项替换代码默认。</p>`) +
         Object.keys(t).map(k => coTriRow(reg, coTableLabel(k) || k, k, { get: () => d.tables, ensure: () => d.tables, key: k, kind: "table", count: true },
@@ -3415,7 +3451,7 @@
       const done = (redraw = false) => { markDirty(ID); if (redraw) coRerender(); else coRefreshProbs(root, d); };
       const autoOf = c => { let a = st.auto.get(c); if (!a) st.auto.set(c, a = {}); return a; };
       const uniqueFormId = base => { const ids = new Set((d.forms || []).map(x => isObj(x) ? String(x.id ?? "") : "")); let k = base, n = 2; while (ids.has(k)) k = `${base}_${n++}`; return k; };
-      // 三段字：写回(改了才写)、简繁自动补
+      // 分段字：写回(改了才写)、简繁自动补(西语、韩语不补)
       const triWrite = (box, parts) => {
         const spec = reg[+box.dataset.tri];
         const packed = coPack(parts);
@@ -3426,7 +3462,7 @@
       };
       const triInput = (box, el) => {
         const spec = reg[+box.dataset.tri];
-        if (el.value.includes("|")) { el.value = el.value.replace(/\|/g, "｜"); toast("三段字用 | 分段，格子里的 | 已换成全角 ｜"); }
+        if (el.value.includes("|")) { el.value = el.value.replace(/\|/g, "｜"); toast("名字用 | 分段，格子里的 | 已换成全角 ｜"); }
         const inputs = [...box.querySelectorAll("input[data-part]")];
         const parts = inputs.map(i => i.value);
         const c = spec.get();
@@ -3597,7 +3633,9 @@
             }
             await coLoadLoc([`company_${k}`]);
             const loc = S.loc[`company_${k}`] || {};
-            d.tables[k] = coPack([loc.cz || "", loc.en && loc.en !== loc.cz ? loc.en : "", loc.ch && loc.ch !== loc.cz ? loc.ch : ""]);
+            // 语言文件里有西语、韩语的一并抄(西语和英文一样的空着)
+            d.tables[k] = coPack([loc.cz || "", loc.en && loc.en !== loc.cz ? loc.en : "", loc.ch && loc.ch !== loc.cz ? loc.ch : "",
+              loc.es && loc.es !== (loc.en || loc.cz) ? loc.es : "", loc.ko || ""]);
             toast(loc.cz ? `已加字表 ${k}，先抄了语言文件 company_${k} 里的` : `已加字表 ${k}(语言文件里没有同名的，请填上)`);
             return done(true);
           }

@@ -184,47 +184,65 @@
     "{R}_empire": {
       "cz": "同盟",
       "en": "League",
-      "ch": "同盟"
+      "ch": "同盟",
+      "es": "Liga",
+      "ko": "연맹"
     },
     "{R}_centre": {
       "cz": "盟主城邦",
       "en": "Leading City",
-      "ch": "盟主城邦"
+      "ch": "盟主城邦",
+      "es": "Ciudad Líder",
+      "ko": "맹주 도시국가"
     },
     "{R}_city_state": {
       "cz": "城邦",
       "en": "City-State",
-      "ch": "城邦"
+      "ch": "城邦",
+      "es": "Ciudad-Estado",
+      "ko": "도시국가"
     },
     "{R}_city": {
       "cz": "城",
       "en": "Town",
-      "ch": "城"
+      "ch": "城",
+      "es": "Villa",
+      "ko": "성"
     },
     "{R}_officiallevel_0": {
       "cz": "首席执政官",
       "en": "Archon Eponymos",
-      "ch": "首席執政官"
+      "ch": "首席執政官",
+      "es": "Arconte Epónimo",
+      "ko": "수석 집정관"
     },
     "{R}_officiallevel_1": {
       "cz": "执政官",
       "en": "Archon",
-      "ch": "執政官"
+      "ch": "執政官",
+      "es": "Arconte",
+      "ko": "집정관"
     },
     "{R}_officiallevel_2": {
       "cz": "监察官",
       "en": "Censor",
-      "ch": "監察官"
+      "ch": "監察官",
+      "es": "Censor",
+      "ko": "감찰관"
     },
     "{R}_officiallevel_3": {
       "cz": "城邦执政",
       "en": "City Magistrate",
-      "ch": "城邦執政"
+      "ch": "城邦執政",
+      "es": "Magistrado de Ciudad",
+      "ko": "도시국가 집정"
     },
     "{R}_officiallevel_4": {
       "cz": "市政官",
       "en": "Aedile",
-      "ch": "市政官"
+      "ch": "市政官",
+      "es": "Edil",
+      "ko": "시정관"
     }
   }
 }

@@ -2,6 +2,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const syncFs = require("node:fs");
+const crypto = require("node:crypto");
 
 // ---------- 文化 / 通用文件 ----------
 
@@ -173,9 +174,29 @@ async function createCulture(modRoot, { name, copyFrom, copyCsv, csvFiles, ruleT
 }
 
 // ---------- 本地化 ----------
-// Locales/{cz,en,ch}.json 是扁平的 "key": "value"，按行改，保持原来的排版
+// Locales/{cz,en,ch,es,ko}.json 是扁平的 "key": "value"。简繁英三份按行改，保持原来的排版；
+// 西语、韩语两份是 Tools/LocaleSync/locale_sync.py 照原文顺序生成的，整份读出再按同样格式(两格缩进)写回
 
-const LOCALE_LANGS = ["cz", "en", "ch"];
+const LOCALE_LANGS = ["cz", "en", "ch", "es", "ko"];
+// 西语照英文、韩语照简体翻：写进新译文时把原文摘要记进 Tools/LocaleSync/<语言>.source.json(同 locale_sync.py stamp)；
+// 译文没改、原文改了的不记，locale_sync check 照样报"原文改过"。译文写空字符串 = 删掉这条，游戏里退回英文
+const TRANSLATED_LANGS = { es: "en", ko: "cz" };
+
+function localeDigest(text) {
+  return crypto.createHash("sha1").update(String(text), "utf8").digest("hex").slice(0, 12);
+}
+
+async function readJsonFile(file) {
+  try { return parseJsonLoose(await fs.readFile(file, "utf8")); } catch { return null; }
+}
+
+// 照 locale_sync.py 的 save：两格缩进、不转义非 ASCII、结尾换行；原文件是 CRLF 的照旧用 CRLF
+async function writeJsonFile(file, data) {
+  let nl = "\n";
+  try { if ((await fs.readFile(file, "utf8")).includes("\r\n")) nl = "\r\n"; } catch { /* 新文件 */ }
+  const text = JSON.stringify(data, null, 2) + "\n";
+  await fs.writeFile(file, nl === "\n" ? text : text.replace(/\n/g, "\r\n"), "utf8");
+}
 
 async function readLocales(modRoot, keys) {
   const result = {};
@@ -191,9 +212,11 @@ async function readLocales(modRoot, keys) {
   return result;
 }
 
-// entries: { key: { cz, en, ch } }；值为 undefined 的语言不动
+// entries: { key: { cz, en, ch, es, ko } }；值为 undefined 的语言不动
 async function writeLocales(modRoot, entries) {
+  await writeTranslatedLocales(modRoot, entries);
   for (const lang of LOCALE_LANGS) {
+    if (TRANSLATED_LANGS[lang]) continue;
     const file = path.join(modRoot, "Locales", `${lang}.json`);
     let text = (await fs.readFile(file, "utf8")).replace(/^﻿/, "");
     const nl = text.includes("\r\n") ? "\r\n" : "\n";
@@ -219,8 +242,38 @@ async function writeLocales(modRoot, entries) {
   return { ok: true };
 }
 
+// 西语、韩语：先按这次写入后的原文(没传的取文件里现有的)算摘要，再改译文和原文记录
+async function writeTranslatedLocales(modRoot, entries) {
+  for (const [lang, sourceLang] of Object.entries(TRANSLATED_LANGS)) {
+    const keys = Object.keys(entries).filter(key => typeof entries[key]?.[lang] === "string");
+    if (!keys.length) continue;
+    const file = path.join(modRoot, "Locales", `${lang}.json`);
+    const sourceFile = path.join(modRoot, "Tools", "LocaleSync", `${lang}.source.json`);
+    const data = (await readJsonFile(file)) || {};
+    const original = (await readJsonFile(path.join(modRoot, "Locales", `${sourceLang}.json`))) || {};
+    const stamps = await readJsonFile(sourceFile);
+    let stamped = false, changed = false;
+    for (const key of keys) {
+      const value = entries[key][lang];
+      const given = entries[key]?.[sourceLang];
+      const sourceText = typeof given === "string" ? given : typeof original[key] === "string" ? original[key] : "";
+      if (!value) {
+        if (key in data) { delete data[key]; changed = true; }
+        if (stamps && key in stamps) { delete stamps[key]; stamped = true; }
+        continue;
+      }
+      if (data[key] === value) continue;
+      data[key] = value;
+      changed = true;
+      if (stamps) { stamps[key] = localeDigest(sourceText); stamped = true; }
+    }
+    if (changed) await writeJsonFile(file, data);
+    if (stamped) await writeJsonFile(sourceFile, stamps);
+  }
+}
+
 
 module.exports = {
   culturesRoot, inModRoot, parseJsonLoose, stripJsonCommentsSafe, listCultures,
-  setRegimeInRuleText, createCulture, readLocales, writeLocales
+  setRegimeInRuleText, createCulture, readLocales, writeLocales, localeDigest
 };

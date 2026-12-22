@@ -147,42 +147,58 @@
     "{R}_empire": {
       "cz": "部落联盟",
       "en": "Tribal Confederation",
-      "ch": "部落聯盟"
+      "ch": "部落聯盟",
+      "es": "Confederación Tribal",
+      "ko": "부족연맹"
     },
     "{R}_centre": {
       "cz": "盟主部",
       "en": "Leading Tribe",
-      "ch": "盟主部"
+      "ch": "盟主部",
+      "es": "Tribu Líder",
+      "ko": "맹주부"
     },
     "{R}_tribe": {
       "cz": "部",
       "en": "Tribe",
-      "ch": "部"
+      "ch": "部",
+      "es": "Tribu",
+      "ko": "부"
     },
     "{R}_city": {
       "cz": "寨",
       "en": "Camp",
-      "ch": "寨"
+      "ch": "寨",
+      "es": "Campamento",
+      "ko": "채"
     },
     "{R}_officiallevel_0": {
       "cz": "共主",
       "en": "High Chief",
-      "ch": "共主"
+      "ch": "共主",
+      "es": "Gran Jefe",
+      "ko": "맹주"
     },
     "{R}_officiallevel_1": {
       "cz": "大巫",
       "en": "Shaman",
-      "ch": "大巫"
+      "ch": "大巫",
+      "es": "Chamán",
+      "ko": "대무"
     },
     "{R}_officiallevel_2": {
       "cz": "酋长",
       "en": "Chieftain",
-      "ch": "酋長"
+      "ch": "酋長",
+      "es": "Cacique",
+      "ko": "추장"
     },
     "{R}_officiallevel_3": {
       "cz": "头人",
       "en": "Headman",
-      "ch": "頭人"
+      "ch": "頭人",
+      "es": "Cabecilla",
+      "ko": "두령"
     }
   }
 }

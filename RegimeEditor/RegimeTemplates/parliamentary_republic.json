@@ -231,77 +231,107 @@
     "{R}_empire": {
       "cz": "共和国",
       "en": "Republic",
-      "ch": "共和國"
+      "ch": "共和國",
+      "es": "República",
+      "ko": "공화국"
     },
     "{R}_centre": {
       "cz": "首都特区",
       "en": "Capital District",
-      "ch": "首都特區"
+      "ch": "首都特區",
+      "es": "Distrito Capital",
+      "ko": "수도특별구"
     },
     "{R}_province": {
       "cz": "省",
       "en": "Province",
-      "ch": "省"
+      "ch": "省",
+      "es": "Provincia",
+      "ko": "성"
     },
     "{R}_city": {
       "cz": "市",
       "en": "City",
-      "ch": "市"
+      "ch": "市",
+      "es": "Ciudad",
+      "ko": "시"
     },
     "{R}_officiallevel_0": {
       "cz": "总统",
       "en": "President",
-      "ch": "總統"
+      "ch": "總統",
+      "es": "Presidente",
+      "ko": "대통령"
     },
     "{R}_officiallevel_1": {
       "cz": "总理",
       "en": "Prime Minister",
-      "ch": "總理"
+      "ch": "總理",
+      "es": "Primer Ministro",
+      "ko": "총리"
     },
     "{R}_officiallevel_2": {
       "cz": "议长",
       "en": "Speaker",
-      "ch": "議長"
+      "ch": "議長",
+      "es": "Presidente de la Cámara",
+      "ko": "의장"
     },
     "{R}_officiallevel_3": {
       "cz": "部长",
       "en": "Minister",
-      "ch": "部長"
+      "ch": "部長",
+      "es": "Ministro",
+      "ko": "장관"
     },
     "{R}_officiallevel_4": {
       "cz": "省长",
       "en": "Governor",
-      "ch": "省長"
+      "ch": "省長",
+      "es": "Gobernador",
+      "ko": "총독"
     },
     "{R}_officiallevel_5": {
       "cz": "市长",
       "en": "Mayor",
-      "ch": "市長"
+      "ch": "市長",
+      "es": "Alcalde",
+      "ko": "시장"
     },
     "{R}_finance_full": {
       "cz": "财政部",
       "en": "Ministry of Finance",
-      "ch": "財政部"
+      "ch": "財政部",
+      "es": "Ministerio de Hacienda",
+      "ko": "재정부"
     },
     "{R}_defence_full": {
       "cz": "国防部",
       "en": "Ministry of Defence",
-      "ch": "國防部"
+      "ch": "國防部",
+      "es": "Ministerio de Defensa",
+      "ko": "국방부"
     },
     "{R}_interior_full": {
       "cz": "内政部",
       "en": "Ministry of the Interior",
-      "ch": "內政部"
+      "ch": "內政部",
+      "es": "Ministerio del Interior",
+      "ko": "내무부"
     },
     "{R}_justice_full": {
       "cz": "司法部",
       "en": "Ministry of Justice",
-      "ch": "司法部"
+      "ch": "司法部",
+      "es": "Ministerio de Justicia",
+      "ko": "법무부"
     },
     "{R}_education_full": {
       "cz": "教育部",
       "en": "Ministry of Education",
-      "ch": "教育部"
+      "ch": "教育部",
+      "es": "Ministerio de Educación",
+      "ko": "교육부"
     }
   }
 }

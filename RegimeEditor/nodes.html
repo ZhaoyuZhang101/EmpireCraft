@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="pixel-theme.css" />
   <style>
     .fgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+    .grid.five{grid-template-columns:repeat(5,minmax(0,1fr))}
     .fhead{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
     .fkey{font-size:11px;opacity:.6;font-family:Consolas,monospace}
     .fhint{font-size:11px;color:var(--muted);line-height:1.5;margin-top:2px}
@@ -120,6 +121,15 @@
     const ADV = () => ({ adv: true });
     const optsOf = o => (typeof o === "function" ? o() : o || []).map(x => Array.isArray(x) ? x : [x, x]);
     const clamp01 = x => Math.max(0, Math.min(1, x));
+
+    // ---------- 五种语言 ----------
+    // Locales/{cz,en,ch,es,ko}.json：西语照英文、韩语照简体翻，没有的游戏里退回英文。简繁自动互转只管 cz/ch，不拿英文、简体去填西语、韩语
+    const LOC_LANGS = ["cz", "en", "ch", "es", "ko"], TRANSLATED = ["es", "ko"];
+    const LANG_TAG = { es: "Español", ko: "한국어" };
+    const langTag = l => LANG_TAG[l] || l;
+    const LOC_HOLD = { es: "留空用英文", ko: "留空用英文" }, LM_HOLD = { es: "留空用英文", ko: "留空用繁体" };
+    const holdAttr = (l, hold = LOC_HOLD) => hold[l] ? ` placeholder="${esc(hold[l])}"` : "";
+    const COPY_MARK = { cz: "(副本)", ch: "(副本)", en: " (copy)", es: " (copia)", ko: " (사본)" };
 
     // ---------- 枚举：直接读 C# 源码，读不到用内置清单 ----------
     async function readCs(file) {
@@ -536,8 +546,8 @@
       L.biomes = uniq((comm?.goods || []).flatMap(g => [...Object.keys(g.biomes || {}), ...Object.keys(g.prospect || {})])).sort();
       L.resources = uniq([...(comm?.goods || []).flatMap(g => Object.keys(g.resources || {})), ...(doc(TECH)?.materials || []).flatMap(m => (m.resources || []).map(r => r.id))]).sort();
 
-      const r = await api.readText("Locales/Cultures/Books/LandmarkBooks.csv");
-      S.landmarkCsv = r.exists ? parseCsv(r.text) : { header: ["key", "cz", "en", "ch"], rows: [] };
+      const r = await api.readText(LM_FILE);
+      S.landmarkCsv = parseLandmarkCsv(r.exists ? r.text : "");
       // 节点名称、时代名、文明等级名、制度线名的本地化
       const keys = [];
       for (const s of SOURCES) if (s.nameKey) for (const n of nodes(s)) keys.push(s.nameKey(n), s.descKey?.(n));
@@ -896,9 +906,9 @@
       }
     }
 
-    function locInputs(key, label, langs = ["cz", "en", "ch"]) {
+    function locInputs(key, label, langs = LOC_LANGS) {
       const v = { ...(S.locales[key] || {}), ...(S.localeEdits[key] || {}) };
-      return langs.map(l => `<label class="field">${label} ${l}<input data-loc="${esc(key)}" data-lang="${l}" value="${esc(v[l] || "")}"></label>`).join("");
+      return langs.map(l => `<label class="field">${label} ${langTag(l)}<input data-loc="${esc(key)}" data-lang="${l}"${holdAttr(l)} value="${esc(v[l] || "")}"></label>`).join("");
     }
     function bindLoc(box) {
       box.querySelectorAll("[data-loc]").forEach(inp => inp.oninput = () => {
@@ -946,7 +956,7 @@
           const grid = document.createElement("div"); grid.className = "fgrid"; card.appendChild(grid);
           for (const f of o.fields) grid.appendChild(fieldWidget(row, f, { file: o.file, rerender: draw,
             onChange: k => { if (o.loc && o.loc(row) && (k === "key" || k === "name_key")) ensureLocales([o.loc(row)]).then(draw); else if (k === "tier" || k === "node") draw(); } }));
-          if (o.loc && o.loc(row)) { const g = document.createElement("div"); g.className = "grid three"; g.style.marginTop = "6px"; g.innerHTML = locInputs(o.loc(row), "名称"); card.appendChild(g); bindLoc(g); }
+          if (o.loc && o.loc(row)) { const g = document.createElement("div"); g.className = "grid five"; g.style.marginTop = "6px"; g.innerHTML = locInputs(o.loc(row), "名称"); card.appendChild(g); bindLoc(g); }
           card.querySelector("[data-del]").onclick = () => { arr.splice(i, 1); markDirty(o.file); draw(); };
           box.appendChild(card);
         });
@@ -1067,18 +1077,19 @@
       const rest = restOf(n, cov);
       const nameKey = src.nameKey?.(n), descKey = src.descKey?.(n);
       const lmRow = src.landmark ? (S.landmarkCsv.rows.find(r => r[0] === `landmark_book_${n.id}`) || null) : null;
+      const lmCols = src.landmark ? lmLangs() : [];
       const inherited = n.template ? templateOf(n.template) : null;
       const uses = usages(src, n.id);
       box.innerHTML = `<div class="card">
         <h2>${ico(src.icon, "lg")}${esc(nodeName(n))} <span class="badge">${esc(n.id)}</span><span style="flex:1"></span><button class="small" id="dupBtn" title="复制一份放在它后面，名字加“(副本)”">复制本节点</button></h2>
-        <div class="grid four">
+        <div class="grid ${src.landmark && lmCols.length < 5 ? "four" : "three"}">
           <label class="field">id<input id="fId" value="${esc(n.id)}"></label>
-          ${src.landmark ? ["cz", "en", "ch"].map((l, i) => `<label class="field">书名 ${l}<input data-lm="${i + 1}" value="${esc(lmRow?.[i + 1] || "")}"></label>`).join("") : locInputs(nameKey, "名称")}
+          ${src.landmark ? lmCols.map(([l, i]) => `<label class="field">书名 ${langTag(l)}<input data-lm="${i}"${holdAttr(l, LM_HOLD)} value="${esc(lmRow?.[i] || "")}"></label>`).join("") : locInputs(nameKey, "名称")}
         </div>
         ${src.landmark ? `<p class="muted">通用书名写在 Locales/Cultures/Books/LandmarkBooks.csv；各文化自己的书名在文化编辑器 → 书籍词库 → 传世名著。</p>` :
-          descKey ? `<div class="grid three" style="margin-top:8px">${["cz", "en", "ch"].map(l => `<label class="field">描述 ${l}<textarea data-loc="${esc(descKey)}" data-lang="${l}" style="min-height:60px">${esc({ ...(S.locales[descKey] || {}), ...(S.localeEdits[descKey] || {}) }[l] || "")}</textarea></label>`).join("")}</div>
-          <p class="muted" style="margin:4px 0 0">本地化 key：${esc(nameKey)} / ${esc(descKey)}(保存时写入 Locales/cz.json、en.json、ch.json)</p>`
-          : `<p class="muted" style="margin:4px 0 0">本地化 key：${esc(nameKey)}(保存时写入 Locales/cz.json、en.json、ch.json)</p>`}
+          descKey ? `<div class="grid three" style="margin-top:8px">${LOC_LANGS.map(l => `<label class="field">描述 ${langTag(l)}<textarea data-loc="${esc(descKey)}" data-lang="${l}"${holdAttr(l)} style="min-height:60px">${esc({ ...(S.locales[descKey] || {}), ...(S.localeEdits[descKey] || {}) }[l] || "")}</textarea></label>`).join("")}</div>
+          <p class="muted" style="margin:4px 0 0">本地化 key：${esc(nameKey)} / ${esc(descKey)}(保存时写入 Locales 下 cz/en/ch/es/ko 五份 json)</p>`
+          : `<p class="muted" style="margin:4px 0 0">本地化 key：${esc(nameKey)}(保存时写入 Locales 下 cz/en/ch/es/ko 五份 json)</p>`}
         ${inherited ? `<div class="note" style="margin-top:8px">继承公共模板 <b>${esc(inherited.id)}</b>：这里没写的字段沿用模板(对象逐字段合并、数组整体替换)，输入框里灰字是模板的值。</div>` : ""}
         ${n.template && !inherited ? `<div class="note" style="margin-top:8px;color:var(--danger)">找不到公共模板 ${esc(n.template)}，游戏里会跳过这个节点。</div>` : ""}
         <div id="fFields"></div>
@@ -1100,7 +1111,9 @@
       box.querySelectorAll("[data-lm]").forEach(inp => inp.oninput = () => {
         let row = S.landmarkCsv.rows.find(r => r[0] === `landmark_book_${n.id}`);
         if (!row) { row = [`landmark_book_${n.id}`, "", "", ""]; S.landmarkCsv.rows.push(row); }
-        row[Number(inp.dataset.lm)] = inp.value; S.landmarkCsv.dirty = true;
+        const at = Number(inp.dataset.lm);
+        while (row.length < at) row.push("");
+        row[at] = inp.value; S.landmarkCsv.dirty = true;
         document.getElementById("saveBtn").classList.add("dirty");
       });
       if (src.landmark) bindZh(box.querySelector('[data-lm="1"]'), box.querySelector('[data-lm="3"]'), `landmark_book_${n.id}`);
@@ -1133,7 +1146,7 @@
       const cov = coverage(specs, ["nodes"]);
       const rest = restOf(d, cov);
       box.innerHTML = `<p class="muted">${count}</p><div class="card"><h2>${ico(src.icon, "lg")}${esc(locText(nameKey) || src.line)} <span class="badge">${esc(src.file)}</span></h2>
-        <div class="grid three">${locInputs(nameKey, "线名称")}</div><div id="lineFields"></div>
+        <div class="grid five">${locInputs(nameKey, "线名称")}</div><div id="lineFields"></div>
         <h3>其它字段(JSON)</h3><textarea class="code" id="lineRest" style="min-height:80px">${esc(Object.keys(rest).length ? JSON.stringify(rest, null, 2) : "")}</textarea></div>`;
       renderFields(box.querySelector("#lineFields"), d, specs, { onChange: k => { if (k === "name_key") ensureLocales([d.name_key || `institution_line_${src.line.toLowerCase()}`]).finally(renderEditor); } });
       bindLoc(box);
@@ -1375,11 +1388,17 @@
       toast(`已新建 ${cz}(${id})，记得保存`);
     }
 
-    // 把一条本地化文字抄到新 key 上(mark：名字后面加“(副本)”)
+    // 把一条本地化文字抄到新 key 上(mark：名字后面加“(副本)”)；西语、韩语没有的不传，游戏里退回英文
     function copyLoc(from, to, mark) {
       if (!from || !to || from === to) return;
       const v = { ...(S.locales[from] || {}), ...(S.localeEdits[from] || {}) };
-      S.localeEdits[to] = mark ? { cz: v.cz ? v.cz + "(副本)" : "", ch: v.ch ? v.ch + "(副本)" : "", en: v.en ? v.en + " (copy)" : "" } : { cz: v.cz || "", ch: v.ch || "", en: v.en || "" };
+      const out = {};
+      for (const l of LOC_LANGS) {
+        const t = v[l] || "";
+        if (!t && TRANSLATED.includes(l)) continue;
+        out[l] = t && mark ? t + COPY_MARK[l] : t;
+      }
+      S.localeEdits[to] = out;
     }
 
     // 复制：放在原节点后面，名字加“(副本)”；制度节点的副本用自己的名称 key
@@ -1397,7 +1416,9 @@
       copyLoc(src.descKey?.(n), src.descKey?.(copy), false);
       if (src.landmark) {
         const row = S.landmarkCsv.rows.find(r => r[0] === `landmark_book_${n.id}`) || [];
-        S.landmarkCsv.rows.push([`landmark_book_${id}`, row[1] ? row[1] + "(副本)" : "", row[2] ? row[2] + " (copy)" : "", row[3] ? row[3] + "(副本)" : ""]);
+        const out = [`landmark_book_${id}`, "", "", ""];
+        for (const [l, i] of lmLangs()) { while (out.length < i) out.push(""); out[i] = row[i] ? row[i] + COPY_MARK[l] : ""; }
+        S.landmarkCsv.rows.push(out);
         S.landmarkCsv.dirty = true;
       }
       const list = nodes();
@@ -1859,6 +1880,99 @@
       return out + node.close + (arr ? "]" : "}");
     }
 
+    // ---------- 名著书名词库(LandmarkBooks.csv) ----------
+    // 加载器按逗号硬切、不认引号：格子比表头多就报错，空格子显示成空白；行比表头短时西语退回英文、韩语拿繁体顶上。
+    // 所以照加载器的切法读；表头、没改的行照原文写回，改过、新加的行按 landmarkRowOut 整理
+    const LM_FILE = "Locales/Cultures/Books/LandmarkBooks.csv";
+    function parseLandmarkCsv(text) {
+      let body = String(text || "");
+      const bom = body.startsWith("\uFEFF");
+      if (bom) body = body.slice(1);
+      const nl = body.includes("\r\n") ? "\r\n" : body.includes("\n") ? "\n" : "\r\n";
+      const tail = !body || body.endsWith("\n");
+      const lines = body.split(/\r?\n/);
+      if (tail && lines[lines.length - 1] === "") lines.pop();
+      const headerLine = lines[0]?.trim() ? lines[0] : "key,cz,en,ch,es,ko";
+      const header = headerLine.split(",").map(s => s.trim());
+      const rows = [], layout = [], orig = new WeakMap();
+      for (const line of lines.slice(1)) {
+        if (!line.trim()) { layout.push(line); continue; }
+        const r = line.split(",");
+        orig.set(r, { line, cells: [...r] }); rows.push(r); layout.push(r);
+      }
+      return { header, headerLine, rows, layout, orig, nl, tail, bom, dirty: false };
+    }
+
+    // 书名各语言在第几栏：cz/en/ch 固定 1~3，es/ko 要表头里有才算
+    function lmLangs(csv = S.landmarkCsv) {
+      const out = [["cz", 1], ["en", 2], ["ch", 3]];
+      for (const l of TRANSLATED) { const i = csv.header.indexOf(l); if (i > 3) out.push([l, i]); }
+      return out;
+    }
+
+    // 改过、新加的一行：不超过表头栏数，格子里的逗号换成全角；西语空着写英文；韩语空着又是最后一栏就去掉(补丁拿繁体顶上)，不在最后一栏的直接写繁体
+    function landmarkRowOut(row, header) {
+      const width = header.length, es = header.indexOf("es"), ko = header.indexOf("ko");
+      const cells = Array.from({ length: Math.min(width, row.length) }, (_, i) => String(row[i] ?? "").replace(/,/g, "，").replace(/[\r\n]+/g, " "));
+      const blank = i => !String(cells[i] ?? "").trim();
+      const put = (i, v) => { while (cells.length < i) cells.push(""); cells[i] = v; };
+      if (es > 3 && blank(es)) put(es, cells[2] || "");
+      if (ko > 3 && blank(ko)) { if (ko === width - 1) cells.length = Math.min(cells.length, ko); else put(ko, cells[3] || ""); }
+      return cells;
+    }
+
+    // 两行内容一样(行尾空格子不算)
+    function sameCells(a, b) {
+      const t = x => { const c = Array.from(x, v => v ?? ""); while (c.length && c[c.length - 1] === "") c.pop(); return c; };
+      const x = t(a), y = t(b);
+      return x.length === y.length && x.every((v, i) => v === y[i]);
+    }
+
+    // 整份词库的文本：表头、空行、没改的行照原文；改过、新加的英文空着先用中文顶上(计数报给提示)
+    function landmarkCsvText(csv) {
+      const fixed = [];
+      let fallback = 0;
+      const lineOf = row => {
+        const o = csv.orig.get(row);
+        if (o && sameCells(o.cells, row)) return o.line;
+        const r = Array.from(row, v => v ?? "");
+        if (!String(r[2] || "").trim() && String(r[1] || r[3] || "").trim()) { r[2] = r[1] || r[3]; fallback++; }
+        const cells = landmarkRowOut(r, csv.header), line = cells.join(",");
+        fixed.push([row, cells, line]);
+        return line;
+      };
+      const placed = new Set(csv.layout.filter(Array.isArray));
+      const lines = [csv.headerLine, ...csv.layout.map(x => Array.isArray(x) ? lineOf(x) : x), ...csv.rows.filter(r => !placed.has(r)).map(lineOf)];
+      return { text: (csv.bom ? "\uFEFF" : "") + lines.join(csv.nl) + (csv.tail ? csv.nl : ""), fixed, fallback };
+    }
+
+    // 写成功后把整理过的行记成新的原文
+    function landmarkSaved(csv, fixed) {
+      for (const [row, cells, line] of fixed) { row.splice(0, row.length, ...cells); csv.orig.set(row, { line, cells: [...cells] }); }
+      csv.dirty = false;
+    }
+
+    // 要写进语言文件的条目：英文没填的先用中文顶上；西语、韩语只传有字的，读进来时有字、现在清空了的传 ""(删掉这条，游戏里退回英文)，
+    // 其余不传，免得动到文件里现有的译文
+    function localeEntries(edits, locales) {
+      const entries = {};
+      let fallback = 0;
+      for (const [k, e] of Object.entries(edits)) {
+        if (!k) continue;
+        const v = { ...e };
+        const en = v.en !== undefined ? v.en : locales[k]?.en;
+        const zh = v.cz || locales[k]?.cz || v.ch || locales[k]?.ch || "";
+        if (!String(en || "").trim() && zh.trim()) { v.en = zh; fallback++; }
+        for (const l of TRANSLATED) {
+          if (typeof v[l] === "string" && v[l].trim()) continue;
+          if (typeof v[l] === "string" && String(locales[k]?.[l] || "").trim()) v[l] = "";
+          else delete v[l];
+        }
+        entries[k] = v;
+      }
+      return { entries, fallback };
+    }
+
     function serializeDoc(file) {
       const d = S.docs[file];
       const plain = () => JSON.stringify(d.data, null, d.indent) + "\n";
@@ -1887,20 +2001,16 @@
           try { d.cst = cstParse(text); } catch { d.cst = null; }
           S.dirty.delete(file); count++;
         }
-        const edits = Object.fromEntries(Object.entries(S.localeEdits).filter(([k]) => k));
         // 英文没填的先用中文顶上，游戏里不会显示成 key
-        let fallback = 0;
-        for (const [k, v] of Object.entries(edits)) {
-          const en = v.en !== undefined ? v.en : S.locales[k]?.en;
-          const zh = v.cz || S.locales[k]?.cz || v.ch || S.locales[k]?.ch || "";
-          if (!String(en || "").trim() && zh.trim()) { v.en = zh; fallback++; }
-        }
-        if (S.landmarkCsv?.dirty) for (const r of S.landmarkCsv.rows) if (!String(r[2] || "").trim() && String(r[1] || r[3] || "").trim()) { r[2] = r[1] || r[3]; fallback++; }
+        const { entries: edits, fallback: locFallback } = localeEntries(S.localeEdits, S.locales);
+        const lm = S.landmarkCsv?.dirty ? landmarkCsvText(S.landmarkCsv) : null;
+        const fallback = locFallback + (lm ? lm.fallback : 0);
         if (Object.keys(edits).length) await api.writeLocales(edits);
-        if (S.landmarkCsv?.dirty) { await api.writeText("Locales/Cultures/Books/LandmarkBooks.csv", serializeCsv(S.landmarkCsv)); S.landmarkCsv.dirty = false; }
+        if (lm) { await api.writeText(LM_FILE, lm.text); landmarkSaved(S.landmarkCsv, lm.fixed); }
         for (const [k, v] of Object.entries(edits)) S.locales[k] = { ...(S.locales[k] || {}), ...v };
         S.localeEdits = {};
         renderList();
+        if (lm && S.source?.landmark) renderEditor();
         toast(`已保存 ${count} 个文件${Object.keys(edits).length ? `，${Object.keys(edits).length} 条本地化` : ""}${fallback ? `；${fallback} 条英文没填，先用中文顶上` : ""}。游戏里重新加载世界后生效。`);
       } catch (e) { toast("保存失败：" + e.message, true); }
     }

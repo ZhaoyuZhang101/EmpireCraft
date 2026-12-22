@@ -221,72 +221,100 @@
     "{R}_empire": {
       "cz": "王国",
       "en": "Realm",
-      "ch": "王國"
+      "ch": "王國",
+      "es": "Reino",
+      "ko": "왕국"
     },
     "{R}_centre": {
       "cz": "王室领",
       "en": "Royal Demesne",
-      "ch": "王室領"
+      "ch": "王室領",
+      "es": "Dominio Real",
+      "ko": "왕실령"
     },
     "{R}_duchy": {
       "cz": "公国",
       "en": "Duchy",
-      "ch": "公國"
+      "ch": "公國",
+      "es": "Ducado",
+      "ko": "공국"
     },
     "{R}_county": {
       "cz": "伯国",
       "en": "County",
-      "ch": "伯國"
+      "ch": "伯國",
+      "es": "Condado",
+      "ko": "백작령"
     },
     "{R}_city": {
       "cz": "堡",
       "en": "Castle Town",
-      "ch": "堡"
+      "ch": "堡",
+      "es": "Villa del Castillo",
+      "ko": "성채"
     },
     "{R}_officiallevel_0": {
       "cz": "国王",
       "en": "King",
-      "ch": "國王"
+      "ch": "國王",
+      "es": "Rey",
+      "ko": "국왕"
     },
     "{R}_officiallevel_1": {
       "cz": "宫相",
       "en": "Mayor of the Palace",
-      "ch": "宮相"
+      "ch": "宮相",
+      "es": "Mayordomo de Palacio",
+      "ko": "궁재"
     },
     "{R}_officiallevel_2": {
       "cz": "大臣",
       "en": "Minister",
-      "ch": "大臣"
+      "ch": "大臣",
+      "es": "Ministro",
+      "ko": "대신"
     },
     "{R}_officiallevel_3": {
       "cz": "公爵",
       "en": "Duke",
-      "ch": "公爵"
+      "ch": "公爵",
+      "es": "Duque",
+      "ko": "공작"
     },
     "{R}_officiallevel_4": {
       "cz": "伯爵",
       "en": "Count",
-      "ch": "伯爵"
+      "ch": "伯爵",
+      "es": "Conde",
+      "ko": "백작"
     },
     "{R}_officiallevel_5": {
       "cz": "城主",
       "en": "Castellan",
-      "ch": "城主"
+      "ch": "城主",
+      "es": "Alcaide",
+      "ko": "성주"
     },
     "{R}_officiallevel_6": {
       "cz": "王后",
       "en": "Queen",
-      "ch": "王后"
+      "ch": "王后",
+      "es": "Queen",
+      "ko": "왕후"
     },
     "{R}_treasury_full": {
       "cz": "财务署",
       "en": "Treasury",
-      "ch": "財務署"
+      "ch": "財務署",
+      "es": "Tesorería",
+      "ko": "재무서"
     },
     "{R}_marshal_full": {
       "cz": "军务署",
       "en": "Marshalate",
-      "ch": "軍務署"
+      "ch": "軍務署",
+      "es": "Mariscalato",
+      "ko": "군무서"
     }
   }
 }
