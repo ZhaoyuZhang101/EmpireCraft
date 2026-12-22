@@ -161,7 +161,12 @@ public static class MaladySystem
         float Extra(float value) => common > 0f ? value : 0f;
         // 滋生的快慢按王朝年岁(见 Pace)，王朝积弊越深越快；消退不打折
         float pace = Pace(empire) * (1f + DynasticCycleSystem.GetPressure(empire) / 100f);
-        void Grow1(string key, float delta) => Add(empire, key, delta > 0f ? delta * pace : delta);
+        // 宋制几项各推高、压低几条(台谏、二府三司、禁厢更戍，见 SongStatecraft)：同实情一起按王朝年岁滋生
+        void Grow1(string key, float delta)
+        {
+            delta += SongStatecraft.MaladyDrift(empire, key);
+            Add(empire, key, delta > 0f ? delta * pace : delta);
+        }
         Grow1(Graft, common + Extra((float)CorruptionSystem.GetRate(empire) * 8f + (dissolute ? 1f : 0f)));
         Grow1(Annexation, common + Extra(LandEconomySystem.GetRealmLandlessRatio(core) * 10f + (dissolute ? 1f : 0f)));
         Grow1(Bloat, common + Extra(Mathf.Min(3f, DynasticCycleSystem.GetAge(empire) / 100f * 2f) + (weak ? 1f : 0f)));
@@ -197,13 +202,16 @@ public static class MaladySystem
     private static void Apply(Empire empire)
     {
         float graft = Severity(empire, Graft);
-        if (graft > 0f)
+        // 分路监司：转运、提刑按察州县，州设通判，各行政区与各城的腐败每年降一点(见 SongStatecraft)
+        float relief = SongStatecraft.CircuitCorruptionRelief(empire);
+        float corruption = GraftCorruption * graft - relief;
+        if (corruption != 0f)
             foreach (Kingdom member in empire.kingdoms_list.ToList())
             {
                 if (member?.data == null || member.isRekt() || member.GetEmpire() != empire) continue;
-                if (member != empire.CoreKingdom) member.AddCorruptionRate(GraftCorruption * graft);
+                if (member != empire.CoreKingdom) member.AddCorruptionRate(corruption);
                 foreach (City city in member.cities.ToList())
-                    if (city?.data != null && !city.isRekt()) city.AddCorruptionRate(GraftCorruption * graft);
+                    if (city?.data != null && !city.isRekt()) city.AddCorruptionRate(corruption);
             }
         float bloat = Severity(empire, Bloat);
         Kingdom core = empire.CoreKingdom;

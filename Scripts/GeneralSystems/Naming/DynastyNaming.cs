@@ -14,6 +14,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //           禁军与镇戍：羽林中郎将、都尉、校尉、障尉；
 //   三省六部(隋唐)：京畿为"京畿道"；地方为"道"，长官观察使；城称"县"，长官县令，府城府尹；
 //           军府节度使、都护府都护、羁縻州刺史；禁军与镇戍沿用羽林大将军、都督、镇将、戍主；
+//     宋制(剧本里的宋、金，或施行了"分路监司")：京畿为"京畿路"；地方为"路"，长官转运使；城长官知县，府城知府；
 //   内阁(明)：京畿为"直隶省"；地方为"省"(承宣布政使司)，长官布政使；城称"县"，长官知县，府城知府；
 //           军府长官总兵(镇守总兵官)，都护府改为"都司"、长官都指挥使；羁縻地为"宣慰司"，长官宣慰使；
 //           禁军与镇戍：京营提督、都指挥使、参将、守备。
@@ -213,11 +214,25 @@ public static class DynastyNaming
     // (用户 2026-12-11 "宋朝是路，唐朝是道"：以前宋金各路显示成"两浙西路 道")
     private const string SongStage = "song";
 
+    // 施行了"分路监司"的帝国也称路(用户 2026-12-22 "行政区的路也可以加上"，见 SongStatecraft)
     private static bool CircuitLu(Kingdom kingdom)
     {
         Empire empire = kingdom?.data != null && kingdom.IsInEmpire() ? kingdom.GetEmpire() : null;
         Kingdom core = empire?.CoreKingdom ?? kingdom;
-        return core?.data != null && core.GetOrCreate().circuit_lu;
+        return core?.data != null && core.GetOrCreate().circuit_lu || CircuitInstitution(empire);
+    }
+
+    // 同阶段一样按帝国缓存两秒
+    private static readonly Dictionary<long, (float until, bool lu)> CircuitCache = new();
+
+    private static bool CircuitInstitution(Empire empire)
+    {
+        if (empire == null || empire.isRekt()) return false;
+        float now = Time.unscaledTime;
+        if (CircuitCache.TryGetValue(empire.id, out var hit) && hit.until > now) return hit.lu;
+        bool lu = SongStatecraft.Circuits(empire);
+        CircuitCache[empire.id] = (now + 2f, lu);
+        return lu;
     }
 
     // 行政区名里现成的类别字：剧本写的是全名("岭南道""两浙西路")，用时只取地名，类别交给政区类型的后缀

@@ -12,6 +12,9 @@ public static class NodeIconNames
     {
         ("lift_party_ban", "party_affairs"), ("abolish_monarchy", "broken_chain"), ("universal_suffrage", "people"), ("abolish_slavery", "broken_chain"),
         ("abolish_serfdom", "broken_chain"), ("slavery", "chain"), ("constitutional", "diet"), ("great_charter", "edict"), ("parliament", "diet"),
+        // 宋制(见 SongStatecraft)：更戍要排在 garrison 前，糊名排在 examination 前
+        ("two_bureaus", "two_bureaus"), ("censorate", "censor"), ("circuit_intendants", "road_connect"), ("garrison_rotation", "banners"),
+        ("sealed_exam", "sealed_exam"), ("paper_money", "paper_money"), ("maritime", "sailboat"),
         ("grand_council", "brush"), ("grand_secretariat", "edict"), ("secret_succession", "keys"), ("three_departments", "hu"), ("three_teachings", "temple"),
         ("enfeoffment", "token"), ("vassal_self", "heat_flag"), ("reduce_vassals", "broken_chain"), ("commandery", "ding"), ("county", "governance"),
         ("grace_edict", "edict"), ("tributary", "envoy"), ("jimi", "compass"), ("tusi", "city"), ("imperial_rule", "crown"), ("absolutism", "crown"),

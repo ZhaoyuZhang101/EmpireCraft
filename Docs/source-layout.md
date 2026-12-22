@@ -62,7 +62,7 @@
 | `Culture` | 文化 |
 | `Religion` | 宗教；`Papacy` 教廷 |
 | `Ideology` | 理念、舆论、传播；理念四轴坐标(`IdeologyAxes*`、`IdeologyPoints.cs`，规则在根目录 `IdeologyRules.json`)；全国民心的统计与走势(`IdeologySurvey.cs` 纯数、`IdeologyClimate.cs` 取数)，页面在 `UI/Shell/Pages/IdeologyBoard*` |
-| `Institutions` | 制度树 |
+| `Institutions` | 制度树；宋制七项的效果(`SongStatecraft`，规则在根目录 `SongStatecraftRules.json`) |
 | `Technology` | 科技 |
 | `Modern` | 宪政、共和、近代化、劳工、国策(数值在根目录 `ModernRules.json`)；`Parties` 政党与议会 |
 

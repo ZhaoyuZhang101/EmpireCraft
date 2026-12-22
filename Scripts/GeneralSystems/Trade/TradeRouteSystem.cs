@@ -268,7 +268,9 @@ public static class TradeRouteSystem
         CityPopulationData data = CityPopulationSystem.Get(city);
         if (data == null) return;
         PopulationEconomySystem.AddSavings(city, data, trade);
-        double rate = SectorTaxRules.Rate(city.kingdom.GetTaxRate(), TreasuryCategory.CommercialTax);
+        // 市舶司：港口抽解加重(见 SongStatecraft)
+        double rate = SongStatecraft.MaritimeRate(city.kingdom,
+            SectorTaxRules.Rate(city.kingdom.GetTaxRate(), TreasuryCategory.CommercialTax));
         long tariff = Math.Min((long)Math.Floor(trade * rate), EnterpriseSystem.Cash(data));
         if (tariff <= 0L) return;
         EnterpriseSystem.TakeCash(data, tariff);

@@ -116,7 +116,8 @@ public static partial class QingyiSystem
         // 君主的性情：暴君年年失士林之心，明君年年得之
         RulerQualitySystem.Grade grade = RulerQualitySystem.Of(empire);
         float lean = grade == RulerQualitySystem.Grade.Tyrant ? -3f : grade == RulerQualitySystem.Grade.Wise ? 2f : 0f;
-        state.qingyi = Mathf.Clamp(value + (Neutral - value) * Drift + lean, 0f, 100f);
+        // 台谏合一：言路开，清议回落到的中线抬高(见 SongStatecraft)
+        state.qingyi = Mathf.Clamp(value + (SongStatecraft.QingyiCenter(empire) - value) * Drift + lean, 0f, 100f);
         value = state.qingyi;
         if (value >= 70f) empire.AddMandate(1);
         else if (value <= 15f) empire.AddMandate(-2);

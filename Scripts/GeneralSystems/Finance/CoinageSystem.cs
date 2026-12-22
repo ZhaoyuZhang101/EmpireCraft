@@ -55,8 +55,9 @@ public static class CoinageSystem
         float before = Mathf.Clamp01(data.coin_debase);
         if (Rules.Short(core.GetMoney(), deficit))
         {
-            int gain = Mathf.FloorToInt(Rules.Gain(YearlyIncome(core), before));
-            data.coin_debase = Rules.Debase(before);
+            // 行了交子会子的滥发纸币：多进的钱多，钱法也败坏得快(见 SongStatecraft)
+            int gain = Mathf.FloorToInt(Rules.Gain(YearlyIncome(core), before) * SongStatecraft.PaperDebaseGain(empire));
+            data.coin_debase = SongStatecraft.PaperDebase(empire, before, Rules.Debase(before));
             data.coin_debased_at = World.world.getCurWorldTime();
             if (gain > 0) core.AddMoney(gain, TreasuryCategory.Debasement);
             // 头一回败坏到有人要整顿的地步，记一笔

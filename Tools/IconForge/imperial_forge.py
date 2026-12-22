@@ -1932,6 +1932,71 @@ def obj_paper_sheet(img):
     over(img, shade(lines([[(80, 90), (176, 90)], [(80, 128), (176, 128)], [(80, 166), (176, 166)]], 4), BRASS, bevel=1, flat=True))
 
 
+def _banknote(img, box, angle=0):
+    """一张交子：竖长纸、墨框、顶上方孔钱纹、中间几行字、下方朱印。angle 绕纸心转。"""
+    x0, y0, x1, y1 = box
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    turn = (lambda m: rotate(m, angle, cx, cy)) if angle else (lambda m: m)
+    over(img, shade(turn(rrect([x0, y0, x1, y1], 4)), PARCH, bevel=9, gloss=0.3, grain=0.45))
+    over(img, shade(turn(sub(rrect([x0 + 9, y0 + 9, x1 - 9, y1 - 9], 3), rrect([x0 + 16, y0 + 16, x1 - 16, y1 - 16], 2))),
+                    LACQ, bevel=2, flat=True))
+    r = (x1 - x0) * 0.2
+    over(img, shade(turn(sub(ellipse([cx - r, y0 + 24, cx + r, y0 + 24 + 2 * r]),
+                             rrect([cx - r * 0.35, y0 + 24 + r * 0.65, cx + r * 0.35, y0 + 24 + r * 1.35], 1))), GILT, bevel=5, gloss=0.9))
+    top = y0 + 32 + 2 * r
+    for k in (-1, 0, 1):
+        x = cx + k * (x1 - x0) * 0.2
+        over(img, shade(turn(lines([[(x, top), (x, y1 - 58)]], 5)), LACQ, bevel=1, flat=True))
+    over(img, shade(turn(rrect([cx - 20, y1 - 52, cx + 20, y1 - 22], 3)), RED, bevel=6, grain=0.2))
+
+
+def obj_paper_money(img):
+    """交子会子：两张官印纸币错叠，后一张斜放。"""
+    _banknote(img, [44, 34, 144, 222], angle=12)
+    _banknote(img, [110, 30, 214, 226])
+
+
+def obj_censor(img):
+    """台谏：折成几叠的奏疏(一面亮一面暗，墨字一行行)，封面一方朱印，上面横一支笔。"""
+    folds = [(40, 76), (76, 112), (112, 148), (148, 184), (184, 220)]
+    for k, (a, b) in enumerate(folds):
+        lift = 0 if k % 2 == 0 else 14
+        panel = poly([(a, 70 + lift), (b, 70 + (14 - lift)), (b, 222 + (14 - lift) - 14), (a, 222 + lift - 14)])
+        over(img, shade(panel, PARCH, bevel=5, gloss=0.2 if k % 2 else 0.5, grain=0.4))
+        if k % 2 == 0:
+            over(img, shade(lines([[((a + b) / 2, 96 + lift), ((a + b) / 2, 190 + lift)]], 5), LACQ, bevel=1, flat=True))
+    over(img, shade(rrect([46, 160, 70, 192], 3), RED, bevel=5, grain=0.2))
+    handle = rotate(rrect([116, 10, 142, 150], 9), -58, 140, 70)
+    over(img, shade(handle, WOOD, bevel=7, grain=0.35))
+    tip = rotate(poly([(114, 148), (144, 148), (137, 188), (129, 202), (121, 188)]), -58, 140, 70)
+    over(img, shade(tip, LACQ, bevel=5))
+    over(img, shade(rotate(rrect([112, 140, 146, 154], 3), -58, 140, 70), BRASS, bevel=3))
+
+
+def obj_sealed_exam(img):
+    """殿试糊名：一张答卷，卷首折过来糊住姓名，骑缝压一方朱印。"""
+    over(img, shade(rrect([56, 30, 200, 228], 4), PARCH, bevel=10, gloss=0.35, grain=0.45))
+    for k in range(5):
+        x = 176 - k * 24
+        over(img, shade(lines([[(x, 112), (x, 208)]], 5), LACQ, bevel=1, flat=True))
+    over(img, shade(rrect([52, 26, 204, 96], 4), BONE, bevel=10, gloss=0.5, grain=0.3))
+    over(img, shade(lines([[(56, 96), (200, 96)]], 4), WOOD, bevel=1, flat=True))
+    over(img, shade(ellipse([100, 66, 156, 122]), RED, bevel=8, gloss=0.5, grain=0.2))
+    over(img, shade(sub(ellipse([110, 76, 146, 112]), ellipse([118, 84, 138, 104])), BONE, bevel=2))
+
+
+def obj_two_bureaus(img):
+    """二府：两方官印并列——左铜钮(中书门下)、右铁钮(枢密院)，同一张朱红印面。"""
+    for x0, top, knob in ((8, 112, BRASS), (132, 138, STEEL)):
+        cx = x0 + 58
+        over(img, shade(union(ellipse([cx - 24, top - 64, cx + 24, top - 18]), rrect([cx - 16, top - 30, cx + 16, top + 6], 6)),
+                        knob, bevel=10, gloss=0.9))
+        over(img, shade(rrect([x0, top, x0 + 116, top + 84], 8), RED, bevel=13, gloss=0.6, grain=0.3))
+        over(img, shade(sub(rrect([x0 + 14, top + 12, x0 + 102, top + 72], 5), rrect([x0 + 26, top + 24, x0 + 90, top + 60], 4)),
+                        BONE, bevel=3))
+        over(img, shade(rrect([cx - 22, top + 38, cx + 22, top + 46], 2), BONE, bevel=2))
+
+
 def obj_anvil(img):
     """冶铁坊：铁砧上一块烧红的铁坯。"""
     anvil = poly([(36, 120), (220, 120), (196, 150), (164, 150), (164, 186), (200, 224), (56, 224), (92, 186), (92, 150), (60, 150)])

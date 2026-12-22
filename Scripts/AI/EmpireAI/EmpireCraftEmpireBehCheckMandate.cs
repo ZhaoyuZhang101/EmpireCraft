@@ -25,6 +25,7 @@ public class EmpireCraftEmpireBehCheckMandate : GameAIEmpireBase
         BannerSystem.Yearly(empire);
         EthnicRankSystem.Yearly(empire);
         LateImperialSystem.Yearly(empire);
+        SongStatecraft.Yearly(empire);
         ImperialSealSystem.Yearly(empire);
         // 朋党结算、补录还没入派的官员：排队分帧做
         CliqueSystem.Yearly(empire);

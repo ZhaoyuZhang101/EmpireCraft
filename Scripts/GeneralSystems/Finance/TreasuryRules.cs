@@ -31,7 +31,9 @@ public enum TreasuryCategory
     // 央行垫款(印钞)；借给外国的本金；外国付来的利息(见 MonetarySystem、StateDebtSystem.BorrowAbroad)
     Seigniorage, Lending, LoanReturns,
     // 宗禄：养宗室的俸禄(见 RoyalStipend)；铸劣钱、滥发钞多进的钱另记(见 CoinageSystem)
-    Stipend, Debasement
+    Stipend, Debasement,
+    // 交子会子的钞引之利(见 SongStatecraft)
+    PaperMoney
 }
 
 public sealed class TreasuryReport

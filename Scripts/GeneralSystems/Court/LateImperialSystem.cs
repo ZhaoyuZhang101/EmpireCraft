@@ -97,9 +97,11 @@ public static class LateImperialSystem
 
     #region 军机处
 
-    // 权臣每月坐大多少(见 Empire.UpdatePowerfulMinister)：军机处下成年皇帝亲裁，慢到三分之一
+    // 权臣每月坐大多少(见 Empire.UpdatePowerfulMinister)：军机处下成年皇帝亲裁，慢到三分之一；
+    // 二府三司分了相权，先慢一截(见 SongStatecraft)
     public static int MinisterGrowth(Empire empire, int monthlyChange, bool regency)
     {
+        monthlyChange = SongStatecraft.MinisterGrowth(empire, monthlyChange, regency);
         if (monthlyChange <= 0 || regency || !InstitutionSystem.HasFeature(empire, GrandCouncilFeature)) return monthlyChange;
         return monthlyChange / MinisterSlowdown;
     }

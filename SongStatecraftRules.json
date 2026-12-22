@@ -1,0 +1,22 @@
+{
+  "enabled": true,
+  "bureaus_minister": 0.6,
+  "bureaus_bloat": 0.5,
+  "censor_graft": 1.5,
+  "censor_faction": 1,
+  "censor_qingyi": 55,
+  "circuit_corruption": 0.006,
+  "rotation_loyalty": 10,
+  "rotation_unrest": 0.5,
+  "rotation_military": 1,
+  "rotation_bloat": 1,
+  "rotation_no_private_army": true,
+  "sealed_gentry": 0.6,
+  "sealed_fraud": 0.4,
+  "sealed_mandate": 1,
+  "paper_income": 0.03,
+  "paper_debase_gain": 1.5,
+  "paper_debase_speed": 1.5,
+  "maritime_tariff": 1.6,
+  "maritime_rate_cap": 0.5
+}

@@ -64,6 +64,7 @@
 | `theocratic_state` | 神权国家 |
 | `local_reinforcement` / `field_army` | 平叛：别的成员国驻军也来增援 / 中央军集结成一股再出征(见 SuppressionSystem) |
 | `border_posts` / `border_relief` | 立边镇、边军常驻屯田 / 叛乱坐大时边镇分兵入援(见 BorderPostSystem、SuppressionSystem) |
+| `two_bureaus` / `censorate_remonstrance` / `circuit_intendants` / `garrison_rotation` / `sealed_examination` / `paper_money` / `maritime_trade_office` | 宋制七项：二府三司(权臣坐大慢)、台谏合一(吏治少长、党争多长、清议中线抬高)、分路监司(行政区称路、腐败每年降)、禁厢更戍(禁军忠诚、不算私兵化)、殿试糊名(世家恩荫打折、舞弊少)、交子会子(钞引之利、滥发更甚)、市舶司(港口关税加重)；数在根目录 `SongStatecraftRules.json`，见 SongStatecraft |
 | `claim_reform:<诉求名>` | 派系诉求（如 `开科取士`、`转天朝制度`）推动的改革目标 |
 
 政体配置的官职条件也可以用 `empire_feature:<特性>[|最低值]`。

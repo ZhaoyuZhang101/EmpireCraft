@@ -222,7 +222,8 @@ public static partial class GentrySystem
                 : LineMonopoly.TryGetValue(line, out float share) ? share : HereditaryMonopoly;
         // 开了科举：世家仍靠恩荫(父祖为官，子孙补官)、家学占着一部分官位(用户 2026-11-29 "世家对朝堂影响不大"：
         // 以前科举一开就是 0，盛唐剧本里中枢一个世家子弟都没有)
-        if (InstitutionSystem.IsEnacted(culture, ExamNode)) return ExamYinMonopoly;
+        // 殿试糊名：弥封誊录，恩荫、家学占的那部分再打折(见 SongStatecraft)
+        if (InstitutionSystem.IsEnacted(culture, ExamNode)) return ExamYinMonopoly * SongStatecraft.GentryMonopolyFactor(culture);
         if (InstitutionSystem.IsEnacted(culture, NineRankNode)) return NineRankMonopoly;
         return InstitutionSystem.IsEnacted(culture, RecommendationNode) ? RecommendationMonopoly : HereditaryMonopoly;
     }

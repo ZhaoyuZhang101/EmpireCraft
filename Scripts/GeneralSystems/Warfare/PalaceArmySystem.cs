@@ -17,7 +17,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 空饷：账面兵力照领军饷，能打的按实兵算——空饷比例每月向"中央腐败 × 0.6"靠拢(最多五成)，交战战力扣掉空饷；
 //   · 忠诚(0~100)：每月向目标靠拢——基准 85；明君 +10，庸弱 -5，昏聩、荒淫 -15，暴虐 -20；
 //     外戚或权臣专权 -15；欠饷按欠的比例最多 -40；京师缺粮(漕运断了，见 GrainRoute)按缺的几成最多 -40；
-//     同一统领掌军超过 15 年(私兵化) -15；
+//     同一统领掌军超过 15 年(私兵化) -15；施行禁厢更戍的另加、不算私兵化、武人跋扈减半(见 SongStatecraft)；
 //   · 不听调：忠诚不到 40 时，每月按 (40 − 忠诚)/40 的概率不奉诏出征(只守都城，不去攻城)；
 //   · 宫廷政变：忠诚不到 25 时，每年按 (25 − 忠诚)/25 × 0.25 的概率哗变(与兵变共用二十年冷却)——
 //     废黜皇帝，改立储君或别的成年宗室；宗室里没人可立时，禁军统领自立(照兵变的易姓流程)。
@@ -56,6 +56,7 @@ public static class PalaceArmySystem
         float phantomTarget = Mathf.Min(PhantomCap, (float)CorruptionSystem.GetRate(empire) * PhantomShare +
                                                     MaladySystem.PhantomExtra(empire));
         float baseTarget = LoyaltyTarget(empire, kingdom);
+        bool rotates = SongStatecraft.RotatesCommanders(empire);
         bool refusedAny = false;
         foreach (CorpsData corps in palace)
         {
@@ -67,9 +68,10 @@ public static class PalaceArmySystem
                 corps.commander_seen = commander;
                 corps.commander_since = now;
             }
-            // 武人一派独大，禁军跋扈(见 FactionBalanceSystem)
-            float target = baseTarget - FactionBalanceSystem.PalaceUnrest(empire);
-            if (commander >= 0 && corps.commander_since >= 0d && Date.getYearsSince(corps.commander_since) >= PrivateArmyYears)
+            // 武人一派独大，禁军跋扈(见 FactionBalanceSystem)；以文驭武压下一半(见 SongStatecraft)
+            float target = baseTarget - FactionBalanceSystem.PalaceUnrest(empire) * SongStatecraft.PalaceUnrestFactor(empire);
+            // 更戍法：将不专兵，不算私兵化
+            if (!rotates && commander >= 0 && corps.commander_since >= 0d && Date.getYearsSince(corps.commander_since) >= PrivateArmyYears)
                 target -= 15f;
             corps.loyalty = Mathf.Clamp(Mathf.MoveTowards(corps.loyalty, Mathf.Clamp(target, 0f, 100f), LoyaltyDrift), 0f, 100f);
             corps.refusing = corps.loyalty < RefuseLine && UnityEngine.Random.value < (RefuseLine - corps.loyalty) / RefuseLine;
@@ -99,6 +101,8 @@ public static class PalaceArmySystem
             target -= 15f;
         target -= Mathf.Clamp01(core.GetOrCreate().corps_pay_shortfall) * 40f;
         target -= GrainRoute.PalaceHunger(empire);
+        // 禁厢更戍：禁军隶于枢密、三衙，更易听调(见 SongStatecraft)
+        target += SongStatecraft.PalaceLoyalty(empire);
         return target;
     }
 

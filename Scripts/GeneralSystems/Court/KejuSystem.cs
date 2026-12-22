@@ -78,10 +78,12 @@ public static class KejuSystem
             LogService.LogWarning($"[EmpireCraft][科举] {empire.GetEmpireName()} 开科出错: {exception.Message}");
         }
         if (regular) empire.data.last_exam_timestamp = World.world.getCurWorldTime();
-        empire.AddMandate(mandate);
+        // 殿试糊名：常科天子亲策，天命多加；弥封誊录，舞弊少(见 SongStatecraft)
+        empire.AddMandate(mandate + (regular ? SongStatecraft.ExamMandate(empire) : 0));
         // 科场舞弊：放榜后案发，等朝廷处置(见 Yearly、Punish)
         if (!regular || empire.data.keju_fraud_at >= 0d ||
-            UnityEngine.Random.value >= FraudBase + FraudGraft * MaladySystem.Severity(empire, MaladySystem.Graft)) return;
+            UnityEngine.Random.value >= (FraudBase + FraudGraft * MaladySystem.Severity(empire, MaladySystem.Graft)) *
+            SongStatecraft.FraudFactor(empire)) return;
         empire.data.keju_fraud_at = World.world.getCurWorldTime();
         EventRecorder.Record(empire, string.Format(LM.Get("keju_fraud_history"), empire.GetEmpireName()));
         LogService.LogInfo($"[EmpireCraft][科举] {empire.GetEmpireName()} 科场舞弊案发");

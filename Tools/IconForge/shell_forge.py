@@ -14,7 +14,9 @@ ICONS = ('seal cash_coins banners envoy palace sentencing gentry edict bamboo mi
          # 政制页、外交·革命页、国库·市场页(2026-12-20)
          'scales stamp heavy_works res_oil coins flag_map '
          # 国库·币制、预算页(2026-12-20)
-         'paper_sheet powder_barrel').split()
+         'paper_sheet powder_barrel '
+         # 宋制几项制度(2026-12-22)
+         'paper_money censor sealed_exam two_bureaus').split()
 
 
 def hall(theme, w=370, h=341):
