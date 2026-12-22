@@ -82,7 +82,8 @@ public static class RovingBands
     {
         if (!Alive(rebel) || !rebel.IsLocalRebelling()) return null;
         var cause = rebel.GetOrCreate().last_rebellion_cause;
-        if (cause?.reason_key is not ("rebellion_reason_harsh_rule" or "rebellion_reason_land" or "rebellion_reason_famine" or "rebellion_reason_sect"))
+        // 民间起事(含治河民夫，见 LateDynasty.Commoner)、哗变的戍卒(见 GarrisonMutiny)
+        if (cause == null || !LateDynasty.Commoner(cause.reason_key) && cause.reason_key != "rebellion_reason_mutiny")
             return null;
         foreach (War war in rebel.getWars())
             if (war?.data != null && !war.hasEnded() && war.getMainAttacker() == rebel && Alive(war.getMainDefender()))
@@ -96,7 +97,8 @@ public static class RovingBands
         var data = rebel.GetOrCreate();
         if (!Rules.roving_enabled || data.roving_since >= 0d || data.roving_settled >= 0d) return false;
         if (WorldMap.ScenarioEventSystem.Roving(rebel) || ModernStability.IsModern(lord)) return false;
-        if (Rules.roving_huaxia_only && !RealmNamingSystem.IsHuaxia(rebel) && !RealmNamingSystem.IsHuaxia(lord)) return false;
+        // 哗变的戍卒要往家走，哪一线都流窜
+        if (Rules.roving_huaxia_only && data.mutiny_home_city_id < 0 && !RealmNamingSystem.IsHuaxia(rebel) && !RealmNamingSystem.IsHuaxia(lord)) return false;
         data.roving_since = World.world.getCurWorldTime();
         Note(lord, string.Format(LM.Get("roving_begin_history"), rebel.GetKingdomName()), rebel);
         return true;
@@ -176,6 +178,18 @@ public static class RovingBands
         var data = band.GetOrCreate();
         List<City> cities = band.cities?.Where(Alive).ToList() ?? new List<City>();
         if (cities.Count == 0) return;
+        // 哗变的戍卒先往家乡打：到了家、走够了就成寻常流寇
+        if (GarrisonMutiny.Home(band) is City home)
+        {
+            if (home.kingdom == band || GarrisonMutiny.Overdue(band))
+            {
+                GarrisonMutiny.Arrive(band);
+                if (home.kingdom == band) Note(lord, string.Format(LM.Get("mutiny_home_history"), band.GetKingdomName(), home.GetCityName()), band);
+            }
+            else if (UnityEngine.Random.value < GarrisonMutiny.MarchChance && March(band, lord, cities, home)) return;
+            else return;
+        }
+        else if (data.mutiny_home_city_id >= 0) GarrisonMutiny.Arrive(band);
         // 坐寇：握着打下的大城、兵强；或流窜够年头
         City big = data.roving_big_city >= 0 ? World.world.cities.get(data.roving_big_city) : null;
         bool holdsBig = Alive(big) && big.kingdom == band;
@@ -244,18 +258,48 @@ public static class RovingBands
         }
         if (target == null) return false;
         string from = cities[0].GetCityName(), to = target.GetCityName();
+        if (!Move(band, lord, cities, target, Rules.roving_breakout_loss)) return false;
+        band.GetOrCreate().roving_breakouts++;
+        Note(lord, string.Format(LM.Get("roving_breakout_history"), band.GetKingdomName(), from, to), band);
+        return true;
+    }
+
+    // 哗变的戍卒往家乡打：挑四邻里离家乡更近、守军单薄的城
+    private static bool March(Kingdom band, Kingdom lord, List<City> cities, City home)
+    {
+        float army = CorpsSystem.Strength(band, true);
+        Vector2 goal = home.city_center / 8f;
+        float now = cities.Min(city => Vector2.Distance(goal, city.city_center / 8f));
+        City target = null;
+        float best = now;
+        foreach (City city in cities)
+        {
+            if (city.neighbours_cities == null) continue;
+            foreach (City next in city.neighbours_cities)
+            {
+                if (!Alive(next) || next.kingdom == band || !Alive(next.kingdom) || !next.kingdom.isInWarWith(band)) continue;
+                float distance = next == home ? -1f : Vector2.Distance(goal, next.city_center / 8f);
+                if (distance >= best || !Rules.BreaksInto(Defenders(next), army)) continue;
+                best = distance;
+                target = next;
+            }
+        }
+        return target != null && Move(band, lord, cities, target, 0f);
+    }
+
+    // 弃了旧城转到新城：新城打下来，各军折几成兵、改驻新城往那边走，旧城弃掉
+    private static bool Move(Kingdom band, Kingdom lord, List<City> cities, City target, float loss)
+    {
         target.joinAnotherKingdom(band, pCaptured: true, pRebellion: true);
         if (target.kingdom != band) return false;
         foreach (CorpsData corps in CorpsSystem.Of(band).ToList())
         {
-            CorpsSystem.Casualties(corps, corps.strength * Rules.roving_breakout_loss);
+            if (loss > 0f) CorpsSystem.Casualties(corps, corps.strength * loss);
             corps.home_city_id = target.data.id;
             if (corps.task != "attack") corps.task = "retreat";
         }
         band.setCapital(target);
         foreach (City city in cities) Abandon(band, lord, city);
-        band.GetOrCreate().roving_breakouts++;
-        Note(lord, string.Format(LM.Get("roving_breakout_history"), band.GetKingdomName(), from, to), band);
         return true;
     }
 

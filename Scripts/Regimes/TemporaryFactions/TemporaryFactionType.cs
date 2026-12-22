@@ -183,5 +183,14 @@ public enum TemporaryFactionType
     [Description("拆掉份额最大的财阀")]
     反托拉斯,
     [Description("兴办国民教育，年年拨款")]
-    普及教育
+    普及教育,
+    // 末年诸事的对策(见 LateDynasty)
+    [Description("宗禄减半")]
+    限宗禄,
+    [Description("裁并驿站、裁撤一部分常备军")]
+    裁驿裁兵,
+    [Description("收兑劣钱，整顿钱法")]
+    整顿钱法,
+    [Description("修复河堤")]
+    治河
 }

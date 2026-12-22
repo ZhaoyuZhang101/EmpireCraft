@@ -113,10 +113,11 @@ public static class DynasticCycleSystem
         // 看实际理政的人，被权臣、外戚挟制的明君、中兴之主不打折(用户 2026-11-06 选"傀儡管不了"，见 MaladySystem.Governance)
         (RulerQualitySystem.Grade grade, bool restorer, _) = MaladySystem.Governance(empire);
         float ruler = interregnum ? 0f : RulerQualitySystem.StrainDelta(grade);
-        // 六条朝政积弊合计(见 MaladySystem)、派系失衡(见 FactionBalanceSystem)、连年饥荒(见 FamineUnrestSystem)推高王朝积弊；
-        // 只取正——六弊治下来只是不再推高，王朝积弊照样不降
+        // 六条朝政积弊合计(见 MaladySystem)、派系失衡(见 FactionBalanceSystem)、连年饥荒(见 FamineUnrestSystem)、
+        // 钱法败坏与大疫(见 LateDynasty)推高王朝积弊；只取正——六弊治下来只是不再推高，王朝积弊照样不降
         float extra = Math.Max(0f, ruler) + Math.Max(0f, MaladySystem.StrainDelta(empire)) +
-                      Math.Max(0f, FactionBalanceSystem.StrainDelta(empire)) + Math.Max(0f, FamineUnrestSystem.StrainDelta(empire));
+                      Math.Max(0f, FactionBalanceSystem.StrainDelta(empire)) + Math.Max(0f, FamineUnrestSystem.StrainDelta(empire)) +
+                      Math.Max(0f, LateDynasty.StrainDelta(empire));
         float growth = DynasticCycleRules.AnnualGrowth(GetAge(empire), governanceBurden, bankrupt, atWar, corruption,
             interregnum, restorer, ruler < 0f, extra,
             state.harsh_other_burden);

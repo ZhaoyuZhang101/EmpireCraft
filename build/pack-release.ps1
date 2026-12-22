@@ -80,7 +80,7 @@ New-Item -ItemType Directory -Force -Path $stage | Out-Null
 $includeDirs = @("Locales","Technology","GameResources","InstitutionTrees","WorldMaps","Music","Assets","RegimeEditor","Terminal")
 # 要带的顶层文件
 $includeFiles = @("mod.json","icon.png","default_config.json",
-                  "ClaimRules.json","ClassRules.json","CompanyRules.json","ModernRules.json","CoTitleRules.json","ZhouRules.json","SiegeRules.json","BattleRules.json","BorderPostRules.json","SuppressionRules.json","SteppeSouthRules.json","SurrenderRules.json","UprisingRules.json","GrainRouteRules.json","ProvinceRules.json","PlateauRules.json","GenealogyRules.json","NavyRules.json","CommandRules.json","HegemonRules.json","RegionHegemonyRules.json","PosthumousRules.json","LifeEvents.json", "Scribe.json","AiRuler.json","Audience.json","ConstitutionTemplates.json","IdeologyBureaus.json","IdeologyRules.json","ReligionTenets.json","MapViewRules.json",
+                  "ClaimRules.json","ClassRules.json","CompanyRules.json","ModernRules.json","CoTitleRules.json","ZhouRules.json","SiegeRules.json","BattleRules.json","BorderPostRules.json","SuppressionRules.json","SteppeSouthRules.json","SurrenderRules.json","UprisingRules.json","GrainRouteRules.json","LateDynastyRules.json","ProvinceRules.json","PlateauRules.json","GenealogyRules.json","NavyRules.json","CommandRules.json","HegemonRules.json","RegionHegemonyRules.json","PosthumousRules.json","LifeEvents.json", "Scribe.json","AiRuler.json","Audience.json","ConstitutionTemplates.json","IdeologyBureaus.json","IdeologyRules.json","ReligionTenets.json","MapViewRules.json",
                   "LICENSE","README.md")
 
 foreach ($d in $includeDirs) {

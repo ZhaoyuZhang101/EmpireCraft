@@ -26,12 +26,14 @@ public static class IssueArt
         TemporaryFactionType.普及教育 or TemporaryFactionType.独尊官学 or TemporaryFactionType.修氏族志 => "open_book",
         TemporaryFactionType.削藩 or TemporaryFactionType.颁布帝国治安令 or TemporaryFactionType.夺取诸侯开战权 or TemporaryFactionType.地方官叛乱 => "broken_chain",
         TemporaryFactionType.分封 or TemporaryFactionType.转世袭 or TemporaryFactionType.确认诸侯特权 or TemporaryFactionType.允许诸侯自由开战
-            or TemporaryFactionType.供养宗室 => "gentry",
+            or TemporaryFactionType.供养宗室 or TemporaryFactionType.限宗禄 => "gentry",
         TemporaryFactionType.降低赋税 or TemporaryFactionType.提高赋税 or TemporaryFactionType.裁省用度 or TemporaryFactionType.国有化
             or TemporaryFactionType.私有化 or TemporaryFactionType.拓展金融霸权 or TemporaryFactionType.缩减金融霸权 => "cash_coins",
         TemporaryFactionType.提高福利 or TemporaryFactionType.削减福利 or TemporaryFactionType.赈济灾荒 or TemporaryFactionType.救市纾困 => "wheat",
         TemporaryFactionType.土地改革 or TemporaryFactionType.屯田实边 or TemporaryFactionType.重农抑商 or TemporaryFactionType.抑豪强 => "farmland",
-        TemporaryFactionType.兴修水利 => "water_wheel",
+        TemporaryFactionType.兴修水利 or TemporaryFactionType.治河 => "water_wheel",
+        TemporaryFactionType.整顿钱法 => "ingots",
+        TemporaryFactionType.裁驿裁兵 => "road_connect",
         TemporaryFactionType.盐铁专营 => "salt_pile",
         TemporaryFactionType.开放互市 or TemporaryFactionType.通商减税 or TemporaryFactionType.自由贸易 or TemporaryFactionType.关税壁垒 => "market",
         TemporaryFactionType.劳动立法 or TemporaryFactionType.承认工会 or TemporaryFactionType.取缔工会 or TemporaryFactionType.反托拉斯 => "factory",

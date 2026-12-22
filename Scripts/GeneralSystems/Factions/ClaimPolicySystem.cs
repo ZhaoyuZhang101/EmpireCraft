@@ -47,7 +47,8 @@ public static class ClaimPolicySystem
     public static float TradeIncomeFactor(Kingdom kingdom)
     {
         int level = FinancePolicy(kingdom?.GetEmpire());
-        return level > 0 ? 1.15f : level < 0 ? 0.9f : 1f;
+        // 钱法败坏，商旅裹足(见 CoinageSystem)
+        return (level > 0 ? 1.15f : level < 0 ? 0.9f : 1f) * CoinageSystem.TradeFactor(kingdom);
     }
 
     public static void UpdateYear(Empire empire, ConstitutionalEconomyState state)

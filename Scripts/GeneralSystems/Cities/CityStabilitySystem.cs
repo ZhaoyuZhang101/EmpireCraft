@@ -278,6 +278,13 @@ public static class CityStabilitySystem
             natural = CityStabilityRules.Clamp(natural - tusi);
             Note(ref detail, LM.Get("tusi_reform_stability_detail"));
         }
+        // 大疫、河决、劣钱(见 LateDynasty)
+        float late = LateDynasty.StabilityLoss(city, out string lateDetail);
+        if (late >= 0.5f)
+        {
+            natural = CityStabilityRules.Clamp(natural - late);
+            Note(ref detail, lateDetail);
+        }
         // 与国教同教的本天下宗教之城、节庆等教义(见 ReligionTenets.ConcordBonus，用户 2026-11-06)
         float concord = ReligionTenets.ConcordBonus(city);
         if (concord > 0f)

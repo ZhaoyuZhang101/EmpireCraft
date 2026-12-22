@@ -360,6 +360,8 @@ public static class TreasurySystem
         if (city.getLoyalty() <= 0 && !CityStabilitySystem.ControlsTax(city)) return;
         // 封在这座城的侯、王先食一份(见 CityPeerageSystem)
         int fed = taxed ? CityPeerageSystem.Feed(city, amount - stolen) : 0;
+        // 就地的宗室再扣一份宗禄(见 RoyalStipend)
+        if (taxed) fed += RoyalStipend.Feed(city, amount - stolen - fed);
         var share = TreasuryRules.SplitTax(amount - stolen - fed, cityPercent, centralPercent,
             ref data.tax_city_carry, ref data.tax_central_carry);
         int localShare = share.local, centralShare = share.central;

@@ -18,6 +18,8 @@ public static class CityGeographySystem
     {
         public double at;
         public float factor = 1f, industry = 1f, commerce = 1f;
+        // 城里多水的地块占几成(河湖，海不算)：河工看哪些城沿河(见 DikeSystem)
+        public float river;
     }
 
     private static readonly Dictionary<long, Geo> Cache = new();
@@ -26,6 +28,7 @@ public static class CityGeographySystem
     public static float Factor(City city) => Get(city).factor;
     public static float Industry(City city) => Get(city).industry;
     public static float Commerce(City city) => Get(city).commerce;
+    public static float River(City city) => Get(city).river;
 
     private static Geo Get(City city)
     {
@@ -79,6 +82,7 @@ public static class CityGeographySystem
         geo.factor = Clamp(1f + 0.25f * coast + 0.25f * river - 0.45f * roughShare - 0.55f * aridShare + Mathf.Min(0.2f, 0.05f * roads));
         geo.industry = Clamp(1f + 0.3f * coast + 0.3f * river - 0.6f * roughShare - 0.4f * aridShare + Mathf.Min(0.2f, 0.05f * roads));
         geo.commerce = Clamp(1f + 0.4f * coast + 0.3f * river - 0.3f * roughShare - 0.4f * aridShare + Mathf.Min(0.4f, 0.08f * roads));
+        geo.river = river;
         return geo;
     }
 

@@ -255,7 +255,8 @@ public static class ClaimAgendaSystem
             TemporaryFactionType.反托拉斯 => ConglomerateSystem.Monopoly(empire) * 40f +
                                            Mathf.Max(0f, empire.data?.constitutional_economy?.price_gouging ?? 0f) * 120f,
             TemporaryFactionType.普及教育 => 6f,
-            _ => 0f
+            // 末年诸事的对策(限宗禄、整顿钱法、治河、裁驿裁兵)，别的议题都是 0
+            _ => LateDynasty.Urgency(empire, type)
         };
         // 财阀游说：冲着它来的议题提不上议程，合它意的更急(见 ConglomerateSystem.Lobby)
         return ConglomerateSystem.Lobby(empire, type, urgency);

@@ -29,7 +29,9 @@ public enum TreasuryCategory
     // 流通券：国库不够发饷时从民间存款筹的钱，不用还(见 TransmigrantSystem.Fiscal)
     Scrip,
     // 央行垫款(印钞)；借给外国的本金；外国付来的利息(见 MonetarySystem、StateDebtSystem.BorrowAbroad)
-    Seigniorage, Lending, LoanReturns
+    Seigniorage, Lending, LoanReturns,
+    // 宗禄：养宗室的俸禄(见 RoyalStipend)；铸劣钱、滥发钞多进的钱另记(见 CoinageSystem)
+    Stipend, Debasement
 }
 
 public sealed class TreasuryReport
@@ -223,7 +225,7 @@ public static class TreasuryRules
                 // 借款本金和还本是资金往来，不是经常收支(利息才是)
                 pair.Key != nameof(TreasuryCategory.Borrowing) && pair.Key != nameof(TreasuryCategory.DebtPrincipal) &&
                 pair.Key != nameof(TreasuryCategory.Scrip) && pair.Key != nameof(TreasuryCategory.Seigniorage) &&
-                pair.Key != nameof(TreasuryCategory.Lending))
+                pair.Key != nameof(TreasuryCategory.Debasement) && pair.Key != nameof(TreasuryCategory.Lending))
                 report.operating_balance += expense ? -value : value;
         }
     }

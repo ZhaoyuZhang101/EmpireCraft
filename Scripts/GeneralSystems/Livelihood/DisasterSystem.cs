@@ -137,7 +137,18 @@ public static class DisasterSystem
         string kind = Kinds[UnityEngine.Random.Range(0, Kinds.Length)];
         List<City> stricken = Pick(cities, level);
         foreach (City city in stricken) Strike(city, level, kind, now);
+        // 疫灾就是真起了疫(见 EpidemicSystem)：灾越大起时越重
+        if (kind == "pestilence")
+            foreach (City city in stricken) EpidemicSystem.Seed(city, level / (float)Major);
         if (level >= Moderate && stricken.Count > 0) Record(head, stricken, level, kind);
+    }
+
+    // 河决(见 DikeSystem)：照水灾减产，灾名记"水"，史书由河工另记
+    public static void Flood(City city, int level)
+    {
+        if (city?.data == null || city.isRekt() || World.world == null) return;
+        EnsureWorld();
+        Strike(city, Mathf.Clamp(level, Minor, Major), "flood", World.world.getCurWorldTime());
     }
 
     // 帝国：核心与全体成员的城；古战模组的成员不算

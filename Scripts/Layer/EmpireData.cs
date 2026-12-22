@@ -369,6 +369,19 @@ public class EmpireData : MetaObjectData
     public float grain_supply { get; set; } = -1f;
     public float grain_reserve_months { get; set; } = -1f;
     public bool grain_cut { get; set; }
+    // 末年诸事(见 LateDynasty)：钱法败坏几成、上回铸劣钱；河堤完好几成(-1 = 还没算过，按完好)、上回治河；
+    // 宗禄折几成(限宗禄、供养宗室改它)、上年宗禄占岁入几成；裁驿裁兵管到什么时候；谶语点名的姓与原话、起于何时、上回借谶杀人
+    public float coin_debase { get; set; }
+    public double coin_debased_at { get; set; } = -1d;
+    public float dike { get; set; } = -1f;
+    public double dike_works_at { get; set; } = -1d;
+    public float stipend_factor { get; set; } = 1f;
+    public float stipend_share { get; set; }
+    public double relay_cut_until { get; set; } = -1d;
+    public string prophecy_surname { get; set; } = "";
+    public string prophecy_text { get; set; } = "";
+    public double prophecy_at { get; set; } = -1d;
+    public double prophecy_purge_at { get; set; } = -1d;
     // 帝国分裂(见 EmpirePartitionSystem)：另一朝的帝国 id、分裂方式(will 遗诏分治 / minister 权臣分立 /
     // restoration 宗室另立)、时间；amity 兄弟之国(互不征伐)；claimant 为分出来的一朝(日后互争正统时是争正统者)
     public long partition_twin_id { get; set; } = -1L;

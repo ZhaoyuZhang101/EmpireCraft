@@ -474,7 +474,8 @@ public static class RoadBuildingSystem
         if (link.grade <= 0) return;
         RoadNetwork.RoadPlan plan = RoadNetwork.PlanOf(key);
         Kingdom payer = World.world.cities.get(key.Item1)?.kingdom ?? World.world.cities.get(key.Item2)?.kingdom;
-        int upkeep = Mathf.CeilToInt((plan?.terrain ?? 5f) * Cost[link.grade] * UpkeepShare);
+        // 裁了驿的帝国养路钱打折(见 GarrisonMutiny)
+        int upkeep = Mathf.CeilToInt((plan?.terrain ?? 5f) * Cost[link.grade] * UpkeepShare * GarrisonMutiny.RoadFactor(payer));
         if (payer?.data != null && !payer.isRekt() && !payer.wild && payer.GetMoney() >= upkeep)
         {
             if (upkeep > 0) payer.SubMoney(upkeep, TreasuryCategory.Maintenance);

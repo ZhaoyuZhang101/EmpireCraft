@@ -309,6 +309,13 @@ public static class ConstitutionalEconomySystem
         ("帝国·年结·Keju", (empire, state) => KejuSystem.Yearly(empire)),
         // 朝政积弊滋生与后果
         ("帝国·年结·Malady", (empire, state) => MaladySystem.Yearly(empire)),
+        // 末年诸事(见 LateDynasty)：宗禄、钱法、河工、戍卒哗变、谶语、遗民复国
+        ("帝国·年结·RoyalStipend", (empire, state) => RoyalStipend.Yearly(empire)),
+        ("帝国·年结·Coinage", (empire, state) => CoinageSystem.Yearly(empire)),
+        ("帝国·年结·Dike", (empire, state) => DikeSystem.Yearly(empire)),
+        ("帝国·年结·GarrisonMutiny", (empire, state) => GarrisonMutiny.Yearly(empire)),
+        ("帝国·年结·Prophecy", (empire, state) => ProphecySystem.Yearly(empire)),
+        ("帝国·年结·Pretender", (empire, state) => PretenderSystem.Yearly(empire)),
         // 荒淫之君的宫廷开支；诛外戚
         ("帝国·年结·RulerQuality", (empire, state) => RulerQualitySystem.Yearly(empire)),
         ("帝国·年结·ConsortKin", (empire, state) => ConsortKinSystem.Yearly(empire)),

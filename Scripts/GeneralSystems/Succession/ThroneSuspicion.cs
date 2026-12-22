@@ -59,7 +59,9 @@ public static class ThroneSuspicion
                          RulerQualitySystem.Grade.Tyrant => 2f,
                          _ => 1f
                      } *
-                     (ruler.HasTrait("paranoid") ? 1.5f : 1f) * (CorpsSystem.IsGeneral(actor) ? 1.3f : 1f);
+                     (ruler.HasTrait("paranoid") ? 1.5f : 1f) * (CorpsSystem.IsGeneral(actor) ? 1.3f : 1f) *
+                     // 姓应了谶语(见 ProphecySystem)
+                     ProphecySystem.SuspicionFactor(empire, actor);
         record.suspicion += gain;
         if (record.suspicion < Full) return;
         record.suspicion = 0f;

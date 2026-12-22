@@ -138,6 +138,8 @@ public static class HarshRuleSystem
         Add("harsh_corvee", CorveeSystem.CorveeBurden(core, cities));
         Add("harsh_construction", CorveeSystem.ConstructionBurden(core, cities));
         Add("harsh_ambition", CorveeSystem.AmbitionBurden(core.RulerPerson()));
+        // 劣钱滥钞(见 CoinageSystem)
+        Add("harsh_currency", CoinageSystem.HarshBurden(core));
         return items.OrderByDescending(item => item.value).ToList();
     }
 

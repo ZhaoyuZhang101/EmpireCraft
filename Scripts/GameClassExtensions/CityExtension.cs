@@ -182,6 +182,13 @@ public static class CityExtension
         public bool ShouldSerializedisaster_level() => disaster_level > 0;
         public bool ShouldSerializedisaster_until() => disaster_level > 0;
         public bool ShouldSerializedisaster_kind() => disaster_level > 0;
+        // 大疫(见 EpidemicSystem)：疫势(0 = 没疫)、起疫几个月、疫过以后到什么时候不再染；旧档没有，按没疫
+        public float plague;
+        public int plague_months;
+        public double plague_immune_until = -1d;
+        public bool ShouldSerializeplague() => plague > 0f;
+        public bool ShouldSerializeplague_months() => plague > 0f;
+        public bool ShouldSerializeplague_immune_until() => plague_immune_until >= 0d;
         // 城市肌理(纯净地图，见 UrbanFabric)：格局的随机种子(0 = 用城的编号)、工业化那时的旧城半径
         public long urban_seed;
         // 营建页「建城」手动建的(见 CityPlacementSystem)：部落、城邦的"一城"规矩不把它分出去

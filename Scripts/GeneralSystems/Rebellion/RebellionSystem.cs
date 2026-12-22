@@ -142,6 +142,8 @@ public static class RebellionSystem
         GentrySystem.OnRebellion(rebel);
         rebel.GetOrCreate().last_rebellion_cause = cause;
         if (war != null) war.GetOrCreate().rebellion_cause = cause;
+        // 应谶的姓、被裁的驿卒营兵添声势(见 LateDynasty)
+        LateDynasty.OnRebellion(rebel, cause);
         string reason = LM.Get(cause.reason_key);
         string details = string.IsNullOrWhiteSpace(cause.detail) ? reason : reason + "：" + cause.detail;
         string text = string.Format(LM.Get("rebellion_cause_history"), rebel.GetKingdomFullName(), details,

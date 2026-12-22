@@ -569,19 +569,21 @@ public static partial class RealmNamingSystem
     {
         if (!Enabled || rebels?.data == null || rebels.HasMainTitle() || !IsHuaxia(rebels) || rebels.capital == null) return;
         if (UnityEngine.Random.value >= RebelBannerChance) return;
-        (string name, long coreId) = FormerDynasty(TianxiaSystem.LeadOf(rebels.capital), origin, rebels.capital);
+        (string name, long coreId, SpecificClan clan) = FormerDynasty(TianxiaSystem.LeadOf(rebels.capital), origin, rebels.capital);
         if (string.IsNullOrWhiteSpace(name)) return;
         var extra = rebels.GetOrCreate();
         extra.rebel_banner_name = name;
         extra.rebel_banner_core_id = coreId;
         rebels.data.name = string.Format(LM.Get("rebel_banner_army"), name).UseLocalizedNameSeparator();
         LogService.LogInfo($"[EmpireCraft][起义旗号] {rebels.capital.GetCityName()} 起事，号 {rebels.data.name}");
+        // 为首的或自称前朝之后(见 PretenderSystem)
+        PretenderSystem.OnBanner(rebels, origin, clan);
     }
 
     // 前朝：本天下当前在位王朝之前、已亡的那一朝(最近亡的)，名字与在位王朝不同、眼下没人在用
-    private static (string name, long coreId) FormerDynasty(EmpireCore lead, Empire reigning, City place)
+    private static (string name, long coreId, SpecificClan clan) FormerDynasty(EmpireCore lead, Empire reigning, City place)
     {
-        if (lead == null || ModClass.EMPIRE_MANAGER == null) return ("", -1L);
+        if (lead == null || ModClass.EMPIRE_MANAGER == null) return ("", -1L, null);
         string current = reigning?.GetEmpireName() ?? "";
         SpecificClan best = null;
         EmpireCore bestCore = null;
@@ -592,7 +594,7 @@ public static partial class RealmNamingSystem
         }
         catch
         {
-            return ("", -1L);
+            return ("", -1L, null);
         }
         foreach (SpecificClan clan in clans)
         {
@@ -609,7 +611,7 @@ public static partial class RealmNamingSystem
             best = clan;
             bestCore = core;
         }
-        return best == null ? ("", -1L) : (EmpireCoreManager.NormalizeCoreName(best.empire_name), bestCore?.id ?? -1L);
+        return best == null ? ("", -1L, null) : (EmpireCoreManager.NormalizeCoreName(best.empire_name), bestCore?.id ?? -1L, best);
     }
 
     // 帝国内部改朝换代(权臣篡位、外戚代立、太后另立……，见 Empire.NewEmperor)：用篡位者的封国名(他持有的王国法理)，没有封国用美号；

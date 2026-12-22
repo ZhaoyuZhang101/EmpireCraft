@@ -25,7 +25,9 @@ public static class CourtIssues
         TemporaryFactionType.开放互市, TemporaryFactionType.通商减税, TemporaryFactionType.营建宫室, TemporaryFactionType.和亲,
         TemporaryFactionType.增设官署, TemporaryFactionType.招募新军,
         // 科举(群友 2026-11-22，见 KejuSystem)
-        TemporaryFactionType.特开恩科, TemporaryFactionType.严查科场
+        TemporaryFactionType.特开恩科, TemporaryFactionType.严查科场,
+        // 末年诸事的对策(见 LateDynasty)：到了那一步才议得上
+        TemporaryFactionType.限宗禄, TemporaryFactionType.整顿钱法, TemporaryFactionType.治河, TemporaryFactionType.裁驿裁兵
     };
 
     // 朋党朝廷里也是国是的议题(用户 2026-10-20 定)：谋求统一以前只有派系类型带它的几派(天子派、变法派、武官派)能上奏，
@@ -78,6 +80,9 @@ public static class CourtIssues
         (TemporaryFactionType.党锢, TemporaryFactionType.大赦天下),
         (TemporaryFactionType.封禅, TemporaryFactionType.裁省用度),
         (TemporaryFactionType.供养宗室, TemporaryFactionType.裁省用度),
+        (TemporaryFactionType.供养宗室, TemporaryFactionType.限宗禄),
+        (TemporaryFactionType.整军经武, TemporaryFactionType.裁驿裁兵),
+        (TemporaryFactionType.招募新军, TemporaryFactionType.裁驿裁兵),
         (TemporaryFactionType.兴兵讨伐, TemporaryFactionType.罢兵议和),
         (TemporaryFactionType.兴兵讨伐, TemporaryFactionType.和亲),
         (TemporaryFactionType.对外扩张, TemporaryFactionType.罢兵议和),

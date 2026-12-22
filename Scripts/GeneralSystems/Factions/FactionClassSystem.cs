@@ -365,6 +365,11 @@ public static class FactionClassSystem
             TemporaryFactionType.营建宫室 => Effects((SocialClass.Noble, 10), (SocialClass.Officer, 2), (SocialClass.Peasant, -10), (SocialClass.Labour, -4)),
             TemporaryFactionType.和亲 => Effects((SocialClass.Officer, 6), (SocialClass.Merchant, 6), (SocialClass.Army, -10)),
             TemporaryFactionType.增设官署 => Effects((SocialClass.Officer, 14), (SocialClass.Landlord, 2), (SocialClass.Peasant, -8), (SocialClass.Merchant, -4)),
+            // 末年诸事的对策(见 LateDynasty)
+            TemporaryFactionType.限宗禄 => Effects((SocialClass.Noble, -12), (SocialClass.Peasant, 6), (SocialClass.Officer, 4)),
+            TemporaryFactionType.整顿钱法 => Effects((SocialClass.Merchant, 12), (SocialClass.Peasant, 6), (SocialClass.Officer, -2)),
+            TemporaryFactionType.治河 => Effects((SocialClass.Peasant, 10), (SocialClass.Landlord, 6)),
+            TemporaryFactionType.裁驿裁兵 => Effects((SocialClass.Officer, 6), (SocialClass.Army, -12), (SocialClass.Peasant, -4)),
             _ => new Dictionary<SocialClass, float>()
         };
     }

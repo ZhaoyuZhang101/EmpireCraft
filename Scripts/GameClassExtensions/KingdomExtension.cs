@@ -841,6 +841,13 @@ public static class KingdomExtension
         public double roving_settled = -1d;
         public int roving_breakouts;
         public long roving_big_city = -1L;
+        // 哗变的戍卒(见 GarrisonMutiny)：家乡那座城(-1 不是)、哗变的时候
+        public long mutiny_home_city_id = -1L;
+        public double mutiny_at = -1d;
+        // 打前朝宗室旗号(见 PretenderSystem)：前朝宗族(-1 不是)、真宗室还是冒名、揭穿了没有
+        public long pretender_clan_id = -1L;
+        public bool pretender_real;
+        public bool pretender_exposed;
         public RebellionCauseData last_rebellion_cause;
         public double last_stability_release = -1d;
         // 地方叛乱自动吸纳政权时可再接收的城市数。
