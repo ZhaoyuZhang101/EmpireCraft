@@ -422,6 +422,7 @@ public static class TianxiaSystem
         if (held.Count == 0 || top.Value < total * claimShare || top.Key?.data == null || top.Key.isRekt() || top.Key.wild)
         {
             SetPhase(lead, Chaos, name, null);
+            ThroneClaims.Yearly(lead, held, total, name);
             return;
         }
         Claim(lead, top.Key, top.Value, total, name, now);

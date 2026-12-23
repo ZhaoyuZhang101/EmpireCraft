@@ -23756,6 +23756,8 @@
   "empire_why_outmatched": "Outmatched by an existing empire of the same culture",
   "empire_why_hegemon": "Hegemon court: deterred by the other military governors' combined forces",
   "empire_why_court_stands": "{0} still holds the realm together; proclaiming an empire requires warlords to carve it up, or holding {1:P0} of the realm's cities",
+  "empire_why_throne_weak": "The realm has no master, but this state carries only {0:P0} of its weight; the imperial title takes {1:P0}, and more as the strongest state grows",
+  "throne_lapse_history": "{0} could no longer sustain the imperial title. Its ruler gave it up to reign as king, and the realm became {1}.",
   "rebel_band_name": "{0}'s Band",
   "empire_why_no_route": "No route to empire (not the strongest candidate of its culture)",
   "empire_why_ruler_busy": "Ruler is busy with another plot ({0}); route {1}",

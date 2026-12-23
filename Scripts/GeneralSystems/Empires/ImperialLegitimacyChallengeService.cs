@@ -34,6 +34,8 @@ public static class ImperialLegitimacyChallengeService
         if (RighteousEmperor.Nameless(kingdom)) return false;
         // 共主朝廷还没进藩镇割据，国力再强也先只称王(见 EmpireFormationService.StandingCourt)
         if (EmpireFormationService.StandingCourt(kingdom) != null) return false;
+        // 乱世里国势撑不起帝号的也不争(见 ThroneClaims)
+        if (ThroneClaims.Short(kingdom)) return false;
         // 原始政体的部落不僭越称帝(用户 2026-10-26 选"部落不再是帝国")：只能打赢收部结成部落联盟(见 TribalFissionService.Incorporate)。
         // 以前每个部落本来就是帝国(上面 IsEmpire 挡下)，如今是国，同文化出了部落联盟就会来争正统
         if (TribalFissionService.IsTribal(kingdom)) return false;
@@ -347,6 +349,14 @@ public static class ImperialLegitimacyChallengeService
         empire.data.legitimacy_rival_empire_id = -1L;
         empire.data.legitimacy_rivalry_recognized = false;
         empire.data.legitimacy_challenger = false;
+    }
+
+    // 一方不再争正统(去了帝号，见 VassalCourt.Humble)：两边的对手关系都了结
+    public static void EndRivalry(Empire empire)
+    {
+        Empire rival = empire?.data == null ? null : ModClass.EMPIRE_MANAGER?.get(empire.data.legitimacy_rival_empire_id);
+        if (AreRecognizedRivals(empire, rival)) ClearRivalry(rival);
+        ClearRivalry(empire);
     }
 
     public static void ResolveWar(War war, WarWinner winner)

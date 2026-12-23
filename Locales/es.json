@@ -23756,6 +23756,8 @@
   "empire_why_outmatched": "Superado por un imperio existente de la misma cultura",
   "empire_why_hegemon": "Corte hegemónica: disuadido por las fuerzas combinadas de los demás gobernadores militares",
   "empire_why_court_stands": "{0} aún mantiene unido el reino; para proclamarse imperio hace falta que se fragmente entre señores de la guerra o poseer el {1:P0} de las ciudades del reino",
+  "empire_why_throne_weak": "El reino no tiene señor, pero este estado solo reúne el {0:P0} de su peso; el título imperial exige el {1:P0}, y más cuanto más crece el estado más fuerte",
+  "throne_lapse_history": "{0} ya no pudo sostener el título imperial. Su soberano renunció a él para reinar como rey, y el reino pasó a llamarse {1}.",
   "rebel_band_name": "Hueste de {0}",
   "empire_why_no_route": "Sin vía al imperio (no es el candidato más fuerte de su cultura)",
   "empire_why_ruler_busy": "El gobernante está ocupado con otro complot ({0}); vía {1}",

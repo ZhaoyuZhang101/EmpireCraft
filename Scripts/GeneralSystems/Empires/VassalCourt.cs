@@ -262,10 +262,13 @@ public static class VassalCourt
     private static bool Proclaim(Kingdom kingdom, KingdomExtension.KingdomExtraData data)
     {
         bool modern = StateModernization.IsModernPower(kingdom) || kingdom.GetRegime()?.type == RegimeType.Modern;
-        if (!modern && UnityEngine.Random.value >= Rules.proclaim_chance) return false;
+        // 乱世里国势撑不起帝号的接着称王(见 ThroneClaims)
+        if (!modern && (UnityEngine.Random.value >= Rules.proclaim_chance || ThroneClaims.Short(kingdom))) return false;
         Empire empire = kingdom.GetEmpire();
         string before = empire.GetEmpireFullName();
         data.vassal_court = false;
+        // 身份变了先清缓存，不然国号后缀照旧取成"国"
+        Refresh();
         Forget(data);
         empire.data.empire_type_key = "";
         if (empire.data.currentHistory != null) empire.data.currentHistory.styled_king = false;
@@ -273,6 +276,22 @@ public static class VassalCourt
         if (modern) return true;
         empire.AdoptCourtNames();
         EventRecorder.Record(empire, string.Format(LM.Get("vassal_court_proclaim_history"), before, empire.GetEmpireFullName()), logKingdom: kingdom);
+        return true;
+    }
+
+    // 去帝号称王(乱世里国势撑不住帝号，见 ThroneClaims)：朝廷照旧，不奉谁的正朔；做大了再称帝(见上)
+    internal static bool Humble(Kingdom kingdom)
+    {
+        if (kingdom?.data == null || !kingdom.IsEmpire() || StyledAsKing(kingdom) || kingdom.GetEmpire() is not Empire empire) return false;
+        string before = empire.GetEmpireFullName();
+        KingdomExtension.KingdomExtraData data = kingdom.GetOrCreate();
+        data.vassal_court = true;
+        data.court_rank = "";
+        empire.data.empire_type_key = "";
+        ImperialLegitimacyChallengeService.EndRivalry(empire);
+        Refresh();
+        Plain(empire);
+        EventRecorder.Record(empire, string.Format(LM.Get("throne_lapse_history"), before, empire.GetEmpireFullName()), logKingdom: kingdom);
         return true;
     }
 

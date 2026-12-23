@@ -545,6 +545,7 @@ public static class EmpireFormationService
         if (kingdom.HasTakenAlliance()) return LM.Get("empire_why_tributary");
         if (WarlordEraSystem.Dependent(kingdom)) return LM.Get("empire_why_dependent");
         if (StandingCourt(kingdom) is Empire court) return string.Format(LM.Get("empire_why_court_stands"), court.GetEmpireName(), HegemonRules.Config.proclaim_share);
+        if (ThroneClaims.Short(kingdom, out float weight, out float need)) return string.Format(LM.Get("empire_why_throne_weak"), weight, need);
         string culture = CultureService.GetRealmCulture(kingdom);
         if (!kingdom.HasMainTitle() && !CityStateService.IsCityState(kingdom)) return LM.Get("empire_why_no_title");
         List<Kingdom> bloc = GetBlocMembers(kingdom).ToList();
@@ -625,6 +626,8 @@ public static class EmpireFormationService
         if (!established && !longUnrepresented && !overdue) return false;
         // 本天下的共主还镇得住四方，先只称王
         if (StandingCourt(kingdom) != null) return false;
+        // 天下无主的乱世：国势离最强的一家太远，先只称王(见 ThroneClaims)
+        if (ThroneClaims.Short(kingdom)) return false;
         // 同天下还有一朝霸府：压不住各家节度使合起来的兵力就不敢称帝
         if (HegemonCourt.DetersThrone(kingdom)) return false;
         // 同文化已有帝国也可以称帝，能否称帝由正统路线决定。

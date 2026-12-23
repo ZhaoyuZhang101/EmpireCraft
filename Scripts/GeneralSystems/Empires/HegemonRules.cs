@@ -88,6 +88,8 @@ public sealed class HegemonRules
     public int proclaim_years = 5, proclaim_cities = 8;
     // 共主朝廷还没进割据时，别国自己据有天下几成城也可以称帝(见 EmpireFormationService.StandingCourt)
     public float proclaim_share = 1f / 3f;
+    // 乱世无主时的帝号(见 ThroneClaims)：国势至少是最强一家的几成、占天下几成；已称帝的跌到门槛几成以下，每年至多几成机会去帝号称王
+    public float throne_ratio = 0.3f, throne_floor = 0.1f, throne_keep = 0.7f, throne_lapse = 0.4f;
     public float proclaim_power = 1f, proclaim_kin = 0.6f, proclaim_core = 0.6f, proclaim_chance = 0.08f, proclaim_max = 0.35f, proclaim_after = 0.5f;
     // 时局里谁称帝都先掂量别的节度使：国力不到别镇合计几成的不称
     public float deter_ratio = 0.7f;

@@ -23750,6 +23750,8 @@
   "empire_why_outmatched": "比不過同文化已有的帝國",
   "empire_why_hegemon": "霸府時局：忌憚別的節度使合起來的兵力",
   "empire_why_court_stands": "{0}尚未進入藩鎮割據，天下未亂；要稱帝，得等它割據，或自己據有天下 {1:P0} 的城",
+  "empire_why_throne_weak": "天下無主，但國勢只佔 {0:P0}，要 {1:P0} 才撐得起帝號；最強的一家越大，要的越多",
+  "throne_lapse_history": "{0}國勢日蹙，撐不起帝號，去帝號稱王，改稱{1}。",
   "rebel_band_name": "{0}部",
   "empire_why_no_route": "沒有稱帝路線(不是本文化最強的候選)",
   "empire_why_ruler_busy": "君主正忙別的劇情({0})，路線 {1}",
