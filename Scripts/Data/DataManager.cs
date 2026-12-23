@@ -463,6 +463,8 @@ public static class DataManager
         // 存档里记着已转换的(7.6 之后转过、存过的档)不再转、不再备份；租约跟着存档接回，存档前刚为办事落成的人不在读档后头一次扫就被并掉
         CourtBodies.ImportLeases(saveData.court_leases);
         CourtBodies.ScheduleConversion(loadRootPath, saveData.court_bodies_converted);
+        // 旧存档的法理补上各文化的名字：要在下面外族王朝改汉名之前
+        Guarded("法理各文化名", () => CultureNames.Backfill());
         foreach (Empire empire in ModClass.EMPIRE_MANAGER
                      .Where(value => value != null && !value.IsArchived() && !value.isRekt()).ToList())
         {

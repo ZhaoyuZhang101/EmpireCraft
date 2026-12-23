@@ -864,18 +864,23 @@ public static partial class CompositeEmpireService
         if (!central && (!IsComposite(empire) || GetRoute(empire) == RouteDual ||
                          empire.data.composite_integration < CulturalNameIntegrationThreshold))
             return false;
-        if (empire.data.composite_cultural_name_adopted || empire.CoreKingdom?.data == null || empire.CoreKingdom.isRekt() ||
-            empire.CoreKingdom.HasCustomCountryNaming())
-        {
-            return false;
-        }
+        if (empire.CoreKingdom?.data == null || empire.CoreKingdom.isRekt() || empire.CoreKingdom.HasCustomCountryNaming()) return false;
+        // 记过"本来就是汉名"的，要是其实叫着本族名、剧本又定了或法理又配了汉名，仍要改(见下)；别的改过一回就不再改
+        bool again = empire.data.composite_cultural_name_adopted;
+        if (again && (!central || empire.data.composite_cultural_name_source != "han_name" ||
+                      empire.data.composite_cultural_name != empire.GetEmpireName())) return false;
 
         string culture = central ? courtCulture : GetInstitutionalCulture(empire);
         if (!CultureService.IsValidCulture(culture)) return false;
         // 剧本定下的入主国号(后金入关称大清)：照它定，加"大"，不看本来是不是汉名、不另挑
         string scripted = central ? ScriptedConquestName(empire) : null;
-        // 国号本来就是汉名的(入主前就用着中原的法理名、美号)：不改，记下即可
-        if (scripted == null && central && (HanName(empire.data.core_name, culture) || HuaxiaFounded(empire)))
+        // 法理给这种文化配好的名(蒙古→元、女真→金)；眼下叫的是不是本族名
+        string now = empire.data.core_name?.Trim(), configured = Free(empire, CultureNames.Configured(empire, culture));
+        bool tribal = central && CultureNames.Tribal(empire, now, culture);
+        if (again && (scripted ?? (tribal ? configured : null) ?? now) == now) return false;
+        // 国号本来就是汉名的(入主前就用着中原的法理名、美号)：不改，记下即可。叫着本族名的不算——
+        // 剧本给的"大蒙古"、照游牧法理起的国号，以前也当成汉名，改了汉制还叫蒙古(用户 2026-12-23)
+        if (scripted == null && central && (tribal && configured != null ? configured == now : HanName(now, culture) || HuaxiaFounded(empire) && !tribal))
         {
             empire.data.composite_cultural_name_adopted = true;
             empire.data.composite_cultural_name = empire.GetEmpireName();
@@ -893,7 +898,19 @@ public static partial class CompositeEmpireService
             empire.data.name_source = RealmNamingSystem.SourceGrandName;
             candidate = NewNameCandidate(scripted, "grand_name");
         }
-        candidate ??= HanTitleName(empire, culture);
+        if (candidate == null && configured != null)
+        {
+            // 美号(元)加"大"
+            if (central && !string.IsNullOrWhiteSpace(RealmNamingSystem.GrandNameMeaning(culture, configured)))
+            {
+                empire.data.directPre = RealmNamingSystem.GrandPrefix;
+                empire.data.name_source = RealmNamingSystem.SourceGrandName;
+            }
+            candidate = NewNameCandidate(configured, "main_title_history");
+        }
+        // 没配名的：主法理自己就是汉名，再看都城落在哪块中原法理上，都没有才取美号
+        // (用户 2026-12-23 "没有对应的名字就自己取或者直接拿拥有的中原法理，当然取决于首都在哪儿")
+        candidate ??= HanTitleName(empire, culture) ?? SeatTitleName(empire, culture);
         if (candidate == null)
         {
             string grand = RealmNamingSystem.ConquestGrandName(empire, culture);
@@ -905,7 +922,7 @@ public static partial class CompositeEmpireService
 
         string oldName = empire.GetEmpireName();
         // 剧本定下的国号(大元、入关的大清)连国号类别一起换成朝廷的；别的入主王朝照旧保留本来的称号
-        empire.SetEmpireName(candidate.Name, preserveEmpireType: scripted == null);
+        empire.SetEmpireName(candidate.Name, preserveEmpireType: scripted == null && !(central && configured != null));
         string adoptedName = empire.GetEmpireName();
         if (string.IsNullOrWhiteSpace(adoptedName)) return false;
 
@@ -922,7 +939,7 @@ public static partial class CompositeEmpireService
         return true;
     }
 
-    // 主法理的汉名：主法理在华夏文化里的旧称；或主法理本身就是华夏一系的王国法理(名字出自华夏国名词库、法理文化是华夏一系)。
+    // 主法理的汉名(给华夏文化配的名另在前面看，见 CultureNames.Configured)：主法理本身就是华夏一系的王国法理(名字出自华夏国名词库、法理文化是华夏一系)。
     // 有现存帝国在用这个名字的不取
     private static CulturalNameCandidate HanTitleName(Empire empire, string culture)
     {
@@ -930,18 +947,30 @@ public static partial class CompositeEmpireService
         KingdomTitle main = empire.CoreKingdom.GetMainTitle();
         if (main?.data == null || main.isRekt()) main = empire.CoreKingdom.capital?.GetTitle();
         if (main?.data == null || main.isRekt()) return null;
-        string historic = CultureService.GetTitleCulturalName(main, culture);
         string own = EmpireCoreManager.NormalizeCoreName(main.data.name);
         bool han = !string.IsNullOrWhiteSpace(own) &&
                    (InstitutionSystem.GetCultureLine(CultureService.GetEffectiveTitleCulture(main)) == "Huaxia" ||
-                    NameCultureRepair.FromLine(own, "Huaxia"));
+                    NameCultureRepair.FromLine(own, "Huaxia")) && !CultureNames.Tribal(empire, own, culture);
         // 照地名起的主法理不当帝国号(见 RealmNamingSystem.PlaceTitle)，往下取美号
-        string name = !string.IsNullOrWhiteSpace(historic) ? historic.Trim() : han && !RealmNamingSystem.PlaceTitle(main) ? own : null;
-        if (string.IsNullOrWhiteSpace(name) || ModClass.EMPIRE_MANAGER?.Any(other => other?.data != null && other != empire &&
-                !other.isRekt() && !other.IsArchived() && string.Equals(other.GetEmpireName(), name, StringComparison.Ordinal)) == true)
-            return null;
-        return NewNameCandidate(name, "main_title_han");
+        string name = Free(empire, han && !RealmNamingSystem.PlaceTitle(main) ? own : null);
+        return name == null ? null : NewNameCandidate(name, "main_title_han");
     }
+
+    // 都城落在哪块中原法理上，就以那块法理为号(都城在燕地就叫燕)；照地名起的法理不算
+    private static CulturalNameCandidate SeatTitleName(Empire empire, string culture)
+    {
+        if (InstitutionSystem.GetCultureLine(culture) != "Huaxia") return null;
+        KingdomTitle seat = empire.CoreKingdom.capital?.GetTitle();
+        if (seat?.data == null || seat.isRekt() || RealmNamingSystem.PlaceTitle(seat) ||
+            InstitutionSystem.GetCultureLine(CultureService.GetEffectiveTitleCulture(seat)) != "Huaxia") return null;
+        string name = Free(empire, EmpireCoreManager.NormalizeCoreName(seat.data.name));
+        return name == null ? null : NewNameCandidate(name, "seat_title");
+    }
+
+    // 没有别的现存帝国在用的名字；有的、空的返回 null
+    private static string Free(Empire empire, string name) =>
+        string.IsNullOrWhiteSpace(name) || ModClass.EMPIRE_MANAGER?.Any(other => other?.data != null && other != empire &&
+            !other.isRekt() && !other.IsArchived() && string.Equals(other.GetEmpireName(), name.Trim(), StringComparison.Ordinal)) == true ? null : name.Trim();
 
     // 入主中原定国号的出处上屏幕(用户 2026-10-27："异族入主华夏取吉祥名字的时候也应该有提示，说明他的国号来源")：
     // 美号写取义，沿用主法理的写沿用旧名，按所据之地改的写以地为号
@@ -1085,7 +1114,7 @@ public static partial class CompositeEmpireService
         EmpireCore core = EmpireCoreManager.Get(empire);
         if (core != null && !core.culture_locked && !CultureService.IsFixedDeJureCultureEnabled() &&
             CultureService.GetActiveEmpireForCulture(institutionalCulture, empire) == null)
-            core.default_culture = institutionalCulture;
+            CultureNames.SetCoreCulture(core, institutionalCulture);
         empire.data.empire_type_key = "";
         InstitutionSystem.ForgetRulingMajority(empire);
         SynchronizeMilitaryTraditionClaims(empire);

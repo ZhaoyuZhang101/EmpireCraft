@@ -18,7 +18,7 @@ namespace EmpireCraft.Scripts.UI.Windows
     // 帝国法理：概况(版图、称帝的各国、王国法理)、历代(此法理上的各朝与君主)、文化(默认文化、锁定)、天下(所属天下、改名、退出联合)
     public class EmpireCoreWindow : ShellWindow<EmpireCoreWindow>, IShellRealm
     {
-        private const string Overview = "overview", Dynasties = "dynasties", Culture = "culture", Tianxia = "tianxia", Colors = "colors";
+        private const string Overview = "overview", Dynasties = "dynasties", Culture = "culture", Names = "names", Tianxia = "tianxia", Colors = "colors";
         private const int RulersPerPage = 14;
 
         private string _page = Overview;
@@ -80,6 +80,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             }, _page, new[]
             {
                 Nav(Overview, "title_nav_overview", "title"), Nav(Dynasties, "core_nav_dynasties", "tablet"), Nav(Culture, "title_nav_culture", "open_book"),
+                Nav(Names, "culture_names", "brush"),
                 Nav(Tianxia, "tianxia_label", "sun"), Nav(Colors, "title_nav_colors", "banners", () => KingdomTitleWindow.OpenColors(EmpireCoreManager.GetColorTitle(_core)))
             });
         }
@@ -99,6 +100,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             {
                 case Dynasties: DrawDynasties(page, top); break;
                 case Culture: DrawCulture(page, top); break;
+                case Names: DrawNames(page, top); break;
                 case Tianxia: DrawTianxia(page, top); break;
                 default: DrawOverview(page, top); break;
             }
@@ -115,7 +117,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             side.Text(LM.Get("empire_core_name"), 0f, 0f, side.W, 20f, ShellColors.Muted, 14f);
             side.Input(0f, 22f, side.W, 34f, EmpireCoreManager.GetDisplayName(_core), null, value =>
             {
-                _core.name = value;
+                DeJureEditing.Rename(DeJureLayer.Core, _core, value);
                 Refresh();
             });
             if (empires.Count == 0) side.Text(LM.Get("tianxia_core_unclaimed"), 0f, 70f, side.W, 60f, ShellColors.Muted, 16f, TextAnchor.MiddleCenter);
@@ -368,6 +370,17 @@ namespace EmpireCraft.Scripts.UI.Windows
         {
             if (!CultureService.SetEmpireDefaultCulture(_core, value, _core.culture_locked)) ActionLibrary.showWhisperTip("empire_core_culture_taken");
             else Refresh();
+        }
+
+        // ───────── 各文化名：眼下是什么文化就用什么名 ─────────
+        private void DrawNames(Pane page, float top)
+        {
+            Pane card = page.Card(0f, top, page.W, page.H - top, LM.Get("culture_names"), "brush", LM.Get("culture_names_rule"));
+            CultureNamesView.Draw(card, 0f, 0f, card.W, card.H, 3, _core, (culture, name) =>
+            {
+                DeJureEditing.SetCultureName(DeJureLayer.Core, _core, culture, name);
+                Refresh();
+            }, "core_culture_names:" + _core.id);
         }
 
         // ───────── 天下 ─────────

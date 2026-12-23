@@ -29,6 +29,10 @@ public sealed class WorldMapRegion
     public List<string> alt;
     public bool ShouldSerializealt() => alt is { Count: > 0 };
 
+    // 各文化给这块王国法理的名字(见 CultureNames)：文化 → 按年的名("到某年为止|简体|英文|繁体|西语|韩语"，同 alt；名字空着的那段年份没有)
+    public Dictionary<string, List<string>> names;
+    public bool ShouldSerializenames() => names is { Count: > 0 };
+
     // 剧本编辑器里看的：照正在编辑的剧本的年份
     public string TitleName => TitleIn(ScenarioEditing.Era?.year ?? int.MaxValue);
 
@@ -116,6 +120,9 @@ public sealed class WorldMapCore
     // 按时代的旧称(同城的 alt："到某年为止|简体|英文|繁体"，从早到晚排)：东北那块 1114 年以前叫遼、1634 年以前叫金、以后叫满洲
     // (用户 2026-11-10 "辽东才是金或者遼或者满洲，总之依据时代来变更")
     public List<string> alt = new();
+    // 各文化给它的名字(同 WorldMapRegion.names)
+    public Dictionary<string, List<string>> names;
+    public bool ShouldSerializenames() => names is { Count: > 0 };
 
     public string Name => WorldMapData.Pick(zh, tw, en, es, ko);
 
@@ -814,6 +821,21 @@ public static class WorldMapData
     // 旧称一条拆开后："到某年为止|简体|英文|繁体|西语|韩语"，繁体以后可省
     public static string PickAlt(string[] parts) =>
         Pick(parts[1], parts.Length > 3 ? parts[3] : parts[1], parts[2], parts.Length > 4 ? parts[4] : null, parts.Length > 5 ? parts[5] : null);
+
+    // 各文化的名字里取这一年用的(按界面语言)；这一年没有名字的文化不列
+    public static Dictionary<string, string> CultureNamesIn(Dictionary<string, List<string>> names, int year)
+    {
+        var result = new Dictionary<string, string>();
+        foreach (var pair in names ?? new Dictionary<string, List<string>>())
+            foreach (string entry in pair.Value ?? new List<string>())
+            {
+                string[] parts = entry.Split('|');
+                if (!int.TryParse(parts[0], out int until) || year > until && until < 9999) continue;
+                if (parts.Length > 2 && PickAlt(parts) is { Length: > 0 } name) result[pair.Key] = name;
+                break;
+            }
+        return result;
+    }
 
     public static bool ChineseUi
     {

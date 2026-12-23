@@ -256,11 +256,11 @@ public static class CityMarkers
         Taken.Clear();
         float scale = Mathf.Max(0.01f, MapOverlayCanvas.Current.scaleFactor), pixels = MapZoomTier.Current;
         // 1080 高的屏幕一比一，更高的屏幕按比例放大
-        float zoom = Mathf.Max(0.75f, Screen.height / 1080f);
+        float zoom = Mathf.Max(0.75f, Screen.height / 1080f), icon = zoom * Mathf.Clamp(MapViewRules.Config.marker_scale, 0.2f, 2f);
         int least = Level(pixels) switch { 0 => Capital, 1 => BigCity, _ => Village };
         // 城市图层自己有城名牌：图标挪到牌子上面，不再另写城名
         bool plates = World.world.nameplate_manager?.getCurrentMode() == MetaType.City || CityViewMap.Active;
-        float lift = plates ? 18f * zoom : -High[County] * zoom * 0.5f;
+        float lift = plates ? 18f * zoom : -High[County] * icon * 0.5f;
         float letters = 12f * zoom;
         int used = 0;
         foreach (Entry entry in Entries)
@@ -269,7 +269,7 @@ public static class CityMarkers
             if (!Alive(entry.City)) continue;
             Vector3 screen = camera.WorldToScreenPoint(entry.World);
             if (screen.x < -Margin || screen.y < -Margin || screen.x > Screen.width + Margin || screen.y > Screen.height + Margin) continue;
-            float wide = Wide[entry.Kind] * zoom, high = High[entry.Kind] * zoom;
+            float wide = Wide[entry.Kind] * icon, high = High[entry.Kind] * icon;
             var area = new Rect(Mathf.Round(screen.x - wide / 2f), Mathf.Round(screen.y + lift), wide, high);
             if (Crowded(area)) continue;
             Taken.Add(area);
@@ -280,7 +280,7 @@ public static class CityMarkers
             view.Icon.sprite = Sprites[entry.Family * Kinds + entry.Kind];
             RectTransform rect = view.Icon.rectTransform;
             rect.anchoredPosition = new Vector2(area.x + wide / 2f, area.y) / scale;
-            rect.sizeDelta = new Vector2(CellW * zoom, CellH * zoom) / scale;
+            rect.sizeDelta = new Vector2(CellW * icon, CellH * icon) / scale;
             // 城名写在图标底下，放不下的不写
             float length = CorpsTooltipRows.Measure(entry.Name) / 6f * letters;
             var words = new Rect(screen.x - length / 2f, area.y - letters * 1.4f, length, letters * 1.3f);

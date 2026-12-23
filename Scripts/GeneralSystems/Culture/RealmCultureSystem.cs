@@ -190,7 +190,7 @@ public static class RealmCultureSystem
         EmpireCore core = EmpireCoreManager.Get(empire);
         if (core != null)
         {
-            core.default_culture = culture;
+            CultureNames.SetCoreCulture(core, culture);
             if (wholeEmpire)
                 foreach (KingdomTitle title in EmpireCoreManager.GetTitles(core).ToList())
                     CultureService.ConvertTitleCulture(title, culture);

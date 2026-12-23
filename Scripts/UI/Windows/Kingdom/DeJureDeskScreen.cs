@@ -52,7 +52,7 @@ public static class DeJureDeskScreen
     private static object _selected;
     private static string _filter = "", _message;
     private static float _messageAt = -100f, _panelAt = -100f;
-    private static bool _palette, _repaint, _relabel;
+    private static bool _palette, _names, _repaint, _relabel;
     private static string _headKey, _leftKey, _rightKey;
     private static int _viewVersion = -1;
     private static List<(KingdomTitle title, TitleAffinitySystem.Parts parts)> _links = new();
@@ -104,7 +104,7 @@ public static class DeJureDeskScreen
         _links = new List<(KingdomTitle title, TitleAffinitySystem.Parts parts)>();
         _message = null;
         _filter = "";
-        _palette = false;
+        _palette = _names = false;
         _headKey = _leftKey = _rightKey = null;
         _viewVersion = -1;
         CancelStroke();
@@ -635,6 +635,7 @@ public static class DeJureDeskScreen
         var key = new StringBuilder($"{_layer}|{Id(_selected)}|{GroupName(_selected)}|{title?.data.province_name}|{title?.data.prefecture_name}|{PrefectureNaming.AutoName(title)}|{seat?.GetCityName()}|{AboveName(above)}|{_palette}|{place}/{rank.Count}|{centre}");
         if (_selected != null) key.Append(ShellColors.Tag(ColorOf(_layer, _selected)));
         key.Append(SubKey());
+        if (_names) key.Append("|names:").Append(string.Join(",", CultureService.CultureKeys.Select(culture => CultureNames.Of(_selected, culture))));
         foreach (object unit in units.Concat(shared).Concat(Pending)) key.Append('|').Append(Id(unit)).Append(DeJureEditing.UnitName(unit));
         key.Append('#').Append(units.Count).Append('#').Append(shared.Count);
         foreach ((KingdomTitle other, TitleAffinitySystem.Parts parts) in _links)
@@ -653,6 +654,7 @@ public static class DeJureDeskScreen
         UnitCard(side, top, height, units, shared);
         if (title != null) LinkCard(side, top + height + 8f, BodyHeight - top - height - 8f, title);
         if (_palette && _layer != DeJureLayer.Tianxia) Palette(side);
+        else if (_names && _layer != DeJureLayer.Tianxia) NamesCard(side);
     }
 
     // 上一级：王国法理的帝国法理、帝国法理的天下
@@ -693,7 +695,20 @@ public static class DeJureDeskScreen
             card.Text(text, 44f, y, 84f, 30f, null, 15f);
         }
         Caption(Layers[(int)layer].icon, T("name"));
-        card.Input(116f, y, inner - 105f, 30f, GroupName(group), "", text =>
+        // 名字后面一格打开「各文化名」：给每种文化各配一个名
+        float nameWidth = layer == DeJureLayer.Tianxia ? inner - 105f : inner - 139f;
+        if (layer != DeJureLayer.Tianxia)
+        {
+            Pane book = card.Sub(RightWidth - 41f, y, 30f, 30f, "CultureNames").Style(_names ? ShellStyle.ChipOn : ShellStyle.Chip);
+            book.Icon("open_book", 1f, 1f);
+            Tap(book, () =>
+            {
+                _names = !_names;
+                _palette = false;
+                RefreshRight();
+            }, LM.Get("culture_names") + " · " + LM.Get("culture_names_rule"));
+        }
+        card.Input(116f, y, nameWidth, 30f, GroupName(group), "", text =>
         {
             DeJureEditing.Rename(layer, group, text);
             if (_root != null) Changed();
@@ -825,6 +840,20 @@ public static class DeJureDeskScreen
             release();
             Changed();
         }, T("unpin"));
+    }
+
+    // 各文化名：盖在下面的卡片上
+    private static void NamesCard(Pane side)
+    {
+        const float top = 80f;
+        Pane board = side.Sub(0f, top, RightWidth, BodyHeight - top, "CultureNamesBoard").Style(ShellStyle.CardOn);
+        object group = _selected;
+        DeJureLayer layer = _layer;
+        CultureNamesView.Draw(board, 11f, 11f, RightWidth - 22f, BodyHeight - top - 22f, 1, group, (culture, name) =>
+        {
+            DeJureEditing.SetCultureName(layer, group, culture, name);
+            if (_root != null) Changed();
+        }, "dejure_desk_names");
     }
 
     // 调色板：盖在下面的卡片上；头一格交还自动

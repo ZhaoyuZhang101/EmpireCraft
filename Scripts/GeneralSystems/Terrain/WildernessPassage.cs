@@ -153,6 +153,16 @@ public static class WildernessPassage
         return SharesPart(TerrainParts(TerrainPart + Habit(traveller)), a, b);
     }
 
+    // 地形上走得到(不看哪一国，过不去的无人区照定居的算)：大江把陆地切成两座"岛"，沿岸的地块却是连着的，军队寻路就是这么走
+    // (见 CorpsSystem.SameLand)。同 Walks 不同的是没有无人区时也真查，隔着海的照样算不通
+    public static bool Joined(TileZone a, TileZone b)
+    {
+        if (a == null || b == null || a == b) return true;
+        if (World.world?.zone_calculator?.zones == null) return false;
+        Ensure();
+        return SharesPart(TerrainParts(TerrainPart + Settled), a, b);
+    }
+
     private static bool Ensure()
     {
         MapBox world = World.world;

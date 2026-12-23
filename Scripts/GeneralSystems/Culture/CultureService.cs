@@ -449,7 +449,7 @@ public static class CultureService
         EmpireCore core = EmpireCoreManager.Get(empire);
         if (core != null && IsValidCulture(core.default_culture)) return core.default_culture;
         string culture = GetRealmCulture(empire.CoreKingdom);
-        if (core != null && IsValidCulture(culture)) core.default_culture = culture;
+        if (core != null && IsValidCulture(culture)) CultureNames.SetCoreCulture(core, culture);
         return culture;
     }
 
@@ -486,7 +486,7 @@ public static class CultureService
         Empire otherEmpire = GetActiveEmpireForCulture(culture, currentEmpire);
         if (otherEmpire != null &&
             !ImperialLegitimacyChallengeService.AreRecognizedRivals(currentEmpire, otherEmpire)) return false;
-        core.default_culture = culture;
+        CultureNames.SetCoreCulture(core, culture);
         ApplyEmpireCultureLock(core, locked);
         return true;
     }
@@ -548,7 +548,7 @@ public static class CultureService
             if (!IsValidCulture(core.default_culture))
             {
                 Empire empire = EmpireCoreManager.GetEmpires(core).FirstOrDefault();
-                core.default_culture = GetRealmCulture(empire?.CoreKingdom ?? title.main_kingdom);
+                CultureNames.SetCoreCulture(core, GetRealmCulture(empire?.CoreKingdom ?? title.main_kingdom));
             }
             if (IsValidCulture(core.default_culture)) return core.default_culture;
         }
@@ -881,7 +881,7 @@ public static class CultureService
         {
             if (core == null || IsValidCulture(core.default_culture)) continue;
             Empire empire = EmpireCoreManager.GetEmpires(core).FirstOrDefault();
-            core.default_culture = GetRealmCulture(empire?.CoreKingdom ?? core.GetCoreCapital()?.kingdom);
+            CultureNames.SetCoreCulture(core, GetRealmCulture(empire?.CoreKingdom ?? core.GetCoreCapital()?.kingdom));
         }
         foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER) InitializeTitleCulture(title);
         foreach (City city in World.world.cities)

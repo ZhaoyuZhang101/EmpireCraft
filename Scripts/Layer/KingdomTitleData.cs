@@ -96,4 +96,7 @@ public class KingdomTitleData: MetaObjectData
     // （见 CultureService.ResolveCulturalTitleName）。
     public Dictionary<string, string> title_name_history = new Dictionary<string, string>();
     public Dictionary<string, string> province_name_history = new Dictionary<string, string>();
+    // 剧本写好的各文化名已经记上(见 CultureNames；旧存档补过也算)，不再补
+    public bool names_seeded = false;
+    public bool ShouldSerializenames_seeded() => names_seeded;
 }

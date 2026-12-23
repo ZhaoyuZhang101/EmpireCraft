@@ -12,6 +12,12 @@ public class EmpireCore
     public string default_culture { get; set; } = "";
     public bool culture_locked { get; set; }
     public string name { get; set; }
+    // 给各文化配的名字(见 CultureNames)：键是文化，眼下的默认文化换了名字跟着换
+    public Dictionary<string, string> name_history { get; set; }
+    public bool ShouldSerializename_history() => name_history != null && name_history.Count > 0;
+    // 剧本写好的各文化名已经记上(旧存档补过也算)，不再补
+    public bool names_seeded { get; set; }
+    public bool ShouldSerializenames_seeded() => names_seeded;
     public double create_timestamp { get; set; }
     public long CoreCapital { get; set; }
     // 首府是剧本给的、还没有哪朝真正坐过(越的首府是南京，起家两广的王朝还没打到那里)：不算旧都，没握着不叫失都，

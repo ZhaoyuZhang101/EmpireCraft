@@ -137,7 +137,7 @@ public static class CultureReformSystem
             empire.data.conquest_founder_culture = target;
             EmpireCore empireCore = EmpireCoreManager.Get(empire);
             if (empireCore != null && !empireCore.culture_locked && !CultureService.IsFixedDeJureCultureEnabled())
-                empireCore.default_culture = target;
+                CultureNames.SetCoreCulture(empireCore, target);
             empire.data.ruling_culture = target;
             InstitutionSystem.ForgetRulingMajority(empire);
         }

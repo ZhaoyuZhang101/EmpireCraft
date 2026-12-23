@@ -145,7 +145,8 @@ namespace EmpireCraft.Scripts.UI.Windows
             {
                 float down = RealmShell.Head(page, new (string, bool, UnityAction)[]
                 {
-                    (LM.Get("title_nav_cities"), !_defaults, () => { _defaults = false; Refresh(); }), (LM.Get("title_tab_default"), _defaults, () => { _defaults = true; Refresh(); })
+                    (LM.Get("title_nav_cities"), !_defaults, () => { _defaults = false; Refresh(); }), (LM.Get("title_tab_default"), _defaults, () => { _defaults = true; Refresh(); }),
+                    (LM.Get("culture_names"), false, () => Go(Names))
                 }, ("open_book", Label(culture), ShellColors.Gold, LM.Get("kingdom_title_effective_culture")), lockFact);
                 if (_defaults) DrawDefaultCulture(page, down, culture);
                 else DrawCityCultures(page, down);
@@ -667,9 +668,14 @@ namespace EmpireCraft.Scripts.UI.Windows
 
         private void SetSelectedTitleCulture()
         {
+            string before = CultureNames.CultureOf(title);
             if (!CultureService.SetTitleCulture(title, _selectedCulture, explicitCulture: true, locked: title?.data?.culture_locked == true))
                 ActionLibrary.showWhisperTip("kingdom_title_culture_invalid");
-            else Refresh();
+            else
+            {
+                CultureNames.AfterTitleCulture(title, before);
+                Refresh();
+            }
         }
 
         // 把所选文化设为这块法理的初始文化(不改现在的文化)
@@ -775,7 +781,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             now.Text(LM.Get("title_name"), 0f, 0f, now.W, 22f, ShellColors.Muted, 14f);
             now.Input(0f, 24f, now.W, 34f, title.data.name, null, value =>
             {
-                if (!string.IsNullOrWhiteSpace(value)) title.data.name = value;
+                CultureNames.Set(title, effective, value);
                 Refresh();
             });
             now.Text(LM.Get("province_name"), 0f, 68f, now.W, 22f, ShellColors.Muted, 14f);

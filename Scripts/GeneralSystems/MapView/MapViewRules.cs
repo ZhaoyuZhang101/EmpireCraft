@@ -24,6 +24,9 @@ public sealed class MapViewRules
     public float marker_major_whole = 1.2f, marker_major_min = 1f, marker_major_max = 1.6f;
     public float marker_all_whole = 2f, marker_all_min = 1.6f, marker_all_max = 2.4f;
 
+    // 城标画多大(1 = 图集原样)：首府与兵牌的圆徽差不多大，不盖住兵牌和国名
+    public float marker_scale = 0.55f;
+
     // 0 只画首都，1 加首府、都会、大城，2 全画。whole 是看全整张图时一格占的像素
     public int MarkerLevel(float pixelsPerTile, float whole)
     {

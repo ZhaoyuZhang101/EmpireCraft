@@ -3020,6 +3020,8 @@ public static class WorldMapScenario
                     : seat.region.TitleIn(_era.year);
                 title.data.province_name = seat.region.Name;
                 if (CultureService.IsValidCulture(seat.culture)) CultureService.SetTitleCulture(title, seat.culture, true, false);
+                CultureNames.Seed(title, seat.region.culture, seat.region.TitleIn(_era.year), WorldMapData.CultureNamesIn(seat.region.names, _era.year),
+                    keep: title.data.name != seat.region.TitleIn(_era.year));
                 Kingdom kingdom = seat.city.kingdom;
                 if (kingdom != null && kingdom.HasRulerPerson())
                 {
@@ -3070,6 +3072,7 @@ public static class WorldMapScenario
                 string culture = members.GroupBy(city => city.culture).OrderByDescending(g => g.Count()).Select(g => g.Key)
                     .FirstOrDefault(CultureService.IsValidCulture) ?? data.culture;
                 if (CultureService.IsValidCulture(culture)) core.default_culture = culture;
+                CultureNames.Seed(core, data.culture, data.NameIn(_era.year), WorldMapData.CultureNamesIn(data.names, _era.year));
                 if ((shared ?? seat)?.city is City capital) core.SetCoreCapital(capital);
                 // 还没有哪朝坐过：称帝建国的随后照实际都城改(见 AnchorCapital)
                 core.capital_unseated = true;

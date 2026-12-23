@@ -251,9 +251,23 @@ public static class DeJureEditing
         Record(() =>
         {
             if (group is KingdomTitle title) SetName(title, name);
-            else if (layer == DeJureLayer.Core) ((EmpireCore)group).name = name;
+            else if (layer == DeJureLayer.Core)
+            {
+                var core = (EmpireCore)group;
+                core.name = name;
+                CultureNames.Set(core, core.default_culture, name);
+            }
             else TianxiaSystem.Rename((EmpireCore)group, name);
         });
+    }
+
+    // 给一种文化配法理名(见 CultureNames)；空着就是不配，配的是眼下这种文化就等于改名
+    public static bool SetCultureName(DeJureLayer layer, object group, string culture, string name)
+    {
+        if (layer == DeJureLayer.Tianxia || !Exists(layer, group)) return false;
+        bool done = false;
+        Record(() => done = CultureNames.Set(group, culture, name));
+        return done;
     }
 
     public static void RenameProvince(KingdomTitle title, string name)
@@ -329,9 +343,10 @@ public static class DeJureEditing
         public int Color;
         public float? Importance;
         public Dictionary<long, float> Pins;
+        public Dictionary<string, string> Names;
         public List<long> Realms = new();
 
-        public string Key => $"{Name}|{Province}|{Prefecture}|{Seat}|{Color}|{Importance}|{(Pins == null ? "" : string.Join(",", Pins.OrderBy(pair => pair.Key)))}";
+        public string Key => $"{Name}|{Province}|{Prefecture}|{Seat}|{Color}|{Importance}|{(Pins == null ? "" : string.Join(",", Pins.OrderBy(pair => pair.Key)))}|{KeyOf(Names)}";
     }
 
     private sealed class CityState
@@ -348,13 +363,14 @@ public static class DeJureEditing
         public string Name, TianxiaName, MandateName, SubName;
         public long Seat, Empire, Lead, Mandate, Former;
         public int Color, Phase;
+        public Dictionary<string, string> Names;
         public bool Locked, Unseated;
         public double MandateAt, MandateLost;
         public List<MandateRecord> History;
         public List<(double time, long titleId)> Titles;
         public List<DeJureShare> SharedTitles, SharedTianxia;
 
-        public string Key => $"{Name}|{SubName}|{Seat}|{Unseated}|{Empire}|{Color}|{KeyOf(SharedTitles)}|{KeyOf(SharedTianxia)}|{string.Join(",", Titles.Select(item => item.titleId))}|{TianxiaKey}";
+        public string Key => $"{Name}|{KeyOf(Names)}|{SubName}|{Seat}|{Unseated}|{Empire}|{Color}|{KeyOf(SharedTitles)}|{KeyOf(SharedTianxia)}|{string.Join(",", Titles.Select(item => item.titleId))}|{TianxiaKey}";
         // 天下归属与天命：只有这一步动过它们才改回去
         public string TianxiaKey => $"{TianxiaName}|{Lead}|{Locked}|{Mandate}|{MandateAt}|{MandateLost}|{Former}|{Phase}|{History?.Count ?? 0}";
     }
@@ -375,6 +391,10 @@ public static class DeJureEditing
 
     private static string KeyOf(List<DeJureShare> shares) => shares == null ? "" : string.Join(",", shares.Where(share => share != null).Select(share => $"{share.id}{share.manual}"));
 
+    private static string KeyOf(Dictionary<string, string> names) => names == null ? "" : string.Join(",", names.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+
+    private static Dictionary<string, string> Copy(Dictionary<string, string> names) => names == null ? null : new Dictionary<string, string>(names);
+
     private static List<DeJureShare> Copy(List<DeJureShare> shares) =>
         shares?.Where(share => share != null).Select(share => new DeJureShare { id = share.id, since = share.since, manual = share.manual }).ToList();
 
@@ -389,7 +409,7 @@ public static class DeJureEditing
             shot.Titles[title.id] = new TitleState
             {
                 Data = (KingdomTitleData)CloneMethod.Invoke(title.data, null), Name = title.data.name, Province = title.data.province_name,
-                Prefecture = title.data.prefecture_name,
+                Prefecture = title.data.prefecture_name, Names = Copy(title.data.title_name_history),
                 Seat = title.title_capital?.data?.id ?? -1L, Color = title.data.map_color, Importance = title.data.importance_pin,
                 Pins = title.data.affinity_pins == null ? null : new Dictionary<long, float>(title.data.affinity_pins)
             };
@@ -412,7 +432,7 @@ public static class DeJureEditing
             if (core == null) continue;
             shot.Cores[core.id] = new CoreState
             {
-                Core = core, Name = core.name, TianxiaName = core.tianxia_name, Seat = core.CoreCapital, Unseated = core.capital_unseated, Empire = core.empire_id, Lead = core.tianxia_lead_id,
+                Core = core, Names = Copy(core.name_history), Name = core.name, TianxiaName = core.tianxia_name, Seat = core.CoreCapital, Unseated = core.capital_unseated, Empire = core.empire_id, Lead = core.tianxia_lead_id,
                 Locked = core.tianxia_locked, Color = core.map_color, Mandate = core.mandate_kingdom_id, MandateAt = core.mandate_at,
                 MandateName = core.mandate_holder_name, MandateLost = core.mandate_lost_at, Former = core.mandate_former_kingdom_id, Phase = core.tianxia_phase,
                 History = core.mandate_history, Titles = core.titlesRecord?.ToList() ?? new List<(double time, long titleId)>(),
@@ -526,6 +546,7 @@ public static class DeJureEditing
             if (title.data.name != state.Name) SetName(title, state.Name);
             if (title.data.province_name != state.Province) SetProvince(title, state.Province);
             if (title.data.prefecture_name != state.Prefecture) PrefectureNaming.Set(title, state.Prefecture);
+            title.data.title_name_history = Copy(state.Names) ?? new Dictionary<string, string>();
             title.data.map_color = state.Color;
             title.data.importance_pin = state.Importance;
             title.data.affinity_pins = state.Pins == null ? null : new Dictionary<long, float>(state.Pins);
@@ -565,6 +586,7 @@ public static class DeJureEditing
         EmpireCore core = state.Core;
         EmpireCoreManager.EmpireCores[core.id] = core;
         core.name = state.Name;
+        core.name_history = Copy(state.Names);
         core.CoreCapital = state.Seat;
         core.capital_unseated = state.Unseated;
         core.empire_id = state.Empire;

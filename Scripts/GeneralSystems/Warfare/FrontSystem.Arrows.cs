@@ -141,7 +141,7 @@ public static partial class FrontSystem
         if (corps.task == "defend")
         {
             // 守着的不画；正把丢了的地夺回来的、还在路上的才画
-            if (corps.embarked || arrived && !(pushing && push.Retake)) return view;
+            if (corps.embarked || arrived && !(pushing && push.Retake) || !arrived && !CorpsSystem.OnTheMove(corps)) return view;
             view.Kind = ArrowKind.Reinforce;
             view.Target = arrived ? push.Zone : goal;
             view.Fill = arrived ? push.Progress : CorpsSystem.MarchShare(corps);
@@ -149,6 +149,8 @@ public static partial class FrontSystem
         }
         BattleView battle = null;
         bool fighting = pushing || Battles.TryGetValue(city.id, out battle);
+        // 还没到、又没在走的(等船、没路)：不画，免得箭头一直流着、军却原地不动
+        if (!arrived && !corps.embarked && !CorpsSystem.OnTheMove(corps)) return default;
         view.Target = pushing ? push.Zone : (battle == null ? null : CorpsSystem.ZoneById(battle.zone_id)) ?? city.getTile()?.zone ?? goal;
         if (view.Target?.centerTile == null) return default;
         view.Kind = ArrowKind.Attack;

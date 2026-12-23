@@ -2659,11 +2659,13 @@ public static partial class CorpsSystem
         if (next != null) corps.zone_id = next.id;
     }
 
-    // 两块地是否在同一片陆地上(有城的取城心，野地取地块中心)；拿不准时当作同一片
+    // 两块地是否在同一片陆地上(有城的取城心，野地取地块中心)；拿不准时当作同一片。
+    // 原版的岛按格子连，一条大江就把陆地切成两座；地块走得通的也算同一片，不然隔江的城明明有路，军却站在原地等船
+    // (用户 2026-12-23 "为什么会有军团一直显示在走但是原地踏步")
     public static bool SameLand(TileZone a, TileZone b)
     {
         WorldTile ta = LandTile(a), tb = LandTile(b);
-        return ta == null || tb == null || ta.isSameIsland(tb);
+        return ta == null || tb == null || ta.isSameIsland(tb) || WildernessPassage.Joined(a, b);
     }
 
     private static WorldTile LandTile(TileZone zone)
