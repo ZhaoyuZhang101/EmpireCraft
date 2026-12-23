@@ -71,7 +71,7 @@ public static partial class NomadRaidSystem
     {
         if (!IsRealm(leader) || !IsNomad(leader) || TribalFissionService.IsTribal(leader)) return false;
         // 别国的从属不称汗建国(见 EmpireFormationService.IsSubject)；已是汗国的大汗照旧能得雄主之号
-        if (!leader.IsEmpire() && EmpireFormationService.IsSubject(leader)) return false;
+        if (!leader.IsEmpire() && (EmpireFormationService.IsSubject(leader) || SubTianxia.BarsEmpire(leader))) return false;
         // 禁止帝国：还不是汗国的不称汗建国(用户 2026-12-08 "世界法则不生效")
         if (!leader.IsEmpire() && EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled())
             return false;

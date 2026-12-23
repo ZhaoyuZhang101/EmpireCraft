@@ -13,6 +13,8 @@
         // 子天下(见 Scripts/GeneralSystems/Empires/SubTianxia.cs)：本文化自成一个天下，算在华夏的势力范围里——
         // 不入华夏的统一战争，君主称王、国号只称"某国"，主动向华夏的共主称藩，遭外敌时宗主援救、亡了帮着复国
         "sub_tianxia": "Huaxia",
+        // 天下名：称藩后由主天下的正统王朝赐作国号
+        "sub_tianxia_name": "越南|Vietnam|越南|Vietnam|베트남",
         "start_institution": "",
         "faith": "Sanjiao",
         "surname_evolution": false,

@@ -247,7 +247,7 @@ public class EmpireCraftKingdomBehCheckPlots : GameAIKingdomBase
         return false;
     }
 
-    private static bool TryJoinWarOnSameSide(War war, Kingdom sideKingdom, Kingdom joiningKingdom)
+    internal static bool TryJoinWarOnSameSide(War war, Kingdom sideKingdom, Kingdom joiningKingdom)
     {
         if (war == null ||
             sideKingdom == null ||

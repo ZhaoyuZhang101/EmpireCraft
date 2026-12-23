@@ -41,6 +41,9 @@ public static class EmpireFormButton
             return true;
         }
 
+        // 子天下之国是藩国，不立帝国(见 SubTianxia)：离开原帝国之前先问
+        if (SubTianxia.BarsEmpire(kingdom)) return PowerTip.Fail("empire_form_sub_tianxia", kingdom.GetKingdomName());
+
         // 神力称帝离开原帝国：十五年内原帝国不得收回(见 MembershipCooldown)
         if (kingdom.IsInEmpire())
         {

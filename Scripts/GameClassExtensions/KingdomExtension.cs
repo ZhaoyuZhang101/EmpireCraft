@@ -457,6 +457,13 @@ public static class KingdomExtension
         public long tianxia_tributary_lead = -1L;
         // 子天下之国已改称帝国(近代，或成了主天下以外国家的从属，见 SubTianxia)：此后照华夏称谓，不再称王、不再来朝
         public bool sub_tianxia_imperial;
+        // 主天下正统王朝赐的国号(五种语言一串)与受赐的宗族，君主换了别家收回(见 SubTianxia.Bestow)；空 = 没有
+        public string bestowed_name = "";
+        public long bestowed_clan = -1L;
+        // 子天下之国不肯向主天下的共主称臣；正被哪一国问罪；宗主派驻掌兵的官(人物编号)。见 SubTianxia
+        public bool defiant;
+        public long chastised_by = -1L;
+        public long resident_id = -1L;
         // 下一位君主怎么继的位(废立、兵变、争位，见 PrinceStruggleSystem.Note)：新君即位时写进纪年
         public string succession_note = "";
         public long succession_note_actor = -1L;
@@ -1722,11 +1729,14 @@ public static class KingdomExtension
         // 剧本定下的朝贡 ScriptedTributeYears 年内不算(用户 2026-11-08 明清鼎革：丙子之役后的朝鲜人口比清多，
         // 开局第一年就脱离清、改向明朝贡，再应明的号召打清)
         if (ScriptedTribute(k)) return;
+        // 兵权在宗主派的驻官手里，脱离不了(见 SubTianxia)
+        if (EmpireCraft.Scripts.GeneralSystems.SubTianxia.Commanded(k)) return;
         double tributaryPower = k.GetNationalPower();
         double overlordPower = empire.GetNationalPower();
         if (overlordPower > 0d && tributaryPower > overlordPower)
         {
             k.RemoveTakenAlliance();
+            EmpireCraft.Scripts.GeneralSystems.SubTianxia.Defy(k, core);
             return;
         }
         if (overlordPower > 0d && tributaryPower > overlordPower * 0.5d)
@@ -1734,6 +1744,12 @@ public static class KingdomExtension
 
         if (!(k.GetOrCreate().leave_taken_alliance_preference >= 1.0)) return;
         k.RemoveTakenAlliance();
+        // 子天下之国断了朝贡是不臣，共主按年议讨伐，只另立藩王(见 SubTianxia.Willing)
+        if (EmpireCraft.Scripts.GeneralSystems.SubTianxia.BarsEmpire(k))
+        {
+            EmpireCraft.Scripts.GeneralSystems.SubTianxia.Defy(k, core);
+            return;
+        }
         Random random = new Random();
         var possibility = random.NextDouble();
         if (core.GetMoney() <= 0) return;
@@ -4220,6 +4236,9 @@ public static class KingdomExtension
     {
         if (kingdom?.data == null) return "";
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom)) return kingdom.data.name ?? "";
+        // 受赐的国号(见 SubTianxia.Bestow)；起兵期间照旧顶着起事的名号
+        if (!kingdom.IsFactionRebelling() && !kingdom.IsLocalRebelling() &&
+            EmpireCraft.Scripts.GeneralSystems.SubTianxia.BestowedName(kingdom) is { Length: > 0 } bestowed) return bestowed;
         // 旧档和交战中的政权可能缓存着旧核心名；显示时按现都城的法理状态解析，不等和平后同步。
         if (!kingdom.isRekt() && !kingdom.IsEmpire() && !kingdom.HasMainTitle() &&
             !kingdom.IsFactionRebelling() && !kingdom.IsLocalRebelling())

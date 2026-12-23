@@ -111,6 +111,8 @@ public static class WarCommandSystem
     public static float Factor(Kingdom kingdom)
     {
         PersonView commander = CommanderPerson(kingdom);
+        // 宗主派了官进驻的藩国，军队归他带(见 SubTianxia)
+        if (SubTianxia.Resident(kingdom) is { Alive: true } resident) return BonusOf(resident);
         // 兼镇的都督会打仗的，所统几镇按他的算(见 CommandAreaSystem)
         return Mathf.Max(CommandAreaSystem.Factor(kingdom), !commander.Alive ? 1f : BonusOf(commander));
     }

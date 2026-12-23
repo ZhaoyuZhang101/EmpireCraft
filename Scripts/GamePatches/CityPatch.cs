@@ -438,6 +438,12 @@ public class CityPatch : GamePatch
             __instance.clearCapture();
             return false;
         }
+        // 向子天下问罪的破城不易主，破都城即收兵另立藩王(见 SubTianxia.Withholds)
+        if (EmpireCraft.Scripts.GeneralSystems.SubTianxia.Withholds(__instance, pNewKingdom))
+        {
+            __instance.clearCapture();
+            return false;
+        }
         // 部落之间破城不易主：部落联合以前赔款求和，以后奉胜者为共主，占的地全数退还(见 TribalWarSystem)
         if (EmpireCraft.Scripts.GeneralSystems.TribalWarSystem.TrySubmit(__instance, pNewKingdom))
         {

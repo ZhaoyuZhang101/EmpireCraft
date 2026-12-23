@@ -202,7 +202,7 @@ public static partial class TerminalHost
         string era = string.IsNullOrWhiteSpace(history.year_name) ? "" : $"({history.year_name})";
         if (!string.IsNullOrEmpty(history.miaohao_name)) return $"{history.empire_name}{LM.Get(history.miaohao_name)}{LM.Get(history.miaohao_suffix)}{era}";
         if (!string.IsNullOrEmpty(history.shihao_name)) return $"{PosthumousNameGenerator.ShiTitle(history)}{era}";
-        return string.IsNullOrWhiteSpace(history.year_name) ? fallback : $"{history.empire_name}{history.year_name}{LM.Get("emperor")}";
+        return string.IsNullOrWhiteSpace(history.year_name) ? fallback : $"{history.empire_name}{history.year_name}{PosthumousNameGenerator.RulerWord(history)}";
     }
 
     // 帝王纪这一页是不是这个人：记着族谱身份的按身份(落成换了编号的照样认得，同 Empire.ReignPerson)，旧档没记的按单位编号

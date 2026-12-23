@@ -127,7 +127,7 @@ public static class WarSettlement
         WarExtension.WarExtraData data = war.GetOrCreate();
         if (data.scripted_war || war.isTotalWar() || data.war_goal is WarGoal.羁縻 or WarGoal.继承 or WarGoal.劫掠) return false;
         return !WarlordEraSystem.IsCivilWar(war) && !RulerTraitSystem.IsFounderUnificationWar(war) &&
-               !UnificationSystem.IsUnificationWar(war);
+               !UnificationSystem.IsUnificationWar(war) && !SubTianxia.Punitive(war);
     }
 
     // 战争收尾(WarGoalSystem.Settle，清掉占领之前)：记下战功与各家占着的地，战胜各国报所求。返回 false = 没进结算，照旧按目标结

@@ -282,6 +282,7 @@ public static class PersonExtras
             if (faction.ElectedLeaderId == previousId) faction.ElectedLeaderId = now;
         }
         if (ModClass.EMPIRE_MANAGER == null) return;
+        SubTianxia.Rekeyed(previousId, now);
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)
         {
             EmpireData data = empire?.data;

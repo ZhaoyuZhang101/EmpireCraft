@@ -40,6 +40,8 @@ public static class WarGate
         // 现代开战要过舆论这一关(见 ModernWarRestraint)
         if (ModernWarRestraint(attacker, target)) return false;
         if (Forbidden(attacker, target, ownTributary)) return false;
+        // 中原王朝不征服子天下、有驻官的藩国不得自行开战(见 SubTianxia.Bars)
+        if (SubTianxia.Bars(attacker, target)) return false;
         double lastWarEnded = World.world?.diplomacy?.getRelation(attacker, target)?.data?.timestamp_last_war_ended ?? -1d;
         if (lastWarEnded >= 0d && Date.getYearsSince(lastWarEnded) < SimGlobals.m.minimum_years_between_wars) return false;
         if (raid || powerChecked) return !FeudalVassalService.BarredFromWar(attacker, target);

@@ -534,7 +534,7 @@ public static class TianxiaSystem
             return;
         }
         if (Phase(lead) != Peace) return;
-        // 子天下之国仰慕主天下的共主(见 SubTianxia)：不论强弱，够得着的每年来朝称藩
+        // 子天下之国仰慕主天下的共主(见 SubTianxia)：够得着的每年来朝称藩；国力太强的不肯，共主可以问罪
         string id = TianxiaId(lead);
         foreach (Kingdom court in World.world.kingdoms.list)
         {
@@ -542,7 +542,7 @@ public static class TianxiaSystem
                 !SubTianxia.Under(court, id) || !SubTianxia.StyledAsKing(court) ||
                 court.IsInEmpire() && !court.IsEmpire() || court.HasTakenAlliance() || EmpireCoreControl.Sovereign(court) != court ||
                 court.isInWarWith(holder) || UnityEngine.Random.value >= SubTianxia.TributeChance ||
-                !TributaryRelations.InReach(court, empire)) continue;
+                !TributaryRelations.InReach(court, empire) || !SubTianxia.Willing(court, holder)) continue;
             Enroll(lead, holder, empire, court, name);
         }
         double power = WarSituation.Power(empire);
@@ -553,6 +553,8 @@ public static class TianxiaSystem
             if (neighbour?.data == null || neighbour.isRekt() || neighbour.wild || neighbour.IsInEmpire() && !court ||
                 neighbour.HasTakenAlliance() || EmpireCoreControl.Sovereign(neighbour) != neighbour) continue;
             if (neighbour.capital != null && LeadOf(neighbour.capital) == lead) continue;
+            // 子天下之国上面已经问过
+            if (SubTianxia.Under(neighbour, id)) continue;
             // 别的天下的共主不来朝(两个天下的共主互不称臣)
             if (MandateOf(neighbour) != null && !court) continue;
             if (WarSituation.Power(neighbour) > power * TributePowerRatio || UnityEngine.Random.value >= TributeChance) continue;

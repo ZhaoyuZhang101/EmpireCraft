@@ -115,7 +115,7 @@ public static class SmallStateSubmissionSystem
                 InstitutionSystem.GetCultureLine(CultureService.GetRealmCulture(top)) != line ||
                 EmpireCraft.Scripts.GeneralSystems.WesternRealm.Applies(top) || FeudalVassalService.UsesFeudalVassals(top) ||
                 TribalFissionService.IsTribal(top) || Compatibility.AncientWarfareCompatibility.Owns(top) ||
-                top.isInWarWith(small) || FrontSystem.Hostile(top, small) ||
+                top.isInWarWith(small) || FrontSystem.Hostile(top, small) || SubTianxia.Bars(top, small) ||
                 AdministrativeControlSystem.OutOfReach(top, small.capital)) continue;
             best = power;
             lord = top;

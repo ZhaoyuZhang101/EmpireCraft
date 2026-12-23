@@ -176,17 +176,20 @@ public static class EasternPalace
         }
     }
 
+    // 中枢在任的朝臣(后宫女官不在其列)，兼差从这里挑；驻藩大臣也用(见 SubTianxia.Station)
+    internal static List<PersonView> CourtPool(Empire empire) =>
+        (empire?.data?.centerOffice?.CoreOffices ?? new List<long>())
+            .Concat(empire?.data?.centerOffice?.Divisions ?? new List<long>()).Distinct()
+            .Select(id => OfficeManager.Offices.TryGetValue(id, out OfficeObject office) ? CourtSystem.HolderOf(office) : default)
+            .Where(person => person.Alive && person.Adult && person.Id > 0 && !person.IsKing).ToList();
+
     private static void Fill(Empire empire, EasternPalaceData data, PersonView emperor, PersonView crown)
     {
         List<(string post, PersonView person)> held = Staff(empire);
         if (held.Count == Posts.Length) return;
         foreach (string post in data.staff.Keys.Where(post => held.All(item => item.post != post)).ToList()) data.staff.Remove(post);
         var taken = new HashSet<long>(held.Select(item => item.person.Id)) { emperor.Id, crown.Id };
-        // 后宫女官不在其列
-        List<PersonView> pool = (empire.data.centerOffice?.CoreOffices ?? new List<long>())
-            .Concat(empire.data.centerOffice?.Divisions ?? new List<long>()).Distinct()
-            .Select(id => OfficeManager.Offices.TryGetValue(id, out OfficeObject office) ? CourtSystem.HolderOf(office) : default)
-            .Where(person => person.Alive && person.Adult && person.Id > 0 && !person.IsKing).ToList();
+        List<PersonView> pool = CourtPool(empire);
         var named = new List<string>();
         foreach (string post in Posts)
         {

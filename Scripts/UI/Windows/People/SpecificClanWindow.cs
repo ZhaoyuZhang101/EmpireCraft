@@ -543,7 +543,7 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
             return WithCoTitles($"{PosthumousNameGenerator.ShiTitle(history)}{era}", history);
         return WithCoTitles(string.IsNullOrWhiteSpace(history.year_name)
             ? fallback
-            : $"{history.empire_name}{history.year_name}{LM.Get("emperor")}", history);
+            : $"{history.empire_name}{history.year_name}{PosthumousNameGenerator.RulerWord(history)}", history);
     }
 
     // 兼领的称号跟在本号后面(见 CoTitleSystem)：人物页、世系表上都照这里

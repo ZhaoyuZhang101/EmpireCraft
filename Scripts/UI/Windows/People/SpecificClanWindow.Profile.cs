@@ -152,6 +152,9 @@ public partial class SpecificClanWindow
         // 兼着东宫属官的(见 EasternPalace)
         string palace = EasternPalace.PostOf(view);
         if (palace.Length > 0) tags.Add((palace, WideKit.Gold));
+        // 派驻藩国掌兵的(见 SubTianxia)
+        string resident = SubTianxia.PostOf(view);
+        if (resident.Length > 0) tags.Add((resident, WideKit.Gold));
         // 照继承顺序该他即位、还没正式定名分的另标；秘密立储的不露名。不是君主子女的(兄弟、旁支)照旧写"储君"
         if (realm?.data != null && !realm.isRekt() && realm.IsHeir(person) && RoyalStyle.HeirOf(person).Length == 0 &&
             !LateImperialSystem.SecretSuccession(realm))

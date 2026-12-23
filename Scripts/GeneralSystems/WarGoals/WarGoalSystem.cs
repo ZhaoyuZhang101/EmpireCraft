@@ -358,8 +358,13 @@ public static class WarGoalSystem
         bool Fit(Actor actor) => actor?.data != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
                                  !actor.IsRulerPerson() && actor.kingdom == defender && actor.isUnitFitToRule();
         Actor pick = clan?.AllAliveMembers?.Where(Fit).OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault();
-        return pick ?? (realize ? KinRoster.RealizeFirst(VirtualInstallCandidates(defender, clan), Fit, 2) : null);
+        return pick ?? (realize ? KinRoster.RealizeFirst(VirtualInstallCandidates(defender, clan).Concat(OtherHouses(defender, clan)), Fit, 2) : null);
     }
+
+    // 向子天下问罪、王室无人可立的，另选别家立为藩王(见 SubTianxia)
+    private static IEnumerable<PersonalClanIdentity> OtherHouses(Kingdom defender, SpecificClan royal) => SubTianxia.Chastised(defender)
+        ? SpecificClanManager._specificClans.ToList().Where(clan => clan != null && clan != royal).SelectMany(clan => VirtualInstallCandidates(defender, clan))
+        : Enumerable.Empty<PersonalClanIdentity>();
 
     // 对方宗室在本国的成年虚拟族人(纯净地图下宗室多不在地图上；以前只数地图上的，宗室在世也"无人可扶立")，年长的在前
     private static IEnumerable<PersonalClanIdentity> VirtualInstallCandidates(Kingdom defender, SpecificClan clan) =>
@@ -369,7 +374,7 @@ public static class WarGoalSystem
                 .OrderByDescending(person => person.age).ThenBy(person => person.id);
 
     // 有没有人可扶立(连虚拟族人一起看，不落成)
-    internal static bool HasInstallCandidate(Kingdom defender) =>
+    internal static bool HasInstallCandidate(Kingdom defender) => SubTianxia.Chastised(defender) ||
         InstallCandidate(defender) != null ||
         VirtualInstallCandidates(defender, RulerPersonText.ClanOf(defender.RulerPerson())).Any();
 
@@ -393,14 +398,16 @@ public static class WarGoalSystem
             candidate = InstallCandidate(defender, realize: true);
             fresh = candidate != null;
         }
-        if (candidate == null) return false;
+        // 问罪的仗无人可立，旧王称藩了事(见 SubTianxia.Reinstate)
+        if (candidate == null) return SubTianxia.Reinstate(attacker, defender);
         string formerName = defender.RulerPerson().Name;
         GraceEdictService.Crown(defender, candidate);
         if (!KingdomRulers.IsRulerOf(PersonView.Of(candidate), defender))
         {
             PersonRef.Release(candidate, fresh);
-            return false;
+            return SubTianxia.Reinstate(attacker, defender);
         }
+        SubTianxia.Reinstate(attacker, defender);
         var extra = defender.GetOrCreate();
         extra.installed_by_kingdom_id = attacker.id;
         extra.installed_at = World.world.getCurWorldTime();

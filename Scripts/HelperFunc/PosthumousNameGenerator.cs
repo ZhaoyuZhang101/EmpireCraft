@@ -366,9 +366,15 @@ namespace EmpireCraft.Scripts.HelperFunc
             if (history == null || string.IsNullOrEmpty(history.shihao_name)) return "";
             if (history.shihao_name == ScriptedTitle) return string.IsNullOrEmpty(history.office_title) ? history.emperor ?? "" : history.office_title;
             if (history.shihao_long is { Count: > 0 } && ChineseLocale() && (empire ?? EmpireOf(history))?.data?.show_long_posthumous == true)
-                return string.Concat(history.shihao_long.Select(LM.Get)) + LM.Get("emperor_suffix_long");
-            return history.empire_name + LM.Get(history.shihao_name) + LM.Get("emperor_suffix");
+                return string.Concat(history.shihao_long.Select(LM.Get)) + (history.styled_king ? ShiSuffix(history) : LM.Get("emperor_suffix_long"));
+            return history.empire_name + LM.Get(history.shihao_name) + ShiSuffix(history);
         }
+
+        // 谥号的后缀：帝；藩国之君是王
+        public static string ShiSuffix(EmpireCraftHistory history) => LM.Get(history.styled_king ? "default_peerages_2" : "emperor_suffix");
+
+        // 只有年号的写"某年号皇帝"；藩国之君是国王
+        public static string RulerWord(EmpireCraftHistory history) => LM.Get(history.styled_king ? "sub_tianxia_king_title" : "emperor");
 
         // 这条纪年属于哪个帝国(史书里有它的)
         private static Empire EmpireOf(EmpireCraftHistory history)

@@ -558,6 +558,8 @@ public class EmpireCraftHistory
     public int total_time { get; set; }
     // 共和国元首的任期(与君主的在位记录分开显示，不按姓氏分朝代)；office_title 为当时的元首称号(总统、主席……)
     public bool is_republic { get; set; }
+    // 藩国之君，称王不称帝(子天下退回王国时补记，见 SubTianxia.Demote)
+    public bool styled_king { get; set; }
     public string office_title { get; set; } = "";
     // 这一朝兼领过的称号(规则编号，见 CoTitleSystem)；没有为 null
     public List<string> co_titles { get; set; }

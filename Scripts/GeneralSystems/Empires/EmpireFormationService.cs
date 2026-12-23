@@ -495,7 +495,8 @@ public static class EmpireFormationService
 
     public static bool HasImperialRule(Kingdom kingdom)
     {
-        if (kingdom == null) return false;
+        // 子天下之国是藩国，不称帝(见 SubTianxia)
+        if (kingdom == null || SubTianxia.BarsEmpire(kingdom)) return false;
         string culture = CultureService.GetInstitutionCulture(kingdom);
         if (!CultureService.IsValidCulture(culture) || InstitutionSystem.HasFeature(culture, ImperialFeature)) return true;
         InstitutionNodeConfig node = ImperialNode(culture);
@@ -510,6 +511,7 @@ public static class EmpireFormationService
         if (kingdom?.data == null || kingdom.isRekt()) return LM.Get("empire_why_gone");
         if (!kingdom.HasRulerPerson()) return LM.Get("empire_why_no_ruler");
         if (kingdom.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern) return LM.Get("empire_why_modern");
+        if (SubTianxia.BarsEmpire(kingdom)) return LM.Get("empire_why_sub_tianxia");
         if (ZhouEraSystem.BlocksRivalEmpire(kingdom)) return LM.Get("empire_why_zhou");
         if (ConstitutionalSuccessionSystem.BlocksRivalThrone(kingdom)) return LM.Get("empire_why_unbroken_line");
         if (PapacySystem.ScenarioSeeBarred(kingdom)) return LM.Get("empire_why_papal_scenario");

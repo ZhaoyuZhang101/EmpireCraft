@@ -368,7 +368,7 @@ public sealed class NationAnnals
             return string.IsNullOrWhiteSpace(record.office_title) ? string.Format(LM.Get("annals_term_n"), LineageTree.Numeral(order + 1)) : record.office_title;
         if (!string.IsNullOrEmpty(record.miaohao_name)) return Temple(record);
         if (record.shihao_name == PosthumousNameGenerator.ScriptedTitle) return PosthumousNameGenerator.ShiTitle(record, empire);
-        if (!string.IsNullOrEmpty(record.shihao_name)) return LM.Get(record.shihao_name) + LM.Get("emperor_suffix");
+        if (!string.IsNullOrEmpty(record.shihao_name)) return LM.Get(record.shihao_name) + PosthumousNameGenerator.ShiSuffix(record);
         return current ? LM.Get("lineage_reigning") : string.Format(LM.Get("lineage_reign_n"), LineageTree.Numeral(order + 1));
     }
 
@@ -394,7 +394,7 @@ public sealed class NationAnnals
         {
             string called = !string.IsNullOrEmpty(before.miaohao_name) ? Temple(before)
                 : !string.IsNullOrEmpty(before.shihao_name) && before.shihao_name != PosthumousNameGenerator.ScriptedTitle
-                    ? LM.Get(before.shihao_name) + LM.Get("emperor_suffix") : "";
+                    ? LM.Get(before.shihao_name) + PosthumousNameGenerator.ShiSuffix(before) : "";
             relation = called + LineageTree.KinTerm(previous, current);
             if (!string.IsNullOrWhiteSpace(current.prince_title)) relation += "·" + current.prince_title;
         }

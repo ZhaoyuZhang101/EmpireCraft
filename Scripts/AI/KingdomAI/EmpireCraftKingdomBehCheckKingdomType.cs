@@ -502,6 +502,13 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
         // 汉化的行政区名(剧本的都护府，见 KingdomExtraData.admin_name)：还是那个帝国的行政区时照这个名，离了照自己的法理名
         bool alias = pKingdom.AdministrativeFront(newkingdomType, out string aliasFront, out string aliasBack);
         if (alias) kingdomFront = aliasFront;
+        // 主天下正统王朝赐的国号(见 SubTianxia.Bestow)：与别国同名也不改
+        string bestowed = SubTianxia.BestowedName(pKingdom);
+        if (bestowed.Length > 0)
+        {
+            alias = true;
+            kingdomFront = bestowed;
+        }
         // 华夏朝代演进下京畿与行政区改称(司州/京畿道/直隶省，州/道/省，见 DynastyNaming)
         var kingdomBack = aliasBack ?? LM.Get(DynastyNaming.KingdomTypeKey(pKingdom, newkingdomType));
         string cultureName = pKingdom.GetEmpireCraftCulture() ?? "Western";

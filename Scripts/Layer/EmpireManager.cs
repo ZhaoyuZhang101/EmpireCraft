@@ -303,7 +303,7 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
     }
 
     // 帝国的科技采纳并进核心王国(本国没记过的整份交回；记过的补上已采纳的，采纳中的取进度大的)
-    private static void HandBackRealmTech(Empire empire)
+    internal static void HandBackRealmTech(Empire empire)
     {
         EmpireCraft.Scripts.Data.RealmTechState from = empire?.data?.realm_tech;
         Kingdom core = empire?.CoreKingdom;
@@ -431,6 +431,8 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         {
             return null;
         }
+        // 子天下之国是藩国，不立帝国(见 SubTianxia)
+        if (replacingEmpire == null && EmpireCraft.Scripts.GeneralSystems.SubTianxia.BarsEmpire(pKingdom)) return null;
         string culture = CultureService.GetRealmCulture(pKingdom);
         if (!CultureService.IsValidCulture(culture) ||
             (!allowCultureRival && CultureService.HasActiveEmpireForCulture(culture, replacingEmpire)))
