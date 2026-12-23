@@ -89,7 +89,8 @@ public static partial class RealmNamingSystem
         List<string> bases = BaseCities(ruler, kingdom).Distinct().Where(city => city?.data != null && !city.isRekt()).Select(city => city.GetTitle()?.data?.name)
             .Where(name => !string.IsNullOrWhiteSpace(name)).Distinct().ToList();
         Add("base", SourceEnfeoffed, bases, string.Join(NeoModLoader.General.LM.Get("list_separator"), bases));
-        Add("banner", SourceRebelBanner, new[] { kingdom.GetOrCreate().rebel_banner_name }, kingdom.GetOrCreate().rebel_banner_name);
+        // 只拿前朝当号召的另立国号，以前朝宗室自居的才算来历(见 SelectBannerName)
+        if (PretenderSystem.Claims(kingdom)) Add("banner", SourceRebelBanner, new[] { kingdom.GetOrCreate().rebel_banner_name }, kingdom.GetOrCreate().rebel_banner_name);
         // 以下只是要避让、要知道的，不算来历
         List<string> gone = fallen.Take(CouncilRows).Select(pair => pair.Key + (string.IsNullOrWhiteSpace(pair.Value.surname) ? "" : "(" + pair.Value.surname + ")")).ToList();
         if (gone.Count > 0) found.Add(new NameGround { Kind = "fallen", Args = new object[] { string.Join(NeoModLoader.General.LM.Get("list_separator"), gone) } });

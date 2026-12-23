@@ -68,11 +68,13 @@ public static class LateDynasty
 
     // 起事(照苛政民变的路数，见 HarshRuleSystem.StartUprising)：立国、开战、记起因、武装义军、记史书。
     // leader 不给就从城里百姓里出一个。history 的 {0} 城名、{1} 为首的人
-    internal static Kingdom Raise(City city, PersonView leader, string reasonKey, string detail, float fervor, string historyKey)
+    internal static Kingdom Raise(City city, PersonView leader, string reasonKey, string detail, float fervor, string historyKey, bool defiant = false)
     {
         if (city?.data == null || city.isRekt() || city.kingdom == null || city == city.kingdom.capital) return null;
         Kingdom origin = city.kingdom;
-        if (!RisenRealms.CanRise(origin) || !ModernStability.PassRebellionGate(origin)) return null;
+        // defiant：不认当朝的开国气象(见 RebellionSystem.CanDefy)，正统高起事照样难
+        if (defiant ? !RebellionSystem.CanDefy(origin) || UnityEngine.Random.value >= RebellionSystem.ChanceFactor(origin)
+                : !RisenRealms.CanRise(origin) || !ModernStability.PassRebellionGate(origin)) return null;
         if (!leader.Exists && CityPopulationSystem.AbstractPopulationEnabled) leader = RoleRecruit.Rebel(city);
         if (!leader.Exists)
             leader = PersonView.Of(city.units?.Where(actor => actor != null && !actor.isRekt() && actor.isAlive() && actor.isAdult() &&
