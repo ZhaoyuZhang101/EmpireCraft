@@ -590,7 +590,7 @@ public static class CityStabilitySystem
         ReviewWithdrawal(city, state, plannedMonthly + governanceAnnual / 12d);
     }
 
-    // 城库余钱上缴：超过两年开支(与安全储备)的部分每月上缴一成，按税款分成比例交本国与中央；拒缴的城不交。
+    // 城库余钱上缴：超过两年开支(与安全储备)的部分每月上缴几成(见 ReserveRules.city_remit)，按税款分成比例交本国与中央；拒缴的城不交。
     // 以前城市留成而开支极小，城库越攒越多(本地存档里各城合计与全部国库相当)，却从不上缴
     private static void RemitSurplus(City city, CityStabilityData state)
     {
@@ -598,7 +598,8 @@ public static class CityStabilitySystem
         if (local == null || !TreasurySystem.Enabled(local) || city.getLoyalty() <= 0 && !ControlsTax(city)) return;
         long surplus = city.GetTreasuryBalance() - SurplusReserve(city, state);
         if (surplus < 10L) return;
-        int remit = (int)Math.Min(int.MaxValue, surplus / 10L);
+        int remit = ReserveRules.Config.Remit(surplus);
+        if (remit <= 0) return;
         Kingdom central = local.GetEmpire()?.CoreKingdom;
         var shares = TreasurySystem.TaxShares(local);
         int toCentral = central != null && central != local && TreasurySystem.Enabled(central) &&

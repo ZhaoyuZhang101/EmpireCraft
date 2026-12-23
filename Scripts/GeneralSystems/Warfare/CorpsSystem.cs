@@ -163,6 +163,7 @@ public static partial class CorpsSystem
         EmbarkRetry.Clear();
         GrantRatio.Clear();
         MemberGaps.Clear();
+        Granted.Clear();
         SharedFactor.Clear();
         RoadNetwork.ResetWorldState();
         PureMapMode.ResetWorldState();
@@ -696,8 +697,13 @@ public static partial class CorpsSystem
         paidWar += Draw(kingdom, warBill - paidWar, TreasuryCategory.War);
         if (paidBase + paidWar < bill && obeys)
         {
-            paidBase += Draw(core, baseBill - paidBase, TreasuryCategory.Military);
-            paidWar += Draw(core, warBill - paidWar, TreasuryCategory.War);
+            // 只动战备银以外的库银与当月进项(见 Grantable)；以前有多少垫多少，中央的家底都垫光了
+            int left = Grantable(core, kingdom);
+            int coreBase = Draw(core, Math.Min(left, baseBill - paidBase), TreasuryCategory.Military);
+            int coreWar = Draw(core, Math.Min(left - coreBase, warBill - paidWar), TreasuryCategory.War);
+            paidBase += coreBase;
+            paidWar += coreWar;
+            NoteGrant(core, coreBase + coreWar);
         }
         int paid = paidBase + paidWar;
         using (FrameProfiler.Measure("军饷·入城"))
@@ -785,6 +791,30 @@ public static partial class CorpsSystem
         }
     }
 
+    // 生死存亡之战、世界大战：倾国而战，战备银、粮仓保底都放开
+    public static bool AllOut(Kingdom kingdom) =>
+        WarGoalSystem.FightingForSurvival(kingdom) || WorldOrderSystem.InWorldWar(kingdom);
+
+    // 中央各月已经替成员补发的军饷(按核心国)，一个月的进项不重复许给几个成员
+    private static readonly Dictionary<long, (int month, long paid)> Granted = new();
+
+    private static int PayMonth => Date.getCurrentYear() * 12 + Date.getCurrentMonth();
+
+    private static int Grantable(Kingdom core, Kingdom member)
+    {
+        bool allOut = AllOut(core) || AllOut(member), war = IsAtWar(core) || IsAtWar(member);
+        long used = Granted.TryGetValue(core.id, out var entry) && entry.month == PayMonth ? entry.paid : 0L;
+        return (int)Math.Min(int.MaxValue, ReserveRules.Config.Grant(core.GetTreasuryBalance(), TreasuryHoardSystem.WarChest(core, war, allOut),
+            StateDebtSystem.AnnualStableIncome(core), war ? WarBudgetShare : PeaceBudgetShare, used));
+    }
+
+    private static void NoteGrant(Kingdom core, int amount)
+    {
+        if (amount <= 0) return;
+        int month = PayMonth;
+        Granted[core.id] = (month, (Granted.TryGetValue(core.id, out var entry) && entry.month == month ? entry.paid : 0L) + amount);
+    }
+
     private static int Draw(Kingdom payer, int amount, TreasuryCategory category)
     {
         if (amount <= 0) return 0;
@@ -794,11 +824,11 @@ public static partial class CorpsSystem
     }
 
     // 量入为出养兵：兵额按养得起多少封顶——平时军饷不超过经常收入的 PeaceBudgetShare，战时(连粮秣军械)不超过
-    // WarBudgetShare(被全面侵略时倾国而战，SurvivalBudgetShare)，国库存银另按 ReserveYears 年花掉；养不起就各军按比例缩编，
+    // WarBudgetShare(被全面侵略时倾国而战，SurvivalBudgetShare)，战备银以外的库银另按几年花掉(见 ReserveRules)；养不起就各军按比例缩编，
     // 多出来的兵逐月裁撤(战时也裁)。以前兵额只看人口、战时只增不减，全世界近四成人口在当兵，一开战军饷就是收入的
     // 一到两倍，几个月打空国库、欠饷溃散，谁也打不赢谁，大一统无从谈起。大国收入多养兵多，才压得住小国。
     // 起义军以战养战不受此限；没有几个月账目的新国家也不限
-    private const float PeaceBudgetShare = 0.35f, WarBudgetShare = 0.7f, SurvivalBudgetShare = 1f, ReserveYears = 3f;
+    private const float PeaceBudgetShare = 0.35f, WarBudgetShare = 0.7f, SurvivalBudgetShare = 1f;
     private const float PeaceCostPerSoldier = 0.1f, WarCostPerSoldier = 0.4f;
     // 平时军镇只征兵源(背景人口 × 军制征兵比例)的这一成数(有常备军的军制用 StandingPoolShare)，战时全征
     private const float PeacePoolShare = 0.3f, StandingPoolShare = 0.5f;
@@ -885,12 +915,14 @@ public static partial class CorpsSystem
         if (TreasurySystem.Report(kingdom).months < 3) return new BudgetBase(1f, 0d, 0f);
         // 世界大战倾国而战，照生死存亡之战拨军费；军备竞赛中平时多拨(见 WorldOrderSystem)
         // 军管时平时也多拨(见 JuntaSystem)
+        bool allOut = war && AllOut(kingdom);
         float share = !war ? PeaceBudgetShare + WorldOrderSystem.ArmsBudget(kingdom) + JuntaSystem.ArmsBudget(kingdom)
-            : WarGoalSystem.FightingForSurvival(kingdom) || WorldOrderSystem.InWorldWar(kingdom) ? SurvivalBudgetShare
+            : allOut ? SurvivalBudgetShare
             // 总体战：工业国战时经常收入全数可拨作军费(见 TotalWar)
             : Mathf.Lerp(WarBudgetShare, SurvivalBudgetShare, TotalWar(kingdom));
         double budget = StateDebtSystem.AnnualStableIncome(kingdom) * (double)share +
-                        Math.Max(0L, kingdom.GetTreasuryBalance()) / (double)ReserveYears +
+                        // 战备银不算进来：以前库银整份摊进军费，存得越多兵越多，永远攒不下
+                        ReserveRules.Config.ArmyShare(kingdom.GetTreasuryBalance(), TreasuryHoardSystem.WarChest(kingdom, war, allOut)) +
                         // 战时公债：工业国打仗时还能借的钱摊进军费(见 StateDebtSystem.WarBondBudget)
                         (war ? StateDebtSystem.WarBondBudget(kingdom) : 0d);
         float perSoldier = Math.Max(0.01f, (war ? WarCostPerSoldier : PeaceCostPerSoldier) * AverageUpkeep(kingdom));

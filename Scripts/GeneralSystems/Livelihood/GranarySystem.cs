@@ -55,6 +55,31 @@ public static class GranarySystem
         return realm == null || realm.isRekt() ? 0f : realm.GetOrCreate().granary;
     }
 
+    // 粮仓里能充军粮、给移民的：留足全国几个月的口粮赈灾、供京师(见 ReserveRules.granary_months)，生死存亡之战不留
+    public static float Spare(Kingdom kingdom, bool allOut = false)
+    {
+        Kingdom realm = Realm(kingdom);
+        float stock = Stock(realm);
+        return stock <= 0f ? 0f : ReserveRules.Config.SpareGrain(stock, allOut ? 0f : RealmHouseholds(realm), allOut);
+    }
+
+    // 全国(帝国连同成员)的户数，按月记着：各成员的军一个月里都要问一遍
+    private static readonly Dictionary<Kingdom, (double at, float value)> HouseholdCache = new();
+
+    private static float RealmHouseholds(Kingdom realm)
+    {
+        double now = World.world?.getCurWorldTime() ?? 0d;
+        if (HouseholdCache.TryGetValue(realm, out var cached) && now >= cached.at && Date.getMonthsSince(cached.at) < 1) return cached.value;
+        float total = 0f;
+        Empire empire = realm.GetEmpire();
+        IEnumerable<City> cities = empire?.CoreKingdom == realm && empire.cities_list != null ? empire.cities_list : realm.cities;
+        if (cities != null)
+            foreach (City city in cities)
+                if (city?.data != null && !city.isRekt()) total += CityPopulationSystem.Households(city);
+        HouseholdCache[realm] = (now, total);
+        return total;
+    }
+
     // 收成：按政策交国家粮仓的部分存进粮仓，返回留给本城的部分。只从余粮里征(见 SurplusShare)
     public static float Collect(City city, float harvest, CityPopulationData data = null)
     {
@@ -168,5 +193,6 @@ public static class GranarySystem
     {
         ReliefThisYear.Clear();
         EfficiencyCache.Clear();
+        HouseholdCache.Clear();
     }
 }

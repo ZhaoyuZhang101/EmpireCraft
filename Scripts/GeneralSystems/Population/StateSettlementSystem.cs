@@ -610,7 +610,7 @@ public static class StateSettlementSystem
         // 自主藩国不会使用帝国核心的粮仓。没有粮仓制度时直接用城市余粮。
         if (GranarySystem.Realm(payer) == payer && GranarySystem.Enabled(payer) && foods.Length > 0)
         {
-            project.granary_food = Math.Min(food, (int)Math.Max(0f, payer.GetOrCreate().granary));
+            project.granary_food = Math.Min(food, (int)GranarySystem.Spare(payer));
             project.granary_resource = foods[0].id;
             food -= project.granary_food;
         }

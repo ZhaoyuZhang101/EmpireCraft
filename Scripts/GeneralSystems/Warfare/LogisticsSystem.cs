@@ -308,25 +308,22 @@ public static partial class LogisticsSystem
             remaining += need;
         }
         float supplied = 0f;
-        if (remaining > 0f && GranarySystem.Enabled(kingdom))
-        {
-            Kingdom realm = GranarySystem.Realm(kingdom);
-            var data = realm.GetOrCreate();
-            float take = Mathf.Min(data.granary, remaining);
-            data.granary -= take;
-            supplied += take;
-        }
-        if (supplied < remaining && kingdom.cities != null)
+        // 先调各城余粮，还不够才开国家粮仓(以前反过来，军粮把粮仓吃空，赈灾、供京师都没有粮)
+        if (remaining > 0f && kingdom.cities != null)
         {
             foreach (City city in kingdom.cities.Where(city => city?.data != null && !city.isRekt())
                          .OrderByDescending(city => city.getTotalFood() - CityPopulationSystem.Households(city)).ToList())
             {
                 float surplus = city.getTotalFood() - CityPopulationSystem.Households(city);
                 if (surplus < 1f) break;
-                supplied += PopulationEconomySystem.TakeFood(city, Mathf.FloorToInt(Mathf.Min(surplus, remaining - supplied)));
+                // 按整份调，末了不足一份的也调一份
+                supplied += PopulationEconomySystem.TakeFood(city, Mathf.Min(Mathf.FloorToInt(surplus), Mathf.CeilToInt(remaining - supplied)));
                 if (supplied >= remaining) break;
             }
         }
+        // 国家粮仓只动保底以外的，生死存亡之战不留(见 GranarySystem.Spare)
+        if (supplied < remaining && GranarySystem.Stock(kingdom) > 0f && GranarySystem.Enabled(kingdom))
+            supplied += GranarySystem.Withdraw(kingdom, Mathf.Min(remaining - supplied, GranarySystem.Spare(kingdom, CorpsSystem.AllOut(kingdom))));
         float ratio = remaining <= 0f ? 1f : Mathf.Clamp01(supplied / remaining);
         foreach ((CorpsData corps, float need) in pending) corps.rations = ratio;
         var kingdomData = kingdom.GetOrCreate();

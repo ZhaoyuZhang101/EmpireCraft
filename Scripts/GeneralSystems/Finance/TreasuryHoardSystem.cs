@@ -34,15 +34,21 @@ public static class TreasuryHoardSystem
     private static (string name, long loss, long left, long reserve) _largest;
     private static readonly Dictionary<long, long> SubsidyByCore = new();
 
-    public static long Reserve(Kingdom kingdom)
+    public static long Reserve(Kingdom kingdom) => Math.Max(MinReserve, (long)(EssentialYear(kingdom) * ReserveYears));
+
+    // 一年的必要开支；账目不满一年的按已有月数折成一年
+    private static double EssentialYear(Kingdom kingdom)
     {
         TreasuryData data = kingdom.GetOrCreate().treasury;
-        if (data == null || data.started < 0d) return MinReserve;
-        // 账目不满一年的按已有月数折成一年
+        if (data == null || data.started < 0d) return 0d;
         long essential = TreasuryRules.EssentialExpense(data, World.world.getCurWorldTime(), Date.getMonthsSince);
         int months = Math.Min(12, Math.Max(1, Date.getMonthsSince(data.started) + 1));
-        return Math.Max(MinReserve, (long)(essential * 12d / months * ReserveYears));
+        return essential * 12d / months;
     }
+
+    // 战备银：养兵、替成员补发军饷都不能动的库银。平时整份留着，开战放开一部分，生死存亡之战全放开(见 ReserveRules)
+    public static double WarChest(Kingdom kingdom, bool war, bool allOut) =>
+        ReserveRules.Config.Kept(allOut ? 0d : EssentialYear(kingdom), war, allOut);
 
     // 国库超出储备的余钱(没有就是 0)
     public static long Surplus(Kingdom kingdom) =>

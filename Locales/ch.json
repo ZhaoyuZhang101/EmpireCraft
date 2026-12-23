@@ -10942,7 +10942,7 @@
   "constitution_grain_Local": "留歸地方",
   "constitution_grain_Tribute": "徵收糧賦",
   "constitution_grain_Central": "統購統銷",
-  "constitution_grain_hint": "糧食徵收　留歸地方：收成全部留在本城。徵收糧賦：30% 上繳國家糧倉。統購統銷：70% 上繳國家糧倉。國家糧倉須推行郡縣制等中央集權官僚制度後才會設立，每年損耗 5%，饑荒時開倉賑災，向缺糧城市調糧。",
+  "constitution_grain_hint": "糧食徵收　留歸地方：收成全部留在本城。徵收糧賦：30% 上繳國家糧倉。統購統銷：70% 上繳國家糧倉。國家糧倉須推行郡縣制等中央集權官僚制度後才會設立，每年損耗 5%，饑荒時開倉賑災，向缺糧城市調糧。平時留足全國一個月口糧，不充軍糧。",
   "granary": "國家糧倉",
   "granary_relief_history": "{0}開倉賑災，向{1}座城市調糧{2}石。",
   "legitimacy_civil_service_professional": "文官中立",

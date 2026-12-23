@@ -10942,7 +10942,7 @@
   "constitution_grain_Local": "留归地方",
   "constitution_grain_Tribute": "征收粮赋",
   "constitution_grain_Central": "统购统销",
-  "constitution_grain_hint": "粮食征收　留归地方：收成全部留在本城。征收粮赋：30% 上缴国家粮仓。统购统销：70% 上缴国家粮仓。国家粮仓须推行郡县制等中央集权官僚制度后才会设立，每年损耗 5%，饥荒时开仓赈灾，向缺粮城市调粮。",
+  "constitution_grain_hint": "粮食征收　留归地方：收成全部留在本城。征收粮赋：30% 上缴国家粮仓。统购统销：70% 上缴国家粮仓。国家粮仓须推行郡县制等中央集权官僚制度后才会设立，每年损耗 5%，饥荒时开仓赈灾，向缺粮城市调粮。平时留足全国一个月口粮，不充军粮。",
   "granary": "国家粮仓",
   "granary_relief_history": "{0}开仓赈灾，向{1}座城市调粮{2}石。",
   "legitimacy_civil_service_professional": "文官中立",

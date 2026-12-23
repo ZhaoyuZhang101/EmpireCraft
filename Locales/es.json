@@ -10948,7 +10948,7 @@
   "constitution_grain_Local": "Conservado en el lugar",
   "constitution_grain_Tribute": "Impuesto en grano",
   "constitution_grain_Central": "Monopolio estatal",
-  "constitution_grain_hint": "Gravamen del grano  Conservado en el lugar: toda la cosecha se queda en la ciudad. Impuesto en grano: el 30% va al granero estatal. Monopolio estatal: el 70% va al granero estatal. El granero estatal solo se crea tras promulgar una burocracia centralizada, como el sistema de comandancias y condados. Pierde un 5% al año y se abre en las hambrunas para enviar grano a las ciudades hambrientas.",
+  "constitution_grain_hint": "Gravamen del grano  Conservado en el lugar: toda la cosecha se queda en la ciudad. Impuesto en grano: el 30% va al granero estatal. Monopolio estatal: el 70% va al granero estatal. El granero estatal solo se crea tras promulgar una burocracia centralizada, como el sistema de comandancias y condados. Pierde un 5% al año y se abre en las hambrunas para enviar grano a las ciudades hambrientas. Normalmente se reserva un mes de alimento para todo el reino, que no se destina a los ejércitos.",
   "granary": "Granero estatal",
   "granary_relief_history": "{0} abre sus graneros para socorrer la hambruna y envía {2} de grano a {1} ciudades.",
   "legitimacy_civil_service_professional": "Función pública neutral ",

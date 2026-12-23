@@ -10948,7 +10948,7 @@
   "constitution_grain_Local": "Kept Locally",
   "constitution_grain_Tribute": "Grain Tax",
   "constitution_grain_Central": "State Monopoly",
-  "constitution_grain_hint": "Grain Levy  Kept Locally: the whole harvest stays in the city. Grain Tax: 30% goes to the state granary. State Monopoly: 70% goes to the state granary. A state granary is set up only after a centralized bureaucracy such as the commandery-county system is enacted. It loses 5% a year and is opened in famines to ship grain to starving cities.",
+  "constitution_grain_hint": "Grain Levy  Kept Locally: the whole harvest stays in the city. Grain Tax: 30% goes to the state granary. State Monopoly: 70% goes to the state granary. A state granary is set up only after a centralized bureaucracy such as the commandery-county system is enacted. It loses 5% a year and is opened in famines to ship grain to starving cities. One month of food for the realm is normally held back from the armies.",
   "granary": "State Granary",
   "granary_relief_history": "{0} opens its granaries for famine relief, shipping {2} grain to {1} cities.",
   "legitimacy_civil_service_professional": "Neutral civil service ",
