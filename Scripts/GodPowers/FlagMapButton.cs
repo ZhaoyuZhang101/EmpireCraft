@@ -59,7 +59,7 @@ public static class FlagMapButton
     }
 
     // 帝国图层没开着、或不在模式一：当作点了一下帝国图层按钮切过去(别的图层跟着关、按钮图标跟着变)
-    private static void ShowEmpireLayer()
+    public static void ShowEmpireLayer()
     {
         GodPower power = AssetManager.powers.get(EmpirePower);
         if (power?.toggle_action == null || !PlayerConfig.dict.TryGetValue(power.toggle_name, out PlayerOptionData option)) return;

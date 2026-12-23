@@ -150,6 +150,8 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraft.Scripts.GodPowers.PlateauPowers.Tick();
         // 首次引导：地图右上角的「初识帝国」(见 GuideCard)
 #if !EC_SERVER
+        // 刚进游戏自动打开帝国图层(只一次，见 OpeningLayer)
+        EmpireCraft.Scripts.GeneralSystems.OpeningLayer.Tick();
         EmpireCraft.Scripts.UI.Guide.GuideCard.Tick();
 #endif
         // 上一帧网格超限的文字在这里删减(重建当中不能改字，见 TextOverflowGuardPatch)
