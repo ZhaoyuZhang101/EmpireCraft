@@ -58,7 +58,8 @@ Shader "EmpireCraft/MapPalette"
             float4 _Flags;
 
             static const fixed4 FrontRed = fixed4(226.0 / 255.0, 64.0 / 255.0, 52.0 / 255.0, 1.0);
-            static const fixed4 EmpireGold = fixed4(232.0 / 255.0, 184.0 / 255.0, 64.0 / 255.0, 1.0);
+            // 帝国的国界(同 MapTone.Brass)
+            static const fixed4 EmpireGold = fixed4(196.0 / 255.0, 162.0 / 255.0, 92.0 / 255.0, 1.0);
 
             // 藩国朝堂的国界(同 MapTone.Copper)
             static const fixed4 VassalCopper = fixed4(198.0 / 255.0, 110.0 / 255.0, 58.0 / 255.0, 1.0);
