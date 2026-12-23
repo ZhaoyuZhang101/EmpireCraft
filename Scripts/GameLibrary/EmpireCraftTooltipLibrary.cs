@@ -1238,6 +1238,8 @@ public static class EmpireCraftTooltipLibrary
             string peerage = actor.GetPeerageDisplayName();
             if (!string.IsNullOrWhiteSpace(peerage)) return peerage;
         }
+        // 没有实体的藩国君主
+        else if (VassalCourt.RulerPeerage(PersonView.Of(identity)) is { } vassal) return vassal;
         string house = EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.NameOf(identity);
         if (house.Length > 0) return house;
         // 没有爵位的：公主写封号，太子、世子、皇子等写名分(见 RoyalStyle)

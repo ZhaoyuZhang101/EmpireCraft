@@ -31,6 +31,7 @@ public static class ShellPeople
             string shown = body.GetPeerageDisplayName();
             if (!string.IsNullOrWhiteSpace(shown)) return shown;
         }
+        if (body == null && VassalCourt.RulerPeerage(person) is { } vassal) return vassal;
         PersonalClanIdentity identity = person.Identity;
         if (identity == null) return "";
         string held = HeldPeerages.NameOf(identity);

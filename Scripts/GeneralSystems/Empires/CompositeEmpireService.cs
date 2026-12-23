@@ -682,7 +682,7 @@ public static partial class CompositeEmpireService
         return core?.data != null && !core.isRekt() && core.GetOrCreate().fixed_court;
     }
 
-    // 开局就是多元帝国的兼用路线：不看据城多少、不等天命，国号是剧本定的不再改号，国号类别按朝廷的政体算(朝，不是匈鲁斯)；
+    // 开局就是多元帝国的兼用路线：不看据城多少、不等天命，国号是剧本定的不再改号，国号类别按朝廷的政体算(朝，不是汗国)；
     // 不分治、不从俗、不北归，不算离草
     public static void EstablishCourt(Empire empire, string rulingCulture, string institutionalCulture)
     {
@@ -709,7 +709,7 @@ public static partial class CompositeEmpireService
         empire.data.centerOffice.Init(empire.CoreKingdom);
         SynchronizeMilitaryTraditionClaims(empire);
         empire.CoreKingdom.SystemChange();
-        // 国号类别按现在的政体重算：朝，不是匈鲁斯
+        // 国号类别按现在的政体重算：朝，不是汗国
         empire.data.empire_type_key = "";
     }
 

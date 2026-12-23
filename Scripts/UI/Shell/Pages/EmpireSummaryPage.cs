@@ -238,6 +238,12 @@ public sealed partial class EmpireSummaryPage
         RegimeType regime = _realm.GetRegime()?.type ?? RegimeType.Feudalism;
         string culture = CultureService.GetRealmCulture(_realm);
         string ruler = HeadTitle(_empire, _realm);
+        // 藩国：最上面先写所奉的天子和他的朝廷(用户 2026-12-24 "他的宗主国应该放到王国主界面的还有天子")
+        if (VassalCourt.LordOf(_realm) is { } suzerain && suzerain != _empire)
+        {
+            string title = HeadTitle(suzerain, suzerain.CoreKingdom);
+            Add(suzerain.EmperorPerson, title == LM.Get("actor_emperor_B") ? LM.Get("actor_emperor") : title, "imperial_seal", suzerain.GetEmpireFullName());
+        }
         // 幕府、摄关：征夷大将军、关白掌实权排在最上，天皇在他下面
         Actor shogun = !Republic && !Transmigrant && MilitaryRegency.UnderTenno(_empire) ? MilitaryRegency.Regent(_empire) : null;
         if (shogun != null) Add(PersonView.Of(shogun), LM.Get(MilitaryRegency.TitleKey(_empire)), "sword");

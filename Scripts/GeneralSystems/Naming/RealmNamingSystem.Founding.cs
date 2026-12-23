@@ -465,12 +465,25 @@ public static partial class RealmNamingSystem
     {
         if (empire?.data == null || empire.CoreKingdom == null || empire.isRekt() || empire.IsArchived()) return;
         string name = empire.data.core_name?.Trim() ?? "";
+        DropNomadGrand(empire, name);
         List<(string key, string name)> pool = GrandPool(CultureService.GetRealmCulture(empire.CoreKingdom), out string owner);
         string prefix = GrandPrefixOf(owner);
         string core = GrandCore(name, prefix);
         if (core == name || !pool.Any(entry => entry.name == name)) return;
         empire.data.directPre = prefix;
         empire.SetEmpireName(core, preserveEmpireType: true);
+    }
+
+    // 旧存档：游牧汗国立国时一律加的"大"去掉(见 RealmNameRules.StrayNomadGrand)，失都、让号时记下的原前缀一并去掉
+    private static void DropNomadGrand(Empire empire, string name)
+    {
+        EmpireData data = empire.data;
+        bool nomad = empire.CoreKingdom.GetRegime()?.type == RegimeType.YouMu, grandName = data.name_source == SourceGrandName;
+        if (RealmNameRules.StrayNomadGrand(nomad, data.capital_loss_previous_prefix == GrandPrefix, grandName)) data.capital_loss_previous_prefix = "";
+        if (RealmNameRules.StrayNomadGrand(nomad, data.title_claim_prev_prefix == GrandPrefix, grandName)) data.title_claim_prev_prefix = "";
+        if (!RealmNameRules.StrayNomadGrand(nomad, data.directPre == GrandPrefix, grandName)) return;
+        data.directPre = "";
+        if (name.Length > 0) empire.SetEmpireName(name, preserveEmpireType: true);
     }
 
     // 美号的取义(取义词库或语言文件里，key 是美号词条的 key 加 _meaning，如"取《易》'大哉乾元'之义")；没有返回空

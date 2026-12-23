@@ -256,3 +256,51 @@ LvLing_officiallevel_30_lu_state,司寇,Minister of Justice,司寇,Ministro de J
 LvLing_officiallevel_8_lu_state,邑宰,Town Steward,邑宰,Administrador de Villa,읍재
 LvLing_officiallevel_23_wu_state,太宰,Grand Steward,太宰,Gran Administrador,태재
 LvLing_officiallevel_31_wu_state,行人,Master of Envoys,行人,Maestro de Embajadores,행인
+libu_full_subtianxia_tang,吏曹,Bureau of Personnel,吏曹,Oficina de Personal,이조
+libu_full_subtianxia_ming,吏曹,Bureau of Personnel,吏曹,Oficina de Personal,이조
+li3bu_full_subtianxia_tang,礼曹,Bureau of Rites,禮曹,Oficina de Ritos,예조
+li3bu_full_subtianxia_ming,礼曹,Bureau of Rites,禮曹,Oficina de Ritos,예조
+gongbu_full_subtianxia_tang,工曹,Bureau of Works,工曹,Oficina de Obras,공조
+gongbu_full_subtianxia_ming,工曹,Bureau of Works,工曹,Oficina de Obras,공조
+xingbu_full_subtianxia_tang,刑曹,Bureau of Justice,刑曹,Oficina de Justicia,형조
+xingbu_full_subtianxia_ming,刑曹,Bureau of Justice,刑曹,Oficina de Justicia,형조
+bingbu_full_subtianxia_tang,兵曹,Bureau of War,兵曹,Oficina de Guerra,병조
+bingbu_full_subtianxia_ming,兵曹,Bureau of War,兵曹,Oficina de Guerra,병조
+hubu_full_subtianxia_tang,户曹,Bureau of Revenue,戶曹,Oficina de Ingresos,호조
+hubu_full_subtianxia_ming,户曹,Bureau of Revenue,戶曹,Oficina de Ingresos,호조
+LvLing_officiallevel_4_subtianxia_tang,参军,Administrator,參軍,Administrador,참군
+LvLing_officiallevel_4_subtianxia_ming,参军,Administrator,參軍,Administrador,참군
+zhongshusheng_all_subtianxia_tang,左内史府,Left Secretariat,左內史府,Secretaría de la Izquierda,좌내사부
+menxiasheng_all_subtianxia_tang,右内史府,Right Secretariat,右內史府,Secretaría de la Derecha,우내사부
+shangshusheng_all_subtianxia_tang,司会府,Office of Accounts,司會府,Oficina de Cuentas,사회부
+LvLing_officiallevel_2_subtianxia_tang,司会,Director of Accounts,司會,Director de Cuentas,사회
+LvLing_officiallevel_3_subtianxia_tang,右内史,Right Secretary,右內史,Secretario de la Derecha,우내사
+LvLing_officiallevel_9_subtianxia_tang,典军,Guard Commandant,典軍,Comandante de la Guardia,전군
+duchayuan_all_subtianxia_ming,司宪府,Office of Remonstrance,司憲府,Oficina de Amonestación,사헌부
+tongzhengsi_all_subtianxia_ming,长史司,Chief Steward's Office,長史司,Oficina del Mayordomo Mayor,장사사
+dalisi_all_subtianxia_ming,审理所,Court of Hearings,審理所,Sala de Audiencias,심리소
+LvLing_officiallevel_35_subtianxia_ming,司宪,Chief Remonstrator,司憲,Amonestador Mayor,사헌
+LvLing_officiallevel_36_subtianxia_ming,长史,Chief Steward,長史,Mayordomo Mayor,장사
+LvLing_officiallevel_37_subtianxia_ming,审理正,Presiding Judge,審理正,Juez Presidente,심리정
+cabinet_leader_subtianxia_ming,国相,Chancellor of the Realm,國相,Canciller del Reino,국상
+LvLing_officiallevel_9_subtianxia_ming,护卫指挥使,Escort Commander,護衛指揮使,Comandante de la Escolta,호위지휘사
+LvLing_officiallevel_24_subtianxia_han,中尉,Commandant of the Capital,中尉,Comandante de la Capital,중위
+LvLing_officiallevel_25_subtianxia_han,国傅,Tutor of the Realm,國傅,Tutor del Reino,국부
+LvLing_officiallevel_26_subtianxia_han,祠祀长,Head of Sacrifices,祠祀長,Jefe de Sacrificios,사사장
+LvLing_officiallevel_27_subtianxia_han,郎中令,Prefect of the Gentlemen,郎中令,Prefecto de los Gentilhombres,낭중령
+LvLing_officiallevel_28_subtianxia_han,卫士长,Captain of the Guards,衛士長,Capitán de la Guardia,위사장
+LvLing_officiallevel_29_subtianxia_han,国仆,Master of the Stables,國僕,Maestro de Caballerizas,국복
+LvLing_officiallevel_30_subtianxia_han,大理,Chief Judge,大理,Juez Supremo,대리
+LvLing_officiallevel_31_subtianxia_han,谒者,Usher,謁者,Ujier,알자
+LvLing_officiallevel_32_subtianxia_han,宗师,Clan Preceptor,宗師,Preceptor del Clan,종사
+LvLing_officiallevel_33_subtianxia_han,大农,Treasurer of Grain,大農,Tesorero del Grano,대농
+LvLing_officiallevel_34_subtianxia_han,私府长,Keeper of the Privy Purse,私府長,Guardián del Tesoro Privado,사부장
+LvLing_officiallevel_14_subtianxia,左夫人,Left Consort,左夫人,Consorte de la Izquierda,좌부인
+LvLing_officiallevel_15_subtianxia,右夫人,Right Consort,右夫人,Consorte de la Derecha,우부인
+LvLing_officiallevel_16_subtianxia,美人,Lady Meiren,美人,Dama Meiren,미인
+LvLing_officiallevel_17_subtianxia,良人,Lady Liangren,良人,Dama Liangren,양인
+LvLing_officiallevel_18_subtianxia,八子,Lady Bazi,八子,Dama Bazi,팔자
+LvLing_officiallevel_19_subtianxia,七子,Lady Qizi,七子,Dama Qizi,칠자
+LvLing_officiallevel_20_subtianxia,长使,Lady Changshi,長使,Dama Changshi,장사
+LvLing_officiallevel_21_subtianxia,少使,Lady Shaoshi,少使,Dama Shaoshi,소사
+LvLing_officiallevel_22_subtianxia,孺人,Lady Ruren,孺人,Dama Ruren,유인

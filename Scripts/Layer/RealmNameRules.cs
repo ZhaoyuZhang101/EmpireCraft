@@ -25,6 +25,15 @@ public static class RealmNameRules
     public static bool TakesOldName(bool fallRecorded, int yearsSinceFall, bool nameInUse) =>
         fallRecorded && !nameInUse && yearsSinceFall >= 0 && yearsSinceFall <= OldNameYears;
 
+    // 自动加的前缀这会儿该不该收起(用户 2026-12-24 截图"大朝鲜国"："这个大的前缀加的很没有逻辑""参考历史")：
+    // "大"是称帝之国的美称(大唐、大明、大清)，称王的藩国不用(朝鲜、安南称某某国)；国号换成宗主所赐的，
+    // 原来那个国号的前缀(连方位、"后")都不跟着走。手选的前缀照用
+    public static bool HidesPrefix(bool manual, bool grand, bool kingly, bool bestowed) =>
+        !manual && (bestowed || grand && kingly);
+
+    // 游牧汗国立国时一律加过"大"(旧存档)：匈奴、突厥、柔然都不这么称，只有定下的美号(大蒙古、大元)才留着
+    public static bool StrayNomadGrand(bool nomad, bool grand, bool grandName) => nomad && grand && !grandName;
+
     // 三分之二向上取整(整数算，免得 3×2/3 算成 2.0000001 再进一位)；不到三城的帝国法理不算
     public static int RequiredCities(int total) => total < CoreNameMinCities ? int.MaxValue : (2 * total + 2) / 3;
 

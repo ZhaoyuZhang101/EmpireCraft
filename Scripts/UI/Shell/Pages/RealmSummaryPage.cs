@@ -201,7 +201,7 @@ public sealed partial class RealmSummaryPage
         Empire empire = _realm.GetEmpire();
         if (empire != null && !empire.isRekt() && !empire.IsArchived()) return empire.CoreKingdom == _realm ? null : empire.CoreKingdom;
         if (_realm.HasTakenAlliance() && _realm.GetTakenAllianceEmpire() is { } suzerain && !suzerain.isRekt()) return suzerain.CoreKingdom;
-        return ColonySystem.MetropoleOf(_realm) ?? FeudalVassalService.GetOverlord(_realm);
+        return ColonySystem.MetropoleOf(_realm) ?? FeudalVassalService.GetOverlord(_realm) ?? VassalCourt.LordOf(_realm)?.CoreKingdom;
     }
 
     private void DrawTies(Pane card, List<War> wars)

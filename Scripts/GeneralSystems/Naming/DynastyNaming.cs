@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
+using EmpireCraft.Scripts.System;
 using NeoModLoader.General;
 using UnityEngine;
 
@@ -184,6 +185,21 @@ public static class DynastyNaming
             ? "Origin_empire_huaxia_dynasty"
             : "Origin_empire_huaxia";
 
+    // 兀鲁思只称汗国里宗王的封地(术赤兀鲁思、察合台兀鲁思；用户 2026-12-24 "兀鲁思这种后缀也感觉很泛滥""参考历史")：
+    // 汗国本身称汗国，依附来的外姓部落照旧
+    private const string UlusKey = "YouMu_kingdom_ulus";
+
+    private static bool IsUlus(Kingdom kingdom)
+    {
+        Empire empire = kingdom?.data == null || kingdom.isRekt() ? null : kingdom.GetEmpire();
+        return empire?.CoreKingdom != null && empire.CoreKingdom != kingdom && SplitsUluses(empire) &&
+               kingdom.GetSpecificClan() is SpecificClan house && SpecificClanManager.SameLineage(house, empire.EmpireSpecificClan);
+    }
+
+    // 真游牧的汗国才分兀鲁思(见 EnfeoffmentHelper.UlusPartition)
+    private static bool SplitsUluses(Empire empire) =>
+        empire.CoreKingdom.GetRegime()?.type == RegimeType.YouMu && KingdomExtension.IsTrueNomad(empire.CoreKingdom);
+
     public static string KingdomTypeKey(Kingdom kingdom, KingdomType type)
     {
         // 穿越政体的大区：共同纲领以前叫特区(见 TransmigrantSystem.IsZone)
@@ -195,6 +211,7 @@ public static class DynastyNaming
         // 多元帝国：国号后缀照中央的类别取的各线(阿拉伯、游牧)，中央自己的类别也称帝国(见 MultiethnicStyled)
         if (MultiethnicStyled(kingdom) && kingdom.GetRegime()?.centre_empire_separate == false) return MultiethnicEmpireKey;
         if (CultureVariant(kingdom, type.ToString()) is string cultureKey) return cultureKey;
+        if (type == KingdomType.YouMu_kingdom && IsUlus(kingdom)) return UlusKey;
         if (LineSuffix(kingdom) is string lineSuffix && LM.Has(type + lineSuffix)) return type + lineSuffix;
         if (type is KingdomType.Origin_centre or KingdomType.Origin_kingdom && HuaxiaOrigin(kingdom) &&
             LM.Has(type + "_huaxia"))
@@ -287,7 +304,18 @@ public static class DynastyNaming
             if (stage != null && LM.Has($"{local}_{stage}")) return $"{local}_{stage}";
             if (LM.Has(local)) return local;
         }
-        return LM.Has(key + SubTianxia.KingSuffix) ? key + SubTianxia.KingSuffix : null;
+        // 自己没有一套官名的(吴越、国公这类)：比朝廷降一等，六部称曹、三省称府，用王府长史司(用户 2026-12-24 "这个是藩王规格的朝堂吗")
+        string plain = key + SubTianxia.KingSuffix;
+        if (stage != null && LM.Has($"{plain}_{stage}") && !OwnOffices(culture, stage)) return $"{plain}_{stage}";
+        return LM.Has(plain) ? plain : null;
+    }
+
+    // 这种文化有没有配自己的藩国官名(朝鲜、越南、琉球、日本)：看节度使那一档
+    private static bool OwnOffices(string culture, string stage)
+    {
+        if (string.IsNullOrEmpty(culture)) return false;
+        string probe = $"LvLing_officiallevel_6_{culture.ToLowerInvariant()}";
+        return LM.Has(probe) || LM.Has($"{probe}_{stage}");
     }
 
     // 春秋、战国诸侯的官名、官署名(用户 2026-12-23 "春秋战国时期的诸侯的官制不大一样")：不照王室的太师、太傅、太保。先找

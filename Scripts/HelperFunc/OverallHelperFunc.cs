@@ -332,7 +332,7 @@ namespace EmpireCraft.Scripts.HelperFunc
                 if (regime.type == RegimeType.ClassicalRepublic && coreKingdom?.GetEmpire() is EmpireCraft.Scripts.Layer.Empire principate &&
                     principate.IsPrincipate() && LM.Has(key + "_principate"))
                     key += "_principate";
-                // 文化专属称谓(阿兹特克不称匈鲁斯……见 DynastyNaming.CultureVariant)
+                // 文化专属称谓(阿兹特克不称汗国……见 DynastyNaming.CultureVariant)
                 if (coreKingdom != null &&
                     EmpireCraft.Scripts.GeneralSystems.DynastyNaming.CultureVariant(coreKingdom, key) is string cultureKey)
                     key = cultureKey;
@@ -433,6 +433,11 @@ namespace EmpireCraft.Scripts.HelperFunc
             if (SurnameOf(data).Length > 0) return "";
             string raw = chosen.Trim();
             string key = DirectPrefixKeyMap.TryGetValue(raw, out string mapped) ? mapped : raw;
+            // 藩国不称"大"，受赐的国号不带原来的前缀(见 RealmNameRules.HidesPrefix)
+            Kingdom core = data.prefix_manual ? null : ModClass.EMPIRE_MANAGER?.get(data.id)?.CoreKingdom;
+            if (core != null && RealmNameRules.HidesPrefix(data.prefix_manual, key == EmpireCraft.Scripts.GeneralSystems.RealmNamingSystem.GrandPrefix,
+                    EmpireCraft.Scripts.GeneralSystems.VassalCourt.Kingly(core),
+                    EmpireCraft.Scripts.GeneralSystems.SubTianxia.BestowedName(core).Length > 0)) return "";
             // 没有这个翻译键的不查(查了原版要报"missing text")
             string translated = LocalizedTextManager.stringExists(key) ? LM.Get(key) : "";
             if (!string.IsNullOrWhiteSpace(translated) && !string.Equals(translated, key, StringComparison.Ordinal))

@@ -47,7 +47,9 @@ public static class KingWording
     // 藩国的太后、王后(用户 2026-12-24 "那太后呢")：各文化另有叫法的用自己的(朝鲜大妃、王妃)
     public static string Dowager(Kingdom core) => Named(core, "vassal_court_dowager");
 
-    public static string Consort(Kingdom core) => Named(core, "vassal_court_consort");
+    // 国公的正室称夫人(同 DynastyNaming.RankKey)
+    public static string Consort(Kingdom core) =>
+        HegemonCourt.RankOf(core) == HegemonRules.StageDuke ? LM.Get("ZhouFeudalism_officiallevel_15") : Named(core, "vassal_court_consort");
 
     private static string Named(Kingdom core, string key) => LM.Get(DynastyNaming.CultureVariant(key, CultureService.GetRealmCulture(core)) ?? key);
 

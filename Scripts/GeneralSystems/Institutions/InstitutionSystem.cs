@@ -671,7 +671,7 @@ public static partial class InstitutionSystem
             : CultureService.GetEmpireDefaultCulture(empire);
         // 统治者与治下多数城市同属一种文化：制度跟着这种文化走，不看法统缓存的文化。
         // 华夏的梁继承了游牧政权"西苏"的法统(法统文化不能改：一种文化同时只能有一个正统帝国)，
-        // 以前按法统的游牧文化走游牧制度、改游牧政体，国号也成了"匈鲁斯"
+        // 以前按法统的游牧文化走游牧制度、改游牧政体，国号也成了汗国
         if (!composite && empire?.data != null && RulingMajorityCulture(empire) is string local) culture = local;
         // 核心已经改从别的文化、那个文化走出了原始阶段，而法统缓存的文化还在原始政体：制度照核心本国的
         // (用户 2026-12-15 "已经汉化的直接律令就好"：汉化了的遼握着法理称帝，帝国的制度文化却照法统取女真，还是原始政体，

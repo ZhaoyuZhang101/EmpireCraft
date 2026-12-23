@@ -224,6 +224,38 @@ public static class VassalCourt
         }
         if (court.data.currentHistory != null) court.data.currentHistory.styled_king = true;
         KingWording.Repair(court);
+        SettlePeerage(court);
+    }
+
+    // 藩国君主的爵位(用户 2026-12-24 "爵位不是天子""藩王的")：底层虽是帝国，国公记作公、其余记作王，不记天子。
+    // 旧档里已故各朝的族谱快照一并改一次
+    internal static PeeragesLevel RulerLevel(Kingdom core) =>
+        HegemonCourt.RankOf(core) == HegemonRules.StageDuke ? PeeragesLevel.peerages_3 : PeeragesLevel.peerages_2;
+
+    private static void SettlePeerage(Empire court)
+    {
+        PeeragesLevel level = RulerLevel(court.CoreKingdom);
+        Rank(court.EmperorPerson.Identity, level);
+        if (court.data.king_ranked) return;
+        court.data.king_ranked = true;
+        foreach (EmpireCraftHistory reign in court.data.history ?? new List<EmpireCraftHistory>())
+            if (reign != null && reign.styled_king && reign.identity_id > 0) Rank(EmpireCraft.Scripts.System.SpecificClanManager.getPerson(reign.identity_id), level);
+    }
+
+    private static void Rank(EmpireCraft.Scripts.System.PersonalClanIdentity person, PeeragesLevel level)
+    {
+        if (person != null) GentrySystem.SetLevel(person, level, current => current == PeeragesLevel.peerages_0);
+    }
+
+    // 在位的藩国君主爵位怎么写：同官称("南国公""吴越国王")；不是藩国朝堂的君主为 null
+    public static string RulerPeerage(PersonView person)
+    {
+        Kingdom realm = KingdomRulers.RealmOf(person);
+        if (realm?.data == null || !realm.IsEmpire() || !StyledAsKing(realm)) return null;
+        string title = realm.GetOffice()?.GetName(realm);
+        return string.IsNullOrWhiteSpace(title)
+            ? ActorExtension.JoinRealmRank(realm.GetKingdomName(), TranslateHelper.GetPeerageTranslate(RulerLevel(realm)))
+            : title;
     }
 
     // 不再有宗主的诸侯：近代的随即改制，其余隔一阵自己称帝
@@ -237,6 +269,7 @@ public static class VassalCourt
         Forget(data);
         empire.data.empire_type_key = "";
         if (empire.data.currentHistory != null) empire.data.currentHistory.styled_king = false;
+        if (empire.EmperorPerson.Identity is { } sovereign) GentrySystem.SetLevel(sovereign, PeeragesLevel.peerages_0, _ => true);
         if (modern) return true;
         empire.AdoptCourtNames();
         EventRecorder.Record(empire, string.Format(LM.Get("vassal_court_proclaim_history"), before, empire.GetEmpireFullName()), logKingdom: kingdom);

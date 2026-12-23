@@ -1940,6 +1940,8 @@ public static class ActorExtension
             if (data.peeragesLevel != PeeragesLevel.peerages_0) a.SetPeeragesLevel(PeeragesLevel.peerages_0);
             return LM.Get("bakufu_emperor");
         }
+        // 自立朝堂的藩王、国公称王称公，不是天子
+        if (EmpireCraft.Scripts.GeneralSystems.VassalCourt.RulerPeerage(PersonView.Of(a)) is { } vassal) return vassal;
         if (a.IsEmperorPerson() && !EmpireCraft.Scripts.GeneralSystems.WesternTitles.StyledKingPerson(a))
         {
             if (data.peeragesLevel != PeeragesLevel.peerages_0)

@@ -990,7 +990,7 @@ public class Empire : MetaObject<EmpireData>
         {
             actor.RemoveIdentity();
         }
-        actor.SetPeeragesLevel(PeeragesLevel.peerages_0);
+        actor.SetPeeragesLevel(VassalCourt.IsCourt(this) ? VassalCourt.RulerLevel(CoreKingdom) : PeeragesLevel.peerages_0);
         
         actor.data.renown += 20;
         MoveToEmpireCapital(actor);
@@ -1594,10 +1594,6 @@ public class Empire : MetaObject<EmpireData>
         Regime regime = kingdom.GetRegime();
         if (regime != null)
         {
-            if (regime.type == RegimeType.YouMu)
-            {
-                data.directPre = "great";
-            }
             // 按立国之国判文化线：这时 CoreKingdom 还没指过来(在下面)，按帝国判一律不用年号
             // (用户 2026-12-13 "咸运霖8年"：荆、燕、越开国都没年号，界面退回写皇帝的名字)
             data.has_year_name = regime.HasEraName() && EmpireCraft.Scripts.GeneralSystems.RealmNamingSystem.UsesCourtNames(kingdom) &&
