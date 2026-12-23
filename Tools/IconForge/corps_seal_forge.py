@@ -627,7 +627,7 @@ def build():
         out["side_" + name] = [emblem(rows)]
     out["chevron"] = [chevron()]
     out["flare"] = [flare(f) for f in range(4)]
-    # 印外的身份标识(龙、双头鹰、十字……)，画法见 corps_crest_forge.py
+    # 印外的身份标识(各文明、宗教军的纹环)，画法见 corps_crest_forge.py
     import corps_crest_forge
     out.update(corps_crest_forge.strips())
     out["white"] = [Image.new("RGBA", (12, 12), (255, 255, 255, 255))]

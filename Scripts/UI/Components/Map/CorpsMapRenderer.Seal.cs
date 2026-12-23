@@ -15,8 +15,8 @@ namespace EmpireCraft.Scripts.UI.Components;
 //   · 铭带：印后面伸出来的一条，写兵力与支数，下面兵力条(绿)、组织度条(青)。要往右去的铭带放到左边，印总在前头；
 //   · 动作：照这支军眼下在做的事画(见 FrontSystem.PoseOf)——驻守飘军旗，补兵有新兵走进来，休整点营火，行军摆旗落尘一步一颠，
 //     接战双剑相击，守城立城垛，溃退拖着败旗，渡海坐船，等大军会齐的旗下陆续来人，大军开拔成列的旗往前走。几支并成一块时：有一成以上在交战的先画交战的，否则取兵最多的那一样。
-//   · 标识(用户 2026-12-23 定稿，见 CorpsIdentity)：中央军、十字军、骑士团、教廷的军比别的大一圈，印外盘双龙、双头鹰、十字……
-//     印心换成国徽，主力兵种放大压在正下方，别的兵种压暗缩小排两旁。没有标识、几支合成一股的只在下方两旁添别的兵种。
+//   · 标识(用户 2026-12-23 定稿，见 CorpsIdentity)：中央军、十字军、骑士团、教廷的军比别的略大，印后垫一圈本文明的纹环(玉璧、桂冠、八角星……)，
+//     不动、不抢眼(用户 2026-12-23 嫌双龙、双头鹰那版"太浮夸了")；印心换成国徽，主力兵种压在正下方，别的兵种压暗缩小排两旁。没有标识、几支合成一股的只在下方两旁添别的兵种。
 // 帧都在一张大图里(Tools/IconForge/corps_seal_forge.py，切图表 CorpsSealSheet)，一块牌子除了字合成一张网格(见 CorpsSealMesh)；
 // 每秒换 12 帧，各块错开节拍，这一拍没换样子的不重建
 public static partial class CorpsMapRenderer
@@ -27,12 +27,12 @@ public static partial class CorpsMapRenderer
     private const float LabelFrom = 20f, LeastLabel = 26f;
     private const float SealFps = 12f;
     private const float SealHover = 1.25f;
-    // 标识(图稿 112 细格一框、印占 56 格)：一细格多大、整框多大、框心比印心低多少；国徽圆片的半径
+    // 标识(整框 132 细格、印占 56 格，图稿一像素两细格)：一细格多大、整框多大、框心比印心低多少；国徽圆片的半径
     private const float CrestCell = SealSide / 56f, CrestSide = 132f * CrestCell, CrestDrop = 6f * CrestCell, BadgeRadius = SealSide * 0.36f;
-    // 有标识的牌子大这么多；字从印心往外多远起(龙、鹰宽些)；左右各伸出多宽(并排时让开)
-    private const float CrestScale = 1.2f, LabelFromWide = 43f, LabelFromCrest = 35f;
+    // 有标识的牌子大这么多；字从印心往外多远起，让到纹环外头
+    private const float CrestScale = 1.06f, LabelFromCrest = 33f;
     // 主力印、两旁的小印：边长，离印心往下、往旁多远；小印压暗几成
-    private const float MainSide = 42f * CrestCell, MainDrop = 41f * CrestCell, FlankSide = 24f * CrestCell, FlankDrop = 48f * CrestCell, FlankOut = 31f * CrestCell, FlankShade = 0.74f;
+    private const float MainSide = 32f * CrestCell, MainDrop = 34f * CrestCell, FlankSide = 22f * CrestCell, FlankDrop = 34f * CrestCell, FlankOut = 25f * CrestCell, FlankShade = 0.74f;
     // 没有标识的牌子，两旁的小印贴着印脚
     private const float PlainDrop = 17f, PlainOut = 13f;
     // 别的兵种占到这么多才摆出来
@@ -102,12 +102,7 @@ public static partial class CorpsMapRenderer
         public float Scale => Crest == CorpsIdentity.Crest.None ? 1f : CrestScale;
         // 标识往两边伸出多宽
         public float Wing => Crest == CorpsIdentity.Crest.None ? SealHalf : LabelFrom - 1f;
-        public float LabelFrom => Crest switch
-        {
-            CorpsIdentity.Crest.None => CorpsMapRenderer.LabelFrom,
-            CorpsIdentity.Crest.Huaxia or CorpsIdentity.Crest.West => LabelFromWide,
-            _ => LabelFromCrest
-        };
+        public float LabelFrom => Crest == CorpsIdentity.Crest.None ? CorpsMapRenderer.LabelFrom : LabelFromCrest;
         // 先后就是谁压着谁
         public readonly Part Cloth = new(), Back = new(), Frame = new() { Sliced = true }, Track = new() { Color = InkColor },
             Strength = new() { Color = StrengthColor }, Org = new() { Color = OrgColor },
@@ -192,7 +187,11 @@ public static partial class CorpsMapRenderer
         }
     }
 
-    private static readonly string[] CrestNames = { null, "crest_huaxia", "crest_west", "crest_other", "crest_crusade", "crest_order", "crest_papal", "crest_islam" };
+    private static readonly string[] CrestNames =
+    {
+        null, "crest_huaxia", "crest_west", "crest_arabic", "crest_youmu", "crest_india", "crest_japan", "crest_aztec", "crest_ojibwe",
+        "crest_other", "crest_crusade", "crest_order", "crest_papal", "crest_islam"
+    };
 
     // 各国的国徽，隔这么多秒重取(换旗、改朝)
     private const float BadgeKeep = 2f;
@@ -491,8 +490,7 @@ public static partial class CorpsMapRenderer
         }
         if (counter.Crest != CorpsIdentity.Crest.None)
         {
-            // 标识转得慢一半
-            counter.Turn(counter.Emblazon, FrameOf(counter.CrestReel, frame / 2));
+            counter.Turn(counter.Emblazon, FrameOf(counter.CrestReel, 0));
             counter.Put(counter.Emblazon, body - new Vector2(0f, CrestDrop), new Vector2(CrestSide, CrestSide));
             if (counter.Badge.rectTransform.anchoredPosition != body) counter.Badge.rectTransform.anchoredPosition = body;
         }

@@ -112,7 +112,7 @@ public static partial class CorpsMapRenderer
     // 镜头拉到这么远，一块牌子只画兵最多的那一路
     private const float OneHeadingFar = 0.5f;
     // 拉近各画一块时，有标识的上下错得更开
-    private const float CrestStep = 1.7f;
+    private const float CrestStep = 1.4f;
     // 并成一块的军里，平时在走的占到这么多才画行军路径
     private const float MarchShown = 0.34f;
 
