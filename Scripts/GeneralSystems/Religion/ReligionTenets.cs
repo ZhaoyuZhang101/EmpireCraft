@@ -77,6 +77,7 @@ public static class ReligionTenets
     public static ReligionSyncretismConfig Syncretism => Config.syncretism;
     public static ReligionRevelationConfig Revelation => Config.revelation;
     public static ReligionSuccessionConfig Succession => Config.succession;
+    public static KnightOrderConfig KnightOrders => Config.knight_orders;
 
     private static void EnsureLoaded()
     {
@@ -99,6 +100,7 @@ public static class ReligionTenets
         file.syncretism ??= new ReligionSyncretismConfig();
         file.revelation ??= new ReligionRevelationConfig();
         file.succession ??= new ReligionSuccessionConfig();
+        file.knight_orders ??= new KnightOrderConfig();
         file.tenets ??= new List<ReligionTenetDef>();
         file.syncretism.slots ??= new Dictionary<string, int>();
         file.syncretism.openness ??= new Dictionary<string, float>();

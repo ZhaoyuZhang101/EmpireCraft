@@ -19,6 +19,18 @@ public sealed class KnightOrderData
     public bool dissolved;
 }
 
+// 圣战告捷后许给骑士团立国的地(见 PapacySystem.OrderCharter)，存在宗教的 ReligionExtraData.OrderCharter
+public sealed class KnightOrderCharter
+{
+    public long war_id = -1L;
+    public double at = -1d;
+    // 收复的圣地(-1 = 不立在圣地)
+    public long holy_city = -1L;
+    // 打的是异教；开战时对方的城，其中如今归了本教的就是打下的
+    public bool infidel;
+    public List<long> cities = new();
+}
+
 // 西方帝国与教廷的关系(见 PapacySystem)，存在 EmpireData.papal
 public sealed class PapalRelationState
 {

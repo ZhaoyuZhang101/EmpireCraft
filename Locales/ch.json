@@ -1613,6 +1613,7 @@
   "knight_order_dissolved_suppressed": "{0}自此解散。",
   "knight_order_elected_history": "{0}推舉{1}為大團長。",
   "knight_order_state_history": "{0}收復{1}，就地立國。",
+  "knight_order_march_history": "{0}受封{1}一帶的邊地，就此立國。",
   "papal_captivity_log": "{0}教廷落入{1}之手，教宗受其挾制。",
   "papal_schism_log": "{0}教廷久受挾制，另立對立教宗，教會大分裂。",
   "papal_schism_ended_log": "{0}教廷重獲自由，大分裂告終。",

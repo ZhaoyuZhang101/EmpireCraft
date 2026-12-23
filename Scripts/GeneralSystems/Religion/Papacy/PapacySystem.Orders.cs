@@ -15,20 +15,19 @@ using UnityEngine;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 骑士团(宗教武装组织，存在宗教的 ReligionExtraData.Orders，每年随教权结算)：
-//   · 成立：圣战告捷后有一半可能成立(每个宗教最多 3 个)，驻在号召国；名号按游戏里的地名取(某某圣殿骑士团、某某医院骑士团、某某骑士团)；
+//   · 成立：圣战告捷时没有闲着的骑士团就必定成立一个，已有的再有一半可能添一个(每个宗教最多 3 个)，驻在号召国；名号按游戏里的地名取(某某圣殿骑士团、某某医院骑士团、某某骑士团)；
 //   · 大团长：驻在国里兵略最好的成年人(不是君主)，死了另选；
 //   · 团库：同教国家每年捐献(政教合一捐年度经常收入的 1%，国教限制 0.5%)，养军花销从团库出；
 //   · 军：团库够养几支就养几支(最多 3 支，兵额按本教人口算、每支至多 2 万人)，驻在国都；攻防按 1.4 倍计、缺粮断供只受一半损耗，
 //     不随驻在国动员复员(见 CorpsSystem)；驻在国有圣战时响应概率 +40%；
 //   · 镇压：驻在国欠着国债、团库超过它两年经常收入，而教权不到 40 或教廷落在世俗强国手里，每年三成可能被镇压——
 //     团库充公、在该国的军就地解散；教权不到 30 或教廷之囚时骑士团就此解散，否则迁到教廷另起炉灶；
-//   · 骑士团国：在圣战中收复圣地而当时没有教廷，骑士团就在圣地立国，大团长为君(原型条顿骑士团)。君位推举、类别见 OrderStates。
+//   · 骑士团国：圣战收复圣地而圣地不归教廷的，在圣地立国；打下异教边地的，在边地立国，大团长为君(原型圣殿、条顿骑士团，见 OrderCharter)。君位推举、类别见 OrderStates。
 public static partial class PapacySystem
 {
     private const int MaxOrders = 3;
     private const int MaxOrderCorps = 3;
     private const float OrderCorpsPeople = 20000f;
-    private const float OrderFoundChance = 0.5f;
     private const float OrderStrength = 1.4f;
     private const float SuppressChance = 0.3f;
 
@@ -51,7 +50,7 @@ public static partial class PapacySystem
     {
         // 骑士团只有普世教会有(吉哈德告捷不建圣殿、医院骑士团，见 ReligionFaith)
         if (host?.data == null || host.isRekt() || !ReligionFaith.FoundsOrders(religion) || Orders(religion).Count() >= MaxOrders ||
-            UnityEngine.Random.value >= OrderFoundChance) return;
+            IdleOrder(religion) != null && UnityEngine.Random.value >= ReligionTenets.KnightOrders.extra_chance) return;
         var data = religion.GetOrCreate();
         data.Orders ??= new List<KnightOrderData>();
         int index = data.Orders.Count % 3 + 1;
@@ -251,15 +250,20 @@ public static partial class PapacySystem
         if (host != null) RecordReligion(host, text.Contains("{0}") ? string.Format(text, order.name) : text);
     }
 
-    // 圣战收复圣地而当时没有教廷：骑士团在圣地立国，大团长为君
-    private static bool TryFoundOrderState(Religion religion, City holy)
+    // 还没有自己国家、有驻地的骑士团
+    private static KnightOrderData IdleOrder(Religion religion) =>
+        Orders(religion).FirstOrDefault(item => item.state_kingdom_id < 0 && Host(item) != null);
+
+    // 骑士团在圣地或异教边地立国，大团长为君。text 是记事的文案键(骑士团、城)
+    private static bool TryFoundOrderState(Religion religion, City holy, string text)
     {
-        KnightOrderData order = Orders(religion).FirstOrDefault(item => item.state_kingdom_id < 0 && Host(item) != null);
+        KnightOrderData order = IdleOrder(religion);
         PersonView person = order == null ? default : GrandMasterPerson(order);
         if (order == null || !person.Exists || holy?.data == null) return false;
         // 纯数据君主的世界里按人立国不落成；别的照旧要他在圣地立国为君了才落成，立国不成的当场并回人口(见 KingdomFounding.Found)
         if (!person.Alive || person.Body == null && KingdomRulers.IsRuler(person)) return false;
         Kingdom former = Host(order);
+        string culture = CultureService.GetRealmCulture(former);
         City origin = person.City;
         person.MoveTo(holy);
         // 圣战收复圣地(战果)：不许自立的闸放行(见 SecessionGate)
@@ -277,9 +281,14 @@ public static partial class PapacySystem
 
         holy.setReligion(religion);
         foreach (CorpsData item in OrderCorps(order)) CorpsSystem.Disband(former, item);
+        // 国家文化随骑士团原来的驻在国，不随当地百姓：不然立在外族城里的下个月就按当地文化改了政体(巴格达的骑士团成了哈里发国)
+        CultureService.SetRealmCulture(state, culture, allowLegacyInstitutions: false);
         Proclaim(order, state);
-        TranslateHelper.LogEventMessage(string.Format(LM.Get("knight_order_state_history"), order.name, holy.GetCityName()), state);
-        RecordReligion(former, string.Format(LM.Get("knight_order_state_history"), order.name, holy.GetCityName()));
+        string founded = string.Format(LM.Get(text), order.name, holy.GetCityName());
+        TranslateHelper.LogEventMessage(founded, state);
+        RecordReligion(former, founded);
+        ReligionChronicle.Record(religion, ReligionChronicle.KindHolyWar, founded);
+        LogService.LogInfo($"[EmpireCraft][骑士团] {founded}");
         return true;
     }
 }

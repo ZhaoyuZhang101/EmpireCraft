@@ -25,7 +25,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 响应：同宗教各国(帝国按中央，被绝罚的、大分裂中奉对立教宗的除外，见 PapacySystem.Antipope)按 35%、教宗加冕过 +25%、西方文化 +10%、离号召者每 20 块地 -5% 检定加入攻方，最多八国；
 //     被讨伐方的同教国家(异教时)按三成检定加入守方，最多五国(护教圣战)。攻下的城改信攻方宗教(见 CityPatch)。
 //   · 结局：开战目标为割地，攻方占了一半以上的城归占领者；收复圣地时圣地交给教廷(没有教廷就交给号召者)，
-//     收复的是另记的那处时骑士团立国，没有骑士团就归出力最多的同教国。
+//     收复的是另记的那处时先归出力最多的同教国。土地分完后骑士团在那里、或在打下的异教边地立国(见 PapacySystem.OrderCharter)。
 //     攻方胜：教权 +15，参战的帝国正统上升；攻方未胜：教权 -10，圣战失利次数 +1(宗教改革的苗头)。
 public static partial class PapacySystem
 {
@@ -111,12 +111,15 @@ public static partial class PapacySystem
             if (Date.getYearsSince(State(empire).excommunicated_at) >= 2) return (empire.CoreKingdom, CrusadeHeretic);
         }
         if (authority < 80f || caller.hasEnemies()) return (null, 0);
+        // 按各国所奉认，不用原版的 religion.kingdoms(独立服务器里是空的，东征异教一次也发不出)；对方是帝国的按全体成员算接壤
+        List<Kingdom> faithful = World.world.kingdoms.Where(member => member?.data != null && !member.isRekt() && !member.wild &&
+                                                                   member.religion == religion).ToList();
         Kingdom best = null;
         foreach (Kingdom kingdom in World.world.kingdoms)
         {
             if (kingdom?.data == null || kingdom.isRekt() || kingdom.wild || !kingdom.hasReligion() ||
                 kingdom.religion == religion || Realm(kingdom) != kingdom) continue;
-            if (!religion.kingdoms.Any(member => member != null && member.IsNeighbourWith(kingdom))) continue;
+            if (!faithful.Any(member => kingdom.IsNeighbourWith(member))) continue;
             if (best == null || kingdom.cities.Count > best.cities.Count) best = kingdom;
         }
         return (best, CrusadeInfidel);
@@ -150,6 +153,7 @@ public static partial class PapacySystem
             snapshot.crusade_religion_id = religion.data.id;
             snapshot.crusade_kind = kind;
             snapshot.crusade_city_id = holyLand?.data?.id ?? -1L;
+            snapshot.crusade_cities = RealmCities(target);
             if (standing == null) WarGoalSystem.Preset(war, WarGoal.割地);
             war.data.name = string.Format(LM.Get("crusade_war_name"), data.CrusadeCount, religion.name);
             string goal = kind switch
@@ -259,12 +263,13 @@ public static partial class PapacySystem
                 AddAuthority(religion, 15f);
                 foreach (Kingdom kingdom in war._list_attackers.ToList())
                     if (kingdom?.data != null && !kingdom.isRekt() && kingdom.IsEmpire()) kingdom.GetEmpire()?.AddMandate(25);
-                // 收复圣地：圣地交给教廷(流亡的就此还驻，见 PapacySystem.Seats)；没有教廷时由骑士团在圣地立国，没有骑士团就交给号召者。
-                // 收复的是圣地以外另记的那处(耶路撒冷)：不交教廷，骑士团立国，没有骑士团就归出力最多的同教国(十字军国家)
+                // 收复圣地：圣地交给教廷(流亡的就此还驻，见 PapacySystem.Seats)；没有教廷就先交给号召者。
+                // 收复的是圣地以外另记的那处(耶路撒冷)：不交教廷，先归出力最多的同教国(十字军国家)。
+                // 骑士团在圣地、异教边地立国要等战后把土地分完(见 OrderCharter)
                 City holy = snapshot.crusade_kind == CrusadeHolyLand ? World.world.cities.get(snapshot.crusade_city_id) : null;
                 bool see = holy != null && holy == ReligionSphere.HolySite(religion);
-                if (holy?.data != null && !holy.isRekt() && holy.kingdom?.religion != religion &&
-                    !((!see || Papacy(religion) == null) && TryFoundOrderState(religion, holy)))
+                bool vacant = holy != null && (!see || Papacy(religion) == null);
+                if (holy?.data != null && !holy.isRekt() && holy.kingdom?.religion != religion)
                 {
                     Kingdom receiver = see ? Papacy(religion) : LeadingCrusader(war, religion);
                     receiver ??= caller?.data != null && !caller.isRekt() ? caller : null;
@@ -274,8 +279,9 @@ public static partial class PapacySystem
                         holy.setReligion(religion);
                     }
                 }
-                // 圣战告捷，可能成立骑士团(驻在号召国)
+                // 圣战告捷，成立骑士团(驻在领兵国)，再把立国的地许给它
                 if (caller?.data != null && !caller.isRekt() && caller.religion == religion) TryFoundOrder(religion, caller);
+                GrantCharter(religion, war, snapshot, vacant ? holy : null);
                 if (caller?.data != null && !caller.isRekt())
                     RecordReligion(caller, string.Format(LM.Get("crusade_won_history"), war.data.name, religion.name));
                 ReligionChronicle.Record(religion, ReligionChronicle.KindHolyWar,

@@ -134,6 +134,8 @@ public static class WarExtension
         public long crusade_religion_id = -1L;
         public int crusade_kind;
         public long crusade_city_id = -1L;
+        // 号召时对方(帝国按全体成员)手里的城，收场时据此认出打下的(见 PapacySystem.OrderCharter)
+        public List<long> crusade_cities = new();
         // 现代革命：共和国里另一理念占主导、提前大选也没能上台的政党起兵推翻现政府(不是废君)
         public bool republic_modern_revolution;
         // A large industrial-era conflict is promoted to a world war once both

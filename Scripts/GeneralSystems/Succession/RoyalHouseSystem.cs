@@ -504,6 +504,8 @@ public static class RoyalHouseSystem
             ThroneWarSystem.Monthly();
             // 西方王国的等级会议与贵族联盟(见 EstatesSystem)
             EstatesSystem.Monthly();
+            // 圣战打下的地分完了，骑士团立国(见 PapacySystem.OrderCharter)
+            PapacySystem.StepCharters();
             WarlordEraSystem.FounderCapitulation();
             if (++_months % 12 != 0) return;
             Yearly.StartStages(YearStages);

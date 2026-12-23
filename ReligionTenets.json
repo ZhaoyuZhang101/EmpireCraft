@@ -48,6 +48,14 @@
     "remnant_share": 0.1,
     "reclaim_cooldown_years": 5
   },
+  "knight_orders": {
+    "extra_chance": 0.5,
+    "march_chance": 0.6,
+    "march_cities": 2,
+    "state_cities": 3,
+    "state_share": 0.5,
+    "charter_years": 2
+  },
   "tenets": [
     { "id": "one_true_god", "kind": "doctrine", "faiths": [ "Church", "Islam" ] },
     { "id": "church_hierarchy", "kind": "organization", "faiths": [ "Church" ], "inertia": 0.2, "organizes": true, "innate_effects": false },

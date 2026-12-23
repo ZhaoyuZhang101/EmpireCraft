@@ -10,6 +10,7 @@ public sealed class ReligionTenetFile
     public ReligionSyncretismConfig syncretism = new();
     public ReligionRevelationConfig revelation = new();
     public ReligionSuccessionConfig succession = new();
+    public KnightOrderConfig knight_orders = new();
     public List<ReligionTenetDef> tenets = new();
 }
 
@@ -89,6 +90,27 @@ public sealed class ReligionSuccessionConfig
     public float remnant_share = 0.1f;
     // 圣地不在手里时，前一场圣战打完几年就能再号召(平时 15 年)
     public int reclaim_cooldown_years = 5;
+}
+
+// 骑士团立国(见 PapacySystem.OrderCharter)。只有算式，不碰游戏对象
+public sealed class KnightOrderConfig
+{
+    // 圣战告捷时已有还没立国的骑士团，再添一个的机会(一个也没有的必定成立)
+    public float extra_chance = 0.5f;
+    // 打下异教边地而立国的机会；至少打下几城才分得出去
+    public float march_chance = 0.6f;
+    public int march_cities = 2;
+    // 骑士团至多分得几城，不超过打下的几成
+    public int state_cities = 3;
+    public float state_share = 0.5f;
+    // 告捷后几年里没立成就作罢(土地要等战后分配完才定)
+    public int charter_years = 2;
+
+    // 打下 taken 城，骑士团分几城(连驻地在内，至少有驻地)
+    public int Grant(int taken) => global::System.Math.Max(1, global::System.Math.Min(state_cities, (int)(taken * state_share)));
+
+    // 边地立国够不够格：打的是异教、打下的城够分、城还挨着异教
+    public bool March(bool infidel, int taken, int heathens) => infidel && taken >= march_cities && heathens > 0;
 }
 
 // 一条教义。kind：doctrine 教理(不外传)、ethic 伦理(不排他的才能吸)、practice 仪轨(谁都能吸)、

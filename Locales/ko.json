@@ -1614,6 +1614,7 @@
   "knight_order_dissolved_suppressed": "{0}은(는) 이로써 해산했다.",
   "knight_order_elected_history": "{0}이(가) {1}을(를) 대단장으로 추대했다.",
   "knight_order_state_history": "{0}이(가) {1}을(를) 수복하고 그곳에 나라를 세웠다.",
+  "knight_order_march_history": "{0}이(가) {1} 일대의 변경을 받아 나라를 세웠다.",
   "papal_captivity_log": "{0} 교황청이 {1}의 손에 떨어져 교황이 그에게 억류당했다.",
   "papal_schism_log": "{0} 교황청이 오랫동안 억류당하자 대립 교황을 따로 세워 교회 대분열이 일어났다.",
   "papal_schism_ended_log": "{0} 교황청이 자유를 되찾아 대분열이 끝났다.",

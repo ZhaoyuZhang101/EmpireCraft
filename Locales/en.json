@@ -1611,6 +1611,7 @@
   "knight_order_dissolved_suppressed": "{0} is dissolved.",
   "knight_order_elected_history": "The {0} elects {1} Grand Master.",
   "knight_order_state_history": "{0} recovers {1} and founds a state there.",
+  "knight_order_march_history": "{0} is granted the march of {1} and founds a state there.",
   "papal_captivity_log": "The {0} Holy See falls into the hands of {1}; the pontiff is now its captive.",
   "papal_schism_log": "Long held captive, the {0} Church elects an antipope: the Great Schism begins.",
   "papal_schism_ended_log": "The {0} Holy See is free again and the Great Schism ends.",

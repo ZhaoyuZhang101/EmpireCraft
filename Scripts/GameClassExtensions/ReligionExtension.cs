@@ -23,6 +23,8 @@ public static class ReligionExtension
         public long CrusadeCityId = -1L;
         // 本宗教的骑士团(含已解散的)
         public List<KnightOrderData> Orders = new();
+        // 圣战告捷后许给骑士团立国的地，等土地分完再立(空 = 没有)
+        public KnightOrderCharter OrderCharter;
         // 教廷之囚的起始时间(-1 = 没有)、大分裂(对立教宗)
         public double CaptiveSince = -1d;
         public bool Schism;

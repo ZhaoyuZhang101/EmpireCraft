@@ -1611,6 +1611,7 @@
   "knight_order_dissolved_suppressed": "{0} se disuelve.",
   "knight_order_elected_history": "{0} elige a {1} Gran Maestre.",
   "knight_order_state_history": "{0} recupera {1} y funda allí un estado.",
+  "knight_order_march_history": "{0} recibe la marca de {1} y funda allí un estado.",
   "papal_captivity_log": "La Santa Sede {0} cae en manos de {1}; el pontífice es ahora su cautivo.",
   "papal_schism_log": "Tras un largo cautiverio, la Iglesia {0} elige un antipapa: comienza el Gran Cisma.",
   "papal_schism_ended_log": "La Santa Sede {0} vuelve a ser libre y termina el Gran Cisma.",
