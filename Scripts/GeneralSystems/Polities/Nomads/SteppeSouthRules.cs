@@ -33,8 +33,8 @@ public sealed class SteppeSouthRules
     public float hero_first = 0.25f, hero_step = 0.15f, hero_most = 0.7f;
     // 劫掠有隙之国得手：出雄主的机会再加 有隙 × hero_bonus
     public float hero_bonus = 0.25f;
-    // 单国劫掠本来不掷雄主；对方有隙到多少起也掷，机会打几折
-    public float single_hero_gap = 0.5f, single_hero_share = 0.5f;
+    // 单国劫掠本来不掷雄主；对方有隙到多少起也掷，机会打几折(2026-12-23 由五成隙、对折放宽)
+    public float single_hero_gap = 0.3f, single_hero_share = 0.7f;
     // 游牧扩张的议程紧迫度(朝堂一回只推一条诉求，按议程分挑；以前游牧扩张是 0，总排在赈济 20、谋求统一 15~25 后面，
     // 试跑里雄主汗国候选、前提都过了也从没提上来)：雄主在位才有，底数 + 四邻最大的有隙 × agenda_gap
     public float agenda_hero = 12f, agenda_gap = 20f;

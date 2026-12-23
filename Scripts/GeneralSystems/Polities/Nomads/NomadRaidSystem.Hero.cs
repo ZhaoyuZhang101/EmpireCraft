@@ -13,7 +13,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 出雄主与失败内讧：
 //   · 盟主威望(SteppeState.prestige)：率众劫掠得手(抢到过、或被买和)一回 +1；被打退减一，首领本人威望 −RepulsedRenown；
 //     换了首领从零算。单国劫掠也记威望，只有联盟得手后才掷成雄主——机会见 SteppeSouthRules.HeroBase(头一胜 25%，每多一胜 +15%，至多 70%)；
-//     劫的是衰弱的中原，机会再加 有隙 × 0.25，有隙过半时单国得手也掷(打对折，见 SteppeSouthRules.HeroChance)；
+//     劫的是衰弱的中原，机会再加 有隙 × 0.25，有隙到三成时单国得手也掷(打七折，见 SteppeSouthRules.HeroChance)；
 //   · 成雄主(下个月办，不在战争收尾那一帧里改帝国)：盟主还不是帝国的，称汗建国(EmpireManager.NewEmpire + 称帝收尾，按武力霸权)，
 //     首领即开国雄主(RulerTraitSystem.Founder)；已是汗国核心的，大汗得开国雄主之号。这一回出过兵的各部(独立的游牧政权，
 //     原始部落、别家帝国里的不算)并入汗国为兀鲁思。之后照游牧难一统的规矩走：只有雄主在位能发动统一战争、可南下入主，
