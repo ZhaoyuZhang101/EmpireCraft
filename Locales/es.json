@@ -1060,6 +1060,8 @@
   "corps_tip_click_war": "Clic para abrir la página de guerra",
   "city_marker_toggle": "Vista de ciudades",
   "city_marker_toggle Description": "Usa iconos pequeños al alejar el mapa: cada ciudad pasa a ser un icono según su cultura y tamaño, con iconos propios para la capital y las capitales regionales. Solo se selecciona al pulsar el icono. Los pasos fortificados también tienen icono. Si se desactiva, se sigue dibujando el casco urbano.",
+  "City_Marker_Size_Text": "Tamaño de los iconos de ciudad",
+  "City_Marker_Size_Text Description": "Tamaño de los iconos de ciudades y pasos fortificados al alejar el mapa; 100% es el tamaño original. Los iconos grandes son más fáciles de pulsar, pero caben menos donde las ciudades están muy juntas. Requiere activar Vista de ciudades.",
   "battle_factor_men": "Efectivos",
   "battle_factor_org": "Organización",
   "battle_factor_veteran": "Veteranos",

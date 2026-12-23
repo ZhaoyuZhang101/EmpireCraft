@@ -1062,6 +1062,8 @@
   "corps_tip_click_war": "點擊打開戰爭頁",
   "city_marker_toggle": "城市顯示",
   "city_marker_toggle Description": "縮小後用小城標：地圖拉遠後，每座城換成一枚小城標，樣式隨文明與規模，首都、首府各有獨立圖標，只有點在圖標上才選中；關隘也有圖標。關掉後仍顯示城區色塊。",
+  "City_Marker_Size_Text": "城市圖標大小",
+  "City_Marker_Size_Text Description": "地圖拉遠後城市、關隘圖標畫多大，100% 是原來的大小。圖標越大，點選的範圍越大，擠在一起時顯示的也越少。要先打開「城市顯示」。",
   "battle_factor_men": "兵力",
   "battle_factor_org": "組織度",
   "battle_factor_veteran": "老兵",

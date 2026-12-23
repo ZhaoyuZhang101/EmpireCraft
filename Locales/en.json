@@ -1060,6 +1060,8 @@
   "corps_tip_click_war": "Click to open the war page",
   "city_marker_toggle": "City Display",
   "city_marker_toggle Description": "Use small city icons when zoomed out: each city becomes one icon that follows its culture and size, with separate icons for national and regional capitals. Only a click on the icon selects the city. Passes get an icon too. When off, the built-up area is still drawn.",
+  "City_Marker_Size_Text": "City icon size",
+  "City_Marker_Size_Text Description": "How large city and pass icons are when the map is zoomed out; 100% is the original size. Larger icons are easier to click, but fewer fit where cities are crowded. Requires City Display to be on.",
   "battle_factor_men": "Numbers",
   "battle_factor_org": "Organization",
   "battle_factor_veteran": "Veterans",

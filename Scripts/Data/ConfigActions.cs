@@ -161,6 +161,13 @@ namespace EmpireCraft.Scripts.Data
             EmpireCraft.Scripts.UI.Components.CityMarkers.Set(on);
 #endif
         }
+        // 城市图标大小：百分比，100 是原样(见 CityMarkers)；设置里没有这一项时按 100
+        public static void CityMarkerSizeCallBack(string percent)
+        {
+#if !EC_SERVER
+            EmpireCraft.Scripts.UI.Components.CityMarkers.Resize(int.TryParse(percent, out int value) ? value : 100);
+#endif
+        }
         // 界面版式：0 自动(屏幕竖着就用竖屏版面)、1 竖屏、2 横屏(见 TallLayout)；设置里没有这一项时自动
         public static void InterfaceLayoutCallBack(string mode)
         {

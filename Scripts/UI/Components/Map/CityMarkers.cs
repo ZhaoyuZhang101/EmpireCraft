@@ -91,6 +91,16 @@ public static class CityMarkers
         _arrangedAt = float.NegativeInfinity;
     }
 
+    // 设置「城市图标大小」：百分比，乘在 MapViewRules.marker_scale 上；点选范围、相互避让跟着图标走
+    public const int SizeLeast = 40, SizeMost = 250;
+    private static float _resize = 1f;
+
+    public static void Resize(int percent)
+    {
+        _resize = Mathf.Clamp(percent, SizeLeast, SizeMost) / 100f;
+        _arrangedAt = float.NegativeInfinity;
+    }
+
     // 开着、且现在该画城市(国旗图层藏了城市的不算)
     public static bool Enabled => _enabled && Load() && PureMapPatch.CitiesShown && !SmoothBorders.FlagLabelsHidden;
 
@@ -329,7 +339,7 @@ public static class CityMarkers
         Placed.Clear();
         Taken.Clear();
         float scale = Mathf.Max(0.01f, MapOverlayCanvas.Current.scaleFactor), pixels = MapZoomTier.Current;
-        float zoom = Zoom, icon = zoom * Mathf.Clamp(MapViewRules.Config.marker_scale, 0.2f, 2f);
+        float zoom = Zoom, icon = zoom * Mathf.Clamp(MapViewRules.Config.marker_scale, 0.2f, 2f) * _resize;
         int level = Level(pixels);
         bool plates = Plates;
         float apart = level < 2 && !plates ? Mathf.Max(Gap, MapViewRules.Config.marker_gap * zoom) : Gap;

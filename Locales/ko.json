@@ -1063,6 +1063,8 @@
   "corps_tip_click_war": "눌러서 전쟁 페이지 열기",
   "city_marker_toggle": "도시 표시",
   "city_marker_toggle Description": "축소하면 작은 도시 아이콘 사용: 지도를 멀리하면 각 도시가 문명과 규모에 맞는 아이콘으로 바뀌며, 수도와 지방 수부는 별도 아이콘을 씁니다. 아이콘을 눌러야만 선택됩니다. 관문도 아이콘으로 표시됩니다. 끄면 시가지 색 블록을 그대로 표시합니다.",
+  "City_Marker_Size_Text": "도시 아이콘 크기",
+  "City_Marker_Size_Text Description": "지도를 멀리했을 때 도시와 관문 아이콘의 크기이며, 100%가 원래 크기입니다. 아이콘이 클수록 누르기 쉽지만 도시가 몰린 곳에서는 더 적게 표시됩니다. \"도시 표시\"를 켜야 적용됩니다.",
   "battle_factor_men": "병력",
   "battle_factor_org": "조직도",
   "battle_factor_veteran": "노병",

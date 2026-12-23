@@ -79,6 +79,7 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
                         Switch("smooth_borders_toggle", true),
                         Switch("map_desk_toggle", true),
                         Switch("city_marker_toggle", true),
+                        Number("City_Marker_Size_Text", 100, CityMarkers.SizeLeast, CityMarkers.SizeMost, 10, "mod_settings_unit_percent"),
                         Choose("Interface_Layout_Text", 0, "interface_layout_auto", "interface_layout_portrait", "interface_layout_landscape"),
                         Switch("power_tab_single_toggle", true),
                         Switch("performance_stable_framerate_toggle", false),
@@ -476,7 +477,7 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
     // 图标照设置的内容挑；没列的用所在分类的
     private static readonly Dictionary<string, string> Icons = new()
     {
-        ["pure_map_toggle"] = "people", ["smooth_borders_toggle"] = "title", ["map_desk_toggle"] = "edict", ["city_marker_toggle"] = "city", ["Interface_Layout_Text"] = "tablet", ["performance_stable_framerate_toggle"] = "calendar",
+        ["pure_map_toggle"] = "people", ["smooth_borders_toggle"] = "title", ["map_desk_toggle"] = "edict", ["city_marker_toggle"] = "city", ["City_Marker_Size_Text"] = "city", ["Interface_Layout_Text"] = "tablet", ["performance_stable_framerate_toggle"] = "calendar",
         ["performance_high_population_toggle"] = "houses", ["performance_adaptive_throughput_toggle"] = "locomotive",
         ["performance_hidden_visuals_toggle"] = "sun", ["performance_nameplate_overlap_toggle"] = "tablet", ["performance_diagnostics_toggle"] = "book",
         ["save_freeze_toggle_Text"] = "lock", ["realm_name_rules_toggle"] = "calligraphy", ["multi_capital_toggle"] = "palace",
