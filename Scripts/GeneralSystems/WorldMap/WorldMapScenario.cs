@@ -3955,6 +3955,7 @@ public static class WorldMapScenario
     // 一个可任官的人也没有，存续检查也会把帝国当成空城(试玩日志：大明"直辖留 0 城""城里可任官的人 0")。
     // 所以加载走完只是记下，等进了世界、剧本各帝国的中央都有城了再做(最多等 20 秒)，由战略调度每帧问一次
     private static bool _afterLoadArmed;
+    private static bool _grainPrepared;
     private static float _afterLoadArmedAt;
     private const float AfterLoadWaitSeconds = 20f;
 
@@ -3976,6 +3977,7 @@ public static class WorldMapScenario
         _afterLoadQueued = false;
         if (_afterLoad.Count == 0) return;
         _afterLoadArmed = true;
+        _grainPrepared = false;
         _afterLoadArmedAt = Time.realtimeSinceStartup;
     }
 
@@ -3994,6 +3996,12 @@ public static class WorldMapScenario
         // 先把各城的房盖好、粮补上，再划行政区、编军
         if (_develop.Count > 0)
         {
+            if (!_grainPrepared)
+            {
+                // 人口上限先按各地产粮定好，盖完房才知道还差多少容量
+                _grainPrepared = true;
+                Guard("按粮食定人口", LandGrainSystem.Prepare);
+            }
             TickDevelop();
             return;
         }

@@ -159,4 +159,8 @@ public class CityPopulationData
     // 城墙毁掉几成(0~1，见 SiegeRules.Wall)：攻城时一月月毁，解围后修回
     public float wall_damage;
     public float last_tax_income;
+    // 按粮食定人口的上限倍数(0 = 还没算过，按 1，见 LandGrainSystem)
+    public float land_grain;
+    // 剧本开局时的人口(-1 = 还没记过，0 = 没有)，按粮食定人口的底子
+    public float founding_people = -1f;
 }

@@ -117,6 +117,8 @@ public static class EmpireCraftStrategicScheduler
         FrameJobs.Run("通达层", FrameJobs.Priority.Low, ConnectivitySystem.Tick, measure: false);
         FrameJobs.Run("文化辐射", FrameJobs.Priority.Low, CultureRadiation.Tick, measure: false);
         FrameJobs.Run("地方稳定与财政", FrameJobs.Priority.Normal, CityStabilitySystem.Tick, measure: false);
+        // 按粮食定人口：每年分帧算一轮各城的上限倍数(见 LandGrainSystem)
+        FrameJobs.Run("粮食人口", FrameJobs.Priority.Low, LandGrainSystem.Tick);
         // 府库积压：每年一次国库、城库余钱折损(见 TreasuryHoardSystem)
         FrameJobs.Run("府库积压", FrameJobs.Priority.Low, TreasuryHoardSystem.Tick);
         // 穿越政体：元老院席位继承、执委会主席改选、阶段、出版指导小组(每年一次，见 TransmigrantSystem)

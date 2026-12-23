@@ -80,13 +80,16 @@ public static class GranarySystem
         return total;
     }
 
+    // 收成里交国家粮仓的那几成；与京城断了路的(见 GrainRoute)：粮赋运不进京仓，留在本城
+    public static float LevyRate(City city, CityPopulationData data = null) =>
+        !Enabled(city?.kingdom) || GrainRoute.Severed(city) ? 0f : LevyShare(Policy(city.kingdom)) * SurplusShare(city, data);
+
     // 收成：按政策交国家粮仓的部分存进粮仓，返回留给本城的部分。只从余粮里征(见 SurplusShare)
     public static float Collect(City city, float harvest, CityPopulationData data = null)
     {
+        if (harvest <= 0f) return harvest;
         Kingdom realm = Realm(city?.kingdom);
-        // 与京城断了路的(见 GrainRoute)：粮赋运不进京仓，留在本城
-        if (harvest <= 0f || !Enabled(city?.kingdom) || GrainRoute.Severed(city)) return harvest;
-        float levied = harvest * LevyShare(Policy(city.kingdom)) * SurplusShare(city, data);
+        float levied = harvest * LevyRate(city, data);
         if (levied <= 0f) return harvest;
         Spoil(realm);
         realm.GetOrCreate().granary += levied;

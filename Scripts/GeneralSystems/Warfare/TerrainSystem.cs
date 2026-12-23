@@ -67,6 +67,8 @@ public static class TerrainSystem
         public byte Land, Dry, Livable, Arable, Barren, Jungle, Rock;
         // 高寒高原格数、黄土高原与草原高原上的可耕格数；高原哪一边(0 平地，1 高寒，2 黄土，3 草原，255 外缘)
         public byte Alpine, LoessArable, SteppeArable, Side;
+        // 产粮(按格加权合计)、折合几格平地(见 LandGrainSystem)
+        public float Grain, Flat;
     }
 
     private const int RefreshMonths = 48, RefreshSpreadMonths = 24;
@@ -532,6 +534,25 @@ public static class TerrainSystem
         }
     }
 
+    private static float GrainOf(TileZone zone, out float flat)
+    {
+        float grain = 0f;
+        flat = 0f;
+        foreach (WorldTile tile in zone.tiles)
+        {
+            grain += LandGrainSystem.Tile(tile, out float even);
+            flat += even;
+        }
+        return grain;
+    }
+
+    // 一块地产多少粮、折合几格平地(见 LandGrainSystem)
+    public static (float grain, float flat) Grain(TileZone zone)
+    {
+        Entry entry = Lookup(zone);
+        return (entry.Grain, entry.Flat);
+    }
+
     // 按地块里 64 格的构成判定：山多为山地，山与丘陵多为丘陵，其次沼泽、水网(河湖)、丛林、森林、沙漠、雪原，都不够为平原。
     // 门槛按本地大地图实测：城市地块里平原约四成，丛林、雪原、水网、山地、丘陵各占一到两成(视地图而定)
     private static Entry Classify(TileZone zone)
@@ -545,7 +566,8 @@ public static class TerrainSystem
             Livable = (byte)Math.Min(byte.MaxValue, livable), Arable = (byte)Math.Min(byte.MaxValue, arable),
             Barren = (byte)barren, Jungle = (byte)Math.Min(byte.MaxValue, jungle), Rock = (byte)Math.Min(byte.MaxValue, rock),
             Alpine = (byte)Math.Min(byte.MaxValue, alpine), LoessArable = (byte)Math.Min(byte.MaxValue, loessArable),
-            SteppeArable = (byte)Math.Min(byte.MaxValue, steppeArable), Side = side
+            SteppeArable = (byte)Math.Min(byte.MaxValue, steppeArable), Side = side,
+            Grain = GrainOf(zone, out float flat), Flat = flat
         };
     }
 

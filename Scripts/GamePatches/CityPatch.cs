@@ -1048,10 +1048,12 @@ public class CityPatch : GamePatch
             cap = Math.Min(cap, 100);
 
         // 无小人模式：一个住房位住一户(古代 100 人、现代 1000 人)；原版逻辑读上限时仍按住房位数。
+        // 乘上这块地产的粮养得起多少人(见 LandGrainSystem)。
         // 游牧营地只算四成(见 CityStyleSystem.CapacityFactor)；原版按住房位数读的不打折，免得原版以为住满了一直盖房
         if (CityPopulationSystem.VanillaScale) __result = cap;
         else if (!CityPopulationSystem.AbstractPopulationEnabled) __result = cap * CityPopulationSystem.PeoplePerSlot(__instance);
         else __result = Mathf.CeilToInt(cap * CityPopulationSystem.PeoplePerSlot(__instance) * CityStyleSystem.CapacityFactor(__instance) *
+                                        LandGrainSystem.Factor(__instance) *
                                         (1f + UrbanizationSystem.Of(__instance).Housing) + CityPopulationSystem.BrushCapacity(__instance));
         return false;
     }
