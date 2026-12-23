@@ -5207,6 +5207,8 @@
   "ideology_window_other_cultures": "Elsewhere: {0}",
   "nomad_raid_war_name": "{0} Raids {1}",
   "nomad_raid_league_war_name": "The {0} Horde Raids {1}",
+  "nomad_raid_diversion_history": "With unrest at home and the treasury bare, the khan of {0} rides south to raid {1}, hoping a foreign war will quiet it",
+  "nomad_raid_backfire_history": "{0}'s raid on {1} fails; the khan's authority is shattered and the unrest at home grows worse",
   "nomad_raid_league_history": "Hard times on the steppe: {1} of {0} gathers {2}, and the tribes ride south to raid {3}",
   "nomad_raid_single_history": "{0} sets out to raid {1}",
   "nomad_raid_sack_log": "{0} sacks {2} of {1}, carrying off {3} gold, {4} food and {5} people",

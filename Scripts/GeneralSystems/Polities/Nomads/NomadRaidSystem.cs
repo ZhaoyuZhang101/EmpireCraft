@@ -173,7 +173,7 @@ public static partial class NomadRaidSystem
                 _yearStage++;
                 if (_yearStage == 4)
                 {
-                    YearLeaders.AddRange(YearRaiders.Where(kingdom => IsRealm(kingdom) && State(kingdom).pressure >= SteppeRules.RaidThreshold)
+                    YearLeaders.AddRange(YearRaiders.Where(kingdom => IsRealm(kingdom) && (State(kingdom).pressure >= SteppeRules.RaidThreshold || Diverts(kingdom)))
                         .OrderByDescending(PowerOf));
                     _yearCursor = 0;
                 }
@@ -187,11 +187,15 @@ public static partial class NomadRaidSystem
                     return false;
                 }
                 Kingdom leader = YearLeaders[_yearCursor++];
-                if (!YearAssigned.Contains(leader) && CanRaid(leader))
+                // 腾得出手的照常劫掠；正打着内战、或压力不到门槛的，要是大汗国有内乱又缺钱，掷骰以战养乱
+                bool free = !YearAssigned.Contains(leader) && State(leader).pressure >= SteppeRules.RaidThreshold && CanRaid(leader);
+                bool diversion = !free && !YearAssigned.Contains(leader) && Diverts(leader) && CanRaid(leader, true) &&
+                                 UnityEngine.Random.value < SteppeSouthRules.Config.diversion_chance;
+                if (free || diversion)
                 {
                     try
                     {
-                        using (FrameProfiler.Measure("游牧劫掠·召集")) Muster(leader, YearAssigned);
+                        using (FrameProfiler.Measure("游牧劫掠·召集")) Muster(leader, YearAssigned, diversion);
                     }
                     catch (Exception exception)
                     {
@@ -392,9 +396,12 @@ public static partial class NomadRaidSystem
     #region 结盟与选目标
 
     // 能不能出兵：活着、有君、不在打仗、冷却已过、时代还没到工业
-    private static bool CanRaid(Kingdom kingdom)
+    // diversion：以战养乱的不看手上的内战(外战、场数已由 Diverts 查过)，家里要塌了、正为别的仗集结的仍不出兵
+    private static bool CanRaid(Kingdom kingdom, bool diversion = false)
     {
-        if (!Alive(kingdom) || !kingdom.HasRulerPerson() || kingdom.hasEnemies() || WarSituation.TooBusyForWar(kingdom)) return false;
+        if (!Alive(kingdom) || !kingdom.HasRulerPerson()) return false;
+        if (diversion ? WarGoalSystem.FightingForSurvival(kingdom, seriousOnly: true) || WarMuster.Mustering(kingdom)
+                : kingdom.hasEnemies() || WarSituation.TooBusyForWar(kingdom)) return false;
         if (kingdom.IsFactionRebelling() || kingdom.IsLocalRebelling()) return false;
         if (TechnologySystem.GetEraTier(TechnologySystem.GetCultureOf(kingdom)) > MaxRaidEraTier) return false;
         SteppeState state = State(kingdom);
@@ -402,20 +409,35 @@ public static partial class NomadRaidSystem
         return state.last_raid_at < 0d || YearsSince(state.last_raid_at) >= RaidCooldownYears;
     }
 
-    private static void Muster(Kingdom leader, HashSet<Kingdom> assigned)
+    // 以战养乱(用户 2026-12-24 选)：国库空、有内乱的大汗国南下劫掠转移矛盾(门槛见 SteppeSouthRules.Diverts)，打输了乱得更厉害(见 AfterRaid)
+    private static bool Diverts(Kingdom kingdom)
+    {
+        if (!IsNomad(kingdom) || kingdom.GetEmpire() is not Empire empire || empire.CoreKingdom != kingdom) return false;
+        SteppeState state = State(kingdom);
+        int wars = 0, home = 0;
+        foreach (War war in kingdom.getWars())
+        {
+            if (war?.data == null || war.hasEnded()) continue;
+            wars++;
+            if (NomadSouth.HomeWar(war, empire)) home++;
+        }
+        return SteppeSouthRules.Config.Diverts(empire.countCities(), state.treasury, state.pressure, empire.Legitimacy, home > 0, wars, wars - home);
+    }
+
+    private static void Muster(Kingdom leader, HashSet<Kingdom> assigned, bool diversion = false)
     {
         List<Kingdom> members = IsNomad(leader) ? Gather(leader, assigned) : new List<Kingdom> { leader };
         var refused = new List<(Kingdom target, string why)>();
-        (Kingdom target, double score) = PickTarget(leader, members, refused);
+        (Kingdom target, double score) = PickTarget(leader, members, refused, diversion ? SteppeSouthRules.Config.diversion_power : 1f);
         if (target == null)
         {
             LogService.LogInfo($"{LogTag} {leader.GetKingdomName()} 压力{State(leader).pressure:0} 想劫掠，四邻无可劫之国" +
                                (members.Count > 1 ? $"(应召{members.Count - 1}部作罢)" : "") + "：" + RefusedText(refused));
             return;
         }
-        if (members.Count == 1 && UnityEngine.Random.value >= SingleRaidChance) return;
+        if (!diversion && members.Count == 1 && UnityEngine.Random.value >= SingleRaidChance) return;
         foreach (Kingdom member in members) assigned.Add(member);
-        Launch(members, target, score);
+        Launch(members, target, score, diversion);
     }
 
     // 召集：接壤的游牧政权(连同本汗国的兀鲁思)按自身压力、亲疏、强弱掷入盟；新入盟的接壤之部也一并召集
@@ -477,9 +499,9 @@ public static partial class NomadRaidSystem
 
     // 盟里各部接壤的定居之国里挑一家
     private static (Kingdom target, double score) PickTarget(Kingdom leader, List<Kingdom> members,
-        List<(Kingdom target, string why)> refused = null)
+        List<(Kingdom target, string why)> refused = null, float leaderShare = 1f)
     {
-        List<(Kingdom target, double score)> ranked = RankTargets(leader, members, refused);
+        List<(Kingdom target, double score)> ranked = RankTargets(leader, members, refused, leaderShare);
         return ranked.Count > 0 ? ranked[0] : ((Kingdom)null, 0d);
     }
 
@@ -491,9 +513,10 @@ public static partial class NomadRaidSystem
 
     // 可劫的各家连同分数，从高到低(一样高的照遇到的先后；分数不过零的不算)
     private static List<(Kingdom target, double score)> RankTargets(Kingdom leader, List<Kingdom> members,
-        List<(Kingdom target, string why)> refused = null)
+        List<(Kingdom target, string why)> refused = null, float leaderShare = 1f)
     {
-        double ours = members.Sum(PowerOf);
+        // leaderShare：盟主家里还在平乱，兵力只算几成
+        double ours = members.Sum(member => PowerOf(member) * (member == leader ? leaderShare : 1f));
         bool league = members.Count > 1;
         var seen = new HashSet<Kingdom>();
         var found = new List<(Kingdom target, double score)>();
@@ -586,7 +609,7 @@ public static partial class NomadRaidSystem
 
     #region 开战
 
-    private static void Launch(List<Kingdom> members, Kingdom target, double score)
+    private static void Launch(List<Kingdom> members, Kingdom target, double score, bool diversion = false)
     {
         Kingdom leader = members[0];
         War war;
@@ -612,7 +635,8 @@ public static partial class NomadRaidSystem
             leader_id = leader.id, leader_name = leader.GetKingdomName(), target_name = target.GetKingdomName(),
             members = joined.Select(member => member.id).ToList(),
             troops = joined.ToDictionary(member => member.id, member => Mathf.Max(1f, Troops(member))),
-            goal = Mathf.Min(SteppeRules.SackGoal(joined.Count), CitiesInReach(target)), defense = Defense(joined, target), started_at = now
+            goal = Mathf.Min(SteppeRules.SackGoal(joined.Count), CitiesInReach(target)), defense = Defense(joined, target), started_at = now,
+            diversion = diversion
         };
         war.GetOrCreate().raid = state;
         foreach (Kingdom member in joined)
@@ -625,12 +649,14 @@ public static partial class NomadRaidSystem
         string others = string.Join(LM.Get("list_separator"), joined.Skip(1).Select(member => member.GetKingdomName()));
         war.data.name = string.Format(LM.Get(league ? "nomad_raid_league_war_name" : "nomad_raid_war_name"),
             state.leader_name, state.target_name);
-        string text = league
+        string text = diversion
+            ? string.Format(LM.Get("nomad_raid_diversion_history"), state.leader_name, state.target_name)
+            : league
             ? string.Format(LM.Get("nomad_raid_league_history"), state.leader_name, leader.RulerPerson().Name, others,
                 state.target_name)
             : string.Format(LM.Get("nomad_raid_single_history"), state.leader_name, state.target_name);
         Chronicle(text, joined.Concat(new[] { target }));
-        LogService.LogInfo($"{LogTag} {(league ? "结盟南下" : "单独劫掠")}：盟主{state.leader_name}(压力{State(leader).pressure:0})" +
+        LogService.LogInfo($"{LogTag} {(diversion ? "以战养乱·" : "")}{(league ? "结盟南下" : "单独劫掠")}：盟主{state.leader_name}(压力{State(leader).pressure:0})" +
                            (league ? $"，应召{others}" : "") + $"，目标{state.target_name}(打分{score:0}，关隘之固{state.defense:0.00})，" +
                            $"要抢{state.goal:0.#}城，兵{state.troops.Values.Sum():0}");
     }

@@ -5207,6 +5207,8 @@
   "ideology_window_other_cultures": "En otros lugares: {0}",
   "nomad_raid_war_name": "{0} saquea {1}",
   "nomad_raid_league_war_name": "La horda {0} saquea {1}",
+  "nomad_raid_diversion_history": "Con disturbios internos y el tesoro vacío, el kan de {0} cabalga al sur para saquear {1}, esperando que una guerra exterior los acalle",
+  "nomad_raid_backfire_history": "La incursión de {0} contra {1} fracasa; la autoridad del kan queda destrozada y los disturbios internos se agravan",
   "nomad_raid_league_history": "Tiempos duros en la estepa: {1} de {0} reúne a {2} y las tribus cabalgan al sur para saquear {3}",
   "nomad_raid_single_history": "{0} parte a saquear {1}",
   "nomad_raid_sack_log": "{0} saquea {2} de {1} y se lleva {3} de oro, {4} de comida y {5} personas",

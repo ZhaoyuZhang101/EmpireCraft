@@ -5211,6 +5211,8 @@
   "ideology_window_other_cultures": "别的文化：{0}",
   "nomad_raid_war_name": "{0}劫掠{1}",
   "nomad_raid_league_war_name": "{0}诸部南下劫掠{1}",
+  "nomad_raid_diversion_history": "{0}内乱未平、府库空虚，大汗举兵南下劫掠{1}，以外战消弭内患",
+  "nomad_raid_backfire_history": "{0}劫掠{1}失利，大汗威信扫地，内乱愈烈",
   "nomad_raid_league_history": "草原困乏，{0}首领{1}会盟{2}，诸部南下劫掠{3}",
   "nomad_raid_single_history": "{0}出兵劫掠{1}",
   "nomad_raid_sack_log": "{0}洗劫{1}的{2}，掠走金帛{3}、粮{4}、人口{5}",

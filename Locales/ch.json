@@ -5210,6 +5210,8 @@
   "ideology_window_other_cultures": "別的文化：{0}",
   "nomad_raid_war_name": "{0}劫掠{1}",
   "nomad_raid_league_war_name": "{0}諸部南下劫掠{1}",
+  "nomad_raid_diversion_history": "{0}內亂未平、府庫空虛，大汗舉兵南下劫掠{1}，以外戰消弭內患",
+  "nomad_raid_backfire_history": "{0}劫掠{1}失利，大汗威信掃地，內亂愈烈",
   "nomad_raid_league_history": "草原睏乏，{0}首領{1}會盟{2}，諸部南下劫掠{3}",
   "nomad_raid_single_history": "{0}出兵劫掠{1}",
   "nomad_raid_sack_log": "{0}洗劫{1}的{2}，掠走金帛{3}、糧{4}、人口{5}",

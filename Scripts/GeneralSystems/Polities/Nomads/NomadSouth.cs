@@ -11,6 +11,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 游牧扩张碰帝国非雄主不可，有雄主也只打成员国、比兵力连割据藩镇一起算进对方整个帝国)。数值在根目录 SteppeSouthRules.json：
 //   · 中原有隙(EmpireGap)：定居帝国正统低、积弊深、诸王内战、藩镇割据合成 0~1；接壤游牧的草原压力加这一项(Opening，
 //     见 NomadRaidSystem.Assess)，劫掠它得手时出雄主的机会加成(GapOf，见 NomadRaidSystem.Hero)；
+//   · 诸国并立(Division)：华夏天下没有共主时，最强一家占得越少，接壤的各家(不论称没称帝)隙越大(用户 2026-12-24)；
+//     只算进草原压力、雄主机会、南下目标，不算进内迁起兵；
 //   · 南下目标(SouthTarget，雄主的游牧扩张)：比兵力只算肯来救的(ReliefPower：割据的军府、正闹叛乱的、离心的成员不算)；
 //     衰到底(正统 < 30 或有隙 ≥ 0.7)时中央直辖的城也能打，打下就占(城照常易手，见 CityPatch)；
 //   · 内迁起兵、借兵见 NomadRising、NomadHire。
@@ -23,6 +25,9 @@ public static class NomadSouth
 
     private static object _world;
     private static readonly Dictionary<long, (float gap, double at)> GapCache = new();
+    // 各天下分裂几成，记一个月
+    private static readonly Dictionary<long, (float division, double at)> DivisionCache = new();
+    private const string HuaxiaRealm = "Huaxia";
 
     private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt() && kingdom.cities?.Count > 0;
 
@@ -39,6 +44,7 @@ public static class NomadSouth
         {
             _world = World.world;
             GapCache.Clear();
+            DivisionCache.Clear();
         }
         double now = World.world.getCurWorldTime();
         if (GapCache.TryGetValue(empire.data.id, out var cached) && now >= cached.at && Date.getMonthsSince(cached.at) < 1)
@@ -50,34 +56,64 @@ public static class NomadSouth
         return gap;
     }
 
-    // 一国所在的定居帝国有隙多少；不在定居帝国里的为 0
-    public static float GapOf(Kingdom kingdom) => Alive(kingdom) ? EmpireGap(kingdom.GetEmpire()) : 0f;
+    // 都城所在的华夏天下分裂几成(0~1)：有共主(治世、动荡)、偏安的小天下为 0。别的天下(西方、天竺)本来就诸国林立，不算
+    public static float Division(Kingdom kingdom)
+    {
+        if (!Alive(kingdom) || kingdom.capital == null) return 0f;
+        EmpireCore lead = TianxiaSystem.LeadOf(kingdom.capital);
+        if (lead == null || TianxiaSystem.Phase(lead) != TianxiaSystem.Chaos || TianxiaSystem.TianxiaId(lead) != HuaxiaRealm) return 0f;
+        if (!ReferenceEquals(_world, World.world))
+        {
+            _world = World.world;
+            GapCache.Clear();
+            DivisionCache.Clear();
+        }
+        double now = World.world.getCurWorldTime();
+        if (DivisionCache.TryGetValue(lead.id, out var cached) && now >= cached.at && Date.getMonthsSince(cached.at) < 1)
+            return cached.division;
+        (Dictionary<Kingdom, int> held, int total) = TianxiaSystem.Holdings(lead);
+        float division = total >= TianxiaSystem.MinMandateCities && held.Count > 0 ? Rules.Division(held.Values.Max() / (float)total) : 0f;
+        DivisionCache[lead.id] = (division, now);
+        return division;
+    }
 
-    // 接壤的定居帝国里最衰的一家：草原压力加几分、那家的核心编号(没有为 -1)。
+    // 游牧眼里一国有多少隙：它所在的定居帝国自己的隙，再加诸国并立；没称帝的定居之国只算诸国并立；游牧的为 0
+    public static float GapOf(Kingdom kingdom)
+    {
+        if (!Alive(kingdom)) return 0f;
+        if (kingdom.GetEmpire() is Empire empire) return Settled(empire) ? Rules.Outer(EmpireGap(empire), Division(empire.CoreKingdom)) : 0f;
+        return NomadRaidSystem.IsNomad(kingdom) ? 0f : Rules.Outer(0f, Division(kingdom));
+    }
+
+    // 接壤的定居各家里最衰的一家：草原压力加几分、那家的核心(没称帝的就是它自己)编号(没有为 -1)。
     // 汗国之主连麾下各部的边界一起算(试跑里青唐从唐分出、夹在中间，回纥本部不再挨着唐，可麾下吐蕃、契丹仍挨着，有隙一年里从 27 掉到 0)
     public static (float pressure, long realm) Opening(Kingdom nomad)
     {
         if (!Alive(nomad)) return (0f, -1L);
         Empire own = nomad.GetEmpire();
         IEnumerable<Kingdom> realm = own != null && own.CoreKingdom == nomad ? own.kingdoms_list : new[] { nomad };
-        (float best, Empire worst) = WorstNeighbour(realm, own);
-        return worst == null ? (0f, -1L) : (Rules.Pressure(best), worst.CoreKingdom.id);
+        (float best, Kingdom worst) = WorstNeighbour(realm, own);
+        return worst == null ? (0f, -1L) : (Rules.Pressure(best), worst.id);
     }
 
-    // kingdoms 各城挨着的定居帝国(不算 own)里有隙最大的一家与它的有隙；没有为 (0, 空)
-    private static (float gap, Empire worst) WorstNeighbour(IEnumerable<Kingdom> kingdoms, Empire own)
+    // kingdoms 各城挨着的定居各家(不算 own)里有隙最大的一家(帝国取核心)与它的有隙；没有为 (0, 空)
+    private static (float gap, Kingdom worst) WorstNeighbour(IEnumerable<Kingdom> kingdoms, Empire own)
     {
         float best = 0f;
-        Empire worst = null;
-        var seen = new HashSet<long>();
+        Kingdom worst = null;
+        var seen = new HashSet<Kingdom>();
         foreach (Kingdom member in kingdoms)
         {
             if (!Alive(member)) continue;
             foreach (City city in member.cities)
                 foreach (Kingdom neighbour in city?.neighbours_kingdoms ?? new HashSet<Kingdom>())
                 {
-                    if (!Alive(neighbour) || neighbour.GetEmpire() is not Empire theirs || theirs == own || !seen.Add(theirs.data.id)) continue;
-                    float gap = EmpireGap(theirs);
+                    if (!Alive(neighbour)) continue;
+                    Empire empire = neighbour.GetEmpire();
+                    if (empire != null && empire == own) continue;
+                    Kingdom theirs = empire == null ? neighbour : empire.CoreKingdom;
+                    if (theirs == null || theirs == member || !seen.Add(theirs)) continue;
+                    float gap = GapOf(theirs);
                     if (gap <= best) continue;
                     best = gap;
                     worst = theirs;
@@ -94,11 +130,11 @@ public static class NomadSouth
         return Rules.AgendaUrgency(WorstNeighbour(empire.kingdoms_list, empire).gap);
     }
 
-    // 衰到底：雄主的游牧扩张可打中央直辖的城
+    // 衰到底、或诸国并立：雄主的游牧扩张可打中央直辖的城
     public static bool CoreOpen(Empire empire) => Settled(empire) &&
-                                                  Rules.CoreOpen(empire.Legitimacy, EmpireGap(empire));
+                                                  Rules.CoreOpen(empire.Legitimacy, EmpireGap(empire), Division(empire.CoreKingdom));
 
-    // 雄主南下的目标(定居帝国里的一国，power 是本帝国兵力)：边地成员随时可打，中央要衰到底才打；
+    // 雄主南下的目标(定居帝国里的一国，power 是本帝国兵力)：边地成员随时可打，中央要衰到底、或诸国并立才打；
     // 对这一国强出一半，对它肯来救的兵力也不能不到一半(以前比的是对方整个帝国，割据的藩镇也算在里面)
     public static bool SouthTarget(Empire own, Kingdom kingdom, double power)
     {
@@ -183,6 +219,14 @@ public static class NomadSouth
             if (war?.data != null && !war.hasEnded() && war.main_defender == core && war.GetOrCreate().war_label == "princes")
                 months = UnityEngine.Mathf.Max(months, Date.getMonthsSince(war.data.created_time));
         return months / 12f;
+    }
+
+    // 这场仗是不是本帝国的家务(以战养乱用，见 NomadRaidSystem.Diverts)：两边都是自家人，或叛军打朝廷(已离开帝国的叛军也算)
+    public static bool HomeWar(War war, Empire empire)
+    {
+        if (war?.data == null || war.hasEnded() || empire == null) return false;
+        bool attackerIn = war.main_attacker?.GetEmpire() == empire, defenderIn = war.main_defender?.GetEmpire() == empire;
+        return attackerIn && defenderIn || (attackerIn || defenderIn) && MusterSystem.IsRebellion(war);
     }
 
     // 这场仗是不是哪家定居帝国的内战(借兵用，见 NomadHire)

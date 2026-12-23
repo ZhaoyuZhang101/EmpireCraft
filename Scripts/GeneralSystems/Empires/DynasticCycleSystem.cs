@@ -174,6 +174,15 @@ public static class DynasticCycleSystem
         state.saturated_origin_cities = 0;
     }
 
+    // 一桩大失政当场添积弊(汗国以战养乱打输，见 NomadRaidSystem)：过危机线、满额照常记史
+    public static void AddStrain(Empire empire, float amount)
+    {
+        if (amount <= 0f || empire?.data?.constitutional_economy is not ConstitutionalEconomyState state || World.world == null || !Applies(empire)) return;
+        state.dynastic_strain = DynasticCycleRules.Advance(state.dynastic_strain, amount);
+        Settle(empire, state, World.world.getCurWorldTime());
+        MonarchyLegitimacy.Invalidate(empire);
+    }
+
     // 直接定王朝积弊(用户 2026-11-10 群友"那个帝国不爽直接拉满100"，帝国主页朝政弊病卡上的按钮)：不受"只增不减"约束。
     //   · 头一年结算还没跑过的，先把王朝起点定下来——否则头一次结算按旧档估算整个盖掉；
     //   · 调到同岁数补底线以下，差额记进 dynastic_floor_relief，补底线跟着降，不再每年补回去；

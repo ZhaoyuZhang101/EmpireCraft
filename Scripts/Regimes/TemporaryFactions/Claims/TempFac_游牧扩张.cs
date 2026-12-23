@@ -79,7 +79,7 @@ public class TempFac_游牧扩张 : TemporaryFaction
         !(ExpansionWars(core) >= most || WarGoalSystem.FightingForSurvival(core) || CorpsSystem.CannotFundWar(core) ||
           core.getWars().Count(war => war?.data != null && !war.hasEnded()) > HeroMaxWars);
 
-    // 游牧扩张打得了的邻国与它的有隙(南下的为它帝国的有隙，其余为 0)，已排好先后(见 BuiltinCandidates)
+    // 游牧扩张打得了的邻国与它的有隙(定居各家照 NomadSouth.GapOf，草原邻国为 0)，已排好先后(见 BuiltinCandidates)
     public static List<(Kingdom kingdom, float gap)> Candidates(Empire empire)
     {
         var result = new List<(Kingdom kingdom, float gap)>();
@@ -104,7 +104,7 @@ public class TempFac_游牧扩张 : TemporaryFaction
             // 兵力是它两倍以上才打——以前雄主也一概不打，南邻几乎都没结过仇，试跑里雄主汗国的候选一直是 0。好感每问都重算，放在后头
             if (core.isOpinionTowardsKingdomGood(kingdom) && (!hero || power < kingdom.GetNationalPower() * FriendlyPowerLead)) continue;
             if (!WarGate.CanDeclare(core, kingdom, powerChecked: south)) continue;
-            result.Add((kingdom, south ? NomadSouth.GapOf(kingdom) : 0f));
+            result.Add((kingdom, NomadSouth.GapOf(kingdom)));
         }
         // OrderByDescending 是稳定排序：有隙一样(都是 0)的照邻国的先后
         return result.OrderByDescending(entry => entry.gap).ToList();

@@ -43,10 +43,11 @@ public static partial class NomadRaidSystem
             steppe.prestige = SteppeRules.PrestigeAfterDefeat(before);
             if (leader.RulerPerson() is { Alive: true } chief) chief.AddRenown(-RepulsedRenown);
             if (league)
-                steppe.rift_members = members.Where(member => member != leader && UnityEngine.Random.value < InfightChance)
+                steppe.rift_members = members.Where(member => member != leader && UnityEngine.Random.value < (state.diversion ? SteppeSouthRules.Config.diversion_infight : InfightChance))
                     .Select(member => member.id).ToList();
             LogService.LogInfo($"{LogTag} 盟主{state.leader_name} 劫掠被打退，威望{before}→{steppe.prestige}" +
                                (steppe.rift_members?.Count > 0 ? $"，{steppe.rift_members.Count}部将反目" : ""));
+            if (state.diversion) Backfire(leader, state);
             return;
         }
         steppe.prestige++;
@@ -64,6 +65,18 @@ public static partial class NomadRaidSystem
         LogService.LogInfo($"{LogTag} 盟主{state.leader_name} 劫掠得手，威望{steppe.prestige}，" +
                            (league || chance > 0f ? $"雄主机会{chance:0.00}{(gap > 0f ? $"(中原有隙{gap:0.00})" : "")}{(hero ? "，成雄主" : "")}"
                                : "单国劫掠不掷雄主"));
+    }
+
+    // 以战养乱打输了：朝廷威信扫地，积弊、法统各受一击(离心、土崩瓦解都看这两样)
+    private static void Backfire(Kingdom leader, RaidWarState state)
+    {
+        if (leader.GetEmpire() is not Empire empire || empire.CoreKingdom != leader) return;
+        SteppeSouthRules rules = SteppeSouthRules.Config;
+        DynasticCycleSystem.AddStrain(empire, rules.diversion_strain);
+        empire.AddMandate(-rules.diversion_mandate);
+        Chronicle(string.Format(LM.Get("nomad_raid_backfire_history"), state.leader_name, state.target_name), new[] { leader });
+        LogService.LogInfo($"{LogTag} {state.leader_name} 以战养乱失利：积弊+{rules.diversion_strain:0}，法统-{rules.diversion_mandate}，" +
+                           $"现积弊{DynasticCycleSystem.GetPressure(empire):0} 正统{empire.Legitimacy}");
     }
 
     // 能成雄主：游牧、已走出部落阶段、一方之主、君主制，首领成年在位，还不是雄主

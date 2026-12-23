@@ -5211,6 +5211,8 @@
   "ideology_window_other_cultures": "다른 문화: {0}",
   "nomad_raid_war_name": "{0}의 {1} 약탈",
   "nomad_raid_league_war_name": "{0} 제부의 {1} 남하 약탈",
+  "nomad_raid_diversion_history": "내란이 가라앉지 않고 국고가 빈 {0}의 대칸은 남하해 {1}을(를) 약탈하여, 외전으로 내환을 잠재우려 했다",
+  "nomad_raid_backfire_history": "{0}은(는) {1} 약탈에 실패했다. 대칸의 위신은 땅에 떨어지고 내란은 더욱 거세졌다",
   "nomad_raid_league_history": "초원이 궁핍해지자 {0}의 수장 {1}은(는) {2}와(과) 회맹하고, 제부를 이끌고 남하해 {3}을(를) 약탈했다",
   "nomad_raid_single_history": "{0}은(는) 군을 내어 {1}을(를) 약탈했다",
   "nomad_raid_sack_log": "{0}은(는) {1}의 {2}을(를) 노략질해 금과 비단 {3}, 곡식 {4}, 인구 {5}을(를) 약탈했다",

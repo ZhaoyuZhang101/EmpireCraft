@@ -25,6 +25,10 @@ public sealed class SteppeSouthRules
     public float princes_per_year = 0.08f, princes_most = 0.4f;
     // 割据、离心的成员占帝国城数的比例 × 几成
     public float split_weight = 0.35f;
+    // 诸国并立(用户 2026-12-24 "为什么这种时候游牧不南下"：中原裂成十几朝，各朝新立、正统高积弊低，逐家算都没有隙)：
+    // 华夏天下乱世(没有共主)时，最强一家占天下城数到 united_share 算快一统、不加，低到 split_share 算四分五裂、加满 divided_weight。
+    // 满分裂加 15.75 分压力，单这一项起不了兵，国库亏空的才过门槛；雄主亲征的门槛(campaign_gap)单这一项就够
+    public float united_share = 0.5f, split_share = 0.2f, divided_weight = 0.35f;
     // 有隙满 1 时草原压力加几分(起兵门槛 40，见 SteppeRules.RaidThreshold)：隙到九成(唐末那样正统十几、割据近九成)单这一项就够；
     // 隙不到九成还要有点别的难处——国库亏空、牲畜不足。以前定 35，试跑里唐衰到底十年，回纥压力一直卡在 37~38，一次没南下
     public float pressure_max = 45f;
@@ -54,6 +58,19 @@ public sealed class SteppeSouthRules
     // ── 衰到底 ──
     // 正统低于多少、或有隙到多少，雄主的游牧扩张可打中央直辖的边城
     public float core_open_legit = 30f, core_open_gap = 0.7f;
+    // 诸国并立到几成(见 Division)起，中央也打得：各朝多半只有中央一国，不放开就无城可打；兵力照旧要比得过肯来救的
+    public float core_open_division = 0.5f;
+
+    // ── 以战养乱(用户 2026-12-24 选) ──
+    // 国库空、有内乱的大汗国南下劫掠转移矛盾：汗国至少几城、压力里国库一项至少几分、正统低于多少(或正打着内战)算有内乱
+    public int diversion_cities = 12;
+    public float diversion_treasury = 10f, diversion_legit = 45f;
+    // 压力到多少就肯出兵(平时 40)、每年几成机会；手上的仗全是内乱、不超过几场才腾得出手；家里还在打，兵力只算几成
+    public float diversion_pressure = 30f, diversion_chance = 0.5f, diversion_power = 0.6f;
+    public int diversion_wars = 2;
+    // 打输了：积弊加几点、法统扣几点、应召各部反目的机会(平时三成)
+    public float diversion_strain = 5f, diversion_infight = 0.6f;
+    public int diversion_mandate = 8;
 
     // ── 内迁起兵(五胡) ──
     // 正统低于多少或诸王内战时才起；一年机会 = 底数 + 有隙 × rise_gap
@@ -88,6 +105,17 @@ public sealed class SteppeSouthRules
                      Math.Min(princes_most, princes_per_year * Math.Max(0f, princesYears)));
     }
 
+    // 分裂几成(0~1)：share 是最强一家占天下城数几成
+    public float Division(float share) => Clamp((united_share - share) / Math.Max(0.01f, united_share - split_share));
+
+    // 游牧眼里的隙：那一家自己的隙，再加诸国并立
+    public float Outer(float gap, float division) => Clamp(gap + divided_weight * Clamp(division));
+
+    // 以战养乱：cities 汗国城数，treasury 压力里国库一项，homeWar 正打着内战，wars 手上几场仗、foreign 其中几场是外战
+    public bool Diverts(int cities, float treasury, float pressure, float legit, bool homeWar, int wars, int foreign) =>
+        cities >= diversion_cities && treasury >= diversion_treasury && pressure >= diversion_pressure &&
+        (homeWar || legit < diversion_legit) && foreign == 0 && wars <= diversion_wars;
+
     public float Pressure(float gap) => pressure_max * Clamp(gap);
 
     // 只看威望(得手几回)的机会
@@ -101,7 +129,8 @@ public sealed class SteppeSouthRules
         return gap >= single_hero_gap ? Clamp(chance * single_hero_share) : 0f;
     }
 
-    public bool CoreOpen(float legit, float gap) => legit < core_open_legit || gap >= core_open_gap;
+    public bool CoreOpen(float legit, float gap, float division = 0f) =>
+        legit < core_open_legit || gap >= core_open_gap || division >= core_open_division;
 
     // 雄主打得动这一国：power 本方兵力，target 挨打那国的兵力，relief 肯来救的兵力(含它自己)
     public bool SouthOdds(double power, double target, double relief) => power > target * south_lead && power >= relief * south_relief_share;

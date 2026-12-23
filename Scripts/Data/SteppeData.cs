@@ -44,7 +44,7 @@ public sealed class SteppeState
     public long gift_from = -1L;
     public double gift_cut_at = -1d;
     public long gift_cut_from = -1L;
-    // 中原有隙(见 SteppeSouthRules)：上回结算时压力里这一项多少分、最衰的是哪家定居帝国的核心；旧档没有这项按 0 / -1
+    // 中原有隙(见 SteppeSouthRules)：上回结算时压力里这一项多少分、最衰的是哪家(帝国记核心)；旧档没有这项按 0 / -1
     public float opening;
     public long opening_realm_id = -1L;
     // 借兵(见 NomadHire)：应谁之请、为哪场仗出兵，许了哪几座城(空 = 许钱)、许多少钱、应请的时间；-1 = 没有
@@ -98,5 +98,7 @@ public sealed class RaidWarState
     // 买和：0 没买；1 金帛；2 互市；3 和亲岁币
     public int bought_off;
     public int ransom;
+    // 以战养乱：汗国有内乱、国库空而南下，打输了乱得更厉害(见 NomadRaidSystem.Diverts)；旧档没有这项按否
+    public bool diversion;
     public bool settled;
 }
