@@ -329,6 +329,76 @@ def recruits(f):
     return cloth, shade(rest)
 
 
+def walker(x, y, step, face):
+    """一个小兵(军服染国色)：返回(军服格子, 全部格子)；face=1 朝右，-1 朝左"""
+    rows = ["..r..", ".sSs.", ".fff.", "cccc.", "fccd.", ".ccd.", ".w.w." if step else "..ww.", ".w.w." if step else "..w.."]
+    ink = {'f': (232, 190, 148), 'c': (255,) * 3, 'd': (150,) * 3, 'r': PAINT['R'], 's': PAINT['s'], 'S': PAINT['S'], 'w': PAINT['w']}
+    cells, worn = {}, {}
+    for dy, row in enumerate(rows):
+        for dx, ch in enumerate(row):
+            if ch != '.':
+                at = (x + (dx if face > 0 else 4 - dx), y - step + dy)
+                cells[at] = ink[ch]
+                if ch in 'cd':
+                    worn[at] = ink[ch]
+    return worn, cells
+
+
+def gather(f):
+    """集结：印后立一面大纛，旗杆顶一圈号令往外荡；两边的兵往印里走，底下人字一格格往中间收。返回(染国色的, 其余)"""
+    cloth, rest = flag(f, 24, 1, 0, 1, None, 19)
+    t = f / LOOP
+    for side in (0, 1):
+        for i in range(2):
+            q = (t + i / 2 + side / 4) % 1
+            reach = round(q * 14)
+            x = reach if side == 0 else 51 - reach
+            worn, cells = walker(x, 34, int(q * 12) % 2, 1 if side == 0 else -1)
+            cloth.alpha_composite(flat(worn)); rest.alpha_composite(edged(cells, cut=worn))
+    return cloth, rest
+
+
+def summon(f):
+    """集结的印前一层：左右各两枚金色人字往中间收，越近越亮"""
+    img = canvas()
+    for side in (-1, 1):
+        for i in range(2):
+            q = (f / 12 + i / 2) % 1
+            at, a = 25 - q * 14, int(90 + 165 * math.sin(q * math.pi))
+            cells = {}
+            for k in range(7):
+                for w in range(2):
+                    cells[(round(28 + side * (at + abs(k - 3) + w)), 45 + k)] = PAINT['G'] if w == 0 else PAINT['g']
+            for (x, y), rgb in cells.items():
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    if (x + dx, y + dy) not in cells:
+                        put(img, x + dx, y + dy, INK, a)
+            for at_, rgb in cells.items():
+                put(img, *at_, rgb, a)
+    return img
+
+
+def host(f):
+    """合成大军：主印后头左右各露一枚副印，三面军旗一起迎风；整队一起一伏往前走。返回(染国色的, 其余)"""
+    cloth, rest = canvas(), shade(canvas(), 17)
+    for pole, top, phase in ((10, 8, 3), (35, 8, 6), (22, 1, 0)):
+        c, r = flag((f * 3 + phase) % LOOP, pole, top, .12, 1, None, 13 if top > 1 else 17)
+        # 旗面先垫底再画旗杆与金边；后画的旗盖住先画的
+        rest.alpha_composite(r); hole = c.getchannel("A")
+        cloth.alpha_composite(c); rest.paste((0, 0, 0, 0), mask=hole)
+        solid = r.getchannel("A").point(lambda v: 255 if v == 255 else 0)
+        cloth.paste((0, 0, 0, 0), mask=solid)
+    small = 20
+    field = Image.open(os.path.join(EMPEROR, "marker_field.png")).convert("RGBA").resize((small, small), Image.NEAREST)
+    rim = ring("bronze").resize((small, small), Image.NEAREST)
+    for i, x in enumerate((4, 32)):
+        y = 20 + (1 if (f // 2 + i) % 4 == 0 else 0)
+        for img in (cloth, rest):
+            img.paste((0, 0, 0, 0), (x, y), field.getchannel("A").point(lambda v: 255 if v else 0))
+        cloth.alpha_composite(field, (x, y)); rest.alpha_composite(rim, (x, y))
+    return cloth, rest
+
+
 def dust(f):
     """身后一阵阵尘土；一圈 12 帧"""
     img = canvas()
@@ -533,6 +603,9 @@ def build():
     out["wall"] = [wall()]
     pair("recruits", [recruits(f) for f in range(LOOP)])
     out["fire"] = [fire(f) for f in range(LOOP)]
+    pair("gather", [gather(f) for f in range(LOOP)])
+    out["summon"] = [summon(f) for f in range(12)]
+    pair("host", [host(f) for f in range(8)])
     out["siege"] = [wall(f) for f in range(LOOP)]
     out["hull"] = [hull(f) for f in range(LOOP)]
     out["duel"] = [duel(f) for f in range(12)]
@@ -554,6 +627,9 @@ def build():
         out["side_" + name] = [emblem(rows)]
     out["chevron"] = [chevron()]
     out["flare"] = [flare(f) for f in range(4)]
+    # 印外的身份标识(龙、双头鹰、十字……)，画法见 corps_crest_forge.py
+    import corps_crest_forge
+    out.update(corps_crest_forge.strips())
     out["white"] = [Image.new("RGBA", (12, 12), (255, 255, 255, 255))]
     return out
 
@@ -608,6 +684,7 @@ def tinted(img, rgb):
 LOOKS = {"fight": ("lacquer", None, "clash", None), "advance": ("lacquer", None, "lance_red", "dust"), "march": ("bronze", "march_cloth", "march", "dust"),
          "aid": ("azure", None, "lance_azure", "dust"), "hold": ("azure", None, None, "wall"), "siege": ("azure", None, None, "siege"),
          "camp": ("bronze", "camp_cloth", "camp", None), "rest": ("bronze", None, "rest", "fire"), "refill": ("bronze", "recruits_cloth", "recruits", None),
+         "gather": ("bronze", "gather_cloth", "gather", "summon"), "host": ("lacquer", "host_cloth", "host", "dust"),
          "retreat": ("ash", "retreat_cloth", "retreat", "dust"), "sea": ("sea", None, None, "hull"), "fleet": ("sea", None, None, "waves")}
 
 

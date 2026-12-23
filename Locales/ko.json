@@ -1302,6 +1302,8 @@
   "corps_log_mobilize_wider": "전세가 위급하다: 징병 범위가 넓어지고 경사 금군이 출정한다",
   "corps_log_suppress_local": "{0}에서 봉기가 일어나 인근 주둔군이 현지에서 토벌에 나섰다",
   "corps_log_suppress_neighbour": "{0}이(가) 평정되지 않아 인접 주둔군이 증원하러 달려갔다",
+  "corps_log_expedition_muster": "원정군이 {0}에 모여 함께 {1}(으)로 향할 채비를 했다",
+  "corps_log_expedition_march": "원정군 {0}명이 한 갈래로 합쳐 {1}(으)로 떠났다",
   "corps_log_suppress_muster": "중앙군이 {0}에 집결해 {1}을(를) 토벌할 채비를 했다",
   "corps_log_suppress_march": "대군 {0}명이 한 갈래로 합쳐 출발해 {1}을(를) 토벌하러 나섰다",
   "corps_log_suppress_major": "{0}의 세력이 커져 온 나라가 술렁였다",

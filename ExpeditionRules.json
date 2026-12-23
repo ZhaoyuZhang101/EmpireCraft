@@ -1,0 +1,18 @@
+{
+  "near_share": 0.8,
+  "near_least": 8,
+  "near_zones": 20,
+  "grow": 4,
+  "enough": 2.5,
+  "least": 300,
+  "corps_share": 0.08,
+  "far_zones": 16,
+  "far_weight": 0.08,
+  "muster_zones": 2,
+  "muster_share": 0.7,
+  "muster_months": 10,
+  "gather_months": 5,
+  "arrive_zones": 10,
+  "march_months": 24,
+  "great_share": 0.5
+}

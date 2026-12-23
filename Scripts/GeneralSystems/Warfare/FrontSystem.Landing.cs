@@ -130,7 +130,7 @@ public static partial class FrontSystem
         {
             long cityId = sector.City.id;
             // 没点名去平这伙叛军的不去(见 SuppressionSystem)
-            List<CorpsData> free = all.Where(corps => !SuppressionSystem.Bars(kingdom, corps, sector.City.kingdom)).ToList();
+            List<CorpsData> free = all.Where(corps => !SuppressionSystem.Bars(kingdom, corps, sector.City.kingdom) && !ExpeditionSystem.Bars(kingdom, corps, sector.City)).ToList();
             // 上了岸、走陆路去的(下面陆上攻势照旧派)也算这一路的兵
             float ashore = free.Where(corps => !assigned.Contains(corps) && corps.task == "attack" && corps.sector_city_id == cityId &&
                                                Ashore(corps, sector)).Sum(corps => corps.strength);

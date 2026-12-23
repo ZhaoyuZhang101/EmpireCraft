@@ -24,6 +24,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 后方增援(用户 2026-12-16 选，起因是三国剧本魏国十五州各守各的，前线的州丢城、后方的州不动)：
 //     不等京师自己吃紧，哪个听命的成员在中央也参战的仗里连着吃紧 RearAidMonths 个月，中央就诏令离它最近、自己没吃紧的成员出征，
 //     每月每处至多 RearAidPerMonth 个，直到缓过来。奉诏的先去补各州守不满的城(见 FrontSystem.Unmet)，再上战线；
+//   · 诏令只下给真点到了军的成员：谁出兵、出多少由 ExpeditionSystem 由近到远点名，近处的够用就不惊动远处；
 //   · 平叛不走上面两条诏令：谁去由 SuppressionSystem 分级点名。
 public static class WarScopeSystem
 {
@@ -441,7 +442,7 @@ public static class WarScopeSystem
             foreach (Kingdom rear in empire.kingdoms_list
                          .Where(other => other != member && other != core && Summonable(empire, other, distant) &&
                                          other.capital?.data != null && !other.capital.isRekt() &&
-                                         (attacking ? war.isAttacker(other) : war.isDefender(other)) && !DispatchedFor(other, war) &&
+                                         (attacking ? war.isAttacker(other) : war.isDefender(other)) && !DispatchedFor(other, war) && ExpeditionSystem.Summons(other) &&
                                          other.GetOrCreate().war_pressure_months <= 0 && CorpsSystem.Of(other).Any(corps => corps.strength >= 1f))
                          .OrderBy(other => (other.capital.city_center - front.city_center).sqrMagnitude)
                          .Take(RearAidPerMonth).ToList())
@@ -517,7 +518,7 @@ public static class WarScopeSystem
             foreach (Kingdom member in empire.kingdoms_list.ToList())
             {
                 if (member?.data == null || member == core || member.isRekt() || member.IsFactionRebelling() ||
-                    member.IsLocalRebelling() || !EmpirePeacePatch.Obeys(empire, member) || distant.Contains(member.id) ||
+                    member.IsLocalRebelling() || !EmpirePeacePatch.Obeys(empire, member) || distant.Contains(member.id) || !ExpeditionSystem.Summons(member) ||
                     !(attacking ? war.isAttacker(member) : war.isDefender(member)) || !Dispatch(member, war)) continue;
                 FrontSystem.Log(core, string.Format(LM.Get("corps_log_court_order"), member.GetKingdomName()));
                 FrontSystem.Log(member, LM.Get("corps_log_obey_order"));

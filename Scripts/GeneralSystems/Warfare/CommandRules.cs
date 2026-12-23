@@ -26,7 +26,7 @@ public sealed class CommandRules
     // 远看(用户 2026-12-19 嫌打仗时满屏兵牌)：交战中的兵牌不到眼前最大一块的几成也藏；拉到最远屏上至多留几块(大的先留)
     public float counter_war_hide_share = 0.06f;
     public int counter_far_most = 16;
-    // 军团箭头(见 CorpsArrows)：一块兵牌至多画几路、屏上至多几支(兵多的先留)
+    // 军团行军路径(见 CorpsRoutes)：一块兵牌至多画几路、屏上至多几条(兵多的先留)
     public int arrow_headings = 2, arrow_most = 32;
     // 都督区：哪些政体有；边患多大、每年多大机会加授；管几国；几个成员国容一区
     public List<string> regimes = new();

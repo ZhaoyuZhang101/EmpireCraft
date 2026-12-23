@@ -35,7 +35,7 @@ public static class CorpsAttachment
 
     private static bool Movable(Kingdom kingdom, CorpsData corps) =>
         !corps.militia && !corps.manual && !corps.vanguard && corps.order_id < 0 && corps.parent_id < 0 && !corps.embarked &&
-        !BorderPostSystem.Posted(corps) && !SuppressionSystem.InArmy(corps) && corps.pocket_months <= 0 && corps.strength >= 1f && !CorpsDirectOrders.Has(corps) && !PalaceArmySystem.Refuses(corps);
+        !BorderPostSystem.Posted(corps) && !SuppressionSystem.InArmy(corps) && !ExpeditionSystem.InArmy(corps) && corps.pocket_months <= 0 && corps.strength >= 1f && !CorpsDirectOrders.Has(corps) && !PalaceArmySystem.Refuses(corps);
 
     private static bool Follows(Kingdom kingdom, Kingdom host) =>
         CommandAreaSystem.SameArea(kingdom, host) ||
@@ -60,11 +60,24 @@ public static class CorpsAttachment
             foreach (var pair in byRealm) PlanRealm(pair.Value, threatened);
             // 平叛的大军并成一股，同一国的也并(见 SuppressionSystem)
             SuppressionSystem.Bind(id => ById.TryGetValue(id, out var entry) ? entry.corps : null);
+            ExpeditionSystem.Bind(id => ById.TryGetValue(id, out var entry) ? entry.corps : null);
         }
         catch (Exception exception)
         {
             LogService.LogWarning($"[EmpireCraft][附编] 分派失败: {exception}");
         }
+    }
+
+    // 并成一股：都附编到领头的一支，由它寻路、分派。lead 上月领头的；返回这个月领头的(没有为 -1)
+    public static long Merge(List<CorpsData> group, long lead)
+    {
+        bool Leads(CorpsData corps) => corps.task != "retreat" && corps.org > FrontSystem.RetreatOrg && !corps.embarked && corps.pocket_months <= 0 && corps.parent_id < 0;
+        CorpsData head = group.FirstOrDefault(corps => corps.id == lead && Leads(corps)) ??
+                         group.Where(Leads).OrderByDescending(corps => corps.strength).ThenBy(corps => corps.id).FirstOrDefault();
+        foreach (CorpsData corps in group)
+            corps.attached_to = head != null && corps != head && !corps.embarked && corps.pocket_months <= 0 && !FrontSystem.InEngagement(corps) &&
+                                CorpsSystem.SameLand(CorpsSystem.Zone(corps), CorpsSystem.Zone(head)) ? head.id : -1L;
+        return head?.id ?? -1L;
     }
 
     private static void PlanRealm(List<(Kingdom kingdom, CorpsData corps)> list, HashSet<Kingdom> threatened)

@@ -686,6 +686,8 @@ public static partial class FrontSystem
                 threatened.Add(owner);
         // 叛乱该谁去平：先点好名，附编、分派都照它(见 SuppressionSystem)
         SuppressionSystem.MonthTick(pressure);
+        // 别的仗：近处的军先上，不够才从远处点名、会合成一股(见 ExpeditionSystem)
+        ExpeditionSystem.MonthTick(pressure);
         CorpsAttachment.Plan(threatened);
         MonthLandingSectors.Clear();
         _frontsNext.Clear();
@@ -857,7 +859,7 @@ public static partial class FrontSystem
             if (corps.org <= RetreatOrg && corps.task != "retreat" && !insurgent && corps.pocket_months <= 0) Retreat(kingdom, corps);
         }
         // 平叛的大军还在集结：开往集结地，这个月不参加分派(见 SuppressionSystem)
-        list = SuppressionSystem.Rally(list);
+        list = ExpeditionSystem.Rally(SuppressionSystem.Rally(list));
         // 就近动员(见 WarScopeSystem)：驻地在动员范围里的军、已经在打的军、义军才上前线；
         // 出征(决议或奉诏)与举国总动员时全军可以开往任何战线；其余留守驻地
         bool unbounded = WarScopeSystem.Unbounded(kingdom);
@@ -865,7 +867,8 @@ public static partial class FrontSystem
         // 奉着手令的军(见 CorpsDirectOrders)是君主点名调的，不看动员范围
         bool Eligible(CorpsData corps) => unbounded && !FormationSystem.LocalCommand(corps) || corps.militia ||
                                           corps.task is "attack" or "defend" || WarScopeSystem.InScope(CorpsSystem.Home(corps)) ||
-                                          CorpsDirectOrders.Has(corps) || SuppressionSystem.Called(corps);
+                                          CorpsDirectOrders.Has(corps) || SuppressionSystem.Called(corps) ||
+                                          ExpeditionSystem.Called(corps) || ExpeditionSystem.AtFront(kingdom, corps);
         var ready = list.Where(corps => (insurgent || corps.task != "retreat" && corps.org >= ReadyOrg) && corps.strength >= 1f &&
                                         corps.pocket_months <= 0 && Eligible(corps)).ToList();
         // 边镇：草原还吃紧的不抽去别处，统领跋扈的抽不动；镇城、邻城受攻照常上阵(见 BorderPostSystem.Stays)
@@ -1044,7 +1047,7 @@ public static partial class FrontSystem
             bool vital = city == hold || city.isCapitalCity();
             foreach (CorpsData corps in ready.Where(corps => !assigned.Contains(corps) && !orderedAttack.ContainsKey(corps) &&
                                                              !counterOf.ContainsKey(corps) && Walkable(kingdom, corps, anchor) &&
-                                                             (vital || !Committed(corps)) && !SuppressionSystem.BarsDefense(corps, city, anchor) &&
+                                                             (vital || !Committed(corps) && !ExpeditionSystem.Bars(kingdom, corps, city)) && !SuppressionSystem.BarsDefense(corps, city, anchor) &&
                                                              (!surprised || corps.task == "defend" && corps.sector_city_id == city.id ||
                                                               CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor) <= MusterSystem.LocalZones))
                          .OrderBy(corps => corps.task == "defend" && corps.sector_city_id == city.id ? -1f
@@ -1087,7 +1090,7 @@ public static partial class FrontSystem
                                                              !counterOf.ContainsKey(corps) && !corps.militia && !corps.embarked &&
                                                              !FormationSystem.LocalCommand(corps) && FormationSystem.WithinReach(corps, city) &&
                                                              !PalaceArmySystem.Refuses(corps) && CorpsSystem.SameLand(CorpsSystem.Zone(corps), anchor) &&
-                                                             !SuppressionSystem.BarsDefense(corps, city, anchor) &&
+                                                             !SuppressionSystem.BarsDefense(corps, city, anchor) && !ExpeditionSystem.Bars(kingdom, corps, city) &&
                                                              Walkable(kingdom, corps, anchor))
                          .OrderBy(corps => corps.task == "defend" && corps.sector_city_id == city.data.id ? -1f
                              : CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor)).ToList())
@@ -1169,6 +1172,9 @@ public static partial class FrontSystem
             bool Boardable(Sector sector)
             {
                 if (!FormationSystem.WithinReach(corps, sector.City) || SuppressionSystem.Bars(kingdom, corps, sector.City.kingdom)) return false;
+                // 太远、没点到名的不去；远处的军不往已经够数的城上加(见 ExpeditionSystem)。奉手令的不管
+                if (!orderedAttack.ContainsKey(whole) && (ExpeditionSystem.Bars(kingdom, corps, sector.City) ||
+                    ExpeditionSystem.Surplus(kingdom, corps, sector.City, DefenseOf(kingdom, sector)))) return false;
                 // 隔着海、刚试过渡不过去的：战线在海外属地那头挨着的也一样
                 if (!corps.embarked && !orderedAttack.ContainsKey(whole) && CorpsSystem.NoPassage(kingdom, sector.City) &&
                     !CorpsSystem.SameLand(CorpsSystem.Zone(corps), sector.City.getTile()?.zone)) return false;
@@ -1229,12 +1235,31 @@ public static partial class FrontSystem
                 Garrison(pair.Key, pair.Value, DefenseZone(kingdom, pair.Value), DefenseLine(kingdom, pair.Value), new Dictionary<int, int>());
         Lap("分派·进攻");
         // ③ 其余：预备，分驻本国各城(见 Stations)
+        IReadOnlyList<TileZone> musterBorder = WarMuster.Mustering(kingdom) || WarMuster.Following(kingdom) ? CityPopulationSystem.FrontZones(kingdom) : Array.Empty<TileZone>();
+        var musterLoad = new Dictionary<int, int>();
         Dictionary<long, int> reserveStations = Stations(kingdom, list.Where(corps => !assigned.Contains(corps)).ToList());
         foreach (CorpsData corps in list.Where(corps => !assigned.Contains(corps) && corps.task != "retreat"))
         {
             if (Lingers(kingdom, corps)) continue;
             // 刚打完、眼下没处可攻的：就地待命几个月，不急着回驻地又赶回来
             if (Waits(kingdom, corps)) continue;
+            // 远征军在路上、眼下没分到仗：接着往前线走
+            if (ExpeditionSystem.Goal(corps) is TileZone onward)
+            {
+                corps.task = "march";
+                corps.sector_city_id = -1L;
+                corps.target_zone_id = onward.id;
+                continue;
+            }
+            // 正在打仗、又冲着另一家集结(见 WarMuster)：闲着的军开往那边的边境
+            if (musterBorder.Count > 0 && WarScopeSystem.InScope(CorpsSystem.Home(corps)) && !FormationSystem.LocalCommand(corps))
+            {
+                corps.task = "march";
+                corps.sector_city_id = -1L;
+                TileZone here = CorpsSystem.Zone(corps);
+                corps.target_zone_id = Spread(corps, musterBorder.OrderBy(zone => CorpsSystem.ZoneDistance(zone, here)).Take(SpreadNearest).ToList(), musterLoad)?.id ?? HomeZone(corps);
+                continue;
+            }
             corps.task = "reserve";
             corps.sector_city_id = -1L;
             corps.target_zone_id = StationZone(corps, reserveStations);
@@ -1246,7 +1271,7 @@ public static partial class FrontSystem
     private static List<City> AidCities(Kingdom kingdom)
     {
         var result = new List<City>();
-        if (Unmet.Count == 0 || !WarScopeSystem.Dispatched(kingdom)) return result;
+        if (Unmet.Count == 0 || !WarScopeSystem.Dispatched(kingdom) && !ExpeditionSystem.Summons(kingdom)) return result;
         Kingdom realm = Realm(kingdom);
         foreach (KeyValuePair<long, (float men, double at)> pair in Unmet)
         {
@@ -1310,7 +1335,7 @@ public static partial class FrontSystem
         float aimed = AiRulerBook.Aims(kingdom, sector.City.kingdom) ? AiRulerBook.Rules.aim_score : 0f;
         // 平叛分路：去打这座城的已经够了，先挑别座(见 SuppressionSystem)
         float crowded = SuppressionSystem.Crowded(corps, sector.City) ? CrowdedAvoid : 0f;
-        return Mathf.Min(odds, 3f) + capital + spread + recapture + pocket + aimed - weather - crowded - distance * 0.03f;
+        return Mathf.Min(odds, 3f) + capital + spread + recapture + pocket + aimed - weather - crowded - distance * 0.03f - ExpeditionRules.Config.Penalty(distance);
     }
 
     private const float SeasonAvoid = 0.4f, CrowdedAvoid = 4f;

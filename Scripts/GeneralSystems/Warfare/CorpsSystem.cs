@@ -148,6 +148,7 @@ public static partial class CorpsSystem
         GeneralMoves.Clear();
         Paths.Clear();
         Journeys.Clear();
+        AskedAhead.Clear();
         Refilled.Clear();
         MarchRates.Clear();
         MarchBlocked.Clear();
@@ -3640,7 +3641,42 @@ public static partial class CorpsSystem
             ? cached.path.Count - 1
             : ZoneDistance(here, target);
 
-    // 这一趟(同一件差事、同一座城)走过了几块地，地图上的箭头按它画走完几成(见 FrontSystem.ArrowOf)。
+    // 眼下要走的路(地块编号，头一个是脚下这块)，地图上照它画行军路线。到了、在船上的没有；飞机照直线。
+    // 刚换了去处、第一步还没迈出去的，路要到迈步时才寻(见 NextStep)：有友军去同一处的先借它的路画，
+    // 没有就请后台提前寻(见 AskAhead)，寻好以前先不画。
+    // 给的可能就是缓存的那一份，别改也别留
+    public static List<int> RouteOf(CorpsData corps)
+    {
+        TileZone here = Zone(corps), target = FrontSystem.TargetZone(corps);
+        if (corps.embarked || here == null || target == null || here == target) return null;
+        if (CorpsArmSystem.Flies(corps) || ZoneDistance(here, target) <= 1f) return new List<int> { here.id, target.id };
+        if (Paths.TryGetValue(corps.id, out var cached) && cached.path.Count >= 2 && cached.path[0] == here.id) return cached.path;
+        Kingdom side = World.world.kingdoms.get(corps.kingdom_id);
+        List<int> lent = SharedPath(here, target, side);
+        if (lent == null || lent.Count < 2)
+        {
+            AskAhead(corps, here, target, side);
+            return null;
+        }
+        if (lent[lent.Count - 1] != target.id) lent.Add(target.id);
+        return lent;
+    }
+
+    // 地图上要画的路提前请后台寻：寻好了放进共用的路里(见 SharePath)，军团迈步时直接沿用，总共还是只寻一次。
+    // 寻不成的记下，同一段路不再问；没有后台的(独立核心)不寻
+    private static readonly Dictionary<long, (int from, int to)> AskedAhead = new();
+
+    private static void AskAhead(CorpsData corps, TileZone here, TileZone target, Kingdom side)
+    {
+        if (AskedAhead.TryGetValue(corps.id, out var asked) && asked == (here.id, target.id)) return;
+        FrontSystem.MarchReply reply = FrontSystem.AskMarch(corps.id, side, here, target, CorpsArmSystem.Of(corps), out List<int> path, out _);
+        if (reply == FrontSystem.MarchReply.Waiting) return;
+        if (AskedAhead.Count > MaxJourneys) AskedAhead.Clear();
+        AskedAhead[corps.id] = (here.id, target.id);
+        if (reply == FrontSystem.MarchReply.Ready) SharePath(path, target, side);
+    }
+
+    // 这一趟(同一件差事、同一座城)走过了几块地，兵牌的提示框按它写走完几成。
     // 换了差事从头记；不存档，读档后从眼下的位置算起。best 是画出来过的最大份额：半路改走绕远的路、
     // 前面挤满走不动时攒着的进度清零，都不往回缩
     private static readonly Dictionary<long, (string task, long sector, int zones, float best)> Journeys = new();

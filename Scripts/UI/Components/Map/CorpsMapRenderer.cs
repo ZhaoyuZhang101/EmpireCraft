@@ -24,8 +24,8 @@ namespace EmpireCraft.Scripts.UI.Components;
 //     行军不再一格一格跳：每支军、每支舰队记着自己画在哪，行军途中按进度画在所在地块与下一块之间，
 //     每个游戏秒(一次行军结算)里匀速滑到新位置，所以慢速行军也是连续地走，
 //     暂停时不动；途中的兵牌单独画在上层(同路同步的几支并成一块)，到位后再并进所在地块的那一块；
-//   · 箭头(见 CorpsArrows、FrontSystem.ArrowOf)：从兵牌指向要打的地方，进攻朱红、赶来守城石青、溃退灰点线；
-//     实心的一截是进度：路上是走完几成，接了战是眼前这块地吃下几成。平时调防、开赴边境的是一串往前走的人字，末端标出去处；
+//   · 行军路径(见 CorpsRoutes、FrontSystem.ArrowOf)：照军团真要走的那条路画，步子往前走，末端落脚点进攻朱红、赶来守城石青、平时米色；
+//   · 进攻线：压着敌城的那段交界，朱红粗线带尖齿朝敌方顶，收复失地石青；
 //   · 交战铭牌(见 CorpsMapRenderer.Battle)：正在交战的城，牌顶双剑相击，写战役名，下面十格是这座城被占了几成，交界往被压的一边推；
 //     胜算在悬停提示里；
 //   · 舰队兵牌(见 NavySystem)：画在海上，印里是船，按舰种(楼船/帆舰/铁甲/现代)，数字是战舰数(+运输船)，
@@ -96,12 +96,14 @@ public static partial class CorpsMapRenderer
         return follows ? general.current_tile.posV3 + new Vector3(0f, 3f) : CorpsSystem.DrawPosition(corps, out marching);
     }
 
-    // 一块兵牌上的军都往哪去：去同一处的合成一支箭头
+    // 一块兵牌上的军都往哪去：去同一处的合成一条路
     private struct Heading
     {
         public FrontSystem.ArrowKind Kind;
-        public TileZone Target, From;
-        public float Men, Filled;
+        public TileZone Target, Stage;
+        public List<int> Route;
+        public City City;
+        public float Men;
         public Kingdom Side, Foe;
     }
 
@@ -109,17 +111,20 @@ public static partial class CorpsMapRenderer
     private const float SameGoalZones = 3f;
     // 镜头拉到这么远，一块牌子只画兵最多的那一路
     private const float OneHeadingFar = 0.5f;
-    // 并成一块的军里，平时在走的占到这么多才画行军的人字
+    // 拉近各画一块时，有标识的上下错得更开
+    private const float CrestStep = 1.7f;
+    // 并成一块的军里，平时在走的占到这么多才画行军路径
     private const float MarchShown = 0.34f;
 
-    private static CorpsArrows _arrows;
-    private static float _arrowZoom = 1f;
-    // 屏上画着哪国打哪国的箭头(见 WarMarkerPatch)
+    private static CorpsRoutes _arrows;
+    // 屏上各处进攻线：哪座城、谁在打、正压着哪几块地
+    private static readonly List<(City city, Kingdom side, bool azure, List<TileZone> press)> Fronts = new();
+    // 屏上画着哪国打哪国的路径、进攻线(见 WarMarkerPatch)
     private static readonly List<(Kingdom side, Kingdom foe)> ArrowPairs = new();
     // 攻方还有军在打的城(见 FrontSystem.Presses)
     private static readonly HashSet<long> Pressed = new();
 
-    // 这场仗屏上已经有军团箭头
+    // 这场仗屏上已经画着军团的走向
     public static bool ShowsArrowsOf(War war)
     {
         foreach ((Kingdom side, Kingdom foe) in ArrowPairs)
@@ -203,6 +208,10 @@ public static partial class CorpsMapRenderer
         public float MinSupply = 1f;
         public bool Embarked;
         public readonly List<Heading> Headings = new();
+        // 兵最多那支军的来头(见 CorpsIdentity)；各兵种多少兵；有附编进来合成一股的
+        public CorpsIdentity.Crest Crest;
+        public readonly float[] Arms = new float[ArmKinds];
+        public bool Mixed;
         // 各在做什么的有多少兵(见 PoseOf)；兵最多那支军的编号(动画节拍按它错开)
         public readonly float[] Poses = new float[(int)FrontSystem.Pose.Fight + 1];
         public long Face = -1L;
@@ -222,6 +231,7 @@ public static partial class CorpsMapRenderer
         public string Task;
     }
 
+    private static readonly int ArmKinds = Enum.GetValues(typeof(CorpsArmSystem.Arm)).Length;
     private static readonly List<FleetGroup> FleetGroups = new();
     private static readonly List<FleetGroup> FoldedFleets = new();
     // 悬停舰队时：这块合并了几支舰队(键：领头舰队)
@@ -319,13 +329,13 @@ public static partial class CorpsMapRenderer
         return glider;
     }
 
-    // marks：打仗的箭头画不画(原版「战争标记」)；平时行军的不归它管
+    // marks：打仗的路径、进攻线画不画(原版「战争标记」)；平时行军的不归它管
     private static void Head(CounterGroup group, Kingdom kingdom, CorpsData corps, bool marks)
     {
         FrontSystem.ArrowView view = FrontSystem.ArrowOf(kingdom, corps);
         if (view.Kind == FrontSystem.ArrowKind.None) return;
         if (view.Kind != FrontSystem.ArrowKind.March && (!marks || !CorpsSystem.IsAtWar(kingdom))) return;
-        Join(group.Headings, new Heading { Kind = view.Kind, Target = view.Target, From = view.From, Men = corps.strength, Filled = view.Fill * corps.strength, Side = kingdom, Foe = view.Foe });
+        Join(group.Headings, new Heading { Kind = view.Kind, Target = view.Target, Stage = view.Stage, Route = view.Route, City = view.City, Men = corps.strength, Side = kingdom, Foe = view.Foe });
     }
 
     private static void Join(List<Heading> headings, Heading heading)
@@ -333,12 +343,11 @@ public static partial class CorpsMapRenderer
         for (int i = 0; i < headings.Count; i++)
         {
             Heading other = headings[i];
-            if (other.Kind != heading.Kind || (other.From == null) != (heading.From == null) ||
+            if (other.Kind != heading.Kind || (other.Route == null) != (heading.Route == null) ||
                 CorpsSystem.ZoneDistance(other.Target, heading.Target) > (heading.Kind == FrontSystem.ArrowKind.Attack ? 0f : SameGoalZones)) continue;
             // 指着兵多的那一路要去的地块
-            if (heading.Men > other.Men) (other.Target, other.From, other.Side, other.Foe) = (heading.Target, heading.From, heading.Side, heading.Foe);
+            if (heading.Men > other.Men) (other.Target, other.Stage, other.Route, other.City, other.Side, other.Foe) = (heading.Target, heading.Stage, heading.Route, heading.City, heading.Side, heading.Foe);
             other.Men += heading.Men;
-            other.Filled += heading.Filled;
             headings[i] = other;
             return;
         }
@@ -352,7 +361,7 @@ public static partial class CorpsMapRenderer
         return calm != other ? calm ? 1 : -1 : b.Men.CompareTo(a.Men);
     };
 
-    // 这块兵牌往哪边去：-1 左、1 右、0 不往哪去(照最要紧的那支箭头)。停下的、差不多正上正下的照原来那边(was)，
+    // 这块兵牌往哪边去：-1 左、1 右、0 不往哪去(照最要紧的那一路)。停下的、差不多正上正下的照原来那边(was)，
     // 铭带不来回换边
     private static int Toward(Camera camera, CounterGroup group, int was)
     {
@@ -364,24 +373,50 @@ public static partial class CorpsMapRenderer
         return Mathf.Abs(way.x) < Mathf.Abs(way.y) * 0.2f ? was : way.x > 0f ? 1 : -1;
     }
 
-    // 这块兵牌的箭头：spot 是印心，left、right 是印心两边各伸出多宽
-    private static void AimArrows(Camera camera, CounterGroup group, Vector2 spot, float left, float right, int most)
+    // 这块兵牌上的军各走哪条路、压着哪打：spot 是印心，路从这里起
+    private static void AimRoutes(CounterGroup group, Vector2 spot, int most)
     {
-        for (int i = 0; i < group.Headings.Count && i < most; i++)
+        int drawn = 0;
+        foreach (Heading heading in group.Headings)
         {
-            Heading heading = group.Headings[i];
-            if (heading.From == heading.Target) continue;
-            Vector3 to = camera.WorldToScreenPoint(heading.Target.centerTile.posV);
-            bool ashore = heading.From?.centerTile != null;
-            _arrows.Add(new CorpsArrows.Arrow
-            {
-                From = ashore ? (Vector2)camera.WorldToScreenPoint(heading.From.centerTile.posV) : spot, To = to,
-                Half = ashore ? Vector2.zero : new Vector2(left, SealHalf * _arrowZoom), Right = ashore ? 0f : right,
-                Kind = heading.Kind, Men = heading.Men, Fill = heading.Men <= 0f ? 0f : heading.Filled / heading.Men, Target = heading.Target.id
-            });
             if (heading.Kind == FrontSystem.ArrowKind.Attack && heading.Foe != null && !ArrowPairs.Contains((heading.Side, heading.Foe)))
                 ArrowPairs.Add((heading.Side, heading.Foe));
+            if (heading.Route != null)
+            {
+                if (drawn++ >= most) continue;
+                _arrows.Add(new CorpsRoutes.Route { From = spot, Stops = heading.Route, Kind = heading.Kind, Men = heading.Men, Target = heading.Route[heading.Route.Count - 1] });
+            }
+            else if (heading.City != null) Press(heading);
         }
+    }
+
+    // 几支军、几国一起打同一座城的，合成一处进攻线
+    private static void Press(Heading heading)
+    {
+        bool azure = heading.Kind == FrontSystem.ArrowKind.Reinforce;
+        List<TileZone> press = null;
+        foreach (var front in Fronts)
+            if (front.city == heading.City && front.azure == azure && FrontSystem.Friendly(front.side, heading.Side))
+            {
+                press = front.press;
+                break;
+            }
+        if (press == null) Fronts.Add((heading.City, heading.Side, azure, press = new List<TileZone>()));
+        if (heading.Target != null) press.Add(heading.Target);
+        if (heading.Stage != null && heading.Stage != heading.Target) press.Add(heading.Stage);
+    }
+
+    private static void DrawFronts(Camera camera)
+    {
+        const int zoneSize = Config.CITY_ZONE_SIZE;
+        foreach (var front in Fronts)
+            foreach (List<Vector2Int> line in FrontSystem.AttackLines(front.city, front.side, front.press))
+            {
+                var points = new List<Vector2>(line.Count);
+                foreach (Vector2Int corner in line)
+                    points.Add(camera.WorldToScreenPoint(new Vector3(corner.x * zoneSize - 0.5f, corner.y * zoneSize - 0.5f)));
+                _arrows.AddFront(points, front.azure);
+            }
     }
 
     private static void Add(CounterGroup group, Kingdom kingdom, CorpsData corps)
@@ -393,7 +428,10 @@ public static partial class CorpsMapRenderer
             group.ArmStrength = corps.strength;
             group.Arm = CorpsArmSystem.Of(corps);
             group.Face = corps.id;
+            group.Crest = CorpsIdentity.Of(kingdom, corps);
         }
+        group.Arms[(int)CorpsArmSystem.Of(corps)] += corps.strength;
+        group.Mixed |= CorpsAttachment.Attached(corps);
         group.Strength += corps.strength;
         group.Full += corps.full;
         group.Org += corps.org;
@@ -495,7 +533,7 @@ public static partial class CorpsMapRenderer
         _root.SetAsFirstSibling();
         _canvas = canvas;
         _font = MapOverlayCanvas.NameplateFont();
-        _arrows = CorpsArrows.Create(_root, canvas);
+        _arrows = CorpsRoutes.Create(_root, canvas);
     }
 
     // 绘制出错只记一次(每段各记一次)：以前出错一律吞掉，前面一段(比如航线)一出错，整帧的兵牌都不画
@@ -695,7 +733,7 @@ public static partial class CorpsMapRenderer
         foreach (PlateView view in Views)
         {
             if (view.Live) continue;
-            view.Counter.Root.localScale = pixelScale;
+            view.Counter.Root.localScale = pixelScale * view.Counter.Scale;
             view.Counter.Root.position = camera.WorldToScreenPoint(view.At + view.Slip) + view.Offset;
             if (view.Leaving) continue;
             view.Leaving = true;
@@ -968,9 +1006,10 @@ public static partial class CorpsMapRenderer
         // 不必算统领、行军插值的位置(用户 2026-12-18 大图打仗时每次重排都把全世界几千支军算一遍)
         float reach = (FollowReleaseZones + 2f) * Config.CITY_ZONE_SIZE;
         Rect coarse = new Rect(sight.xMin - reach, sight.yMin - reach, sight.width + reach * 2f, sight.height + reach * 2f);
-        // 原版「战争标记」关着时箭头也不画
+        // 原版「战争标记」关着时打仗的路径、进攻线也不画
         bool marks = PlayerConfig.optionBoolEnabled("marks_wars");
-        _arrows.Begin(_arrowZoom = zoom);
+        _arrows.Begin(zoom);
+        Fronts.Clear();
         Pressed.Clear();
         var groupTiming = FrameProfiler.Measure("军团牌子·归组");
         foreach ((Kingdom kingdom, CorpsData corps) in CorpsSystem.All())
@@ -1024,7 +1063,7 @@ public static partial class CorpsMapRenderer
                     var zoneKey = (zone.id, shown.id);
                     stacked.TryGetValue(zoneKey, out int index);
                     stacked[zoneKey] = index + 1;
-                    float offset = (index + 1) / 2 * (index % 2 == 1 ? 1f : -1f) * stepWorld;
+                    float offset = (index + 1) / 2 * (index % 2 == 1 ? 1f : -1f) * stepWorld * (CorpsIdentity.Of(shown, body) == CorpsIdentity.Crest.None ? 1f : CrestStep);
                     group = new CounterGroup
                         { Kingdom = shown, Zone = zone, World = glider.At + new Vector3(0f, offset), Shift = offset, Task = corps.task };
                     Groups[(zone.id, -body.id - 1L)] = group;
@@ -1114,14 +1153,16 @@ public static partial class CorpsMapRenderer
                 PlateView view = Take(group.Key, group.From, group.World);
                 Counter counter = view.Counter;
                 view.Corps = group;
-                counter.Root.localScale = pixelScale;
                 string label = group.Count > 1
                     ? $"{CorpsSystem.ShortStrength(group.Strength)}<color=#E8BC55>×{group.Count}</color>"
                     : CorpsSystem.ShortStrength(group.Strength);
                 // 补给断绝的铭带换灰边
                 (float left, float right) = FillCounter(counter, PoseOf(group), null, !group.Embarked && group.MinSupply < 0.25f ? "ash" : null,
                     ArmEmblem(group.Arm), group.Kingdom, label, group.Full <= 0f ? 0f : Mathf.Clamp01(group.Strength / group.Full),
-                    Mathf.Clamp01(group.Org / group.Count / 100f), view.Facing = Toward(camera, group, view.Facing), group.Face);
+                    Mathf.Clamp01(group.Org / group.Count / 100f), view.Facing = Toward(camera, group, view.Facing), group.Face,
+                    group.Crest, group.Arm, group.Crest != CorpsIdentity.Crest.None || group.Mixed ? group.Arms : null);
+                counter.Root.localScale = pixelScale * counter.Scale;
+                float size = zoom * counter.Scale;
                 if (group.Located)
                 {
                     locatedRoot = counter.Root;
@@ -1131,12 +1172,12 @@ public static partial class CorpsMapRenderer
                     }
                 }
                 // 印立在军所在的地方，同一地块的第二国、第三国往右错开(途中的不错开)
-                Vector3 spot = screen + new Vector3(Stack(group.Zone.id, !group.Moving && !group.Located, left, right) * zoom, 0f);
-                Vector3 center = spot + new Vector3((right - left) * 0.5f * zoom, 0f);
+                Vector3 spot = screen + new Vector3(Stack(group.Zone.id, !group.Moving && !group.Located, Mathf.Max(left, counter.Wing) * counter.Scale, Mathf.Max(right, counter.Wing) * counter.Scale) * zoom, 0f);
+                Vector3 center = spot + new Vector3((right - left) * 0.5f * size, 0f);
                 Seat(camera, view, center);
-                AimArrows(camera, group, spot, left * zoom, right * zoom, far >= OneHeadingFar ? 1 : CommandRules.Config.arrow_headings);
+                AimRoutes(group, spot, far >= OneHeadingFar ? 1 : CommandRules.Config.arrow_headings);
                 Drawn.Add(view);
-                view.Half = new Vector2(left + right, SealSide) * (0.5f * zoom);
+                view.Half = new Vector2(left + right, counter.Wing * 2f) * (0.5f * size);
             }
             Drawn.Sort(ByLayer);
             foreach (PlateView view in Drawn)
@@ -1151,11 +1192,12 @@ public static partial class CorpsMapRenderer
         }
         try
         {
-            _arrows.Flush(CommandRules.Config.arrow_most);
+            DrawFronts(camera);
+            _arrows.Flush(CommandRules.Config.arrow_most, zone => camera.WorldToScreenPoint(CorpsSystem.ZoneById(zone).centerTile.posV));
         }
         catch (Exception error)
         {
-            ReportError("箭头", error);
+            ReportError("行军路径", error);
         }
 
         // 交战标记(画在交战地块下方，不压住兵牌)
@@ -1357,7 +1399,10 @@ public static partial class CorpsMapRenderer
             into.ArmStrength = group.ArmStrength;
             into.Arm = group.Arm;
             into.Face = group.Face;
+            into.Crest = group.Crest;
         }
+        for (int i = 0; i < into.Arms.Length; i++) into.Arms[i] += group.Arms[i];
+        into.Mixed |= group.Mixed;
         for (int i = 0; i < into.Poses.Length; i++) into.Poses[i] += group.Poses[i];
         into.Strength += group.Strength;
         into.Full += group.Full;
@@ -1468,7 +1513,7 @@ public static partial class CorpsMapRenderer
         if (_litCounter != null)
         {
             _litCounter.Gild(_litGilded);
-            _litCounter.Root.localScale = pixelScale;
+            _litCounter.Root.localScale = pixelScale * _litCounter.Scale;
             _litCounter = null;
         }
         int kind = HoverNone, index = -1;
@@ -1528,7 +1573,7 @@ public static partial class CorpsMapRenderer
             root = marker.Root;
             Light(marker.Frame, root, Cut("plate_gold"));
         }
-        root.localScale = pixelScale * (kind is HoverCounter or HoverFleet ? SealHover : HoverScale);
+        root.localScale = pixelScale * (kind is HoverCounter or HoverFleet ? SealHover * view.Counter.Scale : HoverScale);
         root.SetAsLastSibling();
         if (view != null) view.Layer = ++_layers;
 

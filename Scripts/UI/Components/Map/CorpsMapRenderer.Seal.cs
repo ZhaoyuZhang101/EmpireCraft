@@ -14,17 +14,29 @@ namespace EmpireCraft.Scripts.UI.Components;
 //     进攻朱漆，守城、增援石青，溃退铁灰，海上海青，平时旧铜；
 //   · 铭带：印后面伸出来的一条，写兵力与支数，下面兵力条(绿)、组织度条(青)。要往右去的铭带放到左边，印总在前头；
 //   · 动作：照这支军眼下在做的事画(见 FrontSystem.PoseOf)——驻守飘军旗，补兵有新兵走进来，休整点营火，行军摆旗落尘一步一颠，
-//     接战双剑相击，守城立城垛，溃退拖着败旗，渡海坐船。几支并成一块时：有一成以上在交战的先画交战的，否则取兵最多的那一样。
+//     接战双剑相击，守城立城垛，溃退拖着败旗，渡海坐船，等大军会齐的旗下陆续来人，大军开拔成列的旗往前走。几支并成一块时：有一成以上在交战的先画交战的，否则取兵最多的那一样。
+//   · 标识(用户 2026-12-23 定稿，见 CorpsIdentity)：中央军、十字军、骑士团、教廷的军比别的大一圈，印外盘双龙、双头鹰、十字……
+//     印心换成国徽，主力兵种放大压在正下方，别的兵种压暗缩小排两旁。没有标识、几支合成一股的只在下方两旁添别的兵种。
 // 帧都在一张大图里(Tools/IconForge/corps_seal_forge.py，切图表 CorpsSealSheet)，一块牌子除了字合成一张网格(见 CorpsSealMesh)；
 // 每秒换 12 帧，各块错开节拍，这一拍没换样子的不重建
 public static partial class CorpsMapRenderer
 {
     // 印的边长(原图 28 像素)，一个原图像素多大；铭带的高
     private const float SealSide = 36f, SealHalf = 18f, SealPixel = SealSide / 28f, PlateHeight = 19f;
-    // 字从印心往外多远起；牌宽比字宽多出来的；字至少按这么宽留(条太短看不清)
-    private const float LabelFrom = 20f, CounterExtra = 44f, LeastLabel = 26f;
+    // 字从印心往外多远起；字至少按这么宽留(条太短看不清)
+    private const float LabelFrom = 20f, LeastLabel = 26f;
     private const float SealFps = 12f;
     private const float SealHover = 1.25f;
+    // 标识(图稿 112 细格一框、印占 56 格)：一细格多大、整框多大、框心比印心低多少；国徽圆片的半径
+    private const float CrestCell = SealSide / 56f, CrestSide = 132f * CrestCell, CrestDrop = 6f * CrestCell, BadgeRadius = SealSide * 0.36f;
+    // 有标识的牌子大这么多；字从印心往外多远起(龙、鹰宽些)；左右各伸出多宽(并排时让开)
+    private const float CrestScale = 1.2f, LabelFromWide = 43f, LabelFromCrest = 35f;
+    // 主力印、两旁的小印：边长，离印心往下、往旁多远；小印压暗几成
+    private const float MainSide = 42f * CrestCell, MainDrop = 41f * CrestCell, FlankSide = 24f * CrestCell, FlankDrop = 48f * CrestCell, FlankOut = 31f * CrestCell, FlankShade = 0.74f;
+    // 没有标识的牌子，两旁的小印贴着印脚
+    private const float PlainDrop = 17f, PlainOut = 13f;
+    // 别的兵种占到这么多才摆出来
+    private const float ArmShare = 0.08f;
     // 交战的占到这么多才算整块在交战
     private const float WarShare = 0.1f;
 
@@ -58,21 +70,48 @@ public static partial class CorpsMapRenderer
         [Pose.Retreat] = new Look("ash", "retreat_cloth", "retreat", "dust", Gait.Flee),
         [Pose.Sea] = new Look("sea", null, null, "hull", Gait.Float),
         [Pose.Fleet] = new Look("sea", null, null, "waves", Gait.Bob),
+        [Pose.Gather] = new Look("bronze", "gather_cloth", "gather", "summon"),
         [Pose.Muster] = new Look("lacquer", null, "lance_red", null, Gait.Still, true),
         [Pose.Aid] = new Look("azure", null, "lance_azure", "dust", Gait.Walk),
         [Pose.Advance] = new Look("lacquer", null, "lance_red", "dust", Gait.Walk),
+        [Pose.Host] = new Look("lacquer", "host_cloth", "host", "dust", Gait.Walk),
         [Pose.Siege] = new Look("azure", null, null, "siege", Gait.Jolt, true),
         [Pose.Fight] = new Look("lacquer", null, "clash", null, Gait.Shake)
     };
 
+    // 大印下面的一枚兵种印
+    private sealed class ArmSeal
+    {
+        public readonly Part Field = new(), Ring = new(), Emblem = new();
+        // 离印心多远、边长(0 是不画)
+        public Vector2 Off;
+        public float Side;
+    }
+
     private sealed class Counter
     {
         public RectTransform Root;
-        public CorpsSealMesh Mesh;
+        // 有标识时国徽夹在两张网格中间，环和它上面的都挪到 Top 去；平时全在 Mesh
+        public CorpsSealMesh Mesh, Top;
+        public CorpsBadgeDisc Badge;
+        public Part[] Whole, Under, Over;
+        public CorpsIdentity.Crest Crest;
+        public Sprite[] CrestReel;
+        // 正下方的主力、左右两旁的别的兵种
+        public readonly ArmSeal[] Arms = { new(), new(), new() };
+        public float Scale => Crest == CorpsIdentity.Crest.None ? 1f : CrestScale;
+        // 标识往两边伸出多宽
+        public float Wing => Crest == CorpsIdentity.Crest.None ? SealHalf : LabelFrom - 1f;
+        public float LabelFrom => Crest switch
+        {
+            CorpsIdentity.Crest.None => CorpsMapRenderer.LabelFrom,
+            CorpsIdentity.Crest.Huaxia or CorpsIdentity.Crest.West => LabelFromWide,
+            _ => LabelFromCrest
+        };
         // 先后就是谁压着谁
         public readonly Part Cloth = new(), Back = new(), Frame = new() { Sliced = true }, Track = new() { Color = InkColor },
             Strength = new() { Color = StrengthColor }, Org = new() { Color = OrgColor },
-            Field = new(), Ring = new(), Emblem = new(), Glint = new(), Ahead = new();
+            Emblazon = new(), Field = new(), Ring = new(), Emblem = new(), Glint = new(), Ahead = new();
         public Text Label;
         public float LabelWidth;
         // 上一回摆的：牌宽、两根条长、铭带在哪边(没变就不重摆)
@@ -127,14 +166,45 @@ public static partial class CorpsMapRenderer
             if (!Stale) return;
             Stale = false;
             Mesh.SetVerticesDirty();
+            if (Crest != CorpsIdentity.Crest.None) Top.SetVerticesDirty();
+        }
+
+        // 换标识：各层分到哪张网格，铭带重摆
+        public void Bear(CorpsIdentity.Crest crest)
+        {
+            if (Crest == crest) return;
+            Crest = crest;
+            bool split = crest != CorpsIdentity.Crest.None;
+            Mesh.Parts = split ? Under : Whole;
+            Top.gameObject.SetActive(split);
+            Badge.gameObject.SetActive(split);
+            Width = -1f;
+            Stale = true;
         }
 
         // 淡入淡出：不重建网格
         public void SetAlpha(float alpha)
         {
+            Top.canvasRenderer.SetAlpha(alpha);
+            Badge.canvasRenderer.SetAlpha(alpha);
             Mesh.canvasRenderer.SetAlpha(alpha);
             Label.canvasRenderer.SetAlpha(alpha);
         }
+    }
+
+    private static readonly string[] CrestNames = { null, "crest_huaxia", "crest_west", "crest_other", "crest_crusade", "crest_order", "crest_papal", "crest_islam" };
+
+    // 各国的国徽，隔这么多秒重取(换旗、改朝)
+    private const float BadgeKeep = 2f;
+    private static readonly Dictionary<long, (Kingdom kingdom, Sprite badge, float at)> Badges = new();
+
+    private static Sprite BadgeOf(Kingdom kingdom)
+    {
+        float now = Time.unscaledTime;
+        if (Badges.TryGetValue(kingdom.id, out var known) && ReferenceEquals(known.kingdom, kingdom) && known.badge != null && now - known.at < BadgeKeep) return known.badge;
+        Sprite badge = KingdomFlagSystem.BadgeIcon(kingdom);
+        Badges[kingdom.id] = (kingdom, badge, now);
+        return badge;
     }
 
     // 大图里的一条帧(单张的就是一帧)
@@ -221,20 +291,81 @@ public static partial class CorpsMapRenderer
         // 底色块也取自大图，和别的层同一张
         counter.Track.Sprite = counter.Strength.Sprite = counter.Org.Sprite = Cut("white");
         counter.Field.Sprite = Cut("field");
-        counter.Mesh = CorpsSealMesh.Create(go.transform, counter.Field.Sprite.texture, new[]
+        var under = new List<Part> { counter.Cloth, counter.Back, counter.Frame, counter.Track, counter.Strength, counter.Org, counter.Emblazon, counter.Field };
+        // 兵种印压着城垛、船身；两旁的小印先画，主力的压在上面
+        var over = new List<Part> { counter.Ring, counter.Emblem, counter.Glint, counter.Ahead };
+        for (int i = counter.Arms.Length - 1; i >= 0; i--)
         {
-            counter.Cloth, counter.Back, counter.Frame, counter.Track, counter.Strength, counter.Org,
-            counter.Field, counter.Ring, counter.Emblem, counter.Glint, counter.Ahead
-        });
+            ArmSeal arm = counter.Arms[i];
+            arm.Field.Sprite = counter.Field.Sprite;
+            arm.Emblem.Color = Shade(Color.white, i);
+            over.Add(arm.Field);
+            over.Add(arm.Ring);
+            over.Add(arm.Emblem);
+        }
+        counter.Under = under.ToArray();
+        counter.Over = over.ToArray();
+        under.AddRange(over);
+        counter.Whole = under.ToArray();
+        Texture sheet = counter.Field.Sprite.texture;
+        counter.Mesh = CorpsSealMesh.Create(go.transform, sheet, counter.Whole);
+        counter.Badge = CorpsBadgeDisc.Create(go.transform);
+        counter.Top = CorpsSealMesh.Create(go.transform, sheet, counter.Over);
+        counter.Badge.gameObject.SetActive(false);
+        counter.Top.gameObject.SetActive(false);
         counter.Label = NewText(go.transform, 10);
         return counter;
+    }
+
+    // 主力的印照原样，两旁的压暗
+    private static Color Shade(Color color, int arm) =>
+        arm == 0 ? color : new Color(color.r * FlankShade, color.g * FlankShade, color.b * FlankShade, color.a);
+
+    // 大印下面摆哪几枚兵种印：有标识的主力在正下方；别的兵种取兵最多的两样排两旁
+    private static void SeatArms(Counter counter, string tone, Color color, CorpsArmSystem.Arm main, float[] arms, bool badged)
+    {
+        int second = -1, third = -1;
+        float total = 0f;
+        if (arms != null)
+        {
+            foreach (float men in arms) total += men;
+            for (int i = 0; i < arms.Length; i++)
+            {
+                if (i == (int)main || arms[i] <= 0f || arms[i] < total * ArmShare) continue;
+                if (second < 0 || arms[i] > arms[second]) (second, third) = (i, second);
+                else if (third < 0 || arms[i] > arms[third]) third = i;
+            }
+        }
+        bool crested = counter.Crest != CorpsIdentity.Crest.None;
+        Sprite ring = Cut("ring_" + tone);
+        for (int i = 0; i < counter.Arms.Length; i++)
+        {
+            ArmSeal seal = counter.Arms[i];
+            int arm = i == 0 ? badged ? (int)main : -1 : i == 1 ? second : third;
+            float side = arm < 0 ? 0f : i == 0 ? MainSide : FlankSide;
+            Vector2 off = i == 0 ? new Vector2(0f, -MainDrop)
+                : new Vector2((crested ? FlankOut : PlainOut) * (i == 1 ? -1f : 1f), -(crested ? FlankDrop : PlainDrop));
+            if (seal.Side != side || seal.Off != off)
+            {
+                seal.Side = side;
+                seal.Off = off;
+                counter.Stale = true;
+            }
+            if (side <= 0f) continue;
+            counter.Turn(seal.Ring, ring);
+            counter.Turn(seal.Emblem, ArmEmblem((CorpsArmSystem.Arm)arm));
+            counter.Tint(seal.Field, Shade(color, i));
+            counter.Tint(seal.Ring, Shade(Color.white, i));
+        }
     }
 
     // 兵牌上的国色、字与两根条；字长时加宽，条随之拉长。tone 空着就用这个动作的环色，plate 空着铭带与环同色；
     // heading：往左去 -1、往右去 1、不往哪去 0。返回印心左边、右边各伸出多宽
     private static (float left, float right) FillCounter(Counter counter, Pose pose, string tone, string plate, Sprite emblem, Kingdom kingdom,
-        string label, float strength, float org, int heading, long face)
+        string label, float strength, float org, int heading, long face, CorpsIdentity.Crest crest = CorpsIdentity.Crest.None,
+        CorpsArmSystem.Arm main = default, float[] arms = null)
     {
+        counter.Bear(crest);
         Look look = Looks[pose];
         tone ??= look.Tone;
         Color color = KingdomColor(kingdom);
@@ -246,7 +377,12 @@ public static partial class CorpsMapRenderer
         }
         counter.Plate = Cut("plate_" + (plate ?? tone));
         counter.Hoop = Cut("ring_" + tone);
-        counter.Turn(counter.Emblem, emblem);
+        counter.CrestReel = Reel(CrestNames[(int)crest]);
+        // 国徽还没画好的，印心照旧画兵种
+        Sprite badge = crest == CorpsIdentity.Crest.None ? null : BadgeOf(kingdom);
+        if (crest != CorpsIdentity.Crest.None) counter.Badge.Set(badge, BadgeRadius);
+        SeatArms(counter, tone, color, main, arms, badge != null);
+        counter.Turn(counter.Emblem, badge != null ? null : emblem);
         counter.ClothReel = Reel(look.Cloth);
         counter.BackReel = Reel(look.Back);
         counter.AheadReel = Reel(look.Front);
@@ -260,9 +396,9 @@ public static partial class CorpsMapRenderer
             counter.Label.text = label;
             counter.LabelWidth = counter.Label.preferredWidth;
         }
-        float width = CounterExtra + Mathf.Max(LeastLabel, Mathf.Ceil(counter.LabelWidth));
+        float from = SealHalf + counter.LabelFrom, width = from + 6f + Mathf.Max(LeastLabel, Mathf.Ceil(counter.LabelWidth));
         bool plateLeft = heading > 0;
-        float barFrom = plateLeft ? 4f : SealHalf + LabelFrom, bar = width - SealHalf - LabelFrom - 4f;
+        float barFrom = plateLeft ? 4f : from, bar = width - from - 4f;
         float low = SealHalf - PlateHeight * 0.5f, barAt = low + 2.5f;
         if (counter.Width != width || counter.PlateLeft != plateLeft)
         {
@@ -346,6 +482,21 @@ public static partial class CorpsMapRenderer
         counter.Put(counter.Ring, body, side);
         counter.Put(counter.Emblem, body, side);
         counter.Put(counter.Glint, body, side);
+        foreach (ArmSeal arm in counter.Arms)
+        {
+            Vector2 at = body + arm.Off, size = new(arm.Side, arm.Side);
+            counter.Put(arm.Field, at, size);
+            counter.Put(arm.Ring, at, size);
+            counter.Put(arm.Emblem, at, size);
+        }
+        if (counter.Crest != CorpsIdentity.Crest.None)
+        {
+            // 标识转得慢一半
+            counter.Turn(counter.Emblazon, FrameOf(counter.CrestReel, frame / 2));
+            counter.Put(counter.Emblazon, body - new Vector2(0f, CrestDrop), new Vector2(CrestSide, CrestSide));
+            if (counter.Badge.rectTransform.anchoredPosition != body) counter.Badge.rectTransform.anchoredPosition = body;
+        }
+        else counter.Turn(counter.Emblazon, null);
         counter.Flush();
     }
 

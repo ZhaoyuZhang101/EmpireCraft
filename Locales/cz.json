@@ -1302,6 +1302,8 @@
   "corps_log_mobilize_wider": "战事吃紧：征兵范围扩大，京师禁军出征",
   "corps_log_suppress_local": "{0}起事，附近驻军就地进剿",
   "corps_log_suppress_neighbour": "{0}未平，邻近驻军赶去增援",
+  "corps_log_expedition_muster": "远征各军在{0}会合，准备同赴{1}",
+  "corps_log_expedition_march": "远征军{0}人合为一路，开赴{1}",
   "corps_log_suppress_muster": "中央军在{0}集结，准备讨伐{1}",
   "corps_log_suppress_march": "大军{0}人合成一路开拔，讨伐{1}",
   "corps_log_suppress_major": "{0}坐大，举国震动",

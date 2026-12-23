@@ -1299,6 +1299,8 @@
   "corps_log_mobilize_wider": "The war goes badly: levies are raised over a wider area and the capital guard marches",
   "corps_log_suppress_local": "{0} has risen; nearby garrisons move in",
   "corps_log_suppress_neighbour": "{0} still holds out; neighbouring garrisons march to help",
+  "corps_log_expedition_muster": "The expedition gathers at {0} before marching on {1}",
+  "corps_log_expedition_march": "An expedition of {0} sets out as one column for {1}",
   "corps_log_suppress_muster": "The central army gathers at {0} to put down {1}",
   "corps_log_suppress_march": "An army of {0} sets out as one column against {1}",
   "corps_log_suppress_major": "{0} has grown into a threat to the whole realm",

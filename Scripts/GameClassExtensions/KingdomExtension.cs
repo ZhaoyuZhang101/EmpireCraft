@@ -501,6 +501,8 @@ public static class KingdomExtension
         public int war_gain_peak;
         public int war_stall_months;
         public List<long> expedition_wars;
+        // 从远处点来、合成一股的各支远征军(只记在帝国核心国上，见 ExpeditionSystem)
+        public List<EmpireCraft.Scripts.Data.ExpeditionArmy> expeditions;
         // 出师先集结(见 WarMuster)：朝议定下要打的国、哪天定的、仗的名目与目标(开战时照此定)、集结的兵不够看已扩大范围
         public long muster_target_id = -1L;
         public double muster_since = -1d;
@@ -513,6 +515,8 @@ public static class KingdomExtension
         public bool muster_custom;
         public int muster_gate;
         public bool muster_no_deter;
+        // 定策时已经在同几国交战(这以后多出来的才算被打上门)
+        public int muster_foes;
         // 战后结算(见 WarSettlement)：这一国打输了、还没了结的仗
         public List<EmpireCraft.Scripts.Data.WarSettlementData> settlements;
         // 察觉邻国大军集结、预先设防的时间(见 CityPopulationSystem.Alert、FrontSystem.Forewarned)

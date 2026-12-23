@@ -6,18 +6,18 @@ using UnityEngine;
 namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 地图上看打仗要的数(玩家反映"军团加入战争的时候没有箭头和进度指示"，2026-12-21)，只读，不改战局：
-//   · 每支军该画什么箭头：进攻、赶来守城、溃退，指着哪块地，实心几成。路上是走完几成(见 CorpsSystem.MarchShare)，
-//     接了战是眼前这块地吃下几成(见 FrontSystem.Smooth)；
+//   · 每支军往哪去、走哪条路：进攻、赶来守城、溃退、平时行军(见 CorpsSystem.RouteOf)；
+//   · 进攻线：我军压着敌城的那一段交界(用户 2026-12-23 "用路径来表示军团的走向，这种箭头改为进攻线")，见 AttackLines；
 //   · 一座城的仗打到哪了：城里的地被占了几成、眼下是推进、相持还是被推回；
 //   · 每支军眼下在做什么(玩家反映"不知道这些军队在干嘛，实际感觉就是他们像是在无所事事")：兵牌照它画动作，见 PoseOf。
-// 画法见 CorpsMapRenderer、CorpsArrows
+// 画法见 CorpsMapRenderer、CorpsRoutes
 public static partial class FrontSystem
 {
     // March 是平时的行军(调防、回营、开赴边境)，只指路，没有进度
     public enum ArrowKind { None, Attack, Reinforce, Retreat, March }
 
     // 兵牌上画的动作。先后就是合并几支军时谁先说了算(见 CorpsMapRenderer)：平时的在前，交战的在后
-    public enum Pose { Camp, Rest, Refill, March, Hold, Retreat, Sea, Fleet, Muster, Aid, Advance, Siege, Fight }
+    public enum Pose { Camp, Rest, Refill, March, Hold, Retreat, Sea, Fleet, Gather, Muster, Aid, Advance, Host, Siege, Fight }
 
     // 组织度低于它的算在休整
     private const float RestBelow = 60f;
@@ -51,20 +51,24 @@ public static partial class FrontSystem
         return mate;
     }
 
-    // 这支军眼下在做什么：驻守、休整、补兵、行军、守着、溃退、渡海、等着开打、赶去守城、开往前线、守城接战、进攻接战
+    // 这支军眼下在做什么：驻守、休整、补兵、行军、守着、溃退、渡海、集结、等着开打、赶去守城、开往前线、大军开拔、守城接战、进攻接战
     public static Pose PoseOf(Kingdom kingdom, CorpsData corps)
     {
         // 附编的跟着大军走，大军在做什么它就在做什么
         if (CorpsAttachment.HostOf(corps) is { corps: not null } lead && lead.corps.zone_id == corps.zone_id) (kingdom, corps) = lead;
         if (corps.embarked) return Pose.Sea;
         bool moving = CorpsSystem.OnTheMove(corps);
+        // 合成一股的大军往前走：远征、平叛都算
+        bool host = moving && (corps.task is "attack" or "march") && (ExpeditionSystem.Marching(corps) || SuppressionSystem.Marching(corps));
         if (corps.task is "attack" or "defend")
         {
             bool attack = corps.task == "attack";
             if (Arrived(corps) && Engaging(kingdom, corps)) return attack ? Pose.Fight : Pose.Siege;
-            return moving ? attack ? Pose.Advance : Pose.Aid : attack ? Pose.Muster : Pose.Hold;
+            return moving ? host ? Pose.Host : attack ? Pose.Advance : Pose.Aid : attack ? Pose.Muster : Pose.Hold;
         }
-        if (moving) return corps.task == "retreat" ? Pose.Retreat : Pose.March;
+        if (moving) return host ? Pose.Host : corps.task == "retreat" ? Pose.Retreat : Pose.March;
+        // 等大军会齐的、陈兵边境等着开战的
+        if (corps.task == "march" && (ExpeditionSystem.Gathering(corps) || SuppressionSystem.Gathering(corps) || WarMuster.Mustering(kingdom) || WarMuster.Following(kingdom))) return Pose.Gather;
         if (corps.org < RestBelow && corps.supply >= 0.5f) return Pose.Rest;
         return CorpsSystem.Refilling(corps) ? Pose.Refill : Pose.Camp;
     }
@@ -82,9 +86,12 @@ public static partial class FrontSystem
     public struct ArrowView
     {
         public ArrowKind Kind;
-        // 指着的地块；From 是箭头从哪块地起(在海上的军从登陆的海滩起)，空着就从兵牌起
-        public TileZone Target, From;
-        public float Fill;
+        // 指着的地块；要去站的地块(进攻的是城边那一块)
+        public TileZone Target, Stage;
+        // 走哪条路(见 CorpsSystem.RouteOf)，到了的没有
+        public List<int> Route;
+        // 压着的城：画进攻线(收复的画在丢了的地上)
+        public City City;
         // 进攻打的是哪一国
         public Kingdom Foe;
     }
@@ -126,6 +133,7 @@ public static partial class FrontSystem
             if (arrived || goal?.centerTile == null || !CorpsSystem.OnTheMove(corps)) return view;
             view.Kind = ArrowKind.March;
             view.Target = goal;
+            view.Route = CorpsSystem.RouteOf(corps);
             return view;
         }
         if (corps.task == "retreat")
@@ -133,6 +141,7 @@ public static partial class FrontSystem
             if (corps.embarked || arrived || goal == null) return view;
             view.Kind = ArrowKind.Retreat;
             view.Target = goal;
+            view.Route = CorpsSystem.RouteOf(corps);
             return view;
         }
         City city = corps.sector_city_id >= 0 ? World.world.cities.get(corps.sector_city_id) : null;
@@ -144,21 +153,71 @@ public static partial class FrontSystem
             if (corps.embarked || arrived && !(pushing && push.Retake) || !arrived && !CorpsSystem.OnTheMove(corps)) return view;
             view.Kind = ArrowKind.Reinforce;
             view.Target = arrived ? push.Zone : goal;
-            view.Fill = arrived ? push.Progress : CorpsSystem.MarchShare(corps);
+            if (arrived) view.City = city; else view.Route = CorpsSystem.RouteOf(corps);
+            view.Stage = goal;
             return view;
         }
         BattleView battle = null;
-        bool fighting = pushing || Battles.TryGetValue(city.id, out battle);
+        if (!pushing) Battles.TryGetValue(city.id, out battle);
         // 还没到、又没在走的(等船、没路)：不画，免得箭头一直流着、军却原地不动
         if (!arrived && !corps.embarked && !CorpsSystem.OnTheMove(corps)) return default;
         view.Target = pushing ? push.Zone : (battle == null ? null : CorpsSystem.ZoneById(battle.zone_id)) ?? city.getTile()?.zone ?? goal;
         if (view.Target?.centerTile == null) return default;
         view.Kind = ArrowKind.Attack;
-        // 到了城下、还没接战(等后面的军到齐)的照路上算
-        view.Fill = !arrived || !fighting ? CorpsSystem.MarchShare(corps) : pushing ? push.Progress : battle.taken > 0 && !SmoothActive ? 1f : 0f;
+        view.Stage = goal;
+        if (arrived) view.City = city; else view.Route = CorpsSystem.RouteOf(corps);
         view.Foe = IsFoe(kingdom, city.kingdom) ? city.kingdom : Controller(view.Target);
-        if (corps.embarked) view.From = CorpsSystem.ZoneById(corps.landing_zone_id) ?? goal;
         return view;
+    }
+
+    // 离压着的地块这么近的交界才画进攻线：只画正打着的那一段，不把整座城圈起来
+    private const float PressReach = 2f;
+
+    // side 这一边压着 city 的几段交界，每段一串地块的角(横、纵第几条格线)，敌人总在前进方向的左手边。press 是正压着的几块地
+    public static List<List<Vector2Int>> AttackLines(City city, Kingdom side, List<TileZone> press)
+    {
+        var next = new Dictionary<Vector2Int, List<Vector2Int>>();
+        var ends = new HashSet<Vector2Int>();
+        void Edge(TileZone ours, int x0, int y0, int x1, int y1)
+        {
+            if (ours == null || !IsMate(side, Controller(ours))) return;
+            var from = new Vector2Int(x0, y0);
+            if (!next.TryGetValue(from, out List<Vector2Int> to)) next[from] = to = new List<Vector2Int>(1);
+            to.Add(new Vector2Int(x1, y1));
+            ends.Add(new Vector2Int(x1, y1));
+        }
+        if (city?.zones != null)
+            foreach (TileZone zone in city.zones)
+            {
+                if (zone == null || !IsFoe(side, Controller(zone))) continue;
+                bool near = false;
+                for (int i = 0; i < press.Count && !near; i++) near = CorpsSystem.ZoneDistance(press[i], zone) <= PressReach;
+                if (!near) continue;
+                int x = zone.x, y = zone.y;
+                Edge(zone.zone_left, x, y + 1, x, y);
+                Edge(zone.zone_right, x + 1, y, x + 1, y + 1);
+                Edge(zone.zone_down, x, y, x + 1, y);
+                Edge(zone.zone_up, x + 1, y + 1, x, y + 1);
+            }
+        var lines = new List<List<Vector2Int>>();
+        // 先从断头起，剩下的是圈
+        var starts = new List<Vector2Int>(next.Count);
+        foreach (Vector2Int from in next.Keys) if (!ends.Contains(from)) starts.Add(from);
+        foreach (Vector2Int from in next.Keys) if (ends.Contains(from)) starts.Add(from);
+        foreach (Vector2Int start in starts)
+            while (next[start].Count > 0)
+            {
+                var line = new List<Vector2Int> { start };
+                Vector2Int at = start;
+                while (next.TryGetValue(at, out List<Vector2Int> to) && to.Count > 0)
+                {
+                    at = to[to.Count - 1];
+                    to.RemoveAt(to.Count - 1);
+                    line.Add(at);
+                }
+                lines.Add(line);
+            }
+        return lines;
     }
 
     // 这座城被敌军占了几块地(提示框、交战牌子同一个数)

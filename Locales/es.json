@@ -1299,6 +1299,8 @@
   "corps_log_mobilize_wider": "La guerra va mal: se levantan tropas en un área más amplia y la guardia de la capital marcha",
   "corps_log_suppress_local": "{0} se ha alzado; las guarniciones cercanas acuden",
   "corps_log_suppress_neighbour": "{0} sigue resistiendo; las guarniciones vecinas marchan en su ayuda",
+  "corps_log_expedition_muster": "La expedición se reúne en {0} antes de marchar hacia {1}",
+  "corps_log_expedition_march": "Una expedición de {0} parte en una sola columna hacia {1}",
   "corps_log_suppress_muster": "El ejército central se reúne en {0} para sofocar a {1}",
   "corps_log_suppress_march": "Un ejército de {0} parte en una sola columna contra {1}",
   "corps_log_suppress_major": "{0} se ha convertido en una amenaza para todo el reino",

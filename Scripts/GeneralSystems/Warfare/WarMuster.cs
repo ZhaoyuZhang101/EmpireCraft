@@ -31,7 +31,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 这些入口开战后各有各的善后(战争类型、目标、战名、记事、记账)，不能在开战总入口(WarReachPatch)一刀拦下：
 //     多数是每年掷骰起意、现挑目标，拦下后不会原样再来。所以各处把善后交进来(after)，真开战那一刻才做；
 //     善后只在内存里，读档后丢了的照存下的类型、目标开战(少了战名、记事)；
-//   · 已经在打仗的国不集结(军队已经动员、在别的战线上，陈不了兵)，照旧当场开战；集结途中被别国打上门的不再等，当月出师；
+//   · 已经在打仗的国不集结(军队已经动员、在别的战线上，陈不了兵)，照旧当场开战；对方是大国的例外(用户 2026-12-23
+//     "要攻打某个大国也是要先在边境集结")：闲着的军照样开往边境，等备好再打；集结途中被别国打上门的不再等，当月出师；
 //   · 集结期间每月看还打不打：各处原来过不过宣战闸(WarGate)不一样，照 Gate 分；
 //   · 突然动手的不集结，照旧当场开战：游牧劫掠、草场之争与反目、诸镇火并、战国大名混战、僭号称帝与两朝分立、
 //     帝国内部执行禁令、各类起兵叛乱、剧本点名的仗、神力与外交面板里开的仗。
@@ -110,8 +111,8 @@ public static class WarMuster
         var data = attacker.GetOrCreate();
         // 已经在为别的仗集结：不换目标
         if (data.muster_target_id >= 0 && Alive(World.world.kingdoms.get(data.muster_target_id))) return false;
-        // 已经在打仗的国陈不了兵(军队在别的战线上)：当场开战
-        if (!CorpsSystem.Enabled || CorpsSystem.Insurgent(attacker) || attacker.hasEnemies() || !Borders(attacker, target))
+        // 已经在打仗的国陈不了兵(军队在别的战线上)：当场开战。对方是大国的照样先集结
+        if (!CorpsSystem.Enabled || CorpsSystem.Insurgent(attacker) || attacker.hasEnemies() && !Great(attacker, target) || !Borders(attacker, target))
             return Start(attacker, target, type, goal, locked, announce, after, after != null) != null;
         data.muster_target_id = target.id;
         data.muster_since = World.world.getCurWorldTime();
@@ -120,6 +121,7 @@ public static class WarMuster
         data.muster_goal_locked = locked;
         data.muster_announce = announce;
         data.muster_wide = false;
+        data.muster_foes = Foes(attacker);
         data.muster_custom = after != null;
         data.muster_gate = (int)gate;
         data.muster_no_deter = !deter;
@@ -220,6 +222,12 @@ public static class WarMuster
         return best ?? attacker.capital;
     }
 
+    // 大国：举国之兵到我方(连同听调遣的)的几成
+    private static bool Great(Kingdom attacker, Kingdom target) =>
+        Strength(target) >= Mathf.Max(1f, CorpsSystem.Strength(attacker, militia: false)) * ExpeditionRules.Config.great_share;
+
+    private static int Foes(Kingdom kingdom) => kingdom.getEnemiesKingdoms().Count(Alive);
+
     // 正冲着 target(或它的中央、它的成员)集结
     public static bool Against(Kingdom kingdom, Kingdom target)
     {
@@ -310,8 +318,8 @@ public static class WarMuster
         float host = Host(kingdom, followers), theirs = Strength(target);
         // 平时不养军的小国：这个月才开始征，征起来再说
         bool ready = months >= 1 && !CorpsSystem.Uncalled(kingdom) && WarReadinessSystem.Ready(new[] { kingdom }.Concat(followers), FilledShare);
-        // 集结途中被别国打上门(已经在打仗，陈不了兵了)：不再等，当月照仓促出师的规矩办
-        bool embattled = months >= 1 && kingdom.hasEnemies();
+        // 集结途中被别国打上门(定策时已经在打的不算)：不再等，当月照仓促出师的规矩办
+        bool embattled = months >= 1 && Foes(kingdom) > data.muster_foes;
         if (!ready && !embattled && months < MaxWaitMonths)
         {
             // 就近的兵不够看：范围翻倍、京师的军也上

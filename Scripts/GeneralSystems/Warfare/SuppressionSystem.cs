@@ -97,6 +97,10 @@ public static class SuppressionSystem
     // 集结成一股的大军：不再附编到别处，别的军也不来附编(见 CorpsAttachment)
     public static bool InArmy(CorpsData corps) => corps != null && ByCorps.TryGetValue(corps.id, out Case found) && found.State.army.Contains(corps.id);
 
+    // 在集结地等着大军会齐；编在大军里正往前走(见 FrontSystem.PoseOf)
+    public static bool Gathering(CorpsData corps) => InArmy(corps) && ByCorps[corps.id].State is { rally: >= 0, marching: false };
+    public static bool Marching(CorpsData corps) => InArmy(corps) && ByCorps[corps.id].State is { marching: true, army: { Count: > 1 } };
+
     // 一支点了名去平叛、另一支没点(或各平各的)：不附编到一起，免得把没点名的带去、把点了名的带走(见 CorpsAttachment)
     public static bool Apart(CorpsData corps, CorpsData host) =>
         ByCorps.Count > 0 && (ByCorps.TryGetValue(corps.id, out Case mine) ? mine : null) != (ByCorps.TryGetValue(host.id, out Case theirs) ? theirs : null);
@@ -500,14 +504,7 @@ public static class SuppressionSystem
         {
             SuppressionState state = found.State;
             if (!state.marching || state.rally < 0 || state.army.Count == 0) continue;
-            List<CorpsData> group = state.army.Select(find).Where(corps => corps != null && corps.strength >= 1f).ToList();
-            bool Leads(CorpsData corps) => corps.task != "retreat" && corps.org > FrontSystem.RetreatOrg && !corps.embarked && corps.pocket_months <= 0 && corps.parent_id < 0;
-            CorpsData lead = group.FirstOrDefault(corps => corps.id == state.lead && Leads(corps)) ??
-                             group.Where(Leads).OrderByDescending(corps => corps.strength).ThenBy(corps => corps.id).FirstOrDefault();
-            state.lead = lead?.id ?? -1L;
-            foreach (CorpsData corps in group)
-                corps.attached_to = lead != null && corps != lead && !corps.embarked && corps.pocket_months <= 0 && !FrontSystem.InEngagement(corps) &&
-                                    CorpsSystem.SameLand(CorpsSystem.Zone(corps), CorpsSystem.Zone(lead)) ? lead.id : -1L;
+            state.lead = CorpsAttachment.Merge(state.army.Select(find).Where(corps => corps != null && corps.strength >= 1f).ToList(), state.lead);
         }
     }
 
