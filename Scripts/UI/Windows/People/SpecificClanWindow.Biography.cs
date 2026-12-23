@@ -139,6 +139,7 @@ public partial class SpecificClanWindow
         _desk.Source = () => ScribeSources.Of(person);
         _desk.Publish = () => ScribeSources.Publish(person, true);
         _desk.Subject = key;
+        _desk.Culture = ScribeSources.CultureOf(person, PersonView.Of(person).Kingdom);
         _desk.Fallback = LM.Get("scribe_unset_life");
         _desk.Redraw = Refresh;
         _desk.Draw(body, 38f);

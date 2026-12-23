@@ -64,6 +64,7 @@ public static class ScribeSources
                 int share = Math.Max(3, (int)Math.Round(ScribeArchive.Rules.max_facts * 0.8d * ruler.Years / Math.Max(1, annals.Years)));
                 source.Facts.AddRange(Chosen(ruler.Events, share, ruler.Name).Select(Line));
             }
+            ScribeContext.Realm(source, annals, null);
             return source;
         }
         Fact(source, "scribe_fact_ruler", Line(reign));
@@ -80,6 +81,7 @@ public static class ScribeSources
             source.Heads[source.Facts.Count] = group.Key;
             source.Facts.AddRange(group.Select(Line));
         }
+        ScribeContext.Realm(source, annals, reign);
         return source;
     }
 
@@ -111,6 +113,7 @@ public static class ScribeSources
             if (merits.Length > 0) source.Facts.Add($"{LM.Get("scribe_fact_merits")}（{reign.Name}）：{merits}");
             source.Facts.AddRange(reign.Events.Where(picked.Contains).Select(Line));
         }
+        ScribeContext.Realm(source, annals, null);
         return source;
     }
 
@@ -213,6 +216,7 @@ public static class ScribeSources
             source.Facts.Add($"[{HistoryDateFormatter.GetYear(record.timestamp, record.date)} {HistoryDateFormatter.GetMonthDay(record.timestamp, record.date)}] {TerminalIntel.Strip(record.content).Trim()}");
         foreach (string line in new[] { PersonalTieSystem.Describe(person), AmbitionSystem.Describe(person) })
             if (!string.IsNullOrWhiteSpace(line)) source.Facts.Add(TerminalIntel.Strip(line).Trim());
+        ScribeContext.Life(source, person);
         return source;
     }
 
@@ -275,6 +279,17 @@ public static class ScribeSources
 
     // ───────── 成书 ─────────
     // 一国写好的各篇编成一部：总论、通史在前，各朝按先后
+    // 一国、一人的书算哪种文化(书籍样式也按它)
+    public static string CultureOf(NationAnnals annals)
+    {
+        if (annals == null) return "";
+        if (annals.Kingdom?.data != null && !annals.Kingdom.isRekt()) return CultureService.GetRealmCulture(annals.Kingdom);
+        return !string.IsNullOrEmpty(annals.Fallen?.culture) ? annals.Fallen.culture : annals.Reigns.LastOrDefault(reign => reign.Identity != null)?.Identity.culture ?? "";
+    }
+
+    public static string CultureOf(PersonalClanIdentity person, Kingdom realm = null) =>
+        !string.IsNullOrEmpty(person?.culture) ? person.culture : realm == null ? "" : CultureService.GetRealmCulture(realm);
+
     public static Book Publish(NationAnnals annals)
     {
         var volumes = new List<BookExtension.BookVolume>();
@@ -282,7 +297,7 @@ public static class ScribeSources
             if (ScribeArchive.Get(key) is { } draft)
                 volumes.Add(new BookExtension.BookVolume { key = draft.key, title = draft.title, text = draft.text });
         Kingdom realm = annals.Kingdom?.data != null && !annals.Kingdom.isRekt() ? annals.Kingdom : null;
-        string culture = realm != null ? CultureService.GetRealmCulture(realm) : annals.Reigns.LastOrDefault(reign => reign.Identity != null)?.Identity.culture;
+        string culture = CultureOf(annals);
         return LibrarySystem.Publish(LibrarySystem.Annals, KeyOf(annals), BookTitle(annals), volumes, true, realm, culture);
     }
 
@@ -293,7 +308,7 @@ public static class ScribeSources
         string title = LifeTitle(person), text = draft?.text ?? BiographySystem.Compose(person);
         if (string.IsNullOrWhiteSpace(text)) return null;
         Kingdom realm = PersonView.Of(person).Kingdom;
-        string culture = !string.IsNullOrEmpty(person.culture) ? person.culture : realm == null ? "" : CultureService.GetRealmCulture(realm);
+        string culture = CultureOf(person, realm);
         return LibrarySystem.Publish(LibrarySystem.Lives, KeyOf(person), title,
             new List<BookExtension.BookVolume> { new() { key = KeyOf(person), title = title, text = text } }, draft != null, realm, culture);
     }

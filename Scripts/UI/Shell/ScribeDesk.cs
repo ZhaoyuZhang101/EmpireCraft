@@ -58,6 +58,8 @@ public sealed class ScribeDesk
     // 成书；已入藏的那部
     public Func<Book> Publish;
     public string Subject;
+    // 哪种文化的书(导出时的书籍样式)；没有的用华夏的
+    public string Culture;
     // 没填接口时那句话
     public string Fallback;
     public Action Redraw;
@@ -213,7 +215,7 @@ public sealed class ScribeDesk
         pane.Button(LM.Get("scribe_export"), right - 74f, y, 68f, Bar, () => Export(Title, draft.text, () =>
         {
             bool vertical = !BookPage.Across && VerticalLayout.Suits(draft.text);
-            return kept != null ? BookEpub.Build(kept, vertical) : BookEpub.Draft(Title, draft.text, vertical);
+            return kept != null ? BookEpub.Build(kept, vertical) : BookEpub.Draft(Title, draft.text, vertical, Culture);
         }), true, true, LM.Get("scribe_export"), LM.Get("scribe_export_tip"));
         string why = HistoryScribe.WhyNot(Key);
         pane.Button(LM.Get("scribe_rewrite"), right - 148f, y, 68f, Bar, Write, true, why == null, LM.Get("scribe_rewrite"), LM.Get(why ?? "scribe_rewrite_tip"));

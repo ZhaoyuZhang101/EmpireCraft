@@ -45,7 +45,8 @@ public sealed class ScribeSource
     public string Kind = "life";
     // 存稿用的编号(见 ScribeArchive)
     public string Key = "", Title = "";
-    public readonly List<string> Basics = new(), Facts = new();
+    // Context：旁证，同时的天下、邦交、亲属(见 ScribeContext)
+    public readonly List<string> Basics = new(), Context = new(), Facts = new();
     // 按事类归拢的：第几条史料前头冠个什么名目(见 ScribeRules.groups)
     public readonly Dictionary<int, string> Heads = new();
 }
@@ -87,6 +88,8 @@ public sealed class ScribeRules
     public int fall_notice_years = 20;
     // 本纪、列传至多用几条史料：多了只会逐条转述(用户 2026-12-16 "这怎么全是流水账")
     public int reign_facts = 60, life_facts = 60;
+    // 旁证(见 ScribeContext)：总条数；并立的国、同时的大事、亲属、名臣名将各几条
+    public int max_context = 70, context_realms = 8, context_events = 14, context_kin = 16, context_talents = 10;
     // 立传写进去的特质至多几个
     public int life_traits = 12;
     // 各类事本来多重；要事、琐事的字眼各加减多少
@@ -98,7 +101,7 @@ public sealed class ScribeRules
     public Dictionary<string, int> repeats = new();
     public Dictionary<string, int> lengths = new();
     public Dictionary<string, string> styles = new(), languages = new(), tasks = new();
-    public string system = "", length_line = "{0}", basics_head = "", facts_head = "";
+    public string system = "", length_line = "{0}", basics_head = "", context_head = "", facts_head = "";
 
     // ───────── 拼嘱咐 ─────────
     public string SystemText(string style, string language) =>
@@ -115,6 +118,12 @@ public sealed class ScribeRules
         {
             text.Append(basics_head).Append('\n');
             foreach (string line in source.Basics) text.Append(Short(line)).Append('\n');
+            text.Append('\n');
+        }
+        if (source.Context.Count > 0)
+        {
+            text.Append(context_head).Append('\n');
+            foreach (string line in Thin(source.Context, max_context)) text.Append(Short(line)).Append('\n');
             text.Append('\n');
         }
         text.Append(facts_head).Append('\n');

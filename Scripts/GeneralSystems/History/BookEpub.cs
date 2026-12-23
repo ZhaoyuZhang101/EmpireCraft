@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
@@ -17,7 +18,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 照《史记》的体例：本纪(帝王)→表(世系表、帝系年表)→世家(藩王宗室)→列传(后妃宗亲、名将名臣、历任官员)→叙传(总论)，
 // 通卷连排卷一、卷二……，每卷卷首题、篇题低两格、撰者一行、正文、卷尾题；"史臣曰"另起一段朱书。
 // 世系表名讳可点，点进本纪、世家或列传；帝系年表同。史官写过的用史官的，没写的用自动成文的列传，两样都没有的不立。
-// 竖排的书正文竖写、自右向左翻；表页横排。纯计算，不碰 Unity
+// 竖排的书正文竖写、自右向左翻；表页横排。卷首的图页(国号、疆域、天下、人物、帝系)、内封、本纪题额由 BookPlates 画，
+// 材料由 BookPlateSource 从世界里取(用户 2026-12-24 "希望能有点图文"，样页看过)。装订这边纯计算，不碰 Unity
 public static class BookEpub
 {
     private sealed class Chapter
@@ -25,6 +27,8 @@ public static class BookEpub
         public string Section, Title, Text, Body;
         public int Juan;
         public bool Across;
+        // 本纪是第几位君主的(国史次序)；别的为 -1
+        public int Reign = -1;
         public string File => $"c{Juan:000}.xhtml";
     }
 
@@ -54,12 +58,13 @@ public static class BookEpub
             foreach (Chapter chapter in chapters.Where(chapter => chapter.Body == "lineage" || chapter.Body == "reigns"))
                 chapter.Body = chapter.Body == "lineage" ? Lineage(annals, people) : Reigns(annals, people);
         int year = book.data != null ? Date.getYear(book.data.created_time) : 0;
-        return Pack(title, Plain(book.data?.author_name), Plain(book.data?.author_city_name), year, book.data?.id.ToString() ?? "", chapters, vertical, data?.ai == true);
+        return Pack(title, Plain(book.data?.author_name), Plain(book.data?.author_city_name), year, book.data?.id.ToString() ?? "", chapters, vertical, data?.ai == true,
+            annals == null ? null : BookPlateSource.Of(annals), BookPlateSource.StyleOf(!string.IsNullOrEmpty(data?.culture) ? data.culture : ScribeSources.CultureOf(annals)));
     }
 
     // 还没入藏的一篇稿子：单卷成册，不署撰者
-    public static byte[] Draft(string title, string text, bool vertical) =>
-        Pack(Plain(title), "", "", 0, "draft", new List<Chapter> { new() { Section = Annals, Title = Plain(title), Text = text, Juan = 1 } }, vertical, true);
+    public static byte[] Draft(string title, string text, bool vertical, string culture = null) =>
+        Pack(Plain(title), "", "", 0, "draft", new List<Chapter> { new() { Section = Annals, Title = Plain(title), Text = text, Juan = 1 } }, vertical, true, null, BookPlateSource.StyleOf(culture));
 
     // ───────── 编次 ─────────
     private static void Compile(NationAnnals annals, List<BookExtension.BookVolume> volumes, List<Chapter> chapters, Dictionary<long, Chapter> people)
@@ -82,7 +87,7 @@ public static class BookEpub
             BookExtension.BookVolume volume = Take(ScribeSources.KeyOf(annals, reign));
             string text = volume?.text ?? (reign.Identity != null ? BiographySystem.Compose(reign.Identity) : "");
             if (string.IsNullOrWhiteSpace(text)) continue;
-            var chapter = new Chapter { Section = Annals, Title = Plain(volume?.title ?? ScribeSources.ChapterTitle(reign)), Text = text };
+            var chapter = new Chapter { Section = Annals, Title = Plain(volume?.title ?? ScribeSources.ChapterTitle(reign)), Text = text, Reign = annals.Reigns.IndexOf(reign) };
             chapters.Add(chapter);
             if (reign.Identity != null && !people.ContainsKey(reign.Identity.id)) people[reign.Identity.id] = chapter;
         }
@@ -326,11 +331,12 @@ public static class BookEpub
     }
 
     // ───────── 装订 ─────────
-    private static byte[] Pack(string title, string author, string city, int year, string serial, List<Chapter> chapters, bool vertical, bool ai)
+    private static byte[] Pack(string title, string author, string city, int year, string serial, List<Chapter> chapters, bool vertical, bool ai, BookPlateData data, BookStyle style)
     {
         string lang = LanguageOf(title + string.Concat(chapters.Take(3).Select(chapter => chapter.Text ?? "")));
         bool cjk = lang.StartsWith("zh", StringComparison.Ordinal);
-        vertical &= cjk;
+        // 横题左开的样式，正文也横排
+        vertical &= cjk && style.Upright;
         string id = "urn:empirecraft:" + Hash(title + "|" + author + "|" + year).ToString("x8") + ":" + serial;
 
         var zip = new ZipWriter();
@@ -338,10 +344,13 @@ public static class BookEpub
         zip.Add("META-INF/container.xml",
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles>" +
             "<rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>");
-        byte[] cover = BookCover.Cover(title, string.Format(LM.Get("epub_count"), Numeral(chapters.Count)), (int)Hash(title));
-        byte[] seal = BookCover.Seal(author);
-        zip.Add("OEBPS/style.css", Style);
-        zip.Add("OEBPS/cover.png", cover, false);
+        // 封面只算像素，另开一条线程画
+        Task<byte[]> cover = Task.Run(() => BookCover.Cover(title, style, Hash(title), data?.BadgePixels, data?.BadgeSize ?? 0));
+        // 图页的字照界面语言：汉字、韩文逐字竖题；界面或书名是西文的横题
+        var plates = new BookPlates(title, style, !OverallHelperFunc.IsEnglishLanguage() && title.Any(character => character >= 0x1100), Numeral);
+        // 只有用印的文化钤印
+        byte[] seal = style.Upright ? BookCover.Seal(author) : null;
+        zip.Add("OEBPS/style.css", Dress(Style, style).Replace("#1f2b3c", BookStyle.Hex(style.Base)));
         if (seal != null) zip.Add("OEBPS/seal.png", seal, false);
 
         var manifest = new StringBuilder();
@@ -353,24 +362,35 @@ public static class BookEpub
             if (linear) spine.Append($"<itemref idref=\"{itemId}\"/>");
         }
 
-        // 封面
+        // 封面；字形包写不出的(韩文)另题在图上
+        bool lettered = BookCover.Letters(title);
         Page("cover.xhtml", "cover-page", Doc(LM.Get("epub_cover"), lang, true,
-            "<div class=\"cover\"><img src=\"cover.png\" alt=\"" + Esc(title) + "\"/></div>", "cv"));
-        // 内封：右撰年撰者、中书名、左藏板与印
-        string right = (year > 0 ? string.Format(LM.Get("epub_year_by"), Numeral(year), city, author) : string.Format(LM.Get("epub_by_city"), city, author)).Trim();
-        string leftText = city.Length > 0 ? string.Format(LM.Get("epub_kept"), city) : "";
-        string mark = ai ? Esc(LM.Get("scribe_mark")) : "";
-        Page("fei.xhtml", "fei", Doc(LM.Get("epub_title_page"), lang, true, cjk
-            ? $"<div class=\"fei\"><div class=\"s\">{Esc(right)}</div><div class=\"t\">{Esc(title)}</div><div class=\"s l\"><span>{Esc(leftText)}</span>" +
-              (seal != null ? "<img src=\"seal.png\" alt=\"\"/>" : "") + (mark.Length > 0 ? $"<span class=\"ai\">{mark}</span>" : "") + "</div></div>"
-            : $"<div class=\"feih\"><h1>{Esc(title)}</h1><p>{Esc(right)}</p><p>{Esc(leftText)}</p>" + (seal != null ? "<img src=\"seal.png\" alt=\"\"/>" : "") +
-              (mark.Length > 0 ? $"<p class=\"ai\">{mark}</p>" : "") + "</div>"));
+            "<div class=\"cover\">" + (lettered ? "<img src=\"cover.png\" alt=\"" + Esc(title) + "\"/>" : plates.CoverLeaf()) + "</div>", "cv"), lettered ? null : "svg");
+        // 内封
+        string printed = data?.Date is { Length: > 0 } date ? Digits(date) : year > 0 ? string.Format(LM.Get("epub_year"), Numeral(year)) : "";
+        Page("fei.xhtml", "fei", Doc(LM.Get("epub_title_page"), lang, true, plates.TitleLeaf(
+            author.Length > 0 || city.Length > 0 ? string.Format(LM.Get("epub_by_city"), city, author).Trim() : "", string.Format(LM.Get("epub_total"), Numeral(chapters.Count)),
+            city.Length > 0 ? string.Format(LM.Get("epub_kept"), city) : "", printed.Length > 0 ? string.Format(LM.Get("epub_printed"), printed) : "",
+            ai ? LM.Get("scribe_mark") : "", seal != null, data?.Badge), "nf"), "svg");
         // 目录
         var mulu = new StringBuilder($"<h1 class=\"juan\">{Esc(string.Format(LM.Get("epub_mulu"), title))}</h1><p class=\"zhuan\">{Esc(string.Format(LM.Get("epub_total"), Numeral(chapters.Count)))}</p><ol class=\"mu\">");
         var nav = new StringBuilder("<nav epub:type=\"toc\" id=\"toc\"><h1>" + Esc(title) + "</h1><ol>");
         var ncx = new StringBuilder();
         int play = 0;
         string lastSection = null;
+        // 卷首图
+        List<BookPlates.Plate> front = data == null ? new List<BookPlates.Plate>() : plates.Front(data);
+        var frontSpine = new StringBuilder("<itemref idref=\"mulu\"/>");
+        for (int i = 0; i < front.Count; i++)
+        {
+            string file = $"p{i + 1:00}.xhtml", name = front[i].Title;
+            if (i == 0) mulu.Append($"<li class=\"sec\">{Esc(LM.Get("epub_sec_plates"))}</li>");
+            mulu.Append($"<li><a href=\"{file}\">{Esc(name)}</a></li>");
+            nav.Append($"<li><a href=\"{file}\">{Esc(name)}</a></li>");
+            ncx.Append($"<navPoint id=\"p{++play}\" playOrder=\"{play}\"><navLabel><text>{Esc(name)}</text></navLabel><content src=\"{file}\"/></navPoint>");
+            Page(file, "plate" + (i + 1), Doc(name, lang, true, front[i].Svg, "nf"), "svg", false);
+            frontSpine.Append($"<itemref idref=\"plate{i + 1}\"/>");
+        }
         var ordinals = new Dictionary<string, int>();
         foreach (Chapter chapter in chapters)
         {
@@ -389,25 +409,33 @@ public static class BookEpub
             var body = new StringBuilder();
             if (chapter.Across)
             {
-                body.Append($"<div class=\"tb\"><h2>{Esc(heading)}</h2>{chapter.Body}</div>");
+                body.Append($"<div class=\"tb\"><h2>{Esc(heading)}</h2>{Dress(chapter.Body, style)}</div>");
                 Page(chapter.File, "c" + chapter.Juan, Doc(heading, lang, true, body.ToString()), chapter.Body.Contains("<svg") ? "svg" : null);
                 continue;
             }
             body.Append($"<h1 class=\"juan\">{Esc(head)}</h1><h2 class=\"pian\">{Esc(heading)}</h2>");
             if (author.Length > 0) body.Append($"<p class=\"zhuan\">{Esc(string.Format(LM.Get("epub_by"), author))}</p>");
-            body.Append(Paragraphs(chapter.Text));
+            // 本纪题额
+            string opening = data != null && chapter.Reign >= 0 && chapter.Reign < data.Reigns.Count ? plates.Opening(data.Reigns[chapter.Reign], Nth(data, chapter.Reign), chapter.File, vertical) : null;
+            if (opening != null) body.Append(opening);
+            body.Append(Paragraphs(chapter.Text, cjk));
             body.Append($"<p class=\"wei\">{Esc(head)}</p>");
-            Page(chapter.File, "c" + chapter.Juan, Doc(heading, lang, !vertical, body.ToString()));
+            Page(chapter.File, "c" + chapter.Juan, Doc(heading, lang, !vertical, body.ToString()), opening != null ? "svg" : null);
         }
         mulu.Append("</ol>");
         nav.Append("</ol></nav>");
-        // 目录页排在封面、内封之后、正文之前(spine 里按插入先后，这里另插)
+        for (int i = 0; i < plates.Images.Count; i++)
+        {
+            zip.Add("OEBPS/" + plates.Images[i].file, plates.Images[i].png, false);
+            manifest.Append($"<item id=\"img{i + 1}\" href=\"{plates.Images[i].file}\" media-type=\"image/png\"/>");
+        }
+        // 目录页、卷首图排在封面、内封之后、正文之前(spine 里按插入先后，这里另插)
         string muluPage = Doc(LM.Get("epub_mulu_short"), lang, !vertical, mulu.ToString());
         zip.Add("OEBPS/mulu.xhtml", muluPage);
         manifest.Append("<item id=\"mulu\" href=\"mulu.xhtml\" media-type=\"application/xhtml+xml\"/>");
         string spineText = spine.ToString();
         int afterFei = spineText.IndexOf("<itemref idref=\"fei\"/>", StringComparison.Ordinal) + "<itemref idref=\"fei\"/>".Length;
-        spineText = spineText.Insert(afterFei, "<itemref idref=\"mulu\"/>");
+        spineText = spineText.Insert(afterFei, frontSpine.ToString());
         zip.Add("OEBPS/nav.xhtml", Doc(title, lang, true, nav.ToString()));
         manifest.Append("<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>");
         zip.Add("OEBPS/toc.ncx",
@@ -417,6 +445,7 @@ public static class BookEpub
         manifest.Append("<item id=\"css\" href=\"style.css\" media-type=\"text/css\"/>");
         manifest.Append("<item id=\"cover-image\" href=\"cover.png\" media-type=\"image/png\" properties=\"cover-image\"/>");
         if (seal != null) manifest.Append("<item id=\"seal\" href=\"seal.png\" media-type=\"image/png\"/>");
+        zip.Add("OEBPS/cover.png", cover.Result, false);
         string modified = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", global::System.Globalization.CultureInfo.InvariantCulture);
         zip.Add("OEBPS/content.opf",
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"bookid\"" + $" xml:lang=\"{lang}\">" +
@@ -429,12 +458,24 @@ public static class BookEpub
         return zip.ToArray();
     }
 
+    // 本朝第几世
+    private static int Nth(BookPlateData data, int reign)
+    {
+        int nth = 1;
+        while (reign > 0 && data.Reigns[reign - 1].Dynasty == data.Reigns[reign].Dynasty)
+        {
+            reign--;
+            nth++;
+        }
+        return nth;
+    }
+
     // 篇题：本纪、世家、列传加"第几"，表也是；叙传、只有一篇的单用题目
     private static string Heading(Chapter chapter, int order, int count) =>
         chapter.Section == Preface || count <= 1 && chapter.Section != Table ? chapter.Title : string.Format(LM.Get("epub_ordinal"), chapter.Title, Ordinal(order));
 
-    // 正文：一段一行；"史臣曰"开头的朱书
-    private static string Paragraphs(string text)
+    // 正文：一段一行；头一字朱书放大(汉字书)，"史臣曰"开头的朱书
+    private static string Paragraphs(string text, bool initial)
     {
         var html = new StringBuilder();
         foreach (string raw in (text ?? "").Replace("\r", "").Split('\n'))
@@ -443,6 +484,7 @@ public static class BookEpub
             if (line.Length == 0) continue;
             string remark = ScribeRules.Remarks.FirstOrDefault(word => line.StartsWith(word, StringComparison.Ordinal));
             if (remark != null) html.Append($"<p class=\"lun\"><span class=\"zan\">{Esc(line.Substring(0, remark.Length))}</span>{Esc(line.Substring(remark.Length))}</p>");
+            else if (initial && html.Length == 0 && line[0] >= 0x3400 && line[0] <= 0x9FFF) html.Append($"<p><span class=\"da\">{line[0]}</span>{Esc(line.Substring(1))}</p>");
             else html.Append($"<p>{Esc(line)}</p>");
         }
         return html.ToString();
@@ -452,6 +494,10 @@ public static class BookEpub
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n" +
         $"<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" xml:lang=\"{lang}\" lang=\"{lang}\"{(across ? " class=\"h\"" : "")}>" +
         $"<head><meta charset=\"utf-8\"/><title>{Esc(title)}</title><link rel=\"stylesheet\" type=\"text/css\" href=\"style.css\"/></head><body{(bodyClass != null ? $" class=\"{bodyClass}\"" : "")}>{body}</body></html>";
+
+    // 样式表、世系表里的纸色、朱色换成这种文化的
+    private static string Dress(string text, BookStyle style) =>
+        text.Replace("#f4ecd8", style.Paper).Replace("#8a2a1c", style.Accent).Replace("#a5291f", style.Accent).Replace("#fbf5e6", style.Card).Replace("#e8dcc0", style.Card);
 
     // 竖排为本，横排的页(表、封面、英文书)html 带 h
     private const string Style =
@@ -475,30 +521,23 @@ public static class BookEpub
         "ol.mu .no{color:#7a6a55}\n" +
         "ol.mu li.sec{color:#8a2a1c;margin-left:.9em}\n" +
         "html.h ol.mu li.sec{margin:.6em 0 .2em}\n" +
-        "body.cv{padding:0;background:#1f2b3c}\n" +
+        "body.cv,body.nf{padding:0}\n" +
+        "body.cv{background:#1f2b3c}\n" +
         ".cover{text-align:center;margin:0;padding:0}\n" +
         ".cover img{display:block;margin:0 auto;max-width:100%;max-height:100vh}\n" +
-        ".fei{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:stretch;height:calc(100vh - 2.8em);box-sizing:border-box;border:4px double #5a4632;padding:2.2em 1.4em}\n" +
-        ".fei>div{writing-mode:vertical-rl;-epub-writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl}\n" +
-        ".fei .t{font-size:3.6em;letter-spacing:.4em;align-self:center}\n" +
-        ".fei .s{font-size:.95em;color:#4a3f33}\n" +
-        ".fei .s.l{display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-end}\n" +
-        ".fei .s.l span{writing-mode:vertical-rl;-epub-writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl}\n" +
-        ".fei img{width:4.4em;opacity:.92;margin-top:1em}\n" +
-        ".fei .ai,.feih .ai{color:#7a6a55;font-size:.8em;margin-top:1em}\n" +
-        ".fei .s,.fei .ai{text-orientation:upright;-webkit-text-orientation:upright;-epub-text-orientation:upright}\n" +
-        ".feih{text-align:center;border:4px double #5a4632;padding:3em 1em}\n" +
-        ".feih h1{font-size:2.4em;margin:1em 0}\n" +
-        ".feih p{text-indent:0;text-align:center}\n" +
-        ".feih img{width:5em;margin-top:2em}\n" +
+        "svg.fei,svg.plate,svg.cov{display:block;margin:0 auto;width:100%;height:auto;max-height:80vh;page-break-inside:avoid;break-inside:avoid}\n" +
+        "svg.op{display:block;width:100%;max-width:36em;height:auto;margin:.6em auto 1em;page-break-inside:avoid;break-inside:avoid}\n" +
+        "svg.up{width:auto;max-width:none;height:40em;max-height:80vh;margin:0 .6em 0 1em}\n" +
+        ".da{color:#a5291f;font-size:1.7em;line-height:1}\n" +
         ".tb{font-size:15px}\n" +
         ".tb h2{font-size:1.3em;text-align:center;margin:.2em 0 .6em;letter-spacing:.3em}\n" +
         ".tb svg{width:100%;height:auto;display:block;margin:.4em 0}\n" +
-        ".tb svg.tree{height:84vh}\n" +
+        ".tb svg.tree{max-height:76vh;page-break-inside:avoid;break-inside:avoid}\n" +
         "table.di{border-collapse:collapse;width:100%;margin-top:.8em;font-size:.9em}\n" +
         "table.di th,table.di td{border:1px solid #9b8a6c;padding:.15em .3em;text-align:center}\n" +
         "table.di th{color:#5a4632;font-weight:normal;background:#e8dcc0}\n" +
         "table.di a{color:#1d1a16;text-decoration:none;border-bottom:1px solid #b9a888}\n" +
+        ".tb h2,.tb p.note{page-break-after:avoid;break-after:avoid}\n" +
         ".tb p.note{color:#7a6a55;font-size:.85em;text-align:center;text-indent:0}\n" +
         "nav ol{list-style:none}\n";
 
@@ -547,10 +586,15 @@ public static class BookEpub
         return LocalizedTextManager.instance?.language == "ch" ? "zh-Hant" : "zh-Hans";
     }
 
-    // 韩语界面导出的书也把汉字名转成韩文读音、助词定形
-    private static string Plain(string text) => KoreanReading.Display(TerminalIntel.Strip(text ?? "").Trim());
+    // 韩语界面导出的书也把汉字名转成韩文读音、助词定形；名字里的窄空格同界面一样不显示
+    // 西文两段之间的窄空格换成普通空格：阅读器里窄得像连写，图页量字宽也会算错
+    internal static string Plain(string text) =>
+        global::System.Text.RegularExpressions.Regex.Replace(NameGap.Hide(KoreanReading.Display(TerminalIntel.Strip(text ?? "").Trim())), "[ \u2006\u2009\u200A]*[\u2006\u2009\u200A][ \u2006\u2009\u200A]*", " ");
 
-    private static string Esc(string text)
+    // 纪年里的数字：汉字书写成汉字(咸宝5年 → 咸宝五年)
+    private static string Digits(string text) => global::System.Text.RegularExpressions.Regex.Replace(text, "[0-9]+", match => int.TryParse(match.Value, out int n) ? Numeral(n) : match.Value);
+
+    internal static string Esc(string text)
     {
         if (string.IsNullOrEmpty(text)) return "";
         var builder = new StringBuilder(text.Length + 8);

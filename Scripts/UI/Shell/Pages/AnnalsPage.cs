@@ -209,6 +209,7 @@ public sealed partial class AnnalsPage
         _desk.Source = () => facts ?? ScribeSources.Of(_annals, chosen);
         _desk.Publish = () => ScribeSources.Publish(_annals);
         _desk.Subject = ScribeSources.KeyOf(_annals);
+        _desk.Culture = ScribeSources.CultureOf(_annals);
         _desk.Fallback = LM.Get("scribe_unset_annals");
         _desk.Redraw = _redraw;
         _desk.Draw(card.Sub(Pane.CardPadX, 45f, card.W - 2f * Pane.CardPadX, height - 45f - Pane.CardPadY, "Desk"), 0f);

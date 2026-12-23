@@ -29,7 +29,7 @@
 | 目录 | 内容 |
 |---|---|
 | `Core` | 调度、帧率、存档备份、声音、纯净地图开关 |
-| `History` | 史书、编年、列传、国史条目；藏书归类与成书，AI 修史立传(规则在根目录 `Scribe.json`) |
+| `History` | 史书、编年、列传、国史条目；藏书归类与成书，AI 修史立传(规则在根目录 `Scribe.json`)；史册导出 EPUB：`BookStyle` 各文化书籍样式、`BookTexture` 封皮质感、`BookPlates` 图页 |
 | `Naming` | 国号、王朝、地名的起名与修复，议国号的凭据与改奉主法理(`RealmNamingSystem.Council`)；谥号、庙号、谥议、追尊、改谥(规则在根目录 `PosthumousRules.json`)；前朝之君与宗室的下场(`FallenDynastySystem`，受禅/篡弑/征服分路，规则在根目录 `FallenDynastyRules.json`)；窗口里原地改名(人物 `PersonRename`、国与帝国 `RealmRename`、宗族 `ClanRename`、原版各类对象 `MetaRename`) |
 | `People` | 人物表、身故、征召、寿数、名将名臣、人生事件(规则在根目录 `LifeEvents.json`) |
 | `Clans` | 宗族、世家、族谱、姓氏 |

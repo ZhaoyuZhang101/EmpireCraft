@@ -159,6 +159,7 @@ public sealed partial class AiRulerPage
         _desk.Source = () => ScribeSources.Of(person);
         _desk.Publish = () => ScribeSources.Publish(person, true);
         _desk.Subject = key;
+        _desk.Culture = ScribeSources.CultureOf(person, realm);
         _desk.Fallback = LM.Get("ai_ruler_biography_unset");
         _desk.Redraw = _redraw;
         _desk.Draw(card, 0f);

@@ -1,13 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using EmpireCraft.Scripts.HelperFunc;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
 
-// 书册封面与撰者印(用户 2026-12-18 "搞成古书的样式，还要带封面")：线装书的样子——磁青书衣、右边四眼订线加包角、
-// 左上一条题签，书名用行书(钟齐志莽行字形包)竖写，下面小字记卷数；印章用小篆(全字库说文解字)朱文。
-// 纯计算，不碰 Unity；同一部书每回画得一样(花纹按 seed)
+// 书册封面与撰者印：封面按文化分样式(见 BookStyle，用户 2026-12-24 看过样图后定)——华夏、日本线装贴竖题签，
+// 西方书脊、阿拉伯八角星、草原皮带、印度穿绳等横题金字；深色素面、一道细线、一枚国徽、一个书名，不加花边不打光。
+// 竖题签用行书(钟齐志莽行字形包)，横题用宋体(思源宋体字形包，汉字、西文都有，没有韩文)；印章用小篆(全字库说文解字)朱文。
+// 纯计算，不碰 Unity；同一部书每回画得一样(纹理按 seed)
 public static class BookCover
 {
     public const int Width = 1200, Height = 1800;
@@ -15,150 +17,254 @@ public static class BookCover
     // 字形包所在(Assets/Fonts)；空 = 模组目录下的。测试里改指别处
     public static string FontRoot;
 
-    private static GlyphPack _running, _seal;
+    private static GlyphPack _running, _seal, _song;
     private static GlyphPack Running => _running ??= GlyphPack.Load(Path.Combine(Fonts, "ZhiMangXing", "ZhiMangXing.glyphs"));
     private static GlyphPack SealPack => _seal ??= GlyphPack.Load(Path.Combine(Fonts, "QuanZiKuShuoWen", "ShuoWen.glyphs"));
+    private static GlyphPack Song => _song ??= GlyphPack.Load(Path.Combine(Fonts, "NotoSerifSC", "BookSong.glyphs"));
     private static string Fonts => FontRoot ?? Path.Combine(ModClass._declare.FolderPath, "Assets", "Fonts");
 
-    private static readonly byte[] Cloth = { 31, 43, 60 }, Label = { 234, 225, 198 }, Thread = { 226, 216, 190 }, Brocade = { 88, 40, 32 };
-    private static readonly byte[] Ink = { 22, 18, 15 }, Faded = { 64, 50, 36 }, Frame = { 78, 60, 40 }, Vermilion = { 168, 36, 30 };
-
-    // 题签与订线的位置
-    private const int Fold = Width - 150, Stitch = Width - 78, LabelX = 116, LabelY = 130, LabelW = 250, LabelH = 940, Corner = 100;
+    private static readonly byte[] Ink = { 22, 18, 15 }, Vermilion = { 168, 36, 30 }, Black = { 14, 9, 6 };
 
     // ───────── 封面 ─────────
-    // 返回 PNG
-    public static byte[] Cover(string title, string sub, int seed)
+    // 版面单位 600×900，一单位两点
+    private const float Dots = 2f;
+    private const float SlipX = 274f, SlipTop = 90f, SlipW = 140f, SlipH = 450f;
+
+    // 横写书名的地方：中心、宽、高。韩文等字形包写不出的书名由封面页(BookPlates.CoverLeaf)照这里补
+    public static (float x, float y, float w, float h) TitleRoom(BookStyle style) => style.Binding switch
     {
+        BookBinding.Stitched => (SlipX, 270f, 380f, 150f),
+        BookBinding.Spine => (336f, 660f, 400f, 160f),
+        BookBinding.Modern => (330f, 640f, 420f, 160f),
+        BookBinding.Strap => (300f, 690f, 450f, 170f),
+        BookBinding.Cords => (300f, 655f, 450f, 150f),
+        BookBinding.Sewn => (300f, 660f, 410f, 170f),
+        _ => (300f, 665f, 430f, 160f)
+    };
+
+    // 字形包写得出这个书名(写不出的封面上留空)
+    public static bool Letters(string title) => !string.IsNullOrWhiteSpace(title) && Song is { } song && title.All(character => char.IsWhiteSpace(character) || Resolve(song, character, out _));
+
+    // badge：国徽像素(RGBA，边长 badgeSize)。返回 PNG
+    public static byte[] Cover(string title, BookStyle style, uint seed, byte[] badge = null, int badgeSize = 0)
+    {
+        title = (title ?? "").Trim();
         var rgb = new byte[Width * Height * 3];
-        var random = new Lcg(seed);
-        Cloths(rgb, random);
-        Binding(rgb);
-        Slip(rgb, random);
-        GlyphPack pack = Running;
-        if (pack != null)
+        BookTexture.Fill(rgb, Width, Height, style.Grain, style.Base, seed);
+        bool slip = style.Binding == BookBinding.Stitched, down = slip && Written(title);
+        float x = slip ? SlipX : TitleRoom(style).x, y = slip ? down ? 696f : 560f : style.Binding switch { BookBinding.Strap => 290f, BookBinding.Cords => 380f, _ => 350f };
+        Bind(rgb, style, seed, x, y);
+        if (badge != null && badgeSize > 0) Badge(rgb, badge, badgeSize, x, y, slip ? 60f : 90f, style.Metal);
+        if (down)
         {
-            title = (title ?? "").Trim();
-            sub = (sub ?? "").Trim();
-            const float subScale = 0.5f;
-            float room = LabelH - 70f - (sub.Length > 0 ? sub.Length * pack.Cell * subScale + 30f : 0f);
-            float scale = Math.Min(1.65f, room / Math.Max(1, title.Length * pack.Cell));
-            float top = LabelY + 40f + (room - title.Length * pack.Cell * scale) / 2f * 0.35f;
-            for (int i = 0; i < title.Length; i++)
-                Glyph(rgb, Width, 3, pack, title[i], LabelX + LabelW / 2f, top + i * pack.Cell * scale, scale, Ink, 0.96f);
-            float start = LabelY + LabelH - 40f - sub.Length * pack.Cell * subScale;
-            for (int i = 0; i < sub.Length; i++)
-                Glyph(rgb, Width, 3, pack, sub[i], LabelX + LabelW / 2f, start + i * pack.Cell * subScale, subScale, Faded, 0.9f);
+            Paper(rgb, SlipX - SlipW / 2f, SlipTop, SlipW, SlipH, style);
+            GlyphPack pack = Running != null && title.All(character => Resolve(Running, character, out _)) ? Running : Song;
+            if (pack != null)
+            {
+                const float lead = 1.18f;
+                float room = (SlipH - 60f) * Dots, size = Math.Min(118f * Dots, room / (title.Length * lead - lead + 1f)), top = SlipTop * Dots + (SlipH * Dots - size * (title.Length * lead - lead + 1f)) / 2f;
+                for (int i = 0; i < title.Length; i++) Glyph(rgb, Width, 3, pack, title[i], SlipX * Dots, top + i * size * lead, size / pack.Cell, Ink, 0.97f);
+            }
+        }
+        else
+        {
+            (float cx, float cy, float w, float h) = TitleRoom(style);
+            if (slip) Paper(rgb, cx - w / 2f - 24f, cy - h / 2f - 22f, w + 48f, h + 44f, style);
+            if (Letters(title)) Across(rgb, title, cx, cy, w, h, slip ? Ink : style.Metal);
         }
         return PngWriter.Encode(rgb, Width, Height, 3);
     }
 
-    // 书衣：斑驳、细颗粒、纸筋、四周压暗
-    private static void Cloths(byte[] rgb, Lcg random)
+    // 装订：各样只有一处辨识点
+    private static void Bind(byte[] rgb, BookStyle style, uint seed, float x, float y)
     {
-        const int grid = 40, grain = 4;
-        int gw = Width / grid + 2, gh = Height / grid + 2;
-        var mottle = new float[gw * gh];
-        for (int i = 0; i < mottle.Length; i++) mottle[i] = random.Next();
-        int sw = Width / grain, sh = Height / grain;
-        var speck = new float[sw * sh];
-        for (int i = 0; i < speck.Length; i++) speck[i] = random.Next();
-        for (int y = 0; y < Height; y++)
+        byte[] metal = style.Metal;
+        const float w = Width / Dots, h = Height / Dots;
+        switch (style.Binding)
         {
-            float gy = (float)y / grid, fy = gy - (int)gy, ey = Math.Min(y, Height - y) / (float)Height;
-            int iy = (int)gy;
-            for (int x = 0; x < Width; x++)
-            {
-                float gx = (float)x / grid, fx = gx - (int)gx;
-                int ix = (int)gx;
-                float m = mottle[iy * gw + ix] * (1 - fx) * (1 - fy) + mottle[iy * gw + ix + 1] * fx * (1 - fy) + mottle[(iy + 1) * gw + ix] * (1 - fx) * fy +
-                          mottle[(iy + 1) * gw + ix + 1] * fx * fy;
-                float add = (m - 0.5f) * 8f + (speck[Math.Min(sh - 1, y / grain) * sw + Math.Min(sw - 1, x / grain)] - 0.5f) * 7f;
-                float ex = Math.Min(x, Width - x) / (float)Width;
-                float dim = 1f - 0.22f * Clamp01(1f - Math.Min(ex / 0.12f, ey / 0.08f));
-                // 订线以外(书脊一侧)略暗，折痕一道
-                if (x >= Fold) dim *= 0.9f;
-                else if (x >= Fold - 2) dim *= 0.7f;
-                int at = (y * Width + x) * 3;
-                for (int c = 0; c < 3; c++) rgb[at + c] = Byte((Cloth[c] + add + (x == Fold ? 14 : 0)) * dim);
-            }
-        }
-        for (int i = 0; i < 900; i++)
-        {
-            float x = random.Next() * Width, y = random.Next() * Height, angle = random.Next() * (float)Math.PI, length = 15f + random.Next() * 55f;
-            for (int k = 0; k < (int)length; k++)
-            {
-                int px = (int)(x + Math.Cos(angle) * k), py = (int)(y + Math.Sin(angle) * k);
-                if (px < 0 || px >= Width || py < 0 || py >= Height) continue;
-                int at = (py * Width + px) * 3;
-                for (int c = 0; c < 3; c++) rgb[at + c] = Byte(rgb[at + c] + 9);
-            }
-        }
-    }
-
-    // 包角、四眼订线
-    private static void Binding(byte[] rgb)
-    {
-        foreach (int y0 in new[] { 0, Height - Corner })
-            for (int y = y0; y < y0 + Corner; y++)
-                for (int x = Fold; x < Width; x++)
+            case BookBinding.Stitched:
+                Bar(rgb, 554.5f, 0f, 557.5f, h, metal);
+                foreach (float at in new[] { 90f, 330f, 570f, 810f }) Bar(rgb, 556f, at - 1.5f, w, at + 1.5f, metal);
+                break;
+            case BookBinding.Spine:
+                BookTexture.Fill(rgb, Width, Height, style.Grain, Shade(style.Base, 0.74f), seed + 1u, 0, 0, 144);
+                Bar(rgb, 71f, 0f, 73f, h, Shade(style.Base, 0.45f));
+                for (int i = 1; i < 5; i++) Bar(rgb, 0f, h / 5f * i - 1f, 71f, h / 5f * i + 1f, metal);
+                Frame(rgb, 112f, 44f, 448f, 812f, 4f, metal);
+                break;
+            case BookBinding.Modern:
+                BookTexture.Fill(rgb, Width, Height, style.Grain, Shade(style.Base, 0.62f), seed + 1u, 0, 0, 120);
+                Bar(rgb, 210f, 536f, 450f, 538f, metal);
+                break;
+            case BookBinding.Star:
+                Frame(rgb, 40f, 44f, 520f, 812f, 4f, metal);
+                for (int turn = 0; turn < 2; turn++)
+                    for (int i = 0; i < 4; i++)
+                    {
+                        double from = Math.PI / 4d * turn + Math.PI / 2d * i, to = from + Math.PI / 2d;
+                        const float r = 158f;
+                        Stroke(rgb, x + r * (float)Math.Cos(from), y + r * (float)Math.Sin(from), x + r * (float)Math.Cos(to), y + r * (float)Math.Sin(to), 2f, metal);
+                    }
+                break;
+            case BookBinding.Strap:
+                BookTexture.Fill(rgb, Width, Height, BookGrain.Leather, Shade(style.Base, 0.5f), seed + 1u, 0, 1008, Width, 1078);
+                Bar(rgb, 0f, 503f, w, 504.5f, Black);
+                Bar(rgb, 0f, 539f, w, 540.5f, Black);
+                Frame(rgb, 266f, 493f, 68f, 57f, 7f, metal);
+                break;
+            case BookBinding.Cords:
+                foreach (float at in new[] { 126f, 774f })
                 {
-                    int dx = x - Fold, dy = y - y0;
-                    bool edge = x == Fold || (y0 == 0 ? y == Corner - 1 : y == y0);
-                    bool line = (dx + dy) % 22 < 2 || ((dx - dy) % 22 + 22) % 22 < 2;
-                    int at = (y * Width + x) * 3;
-                    for (int c = 0; c < 3; c++) rgb[at + c] = edge ? (byte)(Brocade[c] * 0.45f) : Byte(Brocade[c] + (line ? 22 : 0));
+                    Bar(rgb, 0f, at - 1.5f, w, at + 1.5f, metal);
+                    foreach (float hole in new[] { 150f, 450f })
+                    {
+                        Ring(rgb, hole, at, 0f, 9f, Black);
+                        Ring(rgb, hole, at, 7.5f, 10.5f, metal);
+                    }
                 }
-        Bar(rgb, Stitch - 3, 0, Stitch + 3, Height);
-        foreach (int y in new[] { 0.1f, 0.36f, 0.64f, 0.9f }.Select(f => (int)(Height * f)))
+                break;
+            case BookBinding.Stepped:
+                // 一圈边线，四角各折两阶
+                float[] px = { 40f, 40f, 62f, 62f, 84f, 84f }, py = { 128f, 88f, 88f, 66f, 66f, 44f };
+                foreach (bool right in new[] { false, true })
+                    foreach (bool bottom in new[] { false, true })
+                        for (int i = 0; i + 1 < px.Length; i++) Edge(right ? w - px[i] : px[i], bottom ? h - py[i] : py[i], right ? w - px[i + 1] : px[i + 1], bottom ? h - py[i + 1] : py[i + 1]);
+                Edge(84f, 44f, w - 84f, 44f);
+                Edge(84f, h - 44f, w - 84f, h - 44f);
+                Edge(40f, 128f, 40f, h - 128f);
+                Edge(w - 40f, 128f, w - 40f, h - 128f);
+                break;
+            case BookBinding.Sewn:
+                foreach (float at in new[] { 42f, w - 42f })
+                    for (float top = 30f; top < h - 40f; top += 40f) Bar(rgb, at - 2f, top, at + 2f, top + 26f, metal);
+                break;
+        }
+
+        void Edge(float ax, float ay, float bx, float by) => Bar(rgb, Math.Min(ax, bx) - 2f, Math.Min(ay, by) - 2f, Math.Max(ax, bx) + 2f, Math.Max(ay, by) + 2f, metal);
+    }
+
+    // 题签：素纸一张、里头一道线
+    private static void Paper(byte[] rgb, float x, float y, float w, float h, BookStyle style)
+    {
+        Bar(rgb, x, y, x + w, y + h, style.Slip);
+        Frame(rgb, x + 8f, y + 8f, w - 16f, h - 16f, 2f, style.SlipEdge);
+    }
+
+    // 国徽：整倍放大，一格一格的不磨；外套一道细圈。r：最大半径
+    private static void Badge(byte[] rgb, byte[] badge, int size, float cx, float cy, float r, byte[] metal)
+    {
+        // 按实有的像素量半径，图四周的空边不算
+        int x0 = size, y0 = size, x1 = -1, y1 = -1;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+                if (badge[(y * size + x) * 4 + 3] > 40)
+                {
+                    x0 = Math.Min(x0, x);
+                    x1 = Math.Max(x1, x);
+                    y0 = Math.Min(y0, y);
+                    y1 = Math.Max(y1, y);
+                }
+        if (x1 < 0) return;
+        // 离中心最远的一点定大小，方徽的角也在圈里
+        float reach = 0f, mx = (x0 + x1 + 1) / 2f, my = (y0 + y1 + 1) / 2f;
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+                if (badge[(y * size + x) * 4 + 3] > 40) reach = Math.Max(reach, (float)Math.Sqrt((x + 0.5f - mx) * (x + 0.5f - mx) + (y + 0.5f - my) * (y + 0.5f - my)) + 0.5f);
+        int scale = Math.Max(1, (int)(r * Dots / reach));
+        int left = (int)(cx * Dots - (x0 + x1 + 1) * scale / 2f), top = (int)(cy * Dots - (y0 + y1 + 1) * scale / 2f);
+        for (int y = y0 * scale; y < (y1 + 1) * scale; y++)
+            for (int x = x0 * scale; x < (x1 + 1) * scale; x++)
+            {
+                int from = (y / scale * size + x / scale) * 4;
+                Blend(rgb, left + x, top + y, new[] { badge[from], badge[from + 1], badge[from + 2] }, badge[from + 3] / 255f);
+            }
+        float outer = reach * scale / Dots + 11f;
+        Ring(rgb, cx, cy, outer, outer + 2f, metal);
+    }
+
+    // 横写书名：汉字拉开些，长了折成两三行；西文按词折行。写满给定的地方为止
+    private static void Across(byte[] rgb, string title, float cx, float cy, float w, float h, byte[] color)
+    {
+        GlyphPack pack = Song;
+        bool spaced = Written(title);
+        float Wide(string line) => line.Sum(character => char.IsWhiteSpace(character) ? 0.28f : Resolve(pack, character, out char use) && pack.TryGet(use, out GlyphPack.Entry entry) ? entry.advance / (float)pack.Cell + (spaced ? 0.16f : 0f) : 0.5f) - (spaced ? 0.16f : 0f);
+        List<string> best = null;
+        float size = 0f;
+        for (int rows = 1; rows <= 4; rows++)
         {
-            Bar(rgb, Stitch, y - 3, Width, y + 3);
-            for (int dy = -8; dy <= 8; dy++)
-                for (int dx = -8; dx <= 8; dx++)
-                    if (dx * dx + dy * dy <= 49) Put(rgb, Stitch + dx, y + dy, new byte[] { 14, 16, 20 });
-            for (int yy = y - 3; yy < y + 3; yy++)
-                for (int xx = Stitch; xx < Stitch + 8; xx++) Put(rgb, xx, yy, Thread);
+            List<string> lines = Fold(title, rows, Wide);
+            float fit = Math.Min(spaced ? 60f : 54f, Math.Min(w / Math.Max(0.5f, lines.Max(Wide)), h / (lines.Count * 1.24f)));
+            // 多折一行要大出一截才值得
+            if (best != null && fit < size * 1.15f) continue;
+            best = lines;
+            size = fit;
+        }
+        float scale = size * Dots / pack.Cell, step = size * 1.24f, y = cy - step * best.Count / 2f + step / 2f;
+        foreach (string line in best)
+        {
+            float pen = (cx - Wide(line) * size / 2f) * Dots, top = y * Dots - (pack.Ascent + pack.Descent) * scale / 2f;
+            foreach (char character in line)
+            {
+                if (char.IsWhiteSpace(character))
+                {
+                    pen += 0.28f * size * Dots;
+                    continue;
+                }
+                if (!Resolve(pack, character, out char use) || !pack.TryGet(use, out GlyphPack.Entry entry)) continue;
+                Glyph(rgb, Width, 3, pack, use, pen + (entry.left + entry.width / 2f) * scale, top, scale, color, 1f);
+                pen += entry.advance * scale + (spaced ? 0.16f * size * Dots : 0f);
+            }
+            y += step;
         }
     }
 
-    // 一段订线：先画投影再画线，左缘暗一些
-    private static void Bar(byte[] rgb, int x0, int y0, int x1, int y1)
+    // 折成至多 rows 行，各行尽量一样宽
+    private static List<string> Fold(string title, int rows, Func<string, float> wide)
     {
-        for (int y = y0 + 3; y < y1 + 3; y++)
-            for (int x = x0 + 3; x < x1 + 3; x++)
-                if (x >= 0 && x < Width && y >= 0 && y < Height)
-                {
-                    int at = (y * Width + x) * 3;
-                    for (int c = 0; c < 3; c++) rgb[at + c] = (byte)(rgb[at + c] * 0.62f);
-                }
-        for (int y = Math.Max(0, y0); y < Math.Min(Height, y1); y++)
-            for (int x = Math.Max(0, x0); x < Math.Min(Width, x1); x++)
+        bool words = title.Any(char.IsWhiteSpace);
+        List<string> parts = words ? title.Split(new[] { ' ', '\u3000' }, StringSplitOptions.RemoveEmptyEntries).ToList() : Written(title) ? title.Select(character => character.ToString()).ToList() : new List<string> { title };
+        string glue = words ? " " : "";
+        float goal = wide(title) / rows;
+        var lines = new List<string>();
+        string line = "";
+        foreach (string part in parts)
+        {
+            string longer = line.Length == 0 ? part : line + glue + part;
+            if (line.Length > 0 && lines.Count + 1 < rows && Math.Abs(wide(longer) - goal) > Math.Abs(wide(line) - goal))
             {
-                int at = (y * Width + x) * 3;
-                for (int c = 0; c < 3; c++) rgb[at + c] = x == x0 ? (byte)(Thread[c] * 0.75f) : Thread[c];
+                lines.Add(line);
+                line = part;
             }
+            else line = longer;
+        }
+        lines.Add(line);
+        return lines;
     }
 
-    // 题签：投影、纸色、颗粒、双框
-    private static void Slip(byte[] rgb, Lcg random)
+    // 只有汉字用行书逐字写：包里也有西文字母、数字，照字格排会散开
+    public static bool Written(string text) => !string.IsNullOrEmpty(text) && text.All(character => character >= 0x3400 && character <= 0x9FFF);
+
+    // 一行(或一列)行书大字，透明底：各图页的题目、卷首的庙号。有字写不出(不是汉字、字形包没有)返回空，由版面改用字体
+    public static byte[] Brush(string text, bool vertical, int cell, byte[] color, out int width, out int height)
     {
-        for (int y = LabelY + 6; y < LabelY + LabelH + 6; y++)
-            for (int x = LabelX + 6; x < LabelX + LabelW + 6; x++)
-            {
-                int at = (y * Width + x) * 3;
-                for (int c = 0; c < 3; c++) rgb[at + c] = (byte)(rgb[at + c] * 0.55f);
-            }
-        var grain = new float[(LabelW / 4 + 1) * (LabelH / 4 + 1)];
-        for (int i = 0; i < grain.Length; i++) grain[i] = random.Next();
-        for (int y = 0; y < LabelH; y++)
-            for (int x = 0; x < LabelW; x++)
-            {
-                bool outer = x < 3 || x >= LabelW - 3 || y < 3 || y >= LabelH - 3;
-                bool inner = x >= 11 && x < LabelW - 11 && y >= 11 && y < LabelH - 11 && (x == 11 || x == LabelW - 12 || y == 11 || y == LabelH - 12);
-                float add = (grain[(y / 4) * (LabelW / 4 + 1) + x / 4] - 0.5f) * 10f;
-                int at = ((LabelY + y) * Width + LabelX + x) * 3;
-                for (int c = 0; c < 3; c++) rgb[at + c] = outer || inner ? Frame[c] : Byte(Label[c] + add);
-            }
+        width = height = 0;
+        GlyphPack pack = Running;
+        if (string.IsNullOrEmpty(text) || pack == null || !Written(text) || text.Any(character => !Resolve(pack, character, out _))) return null;
+        int edge = cell / 8;
+        width = (vertical ? cell : cell * text.Length) + edge * 2;
+        height = (vertical ? cell * text.Length : cell) + edge * 2;
+        var mask = new byte[width * height * 3];
+        for (int i = 0; i < text.Length; i++)
+            Glyph(mask, width, 3, pack, text[i], edge + cell * (vertical ? 0.5f : i + 0.5f), edge + (vertical ? cell * i : 0f), (float)cell / pack.Cell, new byte[] { 255, 255, 255 }, 1f);
+        var rgba = new byte[width * height * 4];
+        for (int i = 0; i < width * height; i++)
+        {
+            rgba[i * 4] = color[0];
+            rgba[i * 4 + 1] = color[1];
+            rgba[i * 4 + 2] = color[2];
+            rgba[i * 4 + 3] = mask[i * 3];
+        }
+        return PngWriter.Encode(rgba, width, height, 4);
     }
 
     // ───────── 撰者印 ─────────
@@ -269,13 +375,61 @@ public static class BookCover
         }
     }
 
-    private static void Put(byte[] rgb, int x, int y, byte[] color)
+    // ───────── 画线 ─────────
+    private static byte[] Shade(byte[] color, float by) => color.Select(part => Byte(part * by)).ToArray();
+
+    private static void Blend(byte[] rgb, int x, int y, byte[] color, float a)
     {
-        if (x < 0 || x >= Width || y < 0 || y >= Height) return;
+        if (a <= 0f || x < 0 || x >= Width || y < 0 || y >= Height) return;
+        a = Math.Min(1f, a);
         int at = (y * Width + x) * 3;
-        rgb[at] = color[0];
-        rgb[at + 1] = color[1];
-        rgb[at + 2] = color[2];
+        for (int c = 0; c < 3; c++) rgb[at + c] = Byte(rgb[at + c] * (1f - a) + color[c] * a);
+    }
+
+    // 实心矩形(版面单位)
+    private static void Bar(byte[] rgb, float x0, float y0, float x1, float y1, byte[] color)
+    {
+        for (int y = (int)Math.Round(y0 * Dots); y < (int)Math.Round(y1 * Dots); y++)
+            for (int x = (int)Math.Round(x0 * Dots); x < (int)Math.Round(x1 * Dots); x++) Blend(rgb, x, y, color, 1f);
+    }
+
+    private static void Frame(byte[] rgb, float x, float y, float w, float h, float line, byte[] color)
+    {
+        Bar(rgb, x, y, x + w, y + line, color);
+        Bar(rgb, x, y + h - line, x + w, y + h, color);
+        Bar(rgb, x, y + line, x + line, y + h - line, color);
+        Bar(rgb, x + w - line, y + line, x + w, y + h - line, color);
+    }
+
+    // 圆环，inner 为 0 时是实心圆
+    private static void Ring(byte[] rgb, float cx, float cy, float inner, float outer, byte[] color)
+    {
+        cx *= Dots;
+        cy *= Dots;
+        inner *= Dots;
+        outer *= Dots;
+        for (int y = (int)(cy - outer) - 1; y <= cy + outer + 1; y++)
+            for (int x = (int)(cx - outer) - 1; x <= cx + outer + 1; x++)
+            {
+                float dx = x + 0.5f - cx, dy = y + 0.5f - cy, far = (float)Math.Sqrt(dx * dx + dy * dy);
+                Blend(rgb, x, y, color, Math.Min(Clamp01(outer - far + 0.5f), inner > 0f ? Clamp01(far - inner + 0.5f) : 1f));
+            }
+    }
+
+    private static void Stroke(byte[] rgb, float x0, float y0, float x1, float y1, float line, byte[] color)
+    {
+        x0 *= Dots;
+        y0 *= Dots;
+        x1 *= Dots;
+        y1 *= Dots;
+        float half = line * Dots / 2f, dx = x1 - x0, dy = y1 - y0, length = (float)Math.Sqrt(dx * dx + dy * dy);
+        for (int y = (int)(Math.Min(y0, y1) - half) - 1; y <= Math.Max(y0, y1) + half + 1; y++)
+            for (int x = (int)(Math.Min(x0, x1) - half) - 1; x <= Math.Max(x0, x1) + half + 1; x++)
+            {
+                float ax = x + 0.5f - x0, ay = y + 0.5f - y0, along = (ax * dx + ay * dy) / length;
+                if (along < -half || along > length + half) continue;
+                Blend(rgb, x, y, color, Clamp01(half - Math.Abs(ax * dy - ay * dx) / length + 0.5f));
+            }
     }
 
     private static byte Byte(float value) => (byte)(value < 0f ? 0 : value > 255f ? 255 : value + 0.5f);

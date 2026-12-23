@@ -322,7 +322,8 @@ public sealed class NationAnnals
                 At = at, Time = entry.t, Text = lines[i].Item2, Era = HistoryDateFormatter.GetYear(entry.t), Month = MonthOf(entry.t), Kind = FromChronicle(entry.kind)
             });
         }
-        annals.HangFlags(Safe(() => KingdomFlagSystem.History(kingdom)), origin);
+        annals._origin = origin;
+        annals.HangFlags(Safe(() => KingdomFlagSystem.History(kingdom)));
         return annals;
     }
 
@@ -337,19 +338,27 @@ public sealed class NationAnnals
         return cities;
     }
 
-    // 各位君主在位时挂的旗：按换旗的时刻对时间轴；origin = 时间轴起点(帝国没有记，按末了那一刻倒推)
-    private void HangFlags(List<FlagEntry> flags, double origin = double.NaN)
+    // 时间轴上的一处是哪一刻(世界时间)。帝国没有记起点，按末了那一刻倒推
+    private double _origin = double.NaN;
+
+    public double TimeAt(float at)
     {
-        if (flags == null || flags.Count == 0 || Reigns.Count == 0) return;
-        if (double.IsNaN(origin))
+        if (double.IsNaN(_origin))
         {
             double end = Fallen != null && Fallen.fallen_at >= 0d ? Fallen.fallen_at : World.world.getCurWorldTime();
-            origin = end - Reigns[Reigns.Count - 1].To * YearTime;
+            _origin = end - (Reigns.Count > 0 ? Reigns[Reigns.Count - 1].To : 0f) * YearTime;
         }
+        return _origin + at * YearTime;
+    }
+
+    // 各位君主在位时挂的旗：按换旗的时刻对时间轴
+    private void HangFlags(List<FlagEntry> flags)
+    {
+        if (flags == null || flags.Count == 0 || Reigns.Count == 0) return;
         foreach (AnnalsReign reign in Reigns)
         {
             // 改朝那一年即位与换旗差几个月：取任内头一年挂上的
-            double at = origin + Math.Min(reign.To, reign.From + 1f) * YearTime;
+            double at = TimeAt(Math.Min(reign.To, reign.From + 1f));
             reign.Flag = flags.LastOrDefault(flag => flag != null && flag.at <= at) ?? flags[0];
         }
     }
