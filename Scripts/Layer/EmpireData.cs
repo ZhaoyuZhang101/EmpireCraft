@@ -357,6 +357,8 @@ public class EmpireData : MetaObjectData
     public bool posthumous_decided { get; set; }
     // 旧档里同一国号重复的谥号理过了(见 PosthumousNameGenerator.Distinguish)
     public bool posthumous_distinguished { get; set; }
+    // 藩国：以前照皇帝写的史书、庙号、生平理过了(见 KingWording.Repair)
+    public bool king_worded { get; set; }
     // 帝国设置"开启长谥号"：打开后本朝有庙号的先帝都显示长谥，关着(默认)显示短谥"国号某帝"
     public bool show_long_posthumous { get; set; }
     // 追尊父祖办过的那位君主、改过前朝谥号的那位君主(族谱身份，见 PosthumousCourt)：每位君主各办一次

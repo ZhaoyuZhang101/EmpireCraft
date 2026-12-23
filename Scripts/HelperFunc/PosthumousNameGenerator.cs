@@ -172,7 +172,8 @@ namespace EmpireCraft.Scripts.HelperFunc
             GeneralSystems.PosthumousCategory category = rules.Category(verdict.Category);
             var result = new Result { reason = "posthumous_reason_" + verdict.Category, tone = verdict.Tone };
             string[] temple = category.temple.Where(MiaoKeys.ContainsKey).ToArray();
-            if (verdict.Temple && temple.Length > 0)
+            // 藩国之君不立庙号，只有谥号称王
+            if (verdict.Temple && temple.Length > 0 && !reign.styled_king)
             {
                 bool zu = verdict.Zu;
                 // 称祖的"高""太""世""烈"本朝只有一位：已经有了就改称宗
@@ -412,7 +413,7 @@ namespace EmpireCraft.Scripts.HelperFunc
         private static bool CanDecide(Kingdom kingdom, out Empire empire)
         {
             empire = kingdom?.GetEmpire();
-            if (empire == null || empire.CoreKingdom != kingdom) return false;
+            if (empire == null || empire.CoreKingdom != kingdom || GeneralSystems.VassalCourt.StyledAsKing(kingdom)) return false;
             GeneralSystems.PersonView emperor = empire.EmperorPerson;
             if (!emperor.Alive || !empire.AllowsPosthumousNames() ||
                 empire.data.posthumous_decided || empire.data.long_posthumous || empire.Mandate < 50 || !emperor.Adult ||

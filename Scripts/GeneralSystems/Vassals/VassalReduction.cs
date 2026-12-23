@@ -179,7 +179,7 @@ public static class VassalReduction
     private static string FreeTitle(Kingdom realm, Kingdom other)
     {
         Empire empire = realm.GetEmpire();
-        if (empire == null || !other.RulerPerson().Alive) return null;
+        if (empire == null || !other.RulerPerson().Alive || Succession.HeldPeerages.Crowned(other.RulerPerson().Identity, empire)) return null;
         return realm.GetRegime()?.virtual_honorary_peerages?.FirstOrDefault(key => !empire.IsHonoraryPeerageReserved(key));
     }
 

@@ -774,7 +774,7 @@ public static partial class TerminalHost
     {
         Regime regime = empire?.CoreKingdom?.GetRegime();
         List<string> titles = regime?.virtual_honorary_peerages;
-        if (titles == null) return false;
+        if (titles == null || EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.AboveHonorary(person, empire)) return false;
         if (person.Body != null)
         {
             string title = titles.FirstOrDefault(key => !empire.IsHonoraryPeerageReserved(key));

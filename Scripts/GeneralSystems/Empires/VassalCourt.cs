@@ -115,6 +115,22 @@ public static class VassalCourt
         : World.world.kingdoms.list.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild && kingdom != lord.CoreKingdom &&
                                                      SubTianxia.Core(kingdom) == kingdom && LordOf(kingdom) == lord).ToList();
 
+    // 宗主与藩国(按中央；周室管不了的战国诸侯不算)：离心多少(0~1)，不是这层关系的为 -1。好感每月都算，走缓存
+    private static float Bond(Kingdom one, Kingdom other)
+    {
+        float Under(Kingdom vassal, Kingdom lord) => Look(vassal).lord?.CoreKingdom == lord && SubTianxia.Core(vassal) == vassal && !ZhouEraSystem.IsDetachedVassal(vassal)
+            ? UnityEngine.Mathf.Clamp01(vassal.GetOrCreate().leave_taken_alliance_preference) : -1f;
+        if (one?.data == null || other?.data == null || one == other) return -1f;
+        float leaving = Under(one, other);
+        return leaving >= 0f ? leaving : Under(other, one);
+    }
+
+    // 是宗主与藩国：不算两个皇帝相争(见 GreatPowerDiplomacy.EmperorRivalry)
+    public static bool Tied(Kingdom one, Kingdom other) => Bond(one, other) >= 0f;
+
+    // 宗藩之谊：两边互有的好感，藩国越离心越薄(用户 2026-12-24 "这个关系也不对")
+    public static int TieOpinion(Kingdom one, Kingdom other) => Rules.Tie(Bond(one, other));
+
     // 要向 lord 请立世子的藩国：周室管不了战国诸侯
     public static bool Petitions(Empire lord, Kingdom kingdom) =>
         lord != null && kingdom?.data != null && SubTianxia.Core(kingdom) == kingdom && LordOf(kingdom) == lord && !ZhouEraSystem.IsDetachedVassal(kingdom);
@@ -207,6 +223,7 @@ public static class VassalCourt
             court.data.empire_type_key = "";
         }
         if (court.data.currentHistory != null) court.data.currentHistory.styled_king = true;
+        KingWording.Repair(court);
     }
 
     // 不再有宗主的诸侯：近代的随即改制，其余隔一阵自己称帝

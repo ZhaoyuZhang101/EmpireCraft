@@ -115,7 +115,7 @@ public sealed partial class BodiesPage
                 legend = "legislature_bench_legend";
                 body.LeftSeats = bySeats.Where(party => party.Governing).SelectMany(SeatsOf).ToList();
                 body.RightSeats = bySeats.Where(party => !party.Governing).SelectMany(SeatsOf).ToList();
-                body.People.Add(Of(head, Join(LM.Get(head.Exists && !head.Male ? "actor_emperor_G" : "actor_emperor_B"),
+                body.People.Add(Of(head, Join(RepublicSystem.CustomHeadTitle(_empire) ?? LM.Get(head.Exists && !head.Male ? "actor_emperor_G" : "actor_emperor_B"),
                     LM.Get(responsible ? "legislature_monarch_reigns" : "legislature_monarch_rules")), LM.Get("legislature_monarch_hereditary")));
                 body.People.Add(Premier("prime_minister_title"));
                 Opposition("legislature_opposition_leader");

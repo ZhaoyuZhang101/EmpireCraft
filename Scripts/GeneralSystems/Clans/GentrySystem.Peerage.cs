@@ -82,6 +82,12 @@ public static partial class GentrySystem
             return false;
         }
         HousePeerage peerage = clan.house.peerage;
+        // 以前封的国公冠的是地名，补成国名(见 FitPlace)
+        if (FitPlace(clan, PeerageRealm(clan)))
+        {
+            if (HeadOf(clan) is { } styled) styled.peerage = PeerageName(clan);
+            if (Mark(clan, PeerageRealm(clan), "peerage") is { } known) known.peerage = PeerageName(clan);
+        }
         if (peerage.empire_id < 0 && peerage.kingdom_id >= 0)
         {
             Kingdom crown = PeerageKingdom(clan);
@@ -117,6 +123,7 @@ public static partial class GentrySystem
         peerage.empire_id = realm.Empire?.data.id ?? -1L;
         peerage.kingdom_id = realm.Kingdom?.data.id ?? -1L;
         peerage.granted_at = World.world.getCurWorldTime();
+        FitPlace(clan, realm);
         if (HeadOf(clan) is { } head)
         {
             head.peerage = PeerageName(clan);
@@ -140,6 +147,7 @@ public static partial class GentrySystem
             return;
         }
         peerage.step = step;
+        FitPlace(clan, PeerageRealm(clan));
         peerage.generation++;
     }
 
@@ -226,6 +234,7 @@ public static partial class GentrySystem
             step = step, first_step = step, place = place, empire_id = realm.Empire?.data.id ?? -1L, kingdom_id = realm.Kingdom?.data.id ?? -1L,
             granted_at = World.world.getCurWorldTime(), perpetual = perpetual
         };
+        FitPlace(clan, realm);
         if (HeadOf(clan) is { } head && head.identity == holder.id)
         {
             head.peerage = PeerageName(clan);
@@ -246,6 +255,7 @@ public static partial class GentrySystem
         string before = PeerageName(clan);
         peerage.step = UnityEngine.Mathf.Max(1, peerage.step - GentryHouseRules.StepsPerRank);
         peerage.first_step = UnityEngine.Mathf.Min(peerage.first_step, peerage.step);
+        FitPlace(clan, realm);
         Ennoble(holder, peerage.step);
         if (HeadOf(clan) is { } head) head.peerage = PeerageName(clan);
         if (Mark(clan, realm, "peerage") is { } bond) bond.peerage = PeerageName(clan);
@@ -266,7 +276,8 @@ public static partial class GentrySystem
                                     (CityPopulationSystem.AbstractPopulationEnabled ? VirtualGenealogySystem.RecordKinsman(clan, Seat(clan)) : null);
         if (heir == null) return false;
         clan.extinct_since = -1d;
-        Invest(CompanyRealm.Of(empire), clan, heir, clan.house.peerage.step + GentryHouseRules.StepsPerRank, false, "gentry_peerage_restore", clan.house.peerage.place);
+        Invest(CompanyRealm.Of(empire), clan, heir, clan.house.peerage.step + GentryHouseRules.StepsPerRank, false, "gentry_peerage_restore",
+            string.IsNullOrEmpty(clan.house.peerage.county) ? clan.house.peerage.place : clan.house.peerage.county);
         return true;
     }
 
@@ -289,6 +300,7 @@ public static partial class GentrySystem
             return;
         }
         peerage.step += GentryHouseRules.StepsPerRank;
+        FitPlace(clan, PeerageRealm(clan));
         NoteClan(clan, "clan_history_gentry_peerage",
             string.Format(LM.Get("gentry_peerage_demoted"), JunWang(clan), person.name, PeerageName(clan)));
     }

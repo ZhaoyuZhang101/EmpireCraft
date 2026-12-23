@@ -389,7 +389,7 @@ public static class EmpireCraftOpinionAddition
                 int result = 0;
                 if (pMain == null || pTarget == null) return result;
                 if (!pMain.IsEmpire() || !pTarget.IsEmpire()) return result;
-                if (pMain.IsInSameEmpire(pTarget)) return result;
+                if (pMain.IsInSameEmpire(pTarget) || EmpireCraft.Scripts.GeneralSystems.VassalCourt.Tied(pMain, pTarget)) return result;
                 EmpireCore mainCore = EmpireCoreManager.GetRiseCandidateCore(pMain);
                 EmpireCore targetCore = EmpireCoreManager.GetRiseCandidateCore(pTarget);
                 if (mainCore == null || targetCore == null) return result;
@@ -453,6 +453,13 @@ public static class EmpireCraftOpinionAddition
             id = "opinion_title_claimed",
             translation_key_negative = "opinion_title_claimed",
             calc = (pMain, pTarget) => EmpireCraft.Scripts.GeneralSystems.WesternRealm.ClaimOpinionOf(pMain, pTarget)
+        });
+        // 宗藩之谊：宗主与称藩的藩国(见 VassalCourt)
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_suzerainty",
+            translation_key = "opinion_suzerainty",
+            calc = (pMain, pTarget) => EmpireCraft.Scripts.GeneralSystems.VassalCourt.TieOpinion(pMain, pTarget)
         });
         // 藩属自危：朝廷把别的藩属改设成行政区(见 VassalReduction)
         opl.add(new OpinionAsset

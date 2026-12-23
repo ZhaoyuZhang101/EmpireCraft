@@ -190,7 +190,7 @@ public static partial class TerminalHost
             if (identity.is_alive && current != null && IsReignOf(current, identity))
             {
                 string yearName = empire.data.has_year_name ? current.year_name : "";
-                return string.IsNullOrWhiteSpace(yearName) ? fallback : $"{current.empire_name}{yearName}{LM.Get("emperor")}";
+                return string.IsNullOrWhiteSpace(yearName) ? fallback : $"{current.empire_name}{yearName}{PosthumousNameGenerator.RulerWord(current)}";
             }
         }
         if (identity.is_alive) return fallback;

@@ -278,7 +278,7 @@ public sealed class CourtPage
             box.Text(LM.Get(seat.Appointable ? "court_page_appoint" : "office_vacant"), left, 44f, room, 20f, ShellColors.Orange, 14f);
             return;
         }
-        string peerage = ShellPeople.Peerage(seat.Holder), rank = ShellPeople.Rank(seat.Holder);
+        string peerage = ShellPeople.PeerageBeside(seat.Title, seat.Holder), rank = ShellPeople.Rank(seat.Holder);
         int lines = 2 + (peerage.Length > 0 ? 1 : 0) + (rank.Length > 0 ? 1 : 0);
         float at0 = (height - 4f - lines * 19f) / 2f;
         void Line(string text, Color32 color, float size)
@@ -298,7 +298,7 @@ public sealed class CourtPage
         if (seat.Holder.Alive)
         {
             lines.Add(seat.Holder.Name + " · " + seat.Holder.Age);
-            string peerage = ShellPeople.Peerage(seat.Holder), rank = ShellPeople.Rank(seat.Holder);
+            string peerage = ShellPeople.PeerageBeside(seat.Title, seat.Holder), rank = ShellPeople.Rank(seat.Holder);
             if (peerage.Length > 0) lines.Add(peerage);
             if (rank.Length > 0) lines.Add(rank);
             if (seat.Faction != null) lines.Add(seat.Faction.Name);
@@ -385,7 +385,7 @@ public sealed class CourtPage
         y += 30f;
         hero.Text(seat.Title, x, y, width, 22f, ShellColors.Gold);
         y += 23f;
-        string peerage = ShellPeople.Peerage(person), rank = ShellPeople.Rank(person);
+        string peerage = ShellPeople.PeerageBeside(seat.Title, person), rank = ShellPeople.Rank(person);
         if (peerage.Length > 0)
         {
             hero.Text(peerage, x, y, width, 22f, ShellColors.Purple);

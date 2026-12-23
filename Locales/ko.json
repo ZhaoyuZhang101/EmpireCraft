@@ -2912,6 +2912,7 @@
   "gentry_peerage_grant": "{0}이(가) {1} {2}을(를) {3}에 봉하여 자손이 세습하게 했다.",
   "gentry_peerage_grant_perpetual": "{0}이(가) 개국 공을 기록하여 {1} {2}을(를) {3}에 봉하고 영구 세습하게 했다.",
   "gentry_peerage_restore": "{0}이(가) {1}의 먼 갈래 {2}을(를) 찾아내 {3}을(를) 잇게 봉하여 끊어진 대를 이었다.",
+  "honorary_peerage_outranked": "{0}에게 이미 더 높은 작위가 있어 {1}의 작위를 거두어 다시 봉하기로 했다.",
   "honorary_peerage_lapsed": "{0} 가문이 후사가 끊겨 {1}의 작위가 폐지되었다.",
   "gentry_peerage_end_extinct": "{0} 온 일족이 후사가 없어 {1}이(가) 폐지되었다.",
   "gentry_peerage_end_faded": "{0}은(는) 여러 대에 공이 없어 {1}이(가) 차례로 내려 다하고 작위가 폐지되었다.",
@@ -24612,5 +24613,18 @@
   "treasury_edit_tip": "더하거나 빼거나 금액을 직접 입력. 수지에 기록되지 않음",
   "treasury_edit_hint": "예: 35만, 1.2억",
   "battle_factor_might": "전투력 보정",
-  "battle_why_might": "{0} 전투력 보정 우세"
+  "battle_why_might": "{0} 전투력 보정 우세",
+  "vassal_court_wording": "천하에 대사=경내에 대사|대행황제가=선왕이|대행황제=선왕|선제(?!후)가=선왕이|선제(?!후)를=선왕을|선제(?!후)는=선왕은|선제(?!후)와=선왕과|선제(?!후)=선왕|황태자=세자|태자(?!태)(?!소)=세자|여황제=여왕|황제가=~이|황제를=~을|황제는=~은|황제와=~과|황제로=~으로|황제=~|제위=왕위|황위=왕위|황실=왕실|황족=왕족|황권=왕권|황자=왕자|황녀=왕녀|황손=왕손|황태후=%|(?<!왕)태후=%|황후=&|황궁=왕궁|폐하=전하|등극=즉위|붕어=훙서|칭제=칭왕|폐제=폐왕",
+  "vassal_court_dowager": "왕태후",
+  "vassal_court_dowager_korea": "대비",
+  "vassal_court_consort": "왕후",
+  "vassal_court_consort_korea": "왕비",
+  "vassal_court_consort_ryukyu": "왕비",
+  "opinion_suzerainty": "종번의 정",
+  "vassal_court_ruler": "국군",
+  "vassal_court_realm": "국가",
+  "vassal_court_house": "왕실",
+  "history_name_previous_king": "$actor$이(가) 선왕 $actor2$이(가) $reason$ 했으므로 시호를 $shihao$(으)로 정했다",
+  "bio_guest_official": "{0}에서 {1}에 출사하여 도성으로 이주했다.",
+  "guest_official_history": "{0} 사람 {1}이(가) {2}에 출사하여 {3}에 임명되었다."
 }

@@ -64,7 +64,9 @@ public partial class ChangeUnitWindow : ShellWindow<ChangeUnitWindow>, IShellRea
     }
 
     // ───────── 名单 ─────────
+    // 中枢的官位连称藩的子天下之国一起列(见 GuestOfficials)
     private IEnumerable<Kingdom> Realms() => _empire != null ? _empire.kingdoms_list.Where(kingdom => kingdom?.data != null && !kingdom.isRekt())
+            .Concat(GuestOfficials.Sources(_office))
         : _realm?.data != null && !_realm.isRekt() ? new[] { _realm } : Enumerable.Empty<Kingdom>();
 
     private void Collect()
@@ -343,7 +345,7 @@ public partial class ChangeUnitWindow : ShellWindow<ChangeUnitWindow>, IShellRea
         Line(person.Name, 20f, ShellColors.Text);
         Line(PostOf(person), 15f, person.OnOffice ? ShellColors.Gold : ShellColors.Muted);
         Line(ShellPeople.Rank(person), 14f, ShellColors.Text);
-        Line(ShellPeople.Peerage(person), 14f, ShellColors.Purple);
+        Line(ShellPeople.PeerageBeside(PostOf(person), person), 14f, ShellColors.Purple);
         at += 4f;
         SpecificClan clan = person.Identity?._specificClan;
         FixedFaction faction = ShellPeople.Faction(person, _empire);

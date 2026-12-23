@@ -402,7 +402,7 @@ public partial class SpecificClanWindow
         }
         Line(person.name, 19f, person.is_alive ? ShellColors.Text : ShellColors.Muted);
         Line(Post(person), 15f, ShellColors.Gold);
-        Line(ShellPeople.Peerage(view), 14f, ShellColors.Purple);
+        Line(ShellPeople.PeerageBeside(Post(person), view), 14f, ShellColors.Purple);
         Line(view.Alive ? ShellPeople.Rank(view) : null, 14f, ShellColors.Muted);
         ClanRelation relation = person == _identity ? ClanRelation.SELF : SpecificClanManager.CalcRelation(_identity, person);
         Line(relation == ClanRelation.NONE || relation == ClanRelation.SELF ? null : string.Format(LM.Get("clanw_kin_of"), _identity.name, RelationTag(relation, person)),

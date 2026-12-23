@@ -2907,6 +2907,7 @@
   "gentry_peerage_grant": "dadf83827a97",
   "gentry_peerage_grant_perpetual": "7dc819ad96c1",
   "gentry_peerage_restore": "59caa2a12181",
+  "honorary_peerage_outranked": "58ae9c1547ef",
   "honorary_peerage_lapsed": "51c5f789c8da",
   "gentry_peerage_end_extinct": "0d0f22d6137d",
   "gentry_peerage_end_faded": "2c055fe0732e",
@@ -24615,5 +24616,18 @@
   "treasury_edit_tip": "838d6b01929a",
   "treasury_edit_hint": "194c72d966a9",
   "battle_factor_might": "a72174153d93",
-  "battle_why_might": "1f0c85b2c8c0"
+  "battle_why_might": "1f0c85b2c8c0",
+  "vassal_court_wording": "4cd69e32939a",
+  "vassal_court_dowager": "b07bf59702ad",
+  "vassal_court_dowager_korea": "b07bf59702ad",
+  "vassal_court_consort": "4d7bff931291",
+  "vassal_court_consort_korea": "4d7bff931291",
+  "vassal_court_consort_ryukyu": "4d7bff931291",
+  "opinion_suzerainty": "c3895b5d2bfe",
+  "vassal_court_ruler": "e98c4b337f54",
+  "vassal_court_realm": "6127f714a4bf",
+  "vassal_court_house": "a1ab32bb4b3d",
+  "history_name_previous_king": "b3e5d4fe5a79",
+  "bio_guest_official": "73493c8a57f4",
+  "guest_official_history": "28e115f2bd2a"
 }

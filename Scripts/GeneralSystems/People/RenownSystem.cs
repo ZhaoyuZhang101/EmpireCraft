@@ -78,7 +78,7 @@ public static class RenownSystem
             Add("renown_income_ruler", RulerBase + RulerPerCity * Math.Min(RulerMaxCities, kingdom.cities?.Count ?? 0));
             Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
             if (empire?.data != null && !empire.isRekt() && empire.CoreKingdom == kingdom)
-                Add("renown_income_emperor", EmperorPerCity * Math.Min(EmperorMaxCities, empire.countCities()) +
+                Add(VassalCourt.StyledAsKing(kingdom) ? "sub_tianxia_king_title" : "renown_income_emperor", EmperorPerCity * Math.Min(EmperorMaxCities, empire.countCities()) +
                                              empire.data.Mandate / EmperorMandateDivisor);
         }
         if (hasKingdom)
@@ -134,7 +134,7 @@ public static class RenownSystem
             Add("renown_income_ruler", RulerBase + RulerPerCity * Math.Min(RulerMaxCities, throne.cities?.Count ?? 0));
             Empire empire = throne.IsEmpire() ? throne.GetEmpire() : null;
             if (empire?.data != null && !empire.isRekt() && empire.CoreKingdom == throne)
-                Add("renown_income_emperor", EmperorPerCity * Math.Min(EmperorMaxCities, empire.countCities()) +
+                Add(VassalCourt.StyledAsKing(throne) ? "sub_tianxia_king_title" : "renown_income_emperor", EmperorPerCity * Math.Min(EmperorMaxCities, empire.countCities()) +
                                              empire.data.Mandate / EmperorMandateDivisor);
         }
         switch (VirtualRoyalStanding(person, hasKingdom ? kingdom : null, heirRealm, pass))

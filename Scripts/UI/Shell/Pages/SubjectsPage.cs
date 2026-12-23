@@ -80,6 +80,9 @@ public sealed class SubjectsPage : RealmListPage
         // 本国自己是傀儡、属地的，最上面写宗主
         if ((PuppetStateSystem.Master(Core) ?? ColonySystem.MetropoleOf(Core)) is { } overlord)
             Add(overlord, Bond.Overlord, 0L, PuppetStateSystem.IsPuppet(Core) ? string.Format(LM.Get("dependency_overlord_puppet"), PuppetStateSystem.Years(Core)) : ColonyKind(Core));
+        // 称藩的，写所奉的朝廷
+        else if (VassalCourt.LordOf(Core)?.CoreKingdom is { } lord && lord != Core)
+            Add(lord, Bond.Overlord, 0L, string.Format(LM.Get("dependency_tribute_value"), MoneyDisplay.Format(TributeEstimate(Core))));
         foreach (Kingdom puppet in PuppetStateSystem.PuppetsOf(Core).Where(PageBits.Alive).OrderByDescending(kingdom => kingdom.countCities()))
             Add(puppet, Bond.Puppet, 0L, string.Format(LM.Get("dependency_overlord_puppet"), PuppetStateSystem.Years(puppet)));
         foreach (Kingdom colony in ColonySystem.ColoniesOf(Core).Where(PageBits.Alive).OrderByDescending(kingdom => kingdom.countCities()))

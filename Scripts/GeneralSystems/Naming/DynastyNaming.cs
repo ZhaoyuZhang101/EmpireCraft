@@ -64,6 +64,8 @@ public static class DynastyNaming
             if (!LM.Has(customKey) || LM.Get(customKey) != custom) LM.AddToCurrentLocale(customKey, custom);
             return customKey;
         }
+        // 藩国是王室(见 VassalCourt)
+        if (key == "empire_clan" && VassalCourt.IsCourt(empire)) return "vassal_court_house";
         return TransmigrantSystem.Governs(empire) && LM.Has(key + "_transmigrant") ? key + "_transmigrant"
             : HuaxiaOriginEmpire(empire) && LM.Has(key + "_huaxia_origin") ? key + "_huaxia_origin" : key;
     }

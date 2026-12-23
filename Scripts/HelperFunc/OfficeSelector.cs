@@ -83,6 +83,12 @@ public static class OfficeSelector
             office.SetActor(governor);
             return;
         }
+        // 称藩的子天下之国偶尔有人入朝补中枢的缺(见 GuestOfficials)
+        if (GuestOfficials.Opens(office) && GuestPerson(office, pKingdom) is { Exists: true } guest)
+        {
+            office.SetPerson(guest);
+            return;
+        }
         // 纯净地图下非君主、非城主的官位(中枢、后宫、军职)按人挑：地图上现成的人与族谱、人物表里没有实体的人一起挑，不落成；
         // 都没有就从城的背景人口记一位新人入谱，不再从人口生成实体(2026-12-01 朝堂人物纯数据化第 7 期)
         // 君主之位在君主改纯数据的国里也不要实体(RequiresBody 为假，见 KingdomRulers.DataMode)：一样按人挑、选不出记新人入谱，
@@ -434,6 +440,20 @@ public static class OfficeSelector
         if (other.Any(prefers)) return BestPerson(other, kingdom);
         pick = BestPerson(royal, kingdom);
         return pick.Exists ? pick : BestPerson(other, kingdom);
+    }
+
+    // 外藩来的(见 GuestOfficials)：有科名或做过官、眼下闲居的，储君不来；没有实体的先挑
+    private static PersonView GuestPerson(OfficeObject office, Kingdom kingdom)
+    {
+        List<Kingdom> homes = GuestOfficials.Sources(office);
+        if (homes.Count == 0) return default;
+        var heirs = new HashSet<long>(homes.Select(home => home.GetHeirPerson().Identity?.id ?? -1L));
+        bool Free(PersonView person) => !heirs.Contains(person.Identity?.id ?? 0L) && Fits(person, office, kingdom) &&
+                                        !EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsReserved(person) && !SpokenFor(person);
+        PersonView pick = OfficeCandidateRoster.Best(homes, Free, Preference(kingdom), () => false, _ => false);
+        if (pick.Exists) return pick;
+        return BestPerson(OfficeCandidateRoster.Empire(homes).Where(unit => unit.HasOfficeIdentity()).Select(PersonView.Of)
+            .Where(Free).ToList(), kingdom);
     }
 
     // 职业：地图上的照 TryGetProfessionOfficer；再看本国候补的数据官员与有科名的人

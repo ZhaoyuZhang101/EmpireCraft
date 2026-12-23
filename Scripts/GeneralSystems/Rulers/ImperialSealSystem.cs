@@ -165,12 +165,12 @@ public static class ImperialSealSystem
 
     private static bool Alive(Empire empire) => empire?.data != null && !empire.isRekt() && !empire.IsArchived();
 
-    // 进入帝制(不是原始部落联盟、周制天子)
+    // 进入帝制(不是原始部落联盟、周制天子，也不是称王的藩国：不自己刻玺、不访求)
     private static bool Imperial(Empire empire)
     {
         RegimeType? type = empire?.CoreKingdom?.GetRegime()?.type;
         return type != null && !RegimeManager.IsPrimitive(type) && type != RegimeType.ZhouFeudalism &&
-               RegimeManager.IsMonarchy(type) && !RepublicSystem.IsRepublic(empire);
+               RegimeManager.IsMonarchy(type) && !RepublicSystem.IsRepublic(empire) && !VassalCourt.IsCourt(empire);
     }
 
     #endregion

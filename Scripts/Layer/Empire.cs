@@ -1210,7 +1210,8 @@ public class Empire : MetaObject<EmpireData>
             descriptions = new List<HistoryDescription>(),
             is_republic = NoDynasty,
             office_title = IsRepublicState ? RepublicSystem.GetHeadOfStateTitle(this)
-                : NoDynasty ? LM.Get(DynastyNaming.RankKey(RegimeType.Transmigrant, 0, CoreKingdom)) : ""
+                : NoDynasty ? LM.Get(DynastyNaming.RankKey(RegimeType.Transmigrant, 0, CoreKingdom)) : "",
+            styled_king = VassalCourt.IsCourt(this)
         };
         RepairFoundingEmperorMarker();
         // 收进帝王纪前记下族谱身份(退位、被废后并回人口也认得是他，见 ReignPerson)
@@ -1337,7 +1338,9 @@ public class Empire : MetaObject<EmpireData>
             string template = LM.Get(names.HasTemple
                 ? "history_name_previous_emperor_reason"
                 : "history_name_previous_emperor_no_temple");
-            this.RecordHistory(directContent: template
+            this.RecordHistory(directContent: cHistory.styled_king
+                    ? KingWording.PosthumousLine(conferrer.data.name, cHistory, LM.Get(names.reason), this)
+                    : template
                     .Replace("$actor$", conferrer.data.name)
                     .Replace("$actor2$", cHistory.emperor)
                     .Replace("$reason$", LM.Get(names.reason))
@@ -2598,7 +2601,8 @@ public class Empire : MetaObject<EmpireData>
             data.last_honorary_peerage_timestamp = World.world.getCurWorldTime();
 
             List<Actor> candidates = getUnits()
-                .Where(a => a != null && !a.isRekt() && !a.IsRulerPerson() && !a.HasHonoraryPeerage() && !IsInnerPalace(a))
+                .Where(a => a != null && !a.isRekt() && !a.IsRulerPerson() && !a.HasHonoraryPeerage() && !IsInnerPalace(a) &&
+                            !EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.AboveHonorary(PersonView.Of(a), this))
                 .ToList();
             foreach (string peerageKey in regime.virtual_honorary_peerages ?? new List<string>())
             {
@@ -2772,7 +2776,7 @@ public class Empire : MetaObject<EmpireData>
     private const int HonoraryKinSteps = 2;
 
     // 持爵之家绝嗣：爵除，名额空出来另封(用户 2026-12-12 定；以前一直给绝了嗣的人家留着，能封的爵位越来越少)
-    private void ReleaseHonoraryPeerage(string peerageKey, Actor holder)
+    private void ReleaseHonoraryPeerage(string peerageKey, Actor holder, string reason = "honorary_peerage_lapsed")
     {
         data.honorary_peerage_holder_names.TryGetValue(peerageKey, out string name);
         if (holder != null)
@@ -2784,7 +2788,7 @@ public class Empire : MetaObject<EmpireData>
         data.honorary_peerage_holder_identities.Remove(peerageKey);
         data.honorary_peerage_holder_names.Remove(peerageKey);
         if (!string.IsNullOrEmpty(name))
-            this.RecordHistory(directContent: string.Format(LM.Get("honorary_peerage_lapsed"), name, LM.Get(peerageKey)));
+            this.RecordHistory(directContent: string.Format(LM.Get(reason), name, LM.Get(peerageKey)));
     }
 
     private void ProcessHonoraryPeerageInheritance(Regime regime)
@@ -2817,6 +2821,15 @@ public class Empire : MetaObject<EmpireData>
         {
             if (!data.honorary_peerage_holders.TryGetValue(peerageKey, out long holderId)) continue;
             Actor holder = World.world.units.get(holderId);
+            // 已经封了王、有了封国的，不兼着公侯：收回另封。安乐公是废帝的名分，不收
+            data.honorary_peerage_holder_identities.TryGetValue(peerageKey, out long styledId);
+            PersonView styled = holder != null && !holder.isRekt() ? PersonView.Of(holder) : PersonView.Of(ResolvePeerageIdentity(holderId, styledId));
+            if (peerageKey != "tang_honorary_anle_gong" && styled.Alive &&
+                EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.AboveHonorary(styled, this))
+            {
+                ReleaseHonoraryPeerage(peerageKey, styled.Body, "honorary_peerage_outranked");
+                continue;
+            }
             if (holder != null && !holder.isRekt()) continue;
             data.honorary_peerage_holder_identities.TryGetValue(peerageKey, out long identityId);
             PersonalClanIdentity predecessor = ResolvePeerageIdentity(holderId, identityId);
@@ -2829,7 +2842,8 @@ public class Empire : MetaObject<EmpireData>
                 continue;
             }
             Actor heir = FindPeerageDescendant(predecessor, a => a != null && !a.isRekt() && !a.IsRulerPerson() &&
-                a.kingdom?.GetEmpire() == this && !a.HasHonoraryPeerage() && !IsInnerPalace(a), out _, HonoraryKinSteps);
+                a.kingdom?.GetEmpire() == this && !a.HasHonoraryPeerage() && !IsInnerPalace(a) &&
+                !EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.AboveHonorary(PersonView.Of(a), this), out _, HonoraryKinSteps);
             if (heir == null)
             {
                 if (LivingKinLine.Extinct(predecessor, HonoraryKinSteps)) ReleaseHonoraryPeerage(peerageKey, holder);

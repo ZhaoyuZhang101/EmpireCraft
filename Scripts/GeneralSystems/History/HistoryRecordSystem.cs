@@ -86,6 +86,8 @@ public static class HistoryRecordSystem
         if (empire == null || empire.isRekt()) return;
         if (empire.data == null) return;
         recordInfo ??= new Dictionary<string, string>();
+        // 藩国之君称王不称帝(见 KingWording)
+        directContent = KingWording.Of(empire, directContent);
         if (!string.IsNullOrEmpty(directContent))
         {
             // 皇位空缺(先帝已崩、新君未立)：写进先帝那一朝的末尾
@@ -125,7 +127,8 @@ public static class HistoryRecordSystem
                     descriptions = new List<HistoryDescription>(),
                     is_first = false,
                     is_republic = RepublicSystem.IsRepublic(empire),
-                    office_title = RepublicSystem.IsRepublic(empire) ? RepublicSystem.GetHeadOfStateTitle(empire) : ""
+                    office_title = RepublicSystem.IsRepublic(empire) ? RepublicSystem.GetHeadOfStateTitle(empire) : "",
+                    styled_king = VassalCourt.IsCourt(empire)
                 };
             }
             var description = new HistoryDescription
@@ -227,6 +230,7 @@ public static class HistoryRecordSystem
                 var key = m.Groups[1].Value;
                 return recordInfo.TryGetValue(key, out var v) ? v : m.Value;
             });
+            replacedText = KingWording.Of(empire, replacedText);
             EmpireCraftHistory vacancyPage = VacancyPage(empire);
             if (vacancyPage != null)
             {
@@ -256,7 +260,8 @@ public static class HistoryRecordSystem
                     descriptions = new List<HistoryDescription>(),
                     is_first = false,
                     is_republic = RepublicSystem.IsRepublic(empire),
-                    office_title = RepublicSystem.IsRepublic(empire) ? RepublicSystem.GetHeadOfStateTitle(empire) : ""
+                    office_title = RepublicSystem.IsRepublic(empire) ? RepublicSystem.GetHeadOfStateTitle(empire) : "",
+                    styled_king = VassalCourt.IsCourt(empire)
                 };
             }
             var description = new HistoryDescription
@@ -328,7 +333,8 @@ public static class HistoryRecordSystem
             descriptions = new List<HistoryDescription>(),
             is_first = isNew,
             is_republic = RepublicSystem.IsRepublic(empire),
-            office_title = RepublicSystem.IsRepublic(empire) ? RepublicSystem.GetHeadOfStateTitle(empire) : ""
+            office_title = RepublicSystem.IsRepublic(empire) ? RepublicSystem.GetHeadOfStateTitle(empire) : "",
+            styled_king = VassalCourt.IsCourt(empire)
         };
         // 废立、兵变、争位、篡位上台的，记下怎么继的位(见 PrinceStruggleSystem.Note)，并在本朝开头写明
         var coreData = empire.CoreKingdom?.GetOrCreate();

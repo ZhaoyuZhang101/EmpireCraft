@@ -81,7 +81,10 @@
     "audience_years_commanded": 3,
     "audience_chance": 0.06,
     "audience_ease": 0.3,
-    "refuse_leaving": 0.1
+    "refuse_leaving": 0.1,
+    "guest_chance": 0.12,
+    "guest_most": 3,
+    "tie_opinion": 40
   },
   "register": {
     "revise_years": 30,

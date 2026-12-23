@@ -186,6 +186,7 @@ public static partial class GentrySystem
         peerage.sage = false;
         peerage.perpetual = false;
         peerage.place = Seat(clan)?.GetCityName() ?? "";
+        FitPlace(clan, realm);
         if (HeadOf(clan) is { } head) head.peerage = PeerageName(clan);
         Announce(clan, string.Format(LM.Get("gentry_peerage_sage_demoted"), realm.ShortName, JunWang(clan), before, PeerageName(clan)));
     }

@@ -57,7 +57,8 @@ public static class GreatPowerDiplomacy
     // 两个皇帝之间的好感(见 EmpireCraftOpinionAddition)
     public static int EmperorRivalry(Kingdom a, Kingdom b)
     {
-        if (Bound(a, b)) return 0;
+        // 宗主与藩国不是两个皇帝(见 VassalCourt)
+        if (Bound(a, b) || VassalCourt.Tied(a, b)) return 0;
         // 两个近代国家：没有"天下只容一个皇帝"这回事(以前同文明的英法、两德也互相 -200，压过理念与阵营)，只按远近略有相忌
         bool modern = BothModern(a, b);
         if (SameCivilization(a, b) && !modern) return SameCivilizationRivalry;

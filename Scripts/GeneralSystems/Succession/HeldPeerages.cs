@@ -18,4 +18,17 @@ public static class HeldPeerages
         PeeragesLevel best = house > seat ? house : seat, granted = DirectPeerage.LevelOf(person);
         return granted > best ? granted : best;
     }
+
+    // 在这一朝已经封了王：宗室的王号(前朝宗室的旧号不算)、直接封的王、食邑到王的。封了王的不再另授公侯(用户 2026-12-24 "为什么同时是王和公")
+    public static bool Crowned(PersonalClanIdentity person, Empire empire) =>
+        person != null && (DirectPeerage.LevelOf(person) >= PeeragesLevel.peerages_2 ||
+                           !string.IsNullOrWhiteSpace(person.prince_title) && person._specificClan != null && empire?.EmpireSpecificClan != null &&
+                           SpecificClanManager.SameLineage(person._specificClan, empire.EmpireSpecificClan) ||
+                           CityPeerageSystem.Of(CityPeerageSystem.SeatOf(person))?.level >= PeeragesLevel.peerages_2);
+
+    // 封了王，受了虚封法理(湘王，见 Empire.AssignLegalPeerage)，或眼下是本朝封国的国君：恩赏的公侯轮不到他，原来有的收回(见 Empire.ProcessHonoraryPeerageInheritance)
+    public static bool AboveHonorary(PersonView person, Empire empire) =>
+        Crowned(person.Identity, empire) ||
+        PersonExtras.Get(person.Id) is { virtual_enfeoff: true } extra && empire?.data != null && extra.virtual_enfeoff_empire_id == empire.data.id ||
+        person.IsKing && RoyalStyle.IsFief(empire, KingdomRulers.RealmOf(person));
 }

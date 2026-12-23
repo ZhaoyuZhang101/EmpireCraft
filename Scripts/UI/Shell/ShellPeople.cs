@@ -38,6 +38,9 @@ public static class ShellPeople
         return !string.IsNullOrWhiteSpace(identity.prince_title) ? identity.prince_title : RoyalStyle.PrincessTitle(identity);
     }
 
+    // 上一行已经写着这个爵(藩王的职位就是王号)，不再重复
+    public static string PeerageBeside(string post, PersonView person) => Peerage(person) is { Length: > 0 } peerage && peerage != post ? peerage : "";
+
     public static FixedFaction Faction(PersonView person, Empire empire) => person.Alive ? FactionPeople.FactionOf(person, empire) : null;
 
     // 看这个人：地图上的开人物窗口，没有实体的开族谱概览

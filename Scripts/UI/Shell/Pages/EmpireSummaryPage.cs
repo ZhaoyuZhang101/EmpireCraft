@@ -268,7 +268,8 @@ public sealed partial class EmpireSummaryPage
         {
             // 太后、后宫干政(女子掌权)、权臣；按人物视图认，转成了虚拟族人的照族谱显示
             PersonView minister = _empire.GetPowerfulMinisterPerson();
-            string role = LM.Get(_empire.data.powerful_minister_is_empress_dowager ? "empress_dowager_title"
+            string role = _empire.data.powerful_minister_is_empress_dowager && VassalCourt.IsCourt(_empire) ? KingWording.Dowager(_realm)
+                : LM.Get(_empire.data.powerful_minister_is_empress_dowager ? "empress_dowager_title"
                 : minister.Alive && minister.Sex == ActorSex.Female ? "harem_power_title"
                 : MilitaryRegency.Active(_empire)
                     ? DynastyNaming.CultureVariant(MilitaryRegency.TitleKey(_empire), culture) ?? MilitaryRegency.TitleKey(_empire)
@@ -281,7 +282,8 @@ public sealed partial class EmpireSummaryPage
         if (reigning.Body == null && reigning.Identity is { } self && self.hasLover() &&
             EmpireCraft.Scripts.System.SpecificClanManager.getPerson(self.lover.identity) is { is_alive: true } spouse)
             consort = PersonView.Of(spouse);
-        Add(consort, LM.Get(consort.Exists && consort.Male ? "empire_lover_B" : "empire_lover_G"), "houses");
+        Add(consort, !consort.Male && VassalCourt.IsCourt(_empire) ? KingWording.Consort(_realm)
+            : LM.Get(consort.Exists && consort.Male ? "empire_lover_B" : "empire_lover_G"), "houses");
         return people;
     }
 

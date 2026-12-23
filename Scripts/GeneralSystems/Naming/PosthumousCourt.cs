@@ -116,7 +116,7 @@ public static class PosthumousCourt
         // 按人取字，同一个人每次算都一样
         string key = keys[(int)((ulong)ancestor.id % (ulong)keys.Count)];
         used.Add(key);
-        string title = empire.GetEmpireName() + LM.Get(key) + LM.Get("emperor_suffix_long");
+        string title = empire.GetEmpireName() + LM.Get(key) + LM.Get(VassalCourt.IsCourt(empire) ? "default_peerages_2" : "emperor_suffix_long");
         ancestor.posthumous_name = title;
         ancestor.RecordPersonalHistory(string.Format(LM.Get("posthumous_honor_personal"), title));
         return title;

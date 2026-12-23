@@ -456,6 +456,7 @@ public class OfficeObject
         if (is_local && meta_object is Kingdom electedSeat &&
             EmpireCraft.Scripts.GeneralSystems.HolyRomanSystem.TryElectHouse(electedSeat, actor)) return;
         if (!Accepts(actor)) return;
+        GuestOfficials.Welcome(this, PersonView.Of(actor));
         Install(actor);
     }
 
@@ -620,6 +621,7 @@ public class OfficeObject
         long id = person.Id;
         if (id <= 0) return;
         if (actor_id == id && GetHolder().Virtual) return;
+        GuestOfficials.Welcome(this, person);
         // 君主改纯数据的国：先记下原来在位的人(见 KingdomRulers.Seated)
         Kingdom throne = ThroneRealm;
         bool dataThrone = throne != null && KingdomRulers.DataMode(throne);

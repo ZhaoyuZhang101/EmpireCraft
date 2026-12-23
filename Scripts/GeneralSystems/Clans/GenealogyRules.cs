@@ -140,6 +140,14 @@ public sealed class GenealogyRules
         public float audience_chance = 0.06f, audience_ease = 0.3f;
         // 请立世子被驳回：离心加多少
         public float refuse_leaving = 0.1f;
+        // 子天下的人入朝：中枢每次出缺多大机会到外藩挑，朝中至多几人(见 GuestOfficials)
+        public float guest_chance = 0.12f;
+        public int guest_most = 3;
+        // 宗藩之谊：毫无离心时的好感
+        public int tie_opinion = 40;
+
+        // leaving：离心(0~1)，不是宗藩为负
+        public int Tie(float leaving) => leaving < 0f ? 0 : (int)Math.Round(tie_opinion * (1f - leaving));
 
         public bool Roomy(int cities, int population) => cities >= found_cities && population >= found_population;
 

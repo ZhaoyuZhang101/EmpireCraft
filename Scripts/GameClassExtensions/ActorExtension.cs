@@ -1077,6 +1077,7 @@ public static class ActorExtension
         Kingdom kingdom = a.kingdom;
         Empire empire = kingdom?.GetEmpire();
         string historyDate = VassalCourt.YearOf(kingdom);
+        content = KingWording.Of(kingdom, content);
         identity.RecordPersonalHistory(content, historyDate, kingdom?.GetKingdomName(), empire?.id ?? -1L, eventKey,
             relatedActorId, relatedPersonalIdentityId, major);
     }
@@ -1111,6 +1112,8 @@ public static class ActorExtension
         if (identity == null || World.world == null || ModClass.IS_CLEAR || string.IsNullOrWhiteSpace(content)) return;
         double now = World.world.getCurWorldTime();
         if (string.IsNullOrWhiteSpace(historyDate)) historyDate = Date.getDate(now);
+        // 藩国之君称王不称帝(见 KingWording)
+        if (empireId > 0) content = KingWording.Of(ModClass.EMPIRE_MANAGER?.get(empireId), content);
         identity.personal_history ??= new List<PersonalHistoryRecord>();
         var record = new PersonalHistoryRecord
         {
@@ -1270,6 +1273,7 @@ public static class ActorExtension
             empire.IsHonoraryPeerageReserved(peerageKey)) return false;
         if (peerageKey == "tang_honorary_anle_gong" && empire.GetAnlePeeragePriority(a) <= 0) return false;
         a.CheckSpecificClan(false);
+        if (a.HasVirtualEnfeoff(empire) || EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.Crowned(a.GetPersonalIdentity(), empire)) return false;
         var data = GetOrCreate(a);
         data.honorary_peerage_key = peerageKey;
         data.honorary_peerage_empire_id = empire.data.id;
@@ -1955,7 +1959,8 @@ public static class ActorExtension
         // 直接封给本人的爵号(见 DirectPeerage)
         if (a.GetPersonalIdentity()?.granted_title is { Length: > 0 } granted) return granted;
 
-        bool honorary = a.HasHonoraryPeerage();
+        // 虚封法理在恩赏的公侯之上，两样都有的写法理那一个
+        bool honorary = a.HasHonoraryPeerage() && !a.HasVirtualEnfeoff();
         // 封了王却没有实封法理的皇子(见 PrinceLineage.GrantPrinces)：爵位就是族谱记的王号
         if (!honorary && !a.HasVirtualEnfeoff() && data.peeragesLevel == PeeragesLevel.peerages_2 &&
             a.GetPersonalIdentity()?.prince_title is string princeTitle && !string.IsNullOrWhiteSpace(princeTitle))

@@ -381,7 +381,7 @@ public class FamilyInfoWindow : ShellWindow<FamilyInfoWindow>
             at += size + 8f;
         }
         Line(SpecificClanWindow.Post(person), 15f, ShellColors.Gold);
-        Line(ShellPeople.Peerage(view), 14f, ShellColors.Purple);
+        Line(ShellPeople.PeerageBeside(SpecificClanWindow.Post(person), view), 14f, ShellColors.Purple);
         Line(view.Alive ? ShellPeople.Rank(view) : null, 14f, ShellColors.Muted);
         at += 4f;
         card.Fill(0f, at, card.W, 2f, ShellColors.Rule);

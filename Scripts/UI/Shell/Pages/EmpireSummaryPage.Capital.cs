@@ -24,6 +24,13 @@ public sealed partial class EmpireSummaryPage
     private void DrawCapitalBar(Pane pane, float x, float y, float width, float height)
     {
         City capital = Throne.capital;
+        // 藩国：右半写宗主国，点了看宗主(用户 2026-12-24 "界面里面也没有任何宗主国的影子")
+        if (VassalCourt.LordOf(Throne)?.CoreKingdom is { } lord && lord != Throne && PageBits.Alive(lord))
+        {
+            float half = (width - 6f) / 2f;
+            DrawLord(pane, x + half + 6f, y, half, height, lord);
+            width = half;
+        }
         Pane cell = pane.Cell(x, y, width, height);
         cell.Icon("palace", 8f, (height - 26f) / 2f, 26f);
         cell.Text(capital?.data == null ? LM.Get("label_none") : capital.GetCityName(), 42f, 0f, width - 80f, height, ShellColors.Gold);
@@ -31,6 +38,17 @@ public sealed partial class EmpireSummaryPage
         if (capital?.data == null) return;
         cell.Icon("brush", width - 30f, (height - 20f) / 2f, 20f);
         cell.Hit(0f, 0f, width, height, () => Moving(true), LM.Get("capital_move_title"), LM.Get("capital_move_open_tip"));
+    }
+
+    private static void DrawLord(Pane pane, float x, float y, float width, float height, Kingdom lord)
+    {
+        Pane cell = pane.Cell(x, y, width, height);
+        string label = LM.Get("empire_overlord");
+        float wide = Pane.TextWidth(label) + 4f;
+        cell.Flag(lord, 8f, (height - 23f) / 2f, 32f);
+        cell.Text(lord.GetKingdomFullName(), 48f, 0f, width - wide - 60f, height, ShellColors.Gold);
+        cell.Text(label, width - wide - 8f, 0f, wide, height, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
+        cell.Hit(0f, 0f, width, height, () => KingdomOverviewWindow.Open(lord), label, lord.GetKingdomFullName());
     }
 
     private void Moving(bool on)

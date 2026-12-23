@@ -266,6 +266,7 @@ namespace EmpireCraft.Scripts.HelperFunc
         private static void Log(string content, Kingdom kingdom, EmpireCraft.Scripts.GamePatches.ScreenFeedPatch.Level level)
         {
             if (string.IsNullOrWhiteSpace(content)) return;
+            content = GeneralSystems.KingWording.Of(kingdom, content);
             double now = World.world.getCurWorldTime();
             if (LastLogged.TryGetValue(content, out double last) && now >= last && Date.getYearsSince(last) < RepeatYears) return;
             if (LastLogged.Count > 2000) LastLogged.Clear();
@@ -292,6 +293,16 @@ namespace EmpireCraft.Scripts.HelperFunc
 
         public static void RecordIntoEmpire(this WorldLogMessage worldLog, Empire pEmpire = null)
         {
+            // 藩国的句子要改称王的，改好了当普通大事发(见 KingWording)
+            if (pEmpire?.data != null && GeneralSystems.VassalCourt.IsCourt(pEmpire))
+            {
+                string text = worldLog.GetEmpireHistoryFormatedText(), king = GeneralSystems.KingWording.Of(pEmpire, text);
+                if (king != text)
+                {
+                    Log(king, pEmpire.CoreKingdom, EmpireCraft.Scripts.GamePatches.ScreenFeedPatch.Level.History);
+                    return;
+                }
+            }
             worldLog.add();
         }
         public static void RecordNationalHistoryIntoEmpire(this WorldLogMessage worldLog, Empire empire,
@@ -1164,7 +1175,8 @@ namespace EmpireCraft.Scripts.HelperFunc
             string cityName = city?.data != null && !city.isRekt()
                 ? city.GetCityName()
                 : emperor.kingdom.capital?.GetCityName() ?? "";
-            new WorldLogMessage(EmpireCraft.Scripts.GeneralSystems.WesternTitles.FoundsAsKingdom(empire, empire.CoreKingdom ?? emperor.kingdom)
+            new WorldLogMessage(EmpireCraft.Scripts.GeneralSystems.WesternTitles.FoundsAsKingdom(empire, empire.CoreKingdom ?? emperor.kingdom) ||
+                    GeneralSystems.VassalCourt.IsCourt(empire)
                     ? EmpireCraftWorldLogLibrary.history_new_king_west : EmpireCraftWorldLogLibrary.history_new_emperor_west,
                 emperor.data.name,
                 cityName)

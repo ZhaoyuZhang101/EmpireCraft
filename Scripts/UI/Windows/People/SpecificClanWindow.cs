@@ -520,7 +520,7 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
                 string yearName = empire.data.has_year_name ? current.year_name : "";
                 return WithCoTitles(string.IsNullOrWhiteSpace(yearName)
                     ? fallback
-                    : $"{current.empire_name}{yearName}{LM.Get("emperor")}", identity.actor_id);
+                    : $"{current.empire_name}{yearName}{PosthumousNameGenerator.RulerWord(current)}", identity.actor_id);
             }
         }
         if (identity.is_alive) return fallback;

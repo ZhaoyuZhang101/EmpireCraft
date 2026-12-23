@@ -410,8 +410,8 @@ public static partial class EmperorMarkerRenderer
         string colorHex = empire.getColor()?.color_text ?? "#E8BC55";
         string culture = CultureDoctrines.CultureOf(empire);
         bool modern = Modern(empire);
-        tooltip.setTitle(emperor.Name, modern ? ModernTitle(empire) : "emperor_tip_subtitle", colorHex);
-        tooltip.addLineText(Say("emperor_tip_empire", null, modern), empire.GetEmpireFullName(), colorHex, pPercent: false, pLocalize: false);
+        tooltip.setTitle(emperor.Name, modern ? ModernTitle(empire) : RepublicSystem.CustomHeadTitle(empire) ?? "emperor_tip_subtitle", colorHex);
+        tooltip.addLineText(VassalCourt.IsCourt(empire) ? LM.Get("vassal_court_realm") : Say("emperor_tip_empire", null, modern), empire.GetEmpireFullName(), colorHex, pPercent: false, pLocalize: false);
         tooltip.addLineText(Say("emperor_tip_age", culture, modern), string.Format(T("emperor_tip_age_value", culture), emperor.Age,
             empire.GetEmperorYear()), Plain, pPercent: false, pLocalize: false);
         AddGrade(tooltip, emperor, culture);

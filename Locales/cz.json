@@ -2912,6 +2912,7 @@
   "gentry_peerage_grant": "{0}封{1}{2}为{3}，子孙世袭。",
   "gentry_peerage_grant_perpetual": "{0}录开国之功，封{1}{2}为{3}，世袭罔替。",
   "gentry_peerage_restore": "{0}访得{1}远支{2}，绍封{3}，以续绝世。",
+  "honorary_peerage_outranked": "{0}已有更高的爵位，原授{1}收回另封。",
   "honorary_peerage_lapsed": "{0}一门绝嗣，{1}之爵除。",
   "gentry_peerage_end_extinct": "{0}全族无嗣，{1}国除。",
   "gentry_peerage_end_faded": "{0}数代无功，{1}递降已尽，爵除。",
@@ -24612,5 +24613,18 @@
   "treasury_edit_tip": "直接加减或照数填，不记收支",
   "treasury_edit_hint": "可写 35万、1.2亿",
   "battle_factor_might": "战力增益",
-  "battle_why_might": "{0}战力有增益"
+  "battle_why_might": "{0}战力有增益",
+  "vassal_court_wording": "大赦天下=大赦境内|大行皇帝=先王|皇太子=世子|皇太后=%|(?<!王)太后=%|太子(?!太)(?!少)(?!党)=世子|先帝=先王|幼帝=幼主|新帝=新君|废帝=废王|女皇(?!帝)=女王|皇帝=~|帝位=王位|皇位=王位|皇室=王室|皇族=王族|皇权=王权|皇子=王子|皇长子=王长子|皇女=王女|皇孙=王孙|皇嗣=王嗣|皇储=王储|皇后=&|皇家=王家|皇宫=王宫|皇上=主上|圣上=主上|陛下=殿下|帝陵=王陵|登基=即位|驾崩=薨逝|称帝=称王|立为帝=立为王|旧帝=旧王|皇亲=王亲",
+  "vassal_court_dowager": "王太后",
+  "vassal_court_dowager_korea": "大妃",
+  "vassal_court_consort": "王后",
+  "vassal_court_consort_korea": "王妃",
+  "vassal_court_consort_ryukyu": "王妃",
+  "opinion_suzerainty": "宗藩之谊",
+  "vassal_court_ruler": "国君",
+  "vassal_court_realm": "国家",
+  "vassal_court_house": "王室",
+  "history_name_previous_king": "$actor$ 以先王$actor2$$reason$，定谥为$shihao$",
+  "bio_guest_official": "自{0}入仕{1}，迁居京城。",
+  "guest_official_history": "{0}人{1}入仕{2}，任{3}。"
 }

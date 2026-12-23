@@ -511,7 +511,7 @@ public static class EmpireCraftTooltipLibrary
         pTooltip.setDescription(tKingdom.getMotto(), null);
         string tColorHex = tKingdom.getColor().color_text;
         bool court = JapanCourt.IsCourt(pEmpire);
-        pTooltip.setTitle(pEmpire.GetEmpireFullName(), court ? "tenno_court" : "EmpireText", tColorHex);
+        pTooltip.setTitle(pEmpire.GetEmpireFullName(), court ? "tenno_court" : VassalCourt.IsCourt(pEmpire) ? "vassal_court_realm" : "EmpireText", tColorHex);
         string pValue = "-";
         PersonView emperor = pEmpire.EmperorPerson;
         if (emperor.Alive)

@@ -2908,6 +2908,7 @@
   "gentry_peerage_grant": "{0} made {2} of the {1} {3}, to pass to his descendants.",
   "gentry_peerage_grant_perpetual": "For service at the founding, {0} made {2} of the {1} {3}, hereditary in perpetuity.",
   "gentry_peerage_restore": "{0} sought out {2}, a distant kinsman of the {1}, and restored the line as {3}.",
+  "honorary_peerage_outranked": "{0} already held a higher rank, so the title {1} was taken back to be granted anew.",
   "honorary_peerage_lapsed": "The house of {0} died out, and the title {1} lapsed.",
   "gentry_peerage_end_extinct": "The {0} left no heir at all, and the title {1} lapsed.",
   "gentry_peerage_end_faded": "After generations without merit, the {0} lost the last of their rank, {1}.",
@@ -24618,5 +24619,18 @@
   "treasury_edit_tip": "Add, subtract or type an amount. Not counted as income or expense",
   "treasury_edit_hint": "e.g. 350K, 1.2M",
   "battle_factor_might": "Combat bonus",
-  "battle_why_might": "{0} has a combat bonus"
+  "battle_why_might": "{0} has a combat bonus",
+  "vassal_court_wording": "[Ee]mpress [Dd]owager=%|[Aa]n emperor=a ~|emperor=~|Emperor=^|Empress=Queen|an empress=a queen|empress=queen|an imperial(?! [Ss]eal)=a royal|An imperial(?! [Ss]eal)=A royal|imperial(?! [Ss]eal)=royal|Imperial(?! [Ss]eal)(?! Jade)=Royal|under heaven=in the realm",
+  "vassal_court_dowager": "Queen Dowager",
+  "vassal_court_dowager_korea": "Queen Dowager",
+  "vassal_court_consort": "Queen Consort",
+  "vassal_court_consort_korea": "Queen Consort",
+  "vassal_court_consort_ryukyu": "Queen Consort",
+  "opinion_suzerainty": "Suzerain and Vassal",
+  "vassal_court_ruler": "Prince",
+  "vassal_court_realm": "Realm",
+  "vassal_court_house": "Royal House",
+  "history_name_previous_king": "$actor$ gave the late king $actor2$ the posthumous name $shihao$ for $reason$",
+  "bio_guest_official": "Left {0} to serve at the court of {1} and settled in its capital.",
+  "guest_official_history": "{1} of {0} entered the service of {2} as {3}."
 }

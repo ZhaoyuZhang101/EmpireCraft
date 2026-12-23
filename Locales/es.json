@@ -2908,6 +2908,7 @@
   "gentry_peerage_grant": "{0} nombró a {2} de {1} {3}, para transmitirlo a sus descendientes.",
   "gentry_peerage_grant_perpetual": "Por sus servicios en la fundación, {0} nombró a {2} de {1} {3}, hereditario a perpetuidad.",
   "gentry_peerage_restore": "{0} buscó a {2}, pariente lejano de {1}, y restauró la línea como {3}.",
+  "honorary_peerage_outranked": "{0} ya tenía un rango superior, así que el título {1} fue retirado para concederse de nuevo.",
   "honorary_peerage_lapsed": "La casa de {0} se extinguió, y el título {1} caducó.",
   "gentry_peerage_end_extinct": "{0} no dejó heredero alguno, y el título {1} caducó.",
   "gentry_peerage_end_faded": "Tras generaciones sin méritos, {0} perdió el último de sus rangos, {1}.",
@@ -24618,5 +24619,18 @@
   "treasury_edit_tip": "Suma, resta o escribe una cantidad. No cuenta como ingreso ni gasto",
   "treasury_edit_hint": "p. ej. 350K, 1.2M",
   "battle_factor_might": "Bono de combate",
-  "battle_why_might": "{0}: bono de combate"
+  "battle_why_might": "{0}: bono de combate",
+  "vassal_court_wording": "[Ee]mperadores=reyes|emperador=~|Emperador=^|emperatriz=reina|Emperatriz=Reina|(?<!ello )imperiales=reales|(?<!ello )imperial=real|Imperial=Real",
+  "vassal_court_dowager": "Reina viuda",
+  "vassal_court_dowager_korea": "Reina viuda",
+  "vassal_court_consort": "Reina consorte",
+  "vassal_court_consort_korea": "Reina consorte",
+  "vassal_court_consort_ryukyu": "Reina consorte",
+  "opinion_suzerainty": "Vínculo de vasallaje",
+  "vassal_court_ruler": "Príncipe",
+  "vassal_court_realm": "Reino",
+  "vassal_court_house": "Casa real",
+  "history_name_previous_king": "$actor$ otorgó al difunto rey $actor2$ el nombre póstumo $shihao$ por $reason$",
+  "bio_guest_official": "Dejó {0} para servir en la corte de {1} y se instaló en su capital.",
+  "guest_official_history": "{1}, de {0}, entró al servicio de {2} como {3}."
 }

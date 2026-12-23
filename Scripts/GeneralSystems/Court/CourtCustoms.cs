@@ -87,7 +87,8 @@ public static class CourtCustoms
         return LM.Has(baseKey + "_other") ? baseKey + "_other" : baseKey;
     }
 
-    public static string Text(string baseKey, Empire empire) => LM.Get(Key(baseKey, empire));
+    public static string Text(string baseKey, Empire empire) =>
+        KingWording.Of(empire, LM.Get(Key(baseKey, empire))); // 藩国的朝堂称王(见 KingWording)
 
     // 只有本文化另有说法时才给(手机页面自带华夏原文，只把要换的发过去)
     public static string Variant(string baseKey, Empire empire)

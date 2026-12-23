@@ -44,7 +44,7 @@ public class TempFac_封赏后族 : TemporaryFaction
         Empire empire = GetEmpire();
         if (empire == null) return false;
         PersonView chief = ConsortKinSystem.ChiefPerson(empire);
-        return chief.Alive && (chief.Body == null || !chief.Body.HasHonoraryPeerage()) && FreePeerage(empire) != null;
+        return chief.Alive && !GeneralSystems.Succession.HeldPeerages.AboveHonorary(chief, empire) && (chief.Body == null || !chief.Body.HasHonoraryPeerage()) && FreePeerage(empire) != null;
     }
 
     private static string FreePeerage(Empire empire) =>

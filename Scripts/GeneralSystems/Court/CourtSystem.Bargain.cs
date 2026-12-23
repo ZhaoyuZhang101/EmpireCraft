@@ -243,7 +243,7 @@ public static partial class CourtSystem
         return own == null || own.IsStarted() || current ? null : own;
     }
 
-    private static IEnumerable<long> CentralOffices(Empire empire) =>
+    internal static IEnumerable<long> CentralOffices(Empire empire) =>
         (empire.data.centerOffice?.CoreOffices ?? new List<long>()).Concat(empire.data.centerOffice?.Divisions ?? new List<long>()).Distinct();
 
     private static void Pay(Empire empire, FixedFaction proposer, FixedFaction partner, IEnumerable<CourtTerm> terms)
