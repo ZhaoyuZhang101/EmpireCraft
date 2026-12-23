@@ -35,7 +35,7 @@ public class EmpireCraftCityBehCheckTax : GameAICityBase
         if (leader.Alive)
         {
             var corruptionValue = CityLeaderBonus.CorruptionValue(leader);
-            pCity.AddCorruptionRate(CityLeaderBonus.AnnualOfficeChange(leader, pKingdom, corruptionValue));
+            CorruptionSystem.SettleYear(pCity, CityLeaderBonus.AnnualOfficeChange(leader, pKingdom, corruptionValue));
             corruptedMoney = (int)(num * Math.Max(0d, Math.Min(1d, corruptionValue / 2d)));
         }
         if (TreasurySystem.Enabled(pCity))

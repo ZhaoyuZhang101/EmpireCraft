@@ -2346,7 +2346,8 @@ public static class CityExtension
             return;
         }
 
-        city.SetCorruptionRate(current + addition);
+        // 越烂涨得越慢(见 CorruptionTuning)
+        city.SetCorruptionRate(current + CorruptionTuning.Config.Damp(current, addition));
     }
 
     public static bool HasBeenCombined(this City city)

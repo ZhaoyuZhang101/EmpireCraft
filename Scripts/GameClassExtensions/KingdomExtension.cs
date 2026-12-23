@@ -1596,7 +1596,8 @@ public static class KingdomExtension
             return;
         }
 
-        kingdom.SetCorruptionRate(current + addition);
+        // 越烂涨得越慢(见 CorruptionTuning)
+        kingdom.SetCorruptionRate(current + CorruptionTuning.Config.Damp(current, addition));
     }
 
     public static double GetCorruptionRate(this Kingdom kingdom)

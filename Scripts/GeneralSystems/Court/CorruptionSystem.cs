@@ -35,9 +35,24 @@ public static class CorruptionSystem
         double office = lord.Body != null || !lord.Alive
             ? AnnualOfficeChange(lord.Body, core)
             : CityLeaderBonus.AnnualOfficeChange(lord, core, CityLeaderBonus.CorruptionValue(lord));
-        core.AddCorruptionRate(office + RulerQualitySystem.CorruptionDelta(lord));
+        SettleYear(core, office + RulerQualitySystem.CorruptionDelta(lord));
         RefreshLocalSnapshot(empire);
         state.last_corruption_snapshot = now;
+    }
+
+    // 一年的吏治：主官带来的涨落，再自然回落一部分(见 CorruptionTuning)
+    public static void SettleYear(Kingdom kingdom, double change)
+    {
+        if (kingdom == null) return;
+        kingdom.AddCorruptionRate(change);
+        kingdom.AddCorruptionRate(CorruptionTuning.Config.Settle(kingdom.GetCorruptionRate()));
+    }
+
+    public static void SettleYear(City city, double change)
+    {
+        if (city == null) return;
+        city.AddCorruptionRate(change);
+        city.AddCorruptionRate(CorruptionTuning.Config.Settle(city.GetCorruptionRate()));
     }
 
     private static void RefreshLocalSnapshot(Empire empire)
