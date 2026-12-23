@@ -32,5 +32,10 @@
   "rebel_chance": 0.25,
   "follow_base": 0.2,
   "follow_clout": 0.4,
-  "follow_most": 3
+  "follow_most": 3,
+  "fort_border_years": 2.0,
+  "fort_border_chance": 0.4,
+  "fort_years": 5.0,
+  "fort_chance": 0.2,
+  "fort_cost": 60
 }

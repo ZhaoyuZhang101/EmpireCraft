@@ -33,6 +33,9 @@ public sealed class BorderPostRules
     // 起兵时邻城跟着走的机会、至多几座
     public float follow_base = 0.2f, follow_clout = 0.4f;
     public int follow_most = 3;
+    // 关城的废墟重修(见 RuralSettlementSystem.RepairForts)：毁了几年以后、一年多大机会，边城的(border)与腹地的分开；每级花多少
+    public float fort_border_years = 2f, fort_border_chance = 0.4f, fort_years = 5f, fort_chance = 0.2f;
+    public int fort_cost = 60;
 
     // 立几镇：corps 得开身的军数，sites 够格的边城数。只有一支军的不立
     public int Posts(int corps, int sites) =>
@@ -76,6 +79,13 @@ public sealed class BorderPostRules
     public bool MayRebel(float clout, float own, float rest, bool busy) => clout >= rebel_from && own >= rest * rebel_ratio * (busy ? 0.5f : 1f);
 
     public float Follow(float clout) => Clamp(follow_base + follow_clout * clout / 100f);
+
+    // 毁了 years 年的关城这个月动不动工(roll 0~1)
+    public bool FortDue(bool border, float years, float roll) =>
+        years >= (border ? fort_border_years : fort_years) && roll < (border ? fort_border_chance : fort_chance) / 12f;
+
+    // 重修一座关城花多少：level 1~3
+    public int FortCost(int level) => fort_cost * Math.Max(1, Math.Min(3, level));
 
     private static float Clamp(float value) => Math.Max(0f, Math.Min(1f, value));
 

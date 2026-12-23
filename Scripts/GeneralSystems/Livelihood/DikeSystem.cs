@@ -102,7 +102,9 @@ public static class DikeSystem
         if (food > 0) PopulationEconomySystem.TakeFood(city, food);
         if (level >= DisasterSystem.Major)
         {
-            List<RuralSettlement> villages = RuralSettlementSystem.InCity(city).Where(village => village != null && village.ruined_at < 0d).ToList();
+            // 关城筑在高处险要，不随村镇冲毁
+            List<RuralSettlement> villages = RuralSettlementSystem.InCity(city)
+                .Where(village => village != null && !village.fort && village.ruined_at < 0d).ToList();
             int razed = Mathf.FloorToInt(villages.Count * Rules.raze);
             foreach (RuralSettlement village in villages.OrderBy(_ => UnityEngine.Random.value).Take(razed))
                 RuralSettlementSystem.Raze(village);

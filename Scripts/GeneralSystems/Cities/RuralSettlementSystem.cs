@@ -45,7 +45,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   三级(关隘、关城、雄关)；打仗时敌军攻它那一片(见 CityDistricts)，守方战力按等级多三成、六成、九成(见 FortFactor)；
 //   方城一律 5×5 格(半边长 FortReach = 2，用户 2026-10-21 嫌一级就 7×7 比村子大一圈多)，不随等级变大，
 //   等级只体现在画法(营房排数、门楼、墩台，见 UrbanFabric、PureMapPatch.Fort)和守御上；旧档的关城也按这个尺寸画；
-//   不毁于兵火，可以毁弃。点在城墙上或城墙边，关城落到城墙上当关门，城墙从两侧接进关里(见 WallGateSystem)。
+//   不毁于兵火、水灾，可以毁弃；废墟太平时由城库、国库出钱重修，边城的先修(见 RepairForts)。点在城墙上或城墙边，关城落到城墙上当关门，城墙从两侧接进关里(见 WallGateSystem)。
 // 毡帐村镇(用户 2026-10-20：游牧地方也要有村镇，村是几顶毡帐、镇是一大片毡帐；"蒙古包只能留在沙漠，或者荒原之类的地形")：
 //   · 游牧营地的城(城市风格定型为游牧，见 CityStyleSystem)立村设镇、城长大添村镇，立的都是毡帐村镇(RuralSettlement.yurt)；
 //     以前游牧城外只画几处随手散的营地，不记存档、不算村镇；
@@ -590,9 +590,7 @@ public static class RuralSettlementSystem
     public static void Rebuild(RuralSettlement settlement)
     {
         if (settlement == null || settlement.ruined_at < 0d) return;
-        settlement.ruined_at = -1d;
-        settlement.founded = World.world.getCurWorldTime();
-        Revision++;
+        Restore(settlement, World.world.getCurWorldTime());
         City city = CityOf(settlement);
         if (city != null) PureMapPatch.Redraw(city);
     }
@@ -885,18 +883,44 @@ public static class RuralSettlementSystem
         double now = World.world.getCurWorldTime();
         if (_lastMonth >= 0d && now >= _lastMonth && Date.getMonthsSince(_lastMonth) < 1) return;
         _lastMonth = now;
+        List<(RuralSettlement fort, City city, bool border)> forts = null;
         foreach (RuralSettlement settlement in All.Values)
         {
-            if (settlement.cleared || settlement.fort || settlement.ruined_at < 0d ||
-                now >= settlement.ruined_at && Date.getYearsSince(settlement.ruined_at) < RebuildYears) continue;
+            if (settlement.cleared || settlement.ruined_at < 0d ||
+                !settlement.fort && now >= settlement.ruined_at && Date.getYearsSince(settlement.ruined_at) < RebuildYears) continue;
             TileZone zone = World.world.GetTile(settlement.x, settlement.y)?.zone;
             City city = zone?.city;
             if (city?.kingdom == null || city.isRekt() || city.kingdom.hasEnemies() || city.GetTileZoneOccupier(zone) != null) continue;
+            if (settlement.fort)
+            {
+                (forts ??= new List<(RuralSettlement, City, bool)>()).Add((settlement, city, city.IsBorderCity()));
+                continue;
+            }
             if (UnityEngine.Random.value >= RebuildChancePerYear / 12f) continue;
-            settlement.ruined_at = -1d;
-            settlement.founded = now;
-            Revision++;
+            Restore(settlement, now);
         }
+        if (forts != null) RepairForts(forts, now);
+    }
+
+    // 重修关城：边城的先动工、先用钱；城库先出，不够国库补，都没钱就先留着废墟，下个月再看
+    private static void RepairForts(List<(RuralSettlement fort, City city, bool border)> forts, double now)
+    {
+        BorderPostRules rules = BorderPostRules.Config;
+        foreach ((RuralSettlement fort, City city, bool border) in forts.OrderByDescending(entry => entry.border))
+        {
+            // 毁的时间比现在还晚(改过世界时间)的按早已毁了算，同村镇
+            float years = now >= fort.ruined_at ? Date.getYearsSince(fort.ruined_at) : float.MaxValue;
+            if (!rules.FortDue(border, years, UnityEngine.Random.value) ||
+                !EnterpriseSystem.PayPublicFirst(city, rules.FortCost(fort.size))) continue;
+            Restore(fort, now);
+        }
+    }
+
+    private static void Restore(RuralSettlement settlement, double now)
+    {
+        settlement.ruined_at = -1d;
+        settlement.founded = now;
+        Revision++;
     }
 
     #endregion
