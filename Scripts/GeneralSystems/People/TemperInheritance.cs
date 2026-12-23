@@ -31,6 +31,8 @@ public static class TemperInheritance
         return _all = GeneralshipRules.Config.tempers.Select(pair => new Temper { Id = pair.Key, Weight = 1, Opposites = pair.Value ?? new List<string>() }).ToList();
     }
 
+    public static bool IsTemper(string trait) => All().Exists(temper => temper.Id == trait);
+
     // 凭空抽几样
     public static void Roll(Person person, int count)
     {

@@ -35,6 +35,9 @@ public sealed class CorpsData
     // 挂名的统领(关了「军团统领实体」时，纯净地图强制关)：族谱身份(PersonalClanIdentity.id)，按人认、不生成实体；-1 = 没有。
     // 旧档只有 general_id，照读(见 CorpsSystem.GeneralView)
     public long general_identity_id = -1L;
+    // 手工任命的统领(族谱身份)：在任时不被调名将顶掉(见 CorpsSystem.Deploy)；-1 = 没有
+    public long chosen_general = -1L;
+    public bool ShouldSerializechosen_general() => chosen_general > 0;
     public double raised_at = -1d;
     // 手动组建的军(军事页"组建新军"，见 CorpsSystem.RaiseManual)：不按军制兵额自动增减、裁撤，照常补员，可手动解散
     public bool manual;

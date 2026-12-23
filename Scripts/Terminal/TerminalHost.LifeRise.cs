@@ -295,7 +295,7 @@ public static partial class TerminalHost
                     corps = CorpsSystem.RaiseStanding(scene.Realm, scene.City, record.retinue * LifeMenPerRetinue);
                     if (corps != null) record.retinue /= 3;
                 }
-                if (corps == null || !CorpsSystem.AssignGeneral(scene.Realm, corps, me))
+                if (corps == null || !CorpsSystem.ChooseGeneral(scene.Realm, corps, me))
                 {
                     text = LM.Get("terminal_general_no_free");
                     break;

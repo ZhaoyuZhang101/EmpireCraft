@@ -237,8 +237,10 @@ public static class PersonExtras
             if (string.IsNullOrEmpty(trait) || actor.hasTrait(trait)) continue;
             ActorTrait asset = AssetManager.traits?.get(trait);
             if (asset == null) continue;
+            // 性格跟人走，落成时随机带上的相克的让开(见 TemperInheritance)
+            if (TemperInheritance.IsTemper(trait)) actor.addTrait(trait, true);
             // 科名、宦官跟人走；任上的人带着"officer"(同实体任官)
-            if (asset.group_id == "EmpireExam" || trait == CliqueSystem.EunuchTrait || serving && trait == "officer")
+            else if (asset.group_id == "EmpireExam" || trait == CliqueSystem.EunuchTrait || serving && trait == "officer")
                 actor.addTrait(trait);
         }
     }

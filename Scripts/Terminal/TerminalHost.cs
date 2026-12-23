@@ -1005,6 +1005,9 @@ public static partial class TerminalHost
     }
 
     // 管理员的附身席位不挡普通席位(来领就让，见 TerminalHost.Possess)；附身要挑的得是谁都没领着的
+    // 有人在手机上扮演的
+    internal static bool Played(long actorId) => actorId > 0 && TakenBy(actorId) != null;
+
     private static Seat TakenBy(long actorId, Seat except = null)
     {
         bool possessing = except?.Possessor != null;

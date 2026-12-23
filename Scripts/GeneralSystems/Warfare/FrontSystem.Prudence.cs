@@ -11,7 +11,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 挑进攻的城：附近能合力的军加起来也打不过的，不去(Hopeless)；
 //   · 到了跟前：这个月真要开打，胜算低过底线就退开，不白送(Declines)；打着的仗越打越没指望也抽身；
 //   · 守方野战没指望又有城可守：退进城里，装不下的退到就近的险要之城(FallsBack)。
-// 底线随君主的性子(见 RulerTemper)。起义军、死战到底的、奉手令军令的、渡海上了岸的不退
+// 底线随君主的性子(见 RulerTemper)。起义军、死战到底的、奉手令军令的、渡海上了岸的、被围走不脱的不退
 public static partial class FrontSystem
 {
     // 碰过壁的城：哪一国、哪个月、那时有多少战力
@@ -71,7 +71,7 @@ public static partial class FrontSystem
     {
         GeneralshipRules rules = GeneralshipRules.Config;
         if (!rules.use_prudence || landing || holders.Count == 0 || FocusSector(attacker) == city.id ||
-            attackers.Any(entry => Desperate(entry.kingdom) || CorpsDirectOrders.Has(entry.corps))) return false;
+            attackers.Any(entry => Desperate(entry.kingdom) || entry.corps.pocket_months > 0 || CorpsDirectOrders.Has(entry.corps))) return false;
         bool fighting = Engagements.TryGetValue(city.id, out Engagement battle);
         if (RulerTemper.Dares(attacker, GeneralshipRules.Share(attack * hope, defend), fighting ? rules.leave_margin : 0f)) return false;
         double now = World.world.getCurWorldTime();
@@ -86,7 +86,8 @@ public static partial class FrontSystem
         }
         foreach (var entry in attackers)
         {
-            if (entry.corps.pocket_months > 0) continue;
+            // 附编的跟着大军走
+            if (CorpsAttachment.Attached(entry.corps)) continue;
             Leave(entry.corps.id);
             StandOff(entry.kingdom, entry.corps);
         }
@@ -155,7 +156,7 @@ public static partial class FrontSystem
         if (inside == null || inside.Count == 0) return false;
         foreach (var entry in holders)
         {
-            if (inside.Contains(entry.corps.id)) continue;
+            if (inside.Contains(entry.corps.id) || CorpsAttachment.Attached(entry.corps)) continue;
             Leave(entry.corps.id);
             City strong = StrongPoint(entry.kingdom, entry.corps, city);
             if (strong == null)

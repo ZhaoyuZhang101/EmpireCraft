@@ -11,14 +11,24 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 名将派到要紧处(用户 2026-12-24)：打着仗的国每月看一眼——最要紧的那一处(两边兵力大、都城加重)统领平平，
 // 而名将闲着(没领军，或领的军没上阵)，就把名将换过去，两人对调。一国一月至多一回，一支军换过隔一阵才再换。
-// 边镇、禁军、骑士团佣兵、奉手令的军不动。挂名统领才换(统领实体要本人带兵，见 CorpsSystem.Generals)
+// 边镇、禁军、骑士团佣兵、奉手令的军、手工任命了统领的、手机上有人扮演的不动。挂名统领才换(统领实体要本人带兵，见 CorpsSystem.Generals)
 public static partial class CorpsSystem
 {
     private static readonly Dictionary<long, double> DeployedAt = new();
 
     private static bool Swappable(Kingdom kingdom, CorpsData corps) =>
         NeedsNamed(corps) && corps.order_id < 0 && corps.pocket_months <= 0 && !corps.embarked && !BorderPostSystem.Posted(corps) &&
-        !PalaceArmySystem.IsPalace(kingdom, corps) && !CorpsDirectOrders.Has(corps);
+        !PalaceArmySystem.IsPalace(kingdom, corps) && !CorpsDirectOrders.Has(corps) &&
+        (corps.chosen_general <= 0 || corps.chosen_general != corps.general_identity_id) &&
+        !EmpireCraft.Scripts.Terminal.TerminalHost.Played(GeneralView(corps).Id);
+
+    // 手工任命的统领：记下来，不被调走、顶掉；换了人就不算了
+    public static bool ChooseGeneral(Kingdom kingdom, CorpsData corps, PersonView general)
+    {
+        if (!AssignGeneral(kingdom, corps, general)) return false;
+        corps.chosen_general = corps.general_identity_id;
+        return true;
+    }
 
     // 一支军所在的那一仗有多要紧
     private static float Gravity(CorpsData corps, Dictionary<long, float> men)
@@ -70,7 +80,8 @@ public static partial class CorpsSystem
             {
                 if (Barred(record)) continue;
                 PersonView person = FamousTalentSystem.ViewOf(record);
-                if (!person.Alive || person.Identity == null || person.Identity.id == urgent.border_dismissed) continue;
+                if (!person.Alive || person.Identity == null || person.Identity.id == urgent.border_dismissed ||
+                    EmpireCraft.Scripts.Terminal.TerminalHost.Played(person.Id)) continue;
                 int warfare = person.Stat("warfare");
                 if (warfare < need || best.Alive && warfare <= best.Stat("warfare")) continue;
                 CorpsData held = NamedCorps(person.Identity.id);

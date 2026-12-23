@@ -369,7 +369,7 @@ public static partial class TerminalHost
             CorpsData corps = record.corpsId >= 0 ? CorpsSystem.All().Select(pair => pair.corps).FirstOrDefault(c => c.id == record.corpsId) : null;
             Kingdom realm = CorpsRealm(corps);
             if (corps != null && realm != null && record.post >= 5 && record.loyalty >= 60f && heir.Age >= MinAdult && !CorpsSystem.HasGeneral(corps) &&
-                CorpsSystem.AssignGeneral(realm, corps, heir))
+                CorpsSystem.ChooseGeneral(realm, corps, heir))
             {
                 kid.post = Math.Max(kid.post, 4);
                 kid.loyalty = record.loyalty * 0.8f;
@@ -590,7 +590,7 @@ public static partial class TerminalHost
             case "seek_command":
             {
                 CorpsData free = FreeCorps(me.Kingdom);
-                if (free != null && CorpsSystem.AssignGeneral(me.Kingdom, free, me))
+                if (free != null && CorpsSystem.ChooseGeneral(me.Kingdom, free, me))
                 {
                     record.post = Math.Max(record.post, 3);
                     record.loyalty = 40f;

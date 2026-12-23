@@ -495,7 +495,7 @@ public sealed partial class MilitaryPage
             Pane row = list.Person(0f, i * step, list.W, step - 6f, person, person.Name, string.IsNullOrEmpty(rank) ? ShellPeople.Peerage(person) : rank, null, false,
                 ShellPeople.Faction(person, kingdom.GetEmpire()), kingdom, () =>
                 {
-                    if (!CorpsSystem.AssignGeneral(kingdom, corps, person)) Say("mil_failed");
+                    if (!CorpsSystem.ChooseGeneral(kingdom, corps, person)) Say("mil_failed");
                     _side = Side.Corps;
                     _redraw();
                 }, LM.Get("mil_change_general_tip"), list.W - 150f);
