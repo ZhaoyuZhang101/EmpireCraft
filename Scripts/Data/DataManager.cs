@@ -99,7 +99,7 @@ public static class DataManager
         var dropped = new List<string>();
         try
         {
-            using var stream = new FileStream(loadPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+            using Stream stream = SaveArchive.OpenRead(loadPath);
             using var reader = new StreamReader(stream, global::System.Text.Encoding.UTF8, true, 1 << 16);
             saveData = TolerantSaveReader.Read<SaveData>(reader, dropped);
         }
@@ -733,7 +733,7 @@ public static class DataManager
         if (serializeMs < 0d || !File.Exists(savePath)) return;
         LogService.LogInfo($"Save Data: actors={saveData.actorsExtraData.Count}, wars={saveData.warExtraData.Count}, kingdoms={saveData.kingdomExtraData.Count}, cities={saveData.cityExtraData.Count}, religions={saveData.religionExtraData.Count}");
         LogService.LogInfo($"[EmpireCraft][存档] 收集 {collectMs:0} ms / 序列化写盘 {serializeMs:0} ms，" +
-                           $"共 {collectMs + serializeMs:0} ms，文件 {new FileInfo(savePath).Length / 1048576d:0.0} MB");
+                           $"共 {collectMs + serializeMs:0} ms，文件 {new FileInfo(savePath).Length / 1048576d:0.0} MB(解开 {SaveArchive.TextBytes(savePath) / 1048576d:0.0} MB)");
         LogService.LogInfo("Save Finished");
     }
 

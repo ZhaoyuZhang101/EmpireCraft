@@ -55,7 +55,17 @@ public static partial class CoreSaveExport
             Directory.CreateDirectory(stateFolder);
             if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
             Directory.CreateDirectory(fresh);
-            DataManager.SaveAll(fresh);
+            // 核心那边的版本可能旧，认不得压缩的：这一份写明文
+            bool compress = SaveArchive.Compress;
+            SaveArchive.Compress = false;
+            try
+            {
+                DataManager.SaveAll(fresh);
+            }
+            finally
+            {
+                SaveArchive.Compress = compress;
+            }
             if (!File.Exists(Path.Combine(fresh, DataManager.EmpireCraftSaveFileName)))
             {
                 error = NeoModLoader.General.LM.Get("core_export_err_mod_data");

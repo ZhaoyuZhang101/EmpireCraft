@@ -68,7 +68,7 @@ public static class SaveGuard
         try
         {
             write(temporary);
-            if (!Complete(temporary)) throw new IOException("存档没有写完整");
+            if (!SaveArchive.Complete(temporary)) throw new IOException("存档没有写完整");
             TryDelete(old);
             if (File.Exists(path)) File.Move(path, old);
             try
@@ -90,15 +90,6 @@ public static class SaveGuard
             if (exception is not IOException && IsDiskFull(exception)) throw new IOException(exception.GetBaseException().Message, exception);
             throw;
         }
-    }
-
-    // 有没有写到最后一个括号
-    private static bool Complete(string path)
-    {
-        using FileStream stream = File.OpenRead(path);
-        if (stream.Length < 2L) return false;
-        stream.Seek(-1L, SeekOrigin.End);
-        return stream.ReadByte() == '}';
     }
 
     // 自动存档没写成：删掉它刚建的那个文件夹

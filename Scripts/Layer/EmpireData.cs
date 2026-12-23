@@ -600,6 +600,8 @@ public class EmpireCraftHistory
     public string succession_note { get; set; } = "";
 
     public List<string> initial_cities = new List<string>();
+    // 每条的城名单只存增减(见 HistoryPageConverter)
+    [JsonConverter(typeof(HistoryPageConverter))]
     public List<HistoryDescription> descriptions =  new List<HistoryDescription>();
 }
 
@@ -617,7 +619,12 @@ public class RegnalRecord
 public class HistoryDescription
 {
     public string time;
+    // 当时全国的城名单。相邻几条常共用一份，不要就地改
     public List<string> cities;
+    // 只在读档时用：比上一条多了、少了哪些城，读完并进 cities(见 HistoryPageConverter)
+    public List<string> cities_in, cities_out;
+    public bool ShouldSerializecities_in() => false;
+    public bool ShouldSerializecities_out() => false;
     public string description;
     public double timestamp = -1L;
     public long actor_id = -1L;

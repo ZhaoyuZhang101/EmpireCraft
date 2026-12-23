@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using EmpireCraft.Scripts.HelperFunc;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using EmpireCraft.Scripts.Enums;
@@ -27,6 +28,14 @@ public static class HistoryRecordSystem
         Actor actor = World.world?.units?.FirstOrDefault(unit => unit != null &&
             (unit.getName() == actorName || unit.data.name == actorName));
         return actor?.id ?? -1L;
+    }
+
+    // 这会儿全国的城名单；同这一朝上一条一样就共用那一份(城多的国家条条另存，内存里全是城名)
+    private static List<string> CityNames(Empire empire, EmpireCraftHistory page)
+    {
+        List<string> names = empire.cities_list.Select(city => city.name).ToList();
+        List<string> last = page?.descriptions?.LastOrDefault()?.cities;
+        return last != null && HistoryPageConverter.Same(last, names) ? last : names;
     }
 
     private static List<string> GetPreviousFinalCities(this Empire empire)
@@ -93,7 +102,7 @@ public static class HistoryRecordSystem
                 vacancyPage.descriptions.Add(new HistoryDescription
                 {
                     time = VacancyTime(vacancyPage),
-                    cities = empire.cities_list.Select(c => c.name).ToList(),
+                    cities = CityNames(empire, vacancyPage),
                     description = directContent,
                     timestamp = World.world.getCurWorldTime(),
                     actor_id = actorId,
@@ -122,7 +131,7 @@ public static class HistoryRecordSystem
             var description = new HistoryDescription
             {
                 time = empire.GetYearNameWithTime(),
-                cities = empire.cities_list.Select(c=>c.name).ToList(),
+                cities = CityNames(empire, empire.data.currentHistory),
                 description = directContent,
                 timestamp = World.world.getCurWorldTime(),
                 actor_id = actorId,
@@ -224,7 +233,7 @@ public static class HistoryRecordSystem
                 vacancyPage.descriptions.Add(new HistoryDescription
                 {
                     time = VacancyTime(vacancyPage),
-                    cities = empire.cities_list.Select(c => c.name).ToList(),
+                    cities = CityNames(empire, vacancyPage),
                     description = replacedText,
                     timestamp = World.world.getCurWorldTime(),
                     actor_id = actorId > 0 ? actorId : FindRecordActorId(empire, recordInfo),
@@ -253,7 +262,7 @@ public static class HistoryRecordSystem
             var description = new HistoryDescription
             {
                 time = empire.GetYearNameWithTime(),
-                cities = empire.cities_list.Select(c=>c.name).ToList(),
+                cities = CityNames(empire, empire.data.currentHistory),
                 description = replacedText,
                 timestamp = World.world.getCurWorldTime(),
                 actor_id = actorId > 0 ? actorId : FindRecordActorId(empire, recordInfo),
@@ -337,7 +346,7 @@ public static class HistoryRecordSystem
             empire.data.currentHistory.descriptions.Add(new HistoryDescription
             {
                 time = empire.GetYearNameWithTime(),
-                cities = empire.cities_list.Select(c => c.name).ToList(),
+                cities = CityNames(empire, empire.data.currentHistory),
                 description = string.Format(LM.Get("accession_history_" + accession), emperor.Name),
                 timestamp = World.world.getCurWorldTime(),
                 actor_id = emperor.Id,

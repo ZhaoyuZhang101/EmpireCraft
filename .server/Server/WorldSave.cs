@@ -507,18 +507,13 @@ internal static class WorldSave
         }
     }
 
-    // 模组那一份数据：要有、不是空的、是一份写完整了的(以 } 结尾)。整份解析要好几秒，留给真读的时候
+    // 模组那一份数据：要有、不是空的、是一份写完整了的(见 SaveArchive)。整份解析要好几秒，留给真读的时候
     private static void CheckModData(string path)
     {
         var info = new FileInfo(path);
         if (!info.Exists) throw new InvalidDataException("缺模组数据 " + info.Name);
         if (info.Length < 2) throw new InvalidDataException("模组数据是空的");
-        using FileStream file = info.OpenRead();
-        var tail = new byte[(int)Math.Min(64L, info.Length)];
-        file.Seek(-tail.Length, SeekOrigin.End);
-        int read = file.Read(tail, 0, tail.Length);
-        string end = Encoding.UTF8.GetString(tail, 0, read).TrimEnd();
-        if (!end.EndsWith("}", StringComparison.Ordinal)) throw new InvalidDataException("模组数据没写完整");
+        if (!SaveArchive.Complete(path)) throw new InvalidDataException("模组数据没写完整");
     }
 
     private static Dictionary<string, long> ReadSeats(string path)
