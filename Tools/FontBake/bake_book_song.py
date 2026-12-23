@@ -1,8 +1,9 @@
-"""书册封面用的宋体字形包(思源宋体 Bold)：常用汉字(行书包收的字、简繁对照表里的字)加西文字母。
+"""书册封面用的宋体字形包(思源宋体 Bold)：常用汉字(行书包收的字、简繁对照表里的字、模组自己用到的字)加西文字母、标点、假名。
 
 用法：python3 bake_book_song.py <NotoSerifSC-VF.ttf> <输出.glyphs> [字号=72] [灰阶=8]
 格式同 bake_seal_glyphs.py，由 Scripts/HelperFunc/GlyphPack.cs 读
 """
+import glob
 import os
 import struct
 import sys
@@ -18,8 +19,16 @@ def wanted():
     count = struct.unpack_from('<i', pack, 20)[0]
     chars = {struct.unpack_from('<i', pack, 24 + i * 22)[0] for i in range(count)}
     chars |= {ord(c) for c in open(os.path.join(FONTS, 'OpenCC', 'STCharacters.txt'), encoding='utf-8').read()}
+    # 模组自己用到的字：名字词库、语言文件、规则
+    root = os.path.join(FONTS, '..', '..')
+    texts = [p for pattern in ('Locales/**/*.csv', 'Locales/**/*.json', '*.json') for p in glob.glob(os.path.join(root, pattern), recursive=True)]
+    for path in texts:
+        chars |= {ord(c) for c in open(path, encoding='utf-8-sig', errors='ignore').read()}
     chars = {c for c in chars if 0x3400 <= c <= 0x9FFF}
-    return sorted(chars | set(range(0x21, 0x7F)) | set(range(0xA1, 0x180)) | set(map(ord, '–—‘’“”·…')))
+    # 西文带附加符号的、希腊字母、通用标点、中文标点、假名、全角字
+    for first, last in ((0x21, 0x7E), (0xA1, 0x24F), (0x370, 0x3FF), (0x1E00, 0x1FFF), (0x2010, 0x2027), (0x2030, 0x205E), (0x3001, 0x30FF), (0xFF01, 0xFF60)):
+        chars |= set(range(first, last + 1))
+    return sorted(chars)
 
 
 def main():

@@ -69,7 +69,7 @@ public sealed class ScribeRules
     // 篇末论赞的开头：书页用朱笔、书册另起一段标红
     public static readonly string[] Remarks = { "史臣曰", "史官曰", "太史公曰", "贊曰", "赞曰" };
     // 书册收几篇世家、几篇列传
-    public int epub_houses = 30, epub_lives = 60;
+    public int epub_houses = 30, epub_lives = 60, epub_clans = 8;
 
     public List<ScribeProvider> providers = new();
     public RelayRules relay = new();

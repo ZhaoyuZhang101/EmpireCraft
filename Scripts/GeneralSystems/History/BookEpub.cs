@@ -15,7 +15,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 书册导出成 EPUB(用户 2026-12-18 "导出成书册用 epub 格式，搞成古书的样式，还要带封面；考虑历史上史记是怎么排版的；
 // 给个世系表还能按照世系表点进个人传记"；又"还可以写藩王，或者其他的将，官员什么的，都可以编入同一册")。
-// 照《史记》的体例：本纪(帝王)→表(世系表、帝系年表)→世家(藩王宗室)→列传(后妃宗亲、名将名臣、历任官员)→叙传(总论)，
+// 照《史记》的体例：本纪(帝王)→表(世系表、帝系年表、各世家世系表)→世家(藩王宗室)→列传(后妃宗亲、名将名臣、历任官员)→叙传(总论)，
 // 通卷连排卷一、卷二……，每卷卷首题、篇题低两格、撰者一行、正文、卷尾题；"史臣曰"另起一段朱书。
 // 世系表名讳可点，点进本纪、世家或列传；帝系年表同。史官写过的用史官的，没写的用自动成文的列传，两样都没有的不立。
 // 竖排的书正文竖写、自右向左翻；表页横排。卷首的图页(国号、疆域、天下、人物、帝系)、内封、本纪题额由 BookPlates 画，
@@ -27,6 +27,8 @@ public static class BookEpub
         public string Section, Title, Text, Body;
         public int Juan;
         public bool Across;
+        // 世家世系表是哪一家的
+        public BookHouse Clan;
         // 本纪是第几位君主的(国史次序)；别的为 -1
         public int Reign = -1;
         public string File => $"c{Juan:000}.xhtml";
@@ -52,14 +54,18 @@ public static class BookEpub
             foreach (BookExtension.BookVolume volume in volumes.Where(volume => !string.IsNullOrWhiteSpace(volume?.text)))
                 chapters.Add(new Chapter { Section = section, Title = Plain(volume.title), Text = volume.text });
         }
+        BookStyle style = BookPlateSource.StyleOf(!string.IsNullOrEmpty(data?.culture) ? data.culture : ScribeSources.CultureOf(annals));
+        // 世系表上的字，画成图盖在上头
+        var letters = new List<(string file, Task<byte[]> png)>();
+        var trees = new BookTrees(style, letters);
         // 表页先编号再写(名讳要链到后面的卷)
         for (int i = 0; i < chapters.Count; i++) chapters[i].Juan = i + 1;
         if (annals != null)
-            foreach (Chapter chapter in chapters.Where(chapter => chapter.Body == "lineage" || chapter.Body == "reigns"))
-                chapter.Body = chapter.Body == "lineage" ? Lineage(annals, people) : Reigns(annals, people);
+            foreach (Chapter chapter in chapters.Where(chapter => chapter.Section == Table))
+                chapter.Body = chapter.Clan != null ? HouseTree(chapter.Clan, people, trees) : chapter.Body == "lineage" ? Lineage(annals, people, trees) : Reigns(annals, people);
         int year = book.data != null ? Date.getYear(book.data.created_time) : 0;
         return Pack(title, Plain(book.data?.author_name), Plain(book.data?.author_city_name), year, book.data?.id.ToString() ?? "", chapters, vertical, data?.ai == true,
-            annals == null ? null : BookPlateSource.Of(annals), BookPlateSource.StyleOf(!string.IsNullOrEmpty(data?.culture) ? data.culture : ScribeSources.CultureOf(annals)));
+            annals == null ? null : BookPlateSource.Of(annals), style, letters);
     }
 
     // 还没入藏的一篇稿子：单卷成册，不署撰者
@@ -103,6 +109,8 @@ public static class BookEpub
         // 表
         chapters.Add(new Chapter { Section = Table, Title = LM.Get("epub_lineage"), Body = "lineage", Across = true });
         chapters.Add(new Chapter { Section = Table, Title = LM.Get("epub_reigns"), Body = "reigns", Across = true });
+        foreach (BookHouse house in BookHouses.Of(annals))
+            chapters.Add(new Chapter { Section = Table, Title = string.Format(LM.Get("epub_clan"), Plain(house.Name)), Body = "clan", Across = true, Clan = house });
 
         // 世家、列传
         (List<(PersonalClanIdentity person, string text)> houses, List<(PersonalClanIdentity person, string text)> lives) = Cast(annals, people);
@@ -217,94 +225,35 @@ public static class BookEpub
     }
 
     // ───────── 表 ─────────
-    private const float RulerW = 58f, KinW = 46f, BoxH = 122f, RowH = 168f, Gap = 14f, TreeGap = 34f, Pad = 22f, Order = 18f;
-    private const int Generations = 5;
-
-    // 世系表：五世一图；君主双框朱书庙号(称号)，旁注第几位；名讳可点
-    private static string Lineage(NationAnnals annals, Dictionary<long, Chapter> people)
+    // 世系表：君主双框朱书庙号(称号)，旁注第几位；名讳可点
+    private static string Lineage(NationAnnals annals, Dictionary<long, Chapter> people, BookTrees trees)
     {
         var tree = new LineageTree(annals.Reigns.Select(reign => reign.Identity).ToList(), true);
-        Dictionary<LineageTree.Node, PersonalClanIdentity> consorts = tree.AddKin(TreeRulers, 2);
-        tree.Arrange(node =>
+        Dictionary<LineageTree.Node, BookTrees.Card> consorts = tree.AddKin(TreeRulers, 2).ToDictionary(pair => pair.Key,
+            pair => new BookTrees.Card { Mark = LM.Get("annals_consort"), Name = Plain(pair.Value.name), Office = "", Link = LinkOf(people, pair.Value) });
+        return trees.Draw(tree, node =>
         {
-            // 君主左边留出第几位的小字
-            node.Left = node.Ruler ? RulerW / 2f + Order : KinW / 2f;
-            node.Right = (node.Ruler ? RulerW : KinW) / 2f + (consorts.ContainsKey(node) ? KinW + 10f : 0f);
-        }, Gap, TreeGap);
-        var html = new StringBuilder();
-        List<LineageTree.Node> all = tree.All.ToList();
-        int charts = Math.Max(1, (tree.Rows + Generations - 1) / Generations);
-        for (int chart = 0; chart < charts; chart++)
-        {
-            int from = chart * Generations, to = from + Generations;
-            List<LineageTree.Node> nodes = all.Where(node => node.Depth >= from && node.Depth < to).ToList();
-            if (nodes.Count == 0) continue;
-            float left = nodes.Min(node => node.X - node.Left) - Pad, right = nodes.Max(node => node.X + node.Right) + Pad + 14f;
-            int rows = nodes.Max(node => node.Depth) - from + 1;
-            float width = right - left, height = rows * RowH - (RowH - BoxH) + 2f * Pad;
-            float Top(LineageTree.Node node) => Pad + (node.Depth - from) * RowH;
-            if (charts > 1) html.Append($"<p class=\"note\">{Esc(string.Format(LM.Get("epub_chart"), Ordinal(chart + 1)))}</p>");
-            html.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"{F(left)} 0 {F(width)} {F(height)}\" class=\"tree\">");
-            html.Append("<style>text{font-family:\"Songti TC\",\"Songti SC\",\"STSong\",\"SimSun\",\"Noto Serif CJK TC\",serif;font-size:19px;fill:#1d1a16}.r{fill:#8a2a1c}.m{fill:#6b5a44;font-size:15px}</style>");
-            // 吊线
-            foreach (LineageTree.Node node in nodes)
-            {
-                List<LineageTree.Node> kids = node.Children.Where(child => child.Depth < to).ToList();
-                if (kids.Count == 0) continue;
-                float y = Top(node), mid = y + BoxH + (RowH - BoxH) / 2f;
-                float min = Math.Min(node.X, kids.Min(child => child.X)), max = Math.Max(node.X, kids.Max(child => child.X));
-                var path = new StringBuilder($"M{F(node.X)} {F(y + BoxH)}V{F(mid)}M{F(min)} {F(mid)}H{F(max)}");
-                foreach (LineageTree.Node child in kids) path.Append($"M{F(child.X)} {F(mid)}V{F(Top(child))}");
-                bool loose = kids.All(child => child.Chained);
-                html.Append($"<path d=\"{path}\" stroke=\"#5a4632\" stroke-width=\"2\" fill=\"none\"{(loose ? " stroke-dasharray=\"6 5\"" : "")}/>");
-            }
-            foreach (LineageTree.Node node in nodes)
-            {
-                float y = Top(node);
-                // 接上一图的：顶上留一截线
-                if (node.Depth == from && from > 0 && node.Parent != null)
-                    html.Append($"<path d=\"M{F(node.X)} {F(y - Pad + 4f)}V{F(y)}\" stroke=\"#5a4632\" stroke-width=\"2\" fill=\"none\" stroke-dasharray=\"3 4\"/>");
-                AnnalsReign reign = node.Ruler && node.Order < annals.Reigns.Count ? annals.Reigns[node.Order] : null;
-                string name = node.Identity?.name ?? reign?.Name ?? "";
-                string mark = reign != null ? (reign.Current ? reign.Name : reign.Title) : LineageTree.AncestorTitle(node.Identity);
-                if (reign != null && mark == name) mark = "";
-                html.Append(Box(node.X, y, node.Ruler, Plain(mark), Plain(name), LinkOf(people, node.Identity), reign != null ? Ordinal(node.Order + 1) : null));
-                if (consorts.TryGetValue(node, out PersonalClanIdentity spouse))
-                {
-                    float x = node.X + RulerW / 2f + 10f + KinW / 2f;
-                    html.Append($"<path d=\"M{F(node.X + RulerW / 2f)} {F(y + 44f)}H{F(x - KinW / 2f)}M{F(node.X + RulerW / 2f)} {F(y + 50f)}H{F(x - KinW / 2f)}\" stroke=\"#7b5f7f\" stroke-width=\"1.5\"/>");
-                    html.Append(Box(x, y + 14f, false, LM.Get("annals_consort"), Plain(spouse.name), LinkOf(people, spouse), null, BoxH - 14f));
-                }
-            }
-            html.Append("</svg>");
-        }
-        html.Append($"<p class=\"note\">{Esc(LM.Get("epub_lineage_note"))}</p>");
-        return html.ToString();
+            AnnalsReign reign = node.Ruler && node.Order < annals.Reigns.Count ? annals.Reigns[node.Order] : null;
+            string name = node.Identity?.name ?? reign?.Name ?? "";
+            string mark = reign != null ? (reign.Current ? reign.Name : reign.Title) : LineageTree.AncestorTitle(node.Identity);
+            if (reign != null && mark == name) mark = "";
+            return new BookTrees.Card { Mark = Plain(mark), Name = Plain(name), Office = "", Link = LinkOf(people, node.Identity), Double = node.Ruler, Order = reign != null ? Ordinal(node.Order + 1) : null };
+        }, consorts, false, Ordinal) + $"<p class=\"note\">{Esc(LM.Get("epub_lineage_note"))}</p>";
     }
 
-    // 一格：称号一列在右、名讳一列在左，逐字竖写(不靠阅读器支持竖排 SVG)
-    private static string Box(float x, float y, bool ruler, string mark, string name, string link, string order, float height = BoxH)
+    // 世家世系表：历代宗子双框，右书世爵(没有的写第几代)，左书官职；做过官的族人接在谱上
+    private static string HouseTree(BookHouse house, Dictionary<long, Chapter> people, BookTrees trees)
     {
-        float w = ruler ? RulerW : KinW;
-        var svg = new StringBuilder();
-        if (link != null) svg.Append($"<a xlink:href=\"{link}\">");
-        svg.Append($"<rect x=\"{F(x - w / 2f)}\" y=\"{F(y)}\" width=\"{F(w)}\" height=\"{F(height)}\" fill=\"#fbf5e6\" stroke=\"{(ruler ? "#8a2a1c" : "#8d7b5e")}\" stroke-width=\"{(ruler ? 2 : 1)}\"/>");
-        if (ruler) svg.Append($"<rect x=\"{F(x - w / 2f + 3f)}\" y=\"{F(y + 3f)}\" width=\"{F(w - 6f)}\" height=\"{F(height - 6f)}\" fill=\"none\" stroke=\"#8a2a1c\" stroke-width=\"1\"/>");
-        bool two = mark.Length > 0;
-        float markX = two ? x + (ruler ? 12f : 10f) : x, nameX = two ? x - (ruler ? 12f : 10f) : x;
-        int room = (int)((height - 12f) / 21f);
-        string markText = mark.Length > room ? mark.Substring(0, room) : mark;
-        for (int i = 0; i < markText.Length; i++)
-            svg.Append($"<text x=\"{F(markX)}\" y=\"{F(y + 24f + i * 21f)}\" text-anchor=\"middle\" class=\"{(ruler ? "r" : "m")}\">{Esc(markText[i].ToString())}</text>");
-        int nameRoom = (int)((height - 12f) / 23f);
-        string nameText = name.Length > nameRoom ? name.Substring(name.Length - nameRoom) : name;
-        for (int i = 0; i < nameText.Length; i++)
-            svg.Append($"<text x=\"{F(nameX)}\" y=\"{F(y + 24f + i * 23f)}\" text-anchor=\"middle\">{Esc(nameText[i].ToString())}</text>");
-        if (order != null)
-            for (int i = 0; i < order.Length && i < 3; i++)
-                svg.Append($"<text x=\"{F(x - w / 2f - Order / 2f - 2f)}\" y=\"{F(y + 16f + i * 16f)}\" text-anchor=\"middle\" class=\"m\">{Esc(order[i].ToString())}</text>");
-        if (link != null) svg.Append("</a>");
-        return svg.ToString();
+        var tree = new LineageTree(house.Members.Select(member => member.Person).ToList(), true);
+        return trees.Draw(tree, node =>
+        {
+            BookHouse.Member member = node.Ruler && node.Order < house.Members.Count ? house.Members[node.Order] : null;
+            return new BookTrees.Card
+            {
+                Mark = Plain(member?.Mark ?? node.Identity?.granted_title), Name = Plain(member?.Name ?? node.Identity?.name), Office = Plain(member?.Office ?? node.Identity?.officeName),
+                Link = LinkOf(people, node.Identity), Double = member?.Head == true
+            };
+        }, null, true, Ordinal) + $"<p class=\"note\">{Esc(LM.Get("epub_clan_note"))}</p>";
     }
 
     // 帝系年表：世次、称号、名讳(可点)、与先君、在位、年号
@@ -331,7 +280,7 @@ public static class BookEpub
     }
 
     // ───────── 装订 ─────────
-    private static byte[] Pack(string title, string author, string city, int year, string serial, List<Chapter> chapters, bool vertical, bool ai, BookPlateData data, BookStyle style)
+    private static byte[] Pack(string title, string author, string city, int year, string serial, List<Chapter> chapters, bool vertical, bool ai, BookPlateData data, BookStyle style, List<(string file, Task<byte[]> png)> letters = null)
     {
         string lang = LanguageOf(title + string.Concat(chapters.Take(3).Select(chapter => chapter.Text ?? "")));
         bool cjk = lang.StartsWith("zh", StringComparison.Ordinal);
@@ -428,6 +377,12 @@ public static class BookEpub
         {
             zip.Add("OEBPS/" + plates.Images[i].file, plates.Images[i].png, false);
             manifest.Append($"<item id=\"img{i + 1}\" href=\"{plates.Images[i].file}\" media-type=\"image/png\"/>");
+        }
+        int layer = 0;
+        foreach ((string file, Task<byte[]> png) in plates.Layers.Concat(letters ?? new List<(string file, Task<byte[]> png)>()))
+        {
+            zip.Add("OEBPS/" + file, png.Result, false);
+            manifest.Append($"<item id=\"layer{++layer}\" href=\"{file}\" media-type=\"image/png\"/>");
         }
         // 目录页、卷首图排在封面、内封之后、正文之前(spine 里按插入先后，这里另插)
         string muluPage = Doc(LM.Get("epub_mulu_short"), lang, !vertical, mulu.ToString());

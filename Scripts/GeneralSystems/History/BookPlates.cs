@@ -98,10 +98,17 @@ public sealed class BookPlates
     private readonly Func<int, string> _number;
     private readonly Dictionary<PlateImage, string> _stored = new();
     private StringBuilder _svg;
+    // 这一页的字，画成图盖在上头(有的阅读器不显示 SVG 里的字)
+    private BookLetters _letters;
+    private int _layers;
+    private const string Unseen = " opacity=\"0\"";
     private int _brushes;
 
     // 图页引用的图片(文件名、内容)，装订时一并放进书里
     public readonly List<(string file, byte[] png)> Images = new();
+
+    // 各页的字，另开线程画着
+    public readonly List<(string file, Task<byte[]> png)> Layers = new();
 
     public sealed class Plate
     {
@@ -556,16 +563,14 @@ public sealed class BookPlates
             Line("M" + trail, Red, 2.4f);
         }
         Line($"M{F(axis)} {F(top)}V{F(top + total)}", Ink, 1.2f);
-        // 改朝
+        // 改朝：每一朝一枚签，挂在它头一行里(一行最矮 26，签高 21，挨着改朝也不相盖)
         y = top;
+        bool changed = reigns.Any(reign => reign.Dynasty != reigns[0].Dynasty);
         for (int i = 0; i < reigns.Count; i++)
         {
-            if (i > 0 && reigns[i].Dynasty != reigns[i - 1].Dynasty)
-            {
-                Line($"M44 {F(y)}H524", Ink, 1.6f);
-                Tag(string.Format(LM.Get("epub_until"), reigns[i - 1].Dynasty), y - 26f, Leaf, Ink);
-                Tag(string.Format(LM.Get("epub_since"), reigns[i].Dynasty), y + 5f, Red, Cream);
-            }
+            bool first = i == 0 || reigns[i].Dynasty != reigns[i - 1].Dynasty;
+            if (i > 0 && first) Line($"M44 {F(y)}H524", Ink, 1.6f);
+            if (changed && first && !string.IsNullOrEmpty(reigns[i].Dynasty)) Tag(string.Format(LM.Get("epub_since"), reigns[i].Dynasty), y + 3f);
             y += tall[i];
         }
         // 几处城数：头、尾与隔得够远的极值
@@ -578,9 +583,10 @@ public sealed class BookPlates
                 PlateReign reign = reigns[i];
                 float h = tall[i];
                 y += h;
-                if (reign.Growth.Count == 0) continue;
-                // 改朝那条线上有朝代签，字让到签的上头
-                float at = y - (i + 1 < reigns.Count && reigns[i + 1].Dynasty != reign.Dynasty ? 34f : 6f), x = X(reign.Growth[reign.Growth.Count - 1].cities);
+                // 亡国时的零城不写；头一行矮的让给朝代签
+                if (reign.Growth.Count == 0 || reign.Growth[reign.Growth.Count - 1].cities <= 0) continue;
+                if (changed && h < 44f && (i == 0 || reigns[i - 1].Dynasty != reign.Dynasty)) continue;
+                float at = y - 6f, x = X(reign.Growth[reign.Growth.Count - 1].cities);
                 if (told.Any(other => Math.Abs(other - at) < 84f)) continue;
                 told.Add(at);
                 string count = string.Format(LM.Get("epub_n_cities"), reign.Growth[reign.Growth.Count - 1].cities);
@@ -593,11 +599,11 @@ public sealed class BookPlates
         }
         return Close();
 
-        void Tag(string text, float at, string fill, string color)
+        void Tag(string text, float at)
         {
             float w = Math.Min(130f, Measure(text, 14f) + 14f);
-            Box(520f - w, at, w, 21f, fill, fill == Red ? "none" : Ink, 1f);
-            Text(text, 520f - w / 2f, at + 15.5f, 14f, color, w - 8f, "middle", "k");
+            Box(520f - w, at, w, 21f, Red, "none", 1f);
+            Text(text, 520f - w / 2f, at + 15.5f, 14f, Cream, w - 8f, "middle", "k");
         }
     }
 
@@ -772,6 +778,7 @@ public sealed class BookPlates
         _svg.Append($"<style>.{id} .s{{font-family:{Latin}\"Songti TC\",\"Songti SC\",\"STSong\",\"SimSun\",\"Noto Serif CJK TC\",\"Noto Serif CJK SC\",\"Batang\",serif}}" +
                     $".{id} .b{{font-family:{Latin}\"Songti TC\",\"Songti SC\",\"STSong\",\"SimSun\",\"Noto Serif CJK SC\",\"Batang\",serif;font-weight:bold}}" +
                     $".{id} .k{{font-family:{Latin}\"Kaiti TC\",\"Kaiti SC\",\"STKaiti\",\"KaiTi\",\"BiauKai\",\"Noto Serif CJK SC\",\"Batang\",serif}}</style><g class=\"{id}\">");
+        _letters = new BookLetters(0f, width, height);
         if (paper != null) Box(0f, 0f, width, height, paper, "none", 0f);
         else if (style == "plate") Box(0f, 0f, width, height, Leaf, "none", 0f);
     }
@@ -781,7 +788,15 @@ public sealed class BookPlates
 
     private string Close()
     {
-        string made = _svg.Append(_shifted ? "</g></g></svg>" : "</g></svg>").ToString();
+        _svg.Append(_shifted ? "</g></g>" : "</g>");
+        if (!_letters.Empty)
+        {
+            string file = $"letters-{++_layers}.png";
+            Layers.Add((file, _letters.Start()));
+            _svg.Append(_letters.Overlay(file));
+        }
+        string made = _svg.Append("</svg>").ToString();
+        _letters = null;
         _shifted = false;
         _svg = null;
         return made;
@@ -805,6 +820,7 @@ public sealed class BookPlates
             }
             _svg.Append($"<g transform=\"translate({F(shift)} 0)\">");
             _shifted = true;
+            _letters.Shift = shift;
             return;
         }
         Box(22f, 22f, 556f, 796f, "none", Ink, 3.2f);
@@ -826,10 +842,13 @@ public sealed class BookPlates
         else
         {
             _svg.Append("<g transform=\"translate(548 0) rotate(90)\">");
+            _letters.Turned = true;
+            _letters.Pivot = 548f;
             Text(_title, 66f, 0f, 13f, Ink, 66f);
             Text(section, 146f, 0f, 15f, Ink, 300f, "start");
             Text(number, 700f, 0f, 13f, Muted, 200f, "end");
             Text(era, 774f, 0f, 11f, Muted, 66f);
+            _letters.Turned = false;
             _svg.Append("</g>");
             float w = Math.Min(220f, Measure(slip, 16f) + 24f);
             Box(44f, 40f, w, 28f, Red, "none", 0f);
@@ -876,10 +895,11 @@ public sealed class BookPlates
         text = (text ?? "").Trim();
         if (text.Length == 0 || limit <= 0f) return;
         text = Fit(text, ref size, limit);
-        _svg.Append($"<text x=\"{F(x)}\" y=\"{F(y)}\" font-size=\"{F(size)}\" fill=\"{color}\" text-anchor=\"{anchor}\" class=\"{face}\">{BookEpub.Esc(text)}</text>");
+        string unseen = _letters.Write(text, x, y, size, color, anchor, limit) ? Unseen : "";
+        _svg.Append($"<text x=\"{F(x)}\" y=\"{F(y)}\" font-size=\"{F(size)}\" fill=\"{color}\" text-anchor=\"{anchor}\" class=\"{face}\"{unseen}>{BookEpub.Esc(text)}</text>");
     }
 
-    private static string Fit(string text, ref float size, float limit)
+    internal static string Fit(string text, ref float size, float limit)
     {
         float wide = Measure(text, size), least = Math.Min(size, Math.Max(9f, size * 0.55f));
         if (wide <= limit) return text;
@@ -893,6 +913,11 @@ public sealed class BookPlates
     private void Halo(string text, float x, float y, float size, string color)
     {
         string at = $"<text x=\"{F(x)}\" y=\"{F(y)}\" font-size=\"{F(size)}\" text-anchor=\"middle\" class=\"k\"", body = BookEpub.Esc(text);
+        if (_letters.Write(text, x, y, size, color, "middle", float.MaxValue, true))
+        {
+            _svg.Append($"{at} fill=\"{color}\"{Unseen}>{body}</text>");
+            return;
+        }
         _svg.Append($"{at} fill=\"#fbf3e0\" stroke=\"#fbf3e0\" stroke-width=\"3.4\" stroke-linejoin=\"round\" aria-hidden=\"true\">{body}</text>{at} fill=\"{color}\">{body}</text>");
     }
 
@@ -923,7 +948,11 @@ public sealed class BookPlates
         {
             bool blank = char.IsWhiteSpace(unit[0]);
             if (!blank)
-                _svg.Append($"<text x=\"{F(x)}\" y=\"{F(top + size * 0.88f)}\" font-size=\"{F(unit.Length > 2 ? size * 0.7f : size)}\" fill=\"{color}\" text-anchor=\"middle\" class=\"{face}\">{BookEpub.Esc(unit)}</text>");
+            {
+                float tall = unit.Length > 2 ? size * 0.7f : size;
+                string unseen = _letters.Write(unit, x, top + size * 0.88f, tall, color, "middle") ? Unseen : "";
+                _svg.Append($"<text x=\"{F(x)}\" y=\"{F(top + size * 0.88f)}\" font-size=\"{F(tall)}\" fill=\"{color}\" text-anchor=\"middle\" class=\"{face}\"{unseen}>{BookEpub.Esc(unit)}</text>");
+            }
             top += size * leading * (blank ? 0.5f : 1f);
         }
     }

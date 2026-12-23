@@ -20,7 +20,7 @@ public static class BookCover
     private static GlyphPack _running, _seal, _song;
     private static GlyphPack Running => _running ??= GlyphPack.Load(Path.Combine(Fonts, "ZhiMangXing", "ZhiMangXing.glyphs"));
     private static GlyphPack SealPack => _seal ??= GlyphPack.Load(Path.Combine(Fonts, "QuanZiKuShuoWen", "ShuoWen.glyphs"));
-    private static GlyphPack Song => _song ??= GlyphPack.Load(Path.Combine(Fonts, "NotoSerifSC", "BookSong.glyphs"));
+    internal static GlyphPack Song => _song ??= GlyphPack.Load(Path.Combine(Fonts, "NotoSerifSC", "BookSong.glyphs"));
     private static string Fonts => FontRoot ?? Path.Combine(ModClass._declare.FolderPath, "Assets", "Fonts");
 
     private static readonly byte[] Ink = { 22, 18, 15 }, Vermilion = { 168, 36, 30 }, Black = { 14, 9, 6 };
@@ -322,7 +322,7 @@ public static class BookCover
 
     // ───────── 写字 ─────────
     // 字形包里有这个字，或有它的简体、繁体
-    private static bool Resolve(GlyphPack pack, char character, out char use)
+    internal static bool Resolve(GlyphPack pack, char character, out char use)
     {
         use = character;
         if (pack.Has(character)) return true;
@@ -338,7 +338,11 @@ public static class BookCover
                 use = traditional;
                 return true;
             }
-        return false;
+        // 字形包没有的附加符号(ş、ğ)写成本来的字母
+        char bare = character < 0x2000 ? character.ToString().Normalize(global::System.Text.NormalizationForm.FormD)[0] : character;
+        if (bare == character || !pack.Has(bare)) return false;
+        use = bare;
+        return true;
     }
 
     // 一个字竖排在字格里：cx 为这一列的中线，top 为字格上沿；双线性取样，按透明度叠色

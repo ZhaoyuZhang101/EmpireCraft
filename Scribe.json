@@ -34,6 +34,7 @@
   "life_traits": 12,
   "epub_houses": 30,
   "epub_lives": 60,
+  "epub_clans": 8,
   "weights": { "own": 4, "throne": 5, "war": 4, "land": 4, "inst": 4, "dipl": 2, "person": 2 },
   "weighty_bonus": 3,
   "trifle_cost": 6,
