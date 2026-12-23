@@ -470,6 +470,8 @@ public static class PersonDeath
             Add(ids, state.powerful_minister_id);
             Add(identities, state.powerful_minister_identity_id);
             Add(ids, state.favourite_id);
+            if (state.east_palace?.staff != null)
+                foreach (long holder in state.east_palace.staff.Values) Add(ids, holder);
             if (state.honorary_peerage_holders != null)
                 foreach (long holder in state.honorary_peerage_holders.Values) Add(ids, holder);
             if (state.honorary_peerage_holder_identities != null)

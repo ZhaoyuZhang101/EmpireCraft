@@ -296,6 +296,7 @@ public static class PersonExtras
                 }
             }
             if (data.favourite_id == previousId) data.favourite_id = now;
+            EasternPalace.Rekeyed(data, previousId, now);
             if (data.powerful_minister_id == previousId) data.powerful_minister_id = now;
             EmpireCraft.Scripts.Data.ConstitutionalEconomyState state = data.constitutional_economy;
             if (state == null) continue;

@@ -185,6 +185,8 @@ public class EmpireData : MetaObjectData
     // 宠臣(见 FavouriteSystem)：宠臣与宠信他的皇帝
     public long favourite_id = -1L;
     public long favourite_emperor_id = -1L;
+    // 东宫属官与太子监国(见 EasternPalace)；没有太子的为空
+    public EmpireCraft.Scripts.Data.EasternPalaceData east_palace;
     public long regent_clan_id = -1L;
     // 幕府的倒幕与南北朝(见 ShogunateDramaSystem)：0 寻常、1 天皇亲政(倒幕成功，不立将军)；进入本阶段、上回天皇起兵的时间
     // (-1 没有，旧档读进来也是)；记过"开幕添势"的将军家(-1 还没记)

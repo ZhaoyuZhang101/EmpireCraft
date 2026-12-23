@@ -551,6 +551,8 @@ public static class RoyalHouseSystem
         PrinceStruggleSystem.Yearly(empire);
         // 皇帝自己册立储君(见 HeirNamingSystem)
         HeirNamingSystem.Yearly(empire);
+        // 东宫属官、太子监国(见 EasternPalace)
+        EasternPalace.Yearly(empire);
         // 宠臣专权(见 FavouriteSystem)
         FavouriteSystem.Yearly(empire);
         EmpirePartitionSystem.Yearly(empire);

@@ -223,6 +223,8 @@ public static partial class CourtSystem
         double now = World.world.getCurWorldTime();
         EnsureBureau(empire);
         YearlyIfDue(empire, state, now);
+        // 东宫：太子即位、被废，皇帝出行回銮(见 EasternPalace)
+        EasternPalace.Refresh(empire);
         RefreshStrategyOnRuleChange(empire, state);
         state.last_month = now;
         // 清议：服阕起复、丁忧死谏待定的事到时自定(见 QingyiSystem)
@@ -695,12 +697,14 @@ public static partial class CourtSystem
         return true;
     }
 
-    // 批红者：成年、未被挟制、不怠政(昏聩，见 RulerQualitySystem)的皇帝亲批；否则权臣代批，再没有就由议程官代批。
+    // 批红者：太子监国的由太子批(见 EasternPalace)；成年、未被挟制、不怠政(昏聩，见 RulerQualitySystem)的皇帝亲批；否则权臣代批，再没有就由议程官代批。
     // 按人认：纯净地图下权臣、议程官没有实体也照样代批(有小人的模式权臣只认地图上的，同以前)
     public static (PersonView decider, string role) DeciderPerson(Empire empire)
     {
         // 皇帝按人认(纯数据皇帝没有实体也亲批，见 KingdomRulers)
         PersonView emperor = empire == null ? default : empire.EmperorPerson;
+        PersonView crown = EasternPalace.Regent(empire);
+        if (crown.Alive) return (crown, "heir");
         bool emperorRules = emperor.Alive && !RulerQualitySystem.IsMinor(emperor) &&
                             !empire.data.is_been_controlled && !RulerQualitySystem.Neglects(emperor);
         if (emperorRules) return (emperor, "emperor");
@@ -755,6 +759,12 @@ public static partial class CourtSystem
             if (deciderFaction == proposer) Add("court_scale_decider_own", 0.35f, deciderFaction?.Name);
             else if (deciderFaction != null)
                 Add("court_scale_decider_stance", CourtIssues.StanceLevel(deciderFaction, issue) * 0.2f, deciderFaction.Name);
+            if (role == "heir")
+            {
+                // 太子监国：看他自己的脾性，偏着东宫属官那几派
+                Add("court_scale_heir_stance", EmperorStance(decider, issue) * 0.2f);
+                if (EasternPalace.Sides(empire, proposer)) Add("court_scale_heir_palace", GenealogyRules.Config.east_palace.side, proposer.Name);
+            }
             Add("court_scale_lobby", Lobbying(memorial), bid);
             Add("court_scale_malady", -MaladySystem.ApprovalMalus(empire));
             AddGentry();

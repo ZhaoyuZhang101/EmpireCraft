@@ -243,7 +243,7 @@ public sealed partial class EmpireSummaryPage
         }
         // 穿越政体没有储君、权臣、后宫
         if (Transmigrant) return people;
-        Add(_realm.GetHeirPerson(), LM.Get("empire_heir"), "phoenix", null, LM.Get("empire_heir_unset"));
+        Add(_realm.GetHeirPerson(), LM.Get("empire_heir"), "phoenix", EasternPalace.Regent(_empire).Alive ? L("court_decider_heir") : null, LM.Get("empire_heir_unset"));
         if (ParliamentSystem.HasParliament(_empire))
         {
             // 议会存续期间，权臣的位置由议会选出的总理大臣占据

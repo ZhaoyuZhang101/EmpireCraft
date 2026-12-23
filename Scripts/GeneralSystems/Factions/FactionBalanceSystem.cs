@@ -137,7 +137,8 @@ public static class FactionBalanceSystem
         (PersonView decider, string role) = CourtSystem.DeciderPerson(empire);
         // 幕府将军执政时由将军(权臣代批)制衡(用户 2026-10-21 选"积弊按将军算")
         bool shogun = role == "minister" && MilitaryRegency.UnderTenno(empire);
-        if ((role != "emperor" && !shogun) || !decider.Exists) return;
+        // 监国的太子同样制衡
+        if ((role is not ("emperor" or "heir") && !shogun) || !decider.Exists) return;
         float chance = RulerQualitySystem.Of(decider) switch
         {
             RulerQualitySystem.Grade.Wise => 0.8f,

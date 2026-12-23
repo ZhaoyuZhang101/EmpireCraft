@@ -52,6 +52,7 @@ public sealed partial class EmpireSummaryPage
         {
             AddSuccession(side, state);
             AddMemorial(side, state);
+            AddEasternPalace(side);
             AddQingyi(side, state);
         }
         AddSchism(side);
@@ -430,6 +431,7 @@ public sealed partial class EmpireSummaryPage
             : TransmigrantSystem.Governs(_empire) ? L(DynastyNaming.RankKey(RegimeType.Transmigrant, 0, _realm))
             : L(decider.Alive && decider.Sex == ActorSex.Female ? "actor_emperor_G" : "actor_emperor_B");
         string strategy = string.IsNullOrEmpty(state.strategy) ? "" : L("court_strategy_" + state.strategy);
+        if (role == "heir") strategy = post;
         string target = CourtSystem.FindFaction(_empire, state.strategy_target)?.Name;
         if (!string.IsNullOrEmpty(target)) strategy += $"({target})";
         // 权臣、太后代批时显示的是辅政者的权势(挟制进度)，不是皇帝的威权
@@ -442,6 +444,28 @@ public sealed partial class EmpireSummaryPage
         float chance = CourtSystem.ApprovalChance(_empire, memorial, issue, proposer);
         row.Text($"{chance:P0}", row.W - 64f, 0f, 56f, 68f, chance >= 0.5f ? ShellColors.Green : ShellColors.Orange, 20f, TextAnchor.MiddleRight);
         row.Hit(row.W - 64f, 0f, 60f, 68f, null, string.Format(L("court_assent_estimate"), Mathf.RoundToInt(chance * 100f)));
+    }
+
+    // ───────── 东宫 ─────────
+    // 太子、三位属官，监国的写在卡片右上角；点了看人
+    private void AddEasternPalace(PageBits.Stack side)
+    {
+        PersonView crown = EasternPalace.Crown(_empire);
+        List<(string post, PersonView person)> staff = crown.Alive ? EasternPalace.Staff(_empire) : null;
+        if (staff == null || staff.Count == 0) return;
+        bool regent = EasternPalace.Regent(_empire).Alive;
+        side.Add(56f + (staff.Count + 1) * 30f, (pane, y, width, height) =>
+        {
+            Pane card = pane.Card(0f, y, width, height, LM.Get("east_palace_card"), "phoenix", regent ? L("court_decider_heir") : null, regent);
+            pane.Hit(0f, y, width, 40f, null, LM.Get("east_palace_card"), LM.Get("east_palace_desc"));
+            card.Line(0f, 0f, card.W, "crown", RoyalStyle.HeirOf(crown.Identity), crown.Name, ShellColors.Gold, null, () => ShellPeople.Open(crown));
+            for (int i = 0; i < staff.Count; i++)
+            {
+                PersonView who = staff[i].person;
+                card.Line(0f, (i + 1) * 30f, card.W, "calligraphy", EasternPalace.PostName(staff[i].post), who.Name, null,
+                    FactionPeople.FactionOf(who, _empire)?.Name, () => ShellPeople.Open(who));
+            }
+        });
     }
 
     // ───────── 清议 ─────────

@@ -92,6 +92,40 @@ public sealed class GenealogyRules
 
     public FiefHeir fief_heir = new();
 
+    // 东宫属官与太子监国(见 EasternPalace)
+    public sealed class EastPalace
+    {
+        // 太子几岁起有属官、几岁起可以监国；皇帝几岁起算年迈
+        public int staff_from = 8, regent_from = 18, old_from = 58;
+        // 年迈、怠政的皇帝每年命太子监国的机会；收回大政后隔几年再说
+        public float old_chance = 0.2f, idle_chance = 0.35f;
+        public int retry_years = 5;
+        // 太子每年长的名望：每位属官、监国
+        public int staff_renown = 1, regent_renown = 4;
+        // 收回大政的机会：平时、太子名望盖过皇帝、每位属官、皇帝多疑；明君乘多少；收回时属官坐罪一人的机会
+        public float revoke = 0.03f, revoke_outshone = 0.12f, revoke_staff = 0.01f, revoke_paranoid = 0.12f, revoke_wise = 0.4f, revoke_blame = 0.4f;
+        // 监国的太子批奏议，偏着属官所在派系的一份
+        public float side = 0.15f;
+        // 即位：属官各得的名望、政绩，所在派系的占比、圣眷
+        public int accede_renown = 40, accede_performance = 300, accede_faction = 4;
+        public float accede_favor = 20f;
+        // 被废：所在派系减圣眷、添怨望，属官各自罢官的机会
+        public float disgrace_favor = 15f, disgrace_grievance = 10f, disgrace_oust = 0.5f;
+
+        // 该不该命太子监国：怠政的、年迈的；不该为空
+        public string Entrusts(int crownAge, int emperorAge, bool neglects, int yearsSinceRevoked, double roll)
+        {
+            if (crownAge < regent_from || yearsSinceRevoked < retry_years) return "";
+            if (neglects) return roll < idle_chance ? "idle" : "";
+            return emperorAge >= old_from && roll < old_chance ? "old" : "";
+        }
+
+        public float RevokeChance(bool outshone, int staff, bool paranoid, bool wise) =>
+            (revoke + (outshone ? revoke_outshone : 0f) + staff * revoke_staff + (paranoid ? revoke_paranoid : 0f)) * (wise ? revoke_wise : 1f);
+    }
+
+    public EastPalace east_palace = new();
+
     // 全世界在谱在世 living 人时的松紧(1 = 不收)
     public double Slack(int living) => crowd <= 0 || living <= crowd ? 1d : (double)crowd / living;
 
