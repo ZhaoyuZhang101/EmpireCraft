@@ -9,7 +9,7 @@
 //   归属信息表 _InfoTex：第 o 格 R、G 帝国编号，B 交战表位置，A 标记(128 提亮，64 所属帝国是藩国的朝堂)
 //   交战表 _WarTex：第 (乙位置) 行第 (甲位置) 列 R = 甲打不打乙
 // 规则同 SmoothBorders.ColorZone、Lifted：四邻里有归属不同的格(水面不算，海岸不描边)是边框——边框上挨着交战一方的(打仗时)
-// 画战线朱红，再看挨着帝国外面的(国家图层)描金(藩国的朝堂描赤铜)，其余外框色；里面画内色，兼属的城每两格换一道斜纹(纯净地图)，悬停、选中的提亮。
+// 画战线(编号小的一侧红、暗红每两格相间，对面一侧全暗红，同 BorderLine)，再看挨着帝国外面的(国家图层)描金(藩国的朝堂描赤铜)，其余外框色；里面画内色，兼属的城每两格换一道斜纹(纯净地图)，悬停、选中的提亮。
 // 不归谁的格透明
 Shader "EmpireCraft/MapPalette"
 {
@@ -57,8 +57,9 @@ Shader "EmpireCraft/MapPalette"
             float4 _StripeSize;
             float4 _Flags;
 
-            // 交战的战线(同 MapTone.Front)
+            // 交战的战线(同 MapTone.Front、FrontDark)
             static const fixed4 FrontRed = fixed4(214.0 / 255.0, 98.0 / 255.0, 78.0 / 255.0, 1.0);
+            static const fixed4 FrontDark = fixed4(110.0 / 255.0, 34.0 / 255.0, 25.0 / 255.0, 1.0);
             // 帝国的国界(同 MapTone.Brass)
             static const fixed4 EmpireGold = fixed4(196.0 / 255.0, 162.0 / 255.0, 92.0 / 255.0, 1.0);
 
@@ -161,13 +162,16 @@ Shader "EmpireCraft/MapPalette"
                 {
                     float slot = round(info.b * 255.0);
                     float empire = Decode16(info.r, info.g);
-                    bool front = _Flags.x > 0.5 && slot > 0.0 &&
-                                 (Hostile(slot, n0) && n0 != owner || Hostile(slot, n1) && n1 != owner ||
-                                  Hostile(slot, n2) && n2 != owner || Hostile(slot, n3) && n3 != owner);
+                    bool wars = _Flags.x > 0.5 && slot > 0.0;
+                    bool h0 = wars && n0 != owner && Hostile(slot, n0), h1 = wars && n1 != owner && Hostile(slot, n1);
+                    bool h2 = wars && n2 != owner && Hostile(slot, n2), h3 = wars && n3 != owner && Hostile(slot, n3);
+                    bool front = h0 || h1 || h2 || h3;
+                    bool lead = h0 && owner < n0 || h1 && owner < n1 || h2 && owner < n2 || h3 && owner < n3;
+                    bool dash = lead && fmod(floor((t.x + t.y) / 2.0), 2.0) < 0.5;
                     bool gold = !front && _Flags.y > 0.5 && empire > 0.0 &&
                                 (n0 > -2.0 && GoldAgainst(empire, n0) || n1 > -2.0 && GoldAgainst(empire, n1) ||
                                  n2 > -2.0 && GoldAgainst(empire, n2) || n3 > -2.0 && GoldAgainst(empire, n3));
-                    color = front ? FrontRed : gold ? (vassal ? VassalCopper : EmpireGold) : Fetch(_OwnerTex, _OwnerSize.xy, owner * 2.0 + 1.0);
+                    color = front ? (dash ? FrontRed : FrontDark) : gold ? (vassal ? VassalCopper : EmpireGold) : Fetch(_OwnerTex, _OwnerSize.xy, owner * 2.0 + 1.0);
                 }
                 else
                 {
