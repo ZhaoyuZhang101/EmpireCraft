@@ -23728,6 +23728,8 @@
   "empire_why_not_bloc_lead": "동맹 안에서 칭제할 차례가 아닙니다",
   "empire_why_outmatched": "같은 문화의 기존 제국에 미치지 못합니다",
   "empire_why_hegemon": "패부 정세: 다른 절도사들이 합친 병력을 꺼립니다",
+  "empire_why_court_stands": "{0}이(가) 아직 번진 할거에 빠지지 않아 천하가 어지럽지 않음. 칭제하려면 할거가 시작되거나 스스로 천하의 성 {1:P0}를 차지해야 함",
+  "rebel_band_name": "{0} 세력",
   "empire_why_no_route": "칭제 노선이 없습니다(이 문화에서 가장 강한 후보가 아님)",
   "empire_why_ruler_busy": "군주가 다른 이야기({0})로 바쁩니다, 노선 {1}",
   "empire_why_ready": "조건 충족(노선 {0}{1}), 칭제 이야기를 기다리는 중",

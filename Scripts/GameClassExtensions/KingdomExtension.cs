@@ -877,6 +877,9 @@ public static class KingdomExtension
         public List<long> rebellion_origin_empire_ids = new List<long>();
         // 起义军打的前朝旗号("复某军")：前朝号与那一朝的帝国法理，称帝时用(见 RealmNamingSystem.Founding)
         public string rebel_banner_name = "";
+        // 打完仗独立了、没有王国法理的叛军以首领为号("某某部"，见 FactionRebelNaming.BandName)；最近一位首领时的叫法，君位空着时用
+        public bool rebel_band;
+        public string rebel_band_name = "";
         public long rebel_banner_core_id = -1L;
         // 旗号所奉的前朝宗族；异族王朝解体时自立的(见 ForeignCollapse)：自立的时候(-1 不是)、原来的朝廷
         public long rebel_banner_clan_id = -1L;
@@ -2251,6 +2254,8 @@ public static class KingdomExtension
             string name = k.GetUntitledKingdomName();
             if (string.IsNullOrWhiteSpace(name)) name = extraData.core_name;
             if (!string.IsNullOrWhiteSpace(name)) k.SetKingdomCoreName(name, name);
+            // 打完仗独立了的叛军，没有王国法理就不称国，以首领为号(带官身起兵的这时也一样)
+            extraData.rebel_band = !k.isRekt() && !k.IsInEmpire();
         }
         extraData.isLocalRebelling = false;
         extraData.rebellion_auto_expand_remaining = -1;
@@ -4264,6 +4269,8 @@ public static class KingdomExtension
         // 受赐的国号(见 SubTianxia.Bestow)；起兵期间照旧顶着起事的名号
         if (!kingdom.IsFactionRebelling() && !kingdom.IsLocalRebelling() &&
             EmpireCraft.Scripts.GeneralSystems.SubTianxia.BestowedName(kingdom) is { Length: > 0 } bestowed) return bestowed;
+        string band = EmpireCraft.Scripts.GeneralSystems.FactionRebelNaming.BandName(kingdom);
+        if (band.Length > 0) return band;
         // 旧档和交战中的政权可能缓存着旧核心名；显示时按现都城的法理状态解析，不等和平后同步。
         if (!kingdom.isRekt() && !kingdom.IsEmpire() && !kingdom.HasMainTitle() &&
             !kingdom.IsFactionRebelling() && !kingdom.IsLocalRebelling())
@@ -4320,6 +4327,8 @@ public static class KingdomExtension
                 if (government != null && !government.IsArchived() && !government.isRekt())
                     return government.GetEmpireFullName();
             }
+            string band = EmpireCraft.Scripts.GeneralSystems.FactionRebelNaming.BandName(kingdom);
+            if (band.Length > 0) return band;
             // 尚未组建正常政府的现代势力统一按理念命名；有法理也不会一律显示成军阀。
             if (WarlordEraSystem.TryGetNonGovernmentKingdomName(kingdom, out string armedName)) return armedName;
             string ideologySuffix = kingdom.GetOrCreate().ideology_country_suffix;

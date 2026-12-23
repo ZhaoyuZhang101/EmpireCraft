@@ -13,4 +13,11 @@ public static class EmpireFormationRules
     // 旧档开筹时没记城数的照旧算大败
     public static bool MajorDefeat(int startCities, int cities) =>
         startCities <= 0 || cities <= startCities * (1f - DefeatCityLoss);
+
+    // 本天下的共主朝廷还镇得住四方：在它境内起事、脱离出来的只能称王(用户 2026-12-24 "应该最起码等中央进入军阀割据了才可以称帝吧")。
+    // warlords：进了藩镇割据；broken：土崩瓦解中，或南渡偏安；canSplit：这朝会不会走到藩镇割据(律令制的本族王朝才会)，
+    // 不会的(异族王朝等)以天下已不太平为准；peace：天下太平
+    // 自己已据有天下几成城(HegemonRules.proclaim_share，三分之一)的不必等(同日 "达到天下的1/3就可以自立了")：own 本国的城，all 天下的城
+    public static bool CourtStands(bool reigning, bool warlords, bool broken, bool canSplit, bool peace, int own, int all, float share) =>
+        reigning && !warlords && !broken && (canSplit || peace) && (all <= 0 || own < all * share);
 }

@@ -23734,6 +23734,8 @@
   "empire_why_not_bloc_lead": "Another member of its alliance has precedence",
   "empire_why_outmatched": "Outmatched by an existing empire of the same culture",
   "empire_why_hegemon": "Hegemon court: deterred by the other military governors' combined forces",
+  "empire_why_court_stands": "{0} still holds the realm together; proclaiming an empire requires warlords to carve it up, or holding {1:P0} of the realm's cities",
+  "rebel_band_name": "{0}'s Band",
   "empire_why_no_route": "No route to empire (not the strongest candidate of its culture)",
   "empire_why_ruler_busy": "Ruler is busy with another plot ({0}); route {1}",
   "empire_why_ready": "All conditions met (route {0}{1}); awaiting the proclamation plot",

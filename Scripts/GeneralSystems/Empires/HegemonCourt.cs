@@ -186,6 +186,9 @@ public static partial class HegemonCourt
                !ConstitutionSystem.HasConstitution(empire) && !StateModernization.IsModernPower(core);
     }
 
+    // 这朝会不会走到藩镇割据(称帝门槛用，见 EmpireFormationService.StandingCourt)
+    public static bool CanSplit(Empire empire) => Rules.enabled && FitsRealm(empire) && !DynastyOrigin.Foreign(empire);
+
     // 天子只剩名号的两种朝廷：霸府时局、义帝(见 RighteousEmperor)。分治、破产、迁都、加授统帅都不问它们
     public static bool Figurehead(Empire empire) => Active(empire) || RighteousEmperor.Active(empire);
 

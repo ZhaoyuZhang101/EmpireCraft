@@ -490,10 +490,24 @@ public static class WarObjective
         return true;
     }
 
-    // 叛乱要攻的京城：开战时记下的(见 WarPatch.update)，没记的按眼下的
+    // 叛乱要攻的京城：开战时记下的(见 WarPatch.update)，没记的按眼下的。
+    // 朝廷也在守方的认朝廷的京城：主守往往是起事那地方的省、直隶，以前打下它的首府就算整场打赢，朝廷跟着认输
+    // (用户 2026-12-24 "你这战争是怎么就结束的"：衢州农民军千把人攻下两浙首府，坐拥大军的楚朝当场战败)
     public static City RebelTarget(War war)
     {
-        long id = war.GetOrCreate().war_goal_capital_id;
+        WarExtension.WarExtraData data = war.GetOrCreate();
+        Kingdom main = war.main_defender, core = main?.GetEmpire()?.CoreKingdom;
+        if (core?.data == null || core.isRekt() || !war._list_defenders.Contains(core))
+            core = war._list_defenders.FirstOrDefault(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom.IsEmpire());
+        if (core != null)
+        {
+            // 头一回看到朝廷参战时的京城，朝廷后来迁都不算数
+            City court = data.rebel_seat_id >= 0 ? World.world?.cities?.get(data.rebel_seat_id) : null;
+            if (court?.data != null && !court.isRekt()) return court;
+            data.rebel_seat_id = core.capital?.data != null ? core.capital.id : -1L;
+            return core.capital;
+        }
+        long id = data.war_goal_capital_id;
         City city = id >= 0 ? World.world?.cities?.get(id) : null;
         return city?.data != null && !city.isRekt() ? city : war.main_defender?.capital;
     }

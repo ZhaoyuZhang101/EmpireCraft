@@ -86,6 +86,8 @@ public sealed class HegemonRules
     // 每年的机会 = proclaim_chance × 国力倍数 × 同系占比/门槛，至多 proclaim_max。
     // 篡位之后起兵不奉新朝的各镇：够据有一方、城数的，按 proclaim_after 的机会就地称帝
     public int proclaim_years = 5, proclaim_cities = 8;
+    // 共主朝廷还没进割据时，别国自己据有天下几成城也可以称帝(见 EmpireFormationService.StandingCourt)
+    public float proclaim_share = 1f / 3f;
     public float proclaim_power = 1f, proclaim_kin = 0.6f, proclaim_core = 0.6f, proclaim_chance = 0.08f, proclaim_max = 0.35f, proclaim_after = 0.5f;
     // 时局里谁称帝都先掂量别的节度使：国力不到别镇合计几成的不称
     public float deter_ratio = 0.7f;

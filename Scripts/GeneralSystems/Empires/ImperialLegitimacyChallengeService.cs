@@ -32,6 +32,8 @@ public static class ImperialLegitimacyChallengeService
         if (ZhouEraSystem.IsDetachedVassal(kingdom)) return false;
         // 异族王朝解体出来的各国没有名分(见 RighteousEmperor.Nameless)
         if (RighteousEmperor.Nameless(kingdom)) return false;
+        // 共主朝廷还没进藩镇割据，国力再强也先只称王(见 EmpireFormationService.StandingCourt)
+        if (EmpireFormationService.StandingCourt(kingdom) != null) return false;
         // 原始政体的部落不僭越称帝(用户 2026-10-26 选"部落不再是帝国")：只能打赢收部结成部落联盟(见 TribalFissionService.Incorporate)。
         // 以前每个部落本来就是帝国(上面 IsEmpire 挡下)，如今是国，同文化出了部落联盟就会来争正统
         if (TribalFissionService.IsTribal(kingdom)) return false;

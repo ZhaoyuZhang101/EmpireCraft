@@ -49,6 +49,36 @@ public static class FactionRebelNaming
     // 没有官身的：某城起义军
     public static string CommonerName(string place) => string.Format(LM.Get("institution_social_rebel_kingdom_name"), place);
 
+    // 叛军打完仗独立了、还没有王国法理的不称国，以首领为号("李自成部"，用户 2026-12-24 "叛军独立后不称国直接用名字比如叫李自成部")，
+    // 首领换了跟着换；得了王国法理、称帝、归了帝国、另定国号才改。独立以前照旧称"某城起义军""复某军"或官爵
+    // (同日 "但是再次之前都是xx起义军什么的")。不适用返回空
+    public static string BandName(Kingdom kingdom)
+    {
+        if (kingdom?.data == null || kingdom.isRekt()) return "";
+        var data = kingdom.GetOrCreate();
+        if (!data.rebel_band || !BandFits(kingdom) || kingdom.IsLocalRebelling()) return "";
+        PersonView leader = kingdom.RulerPerson();
+        if (leader.Alive && !string.IsNullOrWhiteSpace(leader.Name)) data.rebel_band_name = string.Format(LM.Get("rebel_band_name"), leader.Name);
+        return data.rebel_band_name ?? "";
+    }
+
+    private static bool BandFits(Kingdom kingdom) =>
+        !kingdom.IsEmpire() && !kingdom.IsInEmpire() && !kingdom.HasMainTitle() && !kingdom.IsFactionRebelling() &&
+        !kingdom.HasCustomCountryNaming() && !kingdom.IsAdministrativeKingdomType() && !CityStateService.IsCityState(kingdom) &&
+        kingdom.GetRegime()?.type != RegimeType.Modern;
+
+    // 定期改名时调(见 EmpireCraftKingdomBehCheckKingdomType)：打完仗又已有了自己的名分的，不再以首领为号，日后丢了法理也不改回去
+    public static string SettleBand(Kingdom kingdom)
+    {
+        var data = kingdom.GetOrCreate();
+        if (data.rebel_band && !kingdom.IsLocalRebelling() && (kingdom.HasMainTitle() || kingdom.IsInEmpire() || kingdom.IsEmpire()))
+        {
+            data.rebel_band = false;
+            data.rebel_band_name = "";
+        }
+        return BandName(kingdom);
+    }
+
     // 读档：以前的"某城叛乱""某城民变""某城乱军""燕王政体"换成现在的称呼；别的名号原样给回
     public static string Renew(string name)
     {

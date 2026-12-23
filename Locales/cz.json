@@ -23728,6 +23728,8 @@
   "empire_why_not_bloc_lead": "同盟里轮不到它称帝",
   "empire_why_outmatched": "比不过同文化已有的帝国",
   "empire_why_hegemon": "霸府时局：忌惮别的节度使合起来的兵力",
+  "empire_why_court_stands": "{0}尚未进入藩镇割据，天下未乱；要称帝，得等它割据，或自己据有天下 {1:P0} 的城",
+  "rebel_band_name": "{0}部",
   "empire_why_no_route": "没有称帝路线(不是本文化最强的候选)",
   "empire_why_ruler_busy": "君主正忙别的剧情({0})，路线 {1}",
   "empire_why_ready": "条件都满足(路线 {0}{1})，等称帝剧情",

@@ -476,6 +476,24 @@ public static class EmpireFormationService
             : EmpireCoreManager.GetEmpires(core).FirstOrDefault(empire => empire != null && !empire.IsArchived());
     }
 
+    // 压着这一国不能称帝的共主朝廷(华夏)：都城所在的天下有受天命的王朝，还没进藩镇割据、没瓦解、没南渡(见 EmpireFormationRules.CourtStands)。
+    // 没有为空：乱世无主、朝廷已亡、已进割据的，或自己已据有天下三分之一城的，可以称帝，几朝并立
+    public static Empire StandingCourt(Kingdom kingdom)
+    {
+        if (kingdom?.capital == null || kingdom.isRekt() || !RealmNamingSystem.IsHuaxia(kingdom)) return null;
+        EmpireCore lead = TianxiaSystem.LeadOf(kingdom.capital);
+        if (lead == null || lead.mandate_kingdom_id < 0 || lead.mandate_kingdom_id == kingdom.id) return null;
+        Kingdom core = World.world?.kingdoms?.get(lead.mandate_kingdom_id);
+        Empire court = core?.data == null || core.isRekt() ? null : core.GetEmpire();
+        bool reigning = court?.data != null && !court.isRekt() && !court.IsArchived() && court != kingdom.GetEmpire() && !SubTianxia.Apart(core, kingdom);
+        if (!reigning) return null;
+        List<City> realm = TianxiaSystem.Cities(lead);
+        return EmpireFormationRules.CourtStands(true, HegemonCourt.Figurehead(court),
+            ProvincialCollapseSystem.Active(court) || SouthernGarrisonSystem.Active(court), HegemonCourt.CanSplit(court),
+            TianxiaSystem.Phase(lead) == TianxiaSystem.Peace, realm.Count(city => city.kingdom == kingdom), realm.Count,
+            HegemonRules.Config.proclaim_share) ? court : null;
+    }
+
     public static bool MeetsBaseRequirements(Kingdom kingdom) =>
         MeetsBaseRequirements(kingdom, requireNonNegativeTreasury: true);
 
@@ -526,6 +544,7 @@ public static class EmpireFormationService
         if (FeudalVassalService.GetOverlord(kingdom) != null) return LM.Get("empire_why_vassal");
         if (kingdom.HasTakenAlliance()) return LM.Get("empire_why_tributary");
         if (WarlordEraSystem.Dependent(kingdom)) return LM.Get("empire_why_dependent");
+        if (StandingCourt(kingdom) is Empire court) return string.Format(LM.Get("empire_why_court_stands"), court.GetEmpireName(), HegemonRules.Config.proclaim_share);
         string culture = CultureService.GetRealmCulture(kingdom);
         if (!kingdom.HasMainTitle() && !CityStateService.IsCityState(kingdom)) return LM.Get("empire_why_no_title");
         List<Kingdom> bloc = GetBlocMembers(kingdom).ToList();
@@ -604,6 +623,8 @@ public static class EmpireFormationService
         // 孤立城邦通常先结盟；百年仍无同盟且实力足够时，允许自行开创帝国。
         if (CityStateService.IsCityState(kingdom) && bloc.Count < 2 && !overdue) return false;
         if (!established && !longUnrepresented && !overdue) return false;
+        // 本天下的共主还镇得住四方，先只称王
+        if (StandingCourt(kingdom) != null) return false;
         // 同天下还有一朝霸府：压不住各家节度使合起来的兵力就不敢称帝
         if (HegemonCourt.DetersThrone(kingdom)) return false;
         // 同文化已有帝国也可以称帝，能否称帝由正统路线决定。

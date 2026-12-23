@@ -189,6 +189,7 @@ public class WarPatch: GamePatch
                 {
                     if (extra.war_goal_capital_id < 0 && __instance.main_defender?.capital?.data != null)
                         extra.war_goal_capital_id = __instance.main_defender.capital.id;
+                    if (WarObjective.RebelWar(__instance)) WarObjective.RebelTarget(__instance);
                     WarCatalog.ApplyName(__instance);
                     WarChronicle.Declared(__instance);
                 }

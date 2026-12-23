@@ -529,6 +529,9 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
         if (WarlordEraSystem.TryGetNonGovernmentKingdomName(pKingdom, out string armedName) &&
             !string.IsNullOrWhiteSpace(armedName))
             pKingdom.data.name = armedName.UseLocalizedNameSeparator();
+        // 没有王国法理的叛军存下的名字也跟着首领走("某某部"，见 FactionRebelNaming.BandName)；不经 SetKingdomName，免得记成核心名
+        else if (FactionRebelNaming.SettleBand(pKingdom) is { Length: > 0 } band)
+            pKingdom.data.name = band;
         else
             pKingdom.SetKingdomName(kingdomName, afterIndependence ||
                                                  RankOnlyRename(pKingdom, regime, originalKingdomType, newkingdomType, usedFront));

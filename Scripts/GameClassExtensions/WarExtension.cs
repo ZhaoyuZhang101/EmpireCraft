@@ -35,6 +35,8 @@ public static class WarExtension
         // 立誓死战的国到哪一天为止不请降(见 SurrenderSystem)；没有为空
         public Dictionary<long, double> last_stand;
         public long war_goal_capital_id = -1L;
+        // 叛乱要攻的朝廷京城(见 WarObjective.RebelTarget)；朝廷没参战为 -1
+        public long rebel_seat_id = -1L;
         // 战功(见 WarMerit)：各参战国歼敌(人)、会战得胜记的点数；这场仗里易过手的城
         public Dictionary<long, float> merit_kills;
         public Dictionary<long, int> merit_battles;

@@ -23734,6 +23734,8 @@
   "empire_why_not_bloc_lead": "Otro miembro de su alianza tiene precedencia",
   "empire_why_outmatched": "Superado por un imperio existente de la misma cultura",
   "empire_why_hegemon": "Corte hegemónica: disuadido por las fuerzas combinadas de los demás gobernadores militares",
+  "empire_why_court_stands": "{0} aún mantiene unido el reino; para proclamarse imperio hace falta que se fragmente entre señores de la guerra o poseer el {1:P0} de las ciudades del reino",
+  "rebel_band_name": "Hueste de {0}",
   "empire_why_no_route": "Sin vía al imperio (no es el candidato más fuerte de su cultura)",
   "empire_why_ruler_busy": "El gobernante está ocupado con otro complot ({0}); vía {1}",
   "empire_why_ready": "Todas las condiciones cumplidas (vía {0}{1}); a la espera del complot de proclamación",

@@ -87,6 +87,7 @@
   "rash_chance": 0.12,
   "rash_max": 0.5,
   "proclaim_years": 5,
+  "proclaim_share": 0.3333,
   "proclaim_cities": 8,
   "proclaim_power": 1,
   "proclaim_kin": 0.6,
