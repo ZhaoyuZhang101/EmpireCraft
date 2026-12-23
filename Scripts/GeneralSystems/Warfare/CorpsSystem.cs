@@ -525,6 +525,8 @@ public static partial class CorpsSystem
         using (FrameProfiler.Measure("征召·集结")) WarMuster.MonthTick(kingdom);
         using (FrameProfiler.Measure("征召·动员范围")) WarScopeSystem.MonthTick(kingdom);
         using (FrameProfiler.Measure("征召·统帅")) WarCommandSystem.MonthTick(kingdom);
+        // 名将派到要紧处(见 CorpsSystem.Deploy)
+        using (FrameProfiler.Measure("征召·调将")) DeployTalents(kingdom, now);
         List<CorpsData> list = kingdom.GetOrCreate().corps;
         bool posts = kingdom.cities?.Any(city => city != null && !city.isRekt() &&
             CityPopulationSystem.PostOf(city, CityPopulationSystem.DoctrineOf(kingdom)) != CityPopulationSystem.ArmyPost.None) == true;

@@ -72,6 +72,7 @@ public static partial class CorpsSystem
         _namedPicks = 0;
         _fallingInBattle = false;
         FormerGenerals.Clear();
+        DeployedAt.Clear();
         // 补官、补宦官的新人入谱(见 PersonRecruit)：换世界时一并忘掉各城的人家
         _formerScanned = false;
     }

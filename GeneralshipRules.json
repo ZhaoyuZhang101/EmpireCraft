@@ -1,0 +1,166 @@
+{
+  "use_prudence": true,
+  "floor": 0.38,
+  "floor_least": 0.2,
+  "floor_most": 0.5,
+  "leave_margin": 0.04,
+  "grade_floor": {
+    "Hero": -0.08,
+    "Wise": -0.02,
+    "Tyrant": -0.1,
+    "Weak": 0.07,
+    "Fatuous": 0.04,
+    "Dissolute": 0.04,
+    "Minor": 0.08
+  },
+  "trait_floor": {
+    "ambitious": -0.05,
+    "bloodlust": -0.06,
+    "evil": -0.02,
+    "madness": -0.08,
+    "greedy": -0.02,
+    "pacifist": 0.08,
+    "content": 0.05,
+    "paranoid": 0.03
+  },
+  "misjudge": 0.02,
+  "vainglory": 0.12,
+  "grade_misjudge": {
+    "Hero": -0.02,
+    "Wise": -0.02,
+    "Weak": 0.04,
+    "Fatuous": 0.1,
+    "Dissolute": 0.08,
+    "Tyrant": 0.06,
+    "Minor": 0.04
+  },
+  "vain_grades": [
+    "Fatuous",
+    "Dissolute",
+    "Tyrant"
+  ],
+  "vain_traits": [
+    "ambitious",
+    "bloodlust",
+    "greedy",
+    "madness"
+  ],
+  "gather_zones": 14.0,
+  "shun_months": 6,
+  "shun_grow": 1.25,
+  "leave_chase": 0.3,
+  "use_fall_back": true,
+  "strong_zones": 20.0,
+  "strong_capital": 3.0,
+  "strong_ground": {
+    "Mountain": 6.0,
+    "Hills": 4.0,
+    "River": 3.0,
+    "Swamp": 2.0,
+    "Forest": 1.0
+  },
+  "use_stratagem": true,
+  "plan_warfare": 12,
+  "plan_rest": 3,
+  "foe_guess": 8,
+  "chance": 0.3,
+  "chance_per": 0.025,
+  "chance_least": 0.05,
+  "chance_most": 0.85,
+  "depth_least": 0.4,
+  "depth_full": 16.0,
+  "plans": {
+    "lure": {
+      "power": 1.7,
+      "foe_power": 0.7,
+      "foe_org": 18.0,
+      "foe_supply": 0.0,
+      "foe_loss": 1.6,
+      "own_loss": 0.9,
+      "fail": 0.85,
+      "fail_loss": 1.2,
+      "ground": {
+        "Mountain": 0.12,
+        "Hills": 0.12,
+        "Forest": 0.1,
+        "Jungle": 0.08,
+        "Swamp": 0.08,
+        "River": 0.05,
+        "Plains": -0.12,
+        "Desert": -0.1
+      }
+    },
+    "supply": {
+      "power": 1.15,
+      "foe_power": 0.75,
+      "foe_org": 12.0,
+      "foe_supply": 0.4,
+      "foe_loss": 1.0,
+      "own_loss": 1.0,
+      "fail": 0.95,
+      "fail_loss": 1.1,
+      "ground": {
+        "Mountain": 0.05,
+        "Desert": 0.1,
+        "Snow": 0.08
+      }
+    },
+    "river": {
+      "power": 2.0,
+      "foe_power": 0.85,
+      "foe_org": 10.0,
+      "foe_supply": 0.0,
+      "foe_loss": 1.3,
+      "own_loss": 1.1,
+      "fail": 0.75,
+      "fail_loss": 1.5,
+      "ground": {
+        "River": 0.15
+      }
+    },
+    "night": {
+      "power": 1.4,
+      "foe_power": 0.8,
+      "foe_org": 14.0,
+      "foe_supply": 0.0,
+      "foe_loss": 1.3,
+      "own_loss": 1.0,
+      "fail": 0.9,
+      "fail_loss": 1.2,
+      "ground": {}
+    }
+  },
+  "use_deploy": true,
+  "deploy_gain": 4,
+  "deploy_rest": 18,
+  "deploy_scale": 0.12,
+  "deploy_capital": 1.6,
+  "temper_inherit": 0.4,
+  "temper_innate": 0.5,
+  "temper_most": 3,
+  "tempers": {
+    "ambitious": [
+      "content"
+    ],
+    "content": [
+      "ambitious",
+      "greedy"
+    ],
+    "greedy": [
+      "content"
+    ],
+    "honest": [
+      "deceitful"
+    ],
+    "deceitful": [
+      "honest"
+    ],
+    "paranoid": [],
+    "bloodlust": [
+      "pacifist"
+    ],
+    "pacifist": [
+      "bloodlust"
+    ]
+  }
+}

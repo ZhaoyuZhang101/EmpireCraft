@@ -18,7 +18,7 @@ public static partial class FrontSystem
     private static float _cityFood = -1f;
 
     private static BattleAccount AccountOf(List<(Kingdom kingdom, CorpsData corps)> attackers, List<(Kingdom kingdom, CorpsData corps)> holders, float militia,
-        bool breach, bool landing, bool walled, bool vanguard, float wall, float ground, string field, float attackFront, float holdFront, float fort, float famine, float attack, float defend)
+        bool breach, bool landing, bool walled, bool vanguard, float wall, float ground, string field, float attackFront, float holdFront, float fort, float famine, float attackPlan, float holdPlan, float attack, float defend)
     {
         // 按兵力取平均；没有军的一边(只有团练)按 1
         float Mean(List<(Kingdom kingdom, CorpsData corps)> side, Func<(Kingdom kingdom, CorpsData corps), float> factor)
@@ -43,6 +43,7 @@ public static partial class FrontSystem
         Both(BattleAccount.Factor.General, entry => GeneralFactor(entry.corps));
         Both(BattleAccount.Factor.Supply, entry => LogisticsSystem.AttackFactor(entry.corps));
         account.Note(BattleAccount.Factor.Tactics, Mean(attackers, entry => CorpsTactics.Power(entry.corps, true)), Mean(holders, entry => CorpsTactics.Power(entry.corps, false)));
+        account.Note(BattleAccount.Factor.Stratagem, attackPlan, holdPlan);
         account.Note(BattleAccount.Factor.Terrain, ground, 1f);
         Both(BattleAccount.Factor.Match, entry => MatchFactor(entry.corps, field));
         account.Note(BattleAccount.Factor.Front, attackFront, holdFront);

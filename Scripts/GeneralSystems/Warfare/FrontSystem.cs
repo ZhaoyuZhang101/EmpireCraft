@@ -146,6 +146,7 @@ public static partial class FrontSystem
         _assignFrame = -1;
         ResetLandings();
         ResetEngagements();
+        ResetPrudence();
         ResetCutOff();
         ResetParallel();
     }
@@ -1158,6 +1159,8 @@ public static partial class FrontSystem
             ready.Where(corps => FormationSystem.MayEmbark(corps) && !orderedAttack.ContainsKey(corps) && !counterOf.ContainsKey(corps)).ToList(),
             assigned, attackOn, attackLoad, focus,
             needTotal > 0f && haveTotal < needTotal * DefenseShortfall, ref shipping);
+        // 附近的军全去也打不过的城不去(见 FrontSystem.Prudence)
+        HashSet<Sector> hopeless = Hopeless(kingdom, sectors, ready.Where(corps => !assigned.Contains(corps) && !PalaceArmySystem.Refuses(corps)), attackOn);
         // 不奉诏的禁军只守城、不出征(见 PalaceArmySystem)
         // 野战军先走，守备军最后，且只打驻地附近的(见 FormationSystem)；受攻的城上面已经分过守军，守城不受这道限制
         foreach (CorpsData whole in ready.Where(corps => !assigned.Contains(corps) && !PalaceArmySystem.Refuses(corps) &&
@@ -1172,6 +1175,8 @@ public static partial class FrontSystem
             bool Boardable(Sector sector)
             {
                 if (!FormationSystem.WithinReach(corps, sector.City) || SuppressionSystem.Bars(kingdom, corps, sector.City.kingdom)) return false;
+                // 没指望的不去；奉手令、军令的，以攻代守的照去
+                if (hopeless.Contains(sector) && sector != focus && !orderedAttack.ContainsKey(whole) && !counterOf.ContainsKey(whole)) return false;
                 // 太远、没点到名的不去；远处的军不往已经够数的城上加(见 ExpeditionSystem)。奉手令的不管
                 if (!orderedAttack.ContainsKey(whole) && (ExpeditionSystem.Bars(kingdom, corps, sector.City) ||
                     ExpeditionSystem.Surplus(kingdom, corps, sector.City, DefenseOf(kingdom, sector)))) return false;
@@ -2177,11 +2182,25 @@ public static partial class FrontSystem
         float attackFront = BattleRules.Config.Front(attackMen, holdMen, field), holdFront = BattleRules.Config.Front(holdMen, attackMen, field);
         attack *= BattleRules.Config.FrontPower(attackFront);
         defend *= BattleRules.Config.FrontPower(holdFront);
+        // 掂量胜算：手里有计可用的把计策的指望算进去；打不过就退开(见 FrontSystem.Prudence、FrontSystem.Stratagem)
+        Stratagem attackPlan = contested ? Scheme(city, attackers, holders, true, field, atSeat && !relief) : null;
+        Stratagem holdPlan = contested ? Scheme(city, holders, attackers, false, field, atSeat && !relief) : null;
+        if (contested && Declines(city, attacker, attackers, holders, attack, defend, attackPlan?.Hope ?? 1f, landing, field)) return;
         float ratio = attack + defend <= 0f ? 0.5f : attack / (attack + defend);
         // 两边都有站得住的军就是一场会战，打完再推进(见 FrontSystem.Engagements)
         Engagement stand = Engage(city, battleZone, attackers, present, now);
         // 守军都退在城里、还没打到城下：这个月没有仗打，攻方只管收城外的地
         Engagement battle = holders.Count > 0 ? stand : null;
+        // 守方野战没指望：退进城里、退守险地，这个月不打(见 FrontSystem.Prudence)
+        if (!atSeat && FallsBack(city, battle, holders, ratio, holdPlan?.Hope ?? 1f, relief)) return;
+        // 用计：成了战力大涨、对面大乱，识破了自己吃亏
+        Kingdom holdLead = holders.Count > 0 ? holders.OrderByDescending(entry => entry.corps.strength).First().kingdom : owner;
+        Play(attackPlan, city, holders, holdLead);
+        Play(holdPlan, city, attackers, attacker);
+        float attackByPlan = (attackPlan?.Power ?? 1f) * (holdPlan?.FoePower ?? 1f), holdByPlan = (holdPlan?.Power ?? 1f) * (attackPlan?.FoePower ?? 1f);
+        attack *= attackByPlan;
+        defend *= holdByPlan;
+        ratio = GeneralshipRules.Share(attack, defend);
         if (battle == null && stand != null) stand.Months = 0;
         if (holders.Count == 0) Undefended.Add(city.id);
         else Undefended.Remove(city.id);
@@ -2210,7 +2229,7 @@ public static partial class FrontSystem
         // 界面看的胜算拆账与折损(只记，不影响结算)
         BattleAccount account = AccountOf(attackers, holders, militia, breach, landing, walled, vanguard, storm ? wall : 1f, ground.Attack, field,
             BattleRules.Config.FrontPower(attackFront), BattleRules.Config.FrontPower(holdFront),
-            (fort > 1f ? breach ? 1f + (fort - 1f) * 0.5f : fort : 1f) * (manor > 1f ? breach ? 1f + (manor - 1f) * 0.5f : manor : 1f), SiegeDefence(city), attack, defend);
+            (fort > 1f ? breach ? 1f + (fort - 1f) * 0.5f : fort : 1f) * (manor > 1f ? breach ? 1f + (manor - 1f) * 0.5f : manor : 1f), SiegeDefence(city), attackByPlan, holdByPlan, attack, defend);
         List<float> attackOrgs = attackers.Select(entry => entry.corps.org).ToList(), holdOrgs = holders.Select(entry => entry.corps.org).ToList();
         // 校验平衡用：一方是游牧或阿拉伯政体时记一行战况分解(交战前的兵力，限频，见 WarBalanceDiagnostics)
         WarBalanceDiagnostics.Battle(city, attacker, owner, attackers, holders, terrain, ground.Attack, landing, breach, remnant,
@@ -2222,6 +2241,11 @@ public static partial class FrontSystem
         // 打法：各军自己的伤亡增减，对面的伤亡随这一边的打法增减；诱敌得手的另折对面的组织度
         float byAttackers = CorpsTactics.FoeLoss(attackers.Select(entry => entry.corps)), byHolders = CorpsTactics.FoeLoss(holders.Select(entry => entry.corps));
         float routHolders = CorpsTactics.Rout(attackers.Select(entry => entry.corps), ratio), routAttackers = CorpsTactics.Rout(holders.Select(entry => entry.corps), 1f - ratio);
+        // 计策得手的另乱对面阵脚、多杀伤；败了自己多折
+        routHolders += attackPlan?.FoeOrg ?? 0f;
+        routAttackers += holdPlan?.FoeOrg ?? 0f;
+        byAttackers *= (attackPlan?.FoeLoss ?? 1f) * (holdPlan?.OwnLoss ?? 1f);
+        byHolders *= (holdPlan?.FoeLoss ?? 1f) * (attackPlan?.OwnLoss ?? 1f);
         // 只有上了阵的受折损
         float attackLoss = CasualtyRate * (1f - ratio) * (defend > 0f ? 1f : 0.2f) * byHolders * attackFront, holdLoss = CasualtyRate * ratio * byAttackers * holdFront;
         // 围而不攻：伤亡、组织度都耗得慢
@@ -2339,6 +2363,8 @@ public static partial class FrontSystem
             view.shut_men = shutMen;
             view.relief = relief;
         }
+        // 以少胜多(诊断)：兵力不到对面六成还赢
+        if (battle != null && (verdict > 0 && attackStrength < holdStrength * 0.6f || verdict < 0 && holdStrength < attackStrength * 0.6f)) Upsets++;
         // 各将领的功过，战后论功行赏、问责(见 WarHonors)；要在统领阵亡、被俘之前记
         if (verdict != 0) WarHonors.OnBattle(attacker, owner, attackers, holders, verdict, attackStrength, holdStrength + militia, city.kingdom != owner);
         // 大败、溃散一方的统领：阵亡、被俘、突围(见 BattleDrama)

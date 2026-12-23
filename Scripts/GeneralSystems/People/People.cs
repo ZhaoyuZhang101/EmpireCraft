@@ -511,6 +511,8 @@ public static class People
         }
         else person.death = 0d;
         Roll(person, identity);
+        // 性格随父母(见 TemperInheritance)
+        if (identity.is_alive) TemperInheritance.Give(person, OfIdentity(identity.father), OfIdentity(identity.mother));
         Put(person);
         // 在世、还没有人物编号的族谱人(族谱里添的丁、剧本记的族人，actor_id 为 -1)：人物编号写回族谱、登记单位编号表——
         // 任官、入派、入阁记下的扩展数据按人物编号放，存档要族谱的 actor_id 对得上才留(PersonExtras.ForSave)，落成时也要按它接到新实体

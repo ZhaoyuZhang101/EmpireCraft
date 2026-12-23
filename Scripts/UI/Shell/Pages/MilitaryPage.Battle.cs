@@ -27,7 +27,7 @@ public sealed partial class MilitaryPage
         BattleAccount.Factor.Arm => "sword",
         BattleAccount.Factor.General => "sun",
         BattleAccount.Factor.Supply => "wheat",
-        BattleAccount.Factor.Tactics => "edict",
+        BattleAccount.Factor.Tactics or BattleAccount.Factor.Stratagem => "edict",
         BattleAccount.Factor.Terrain => "peaks",
         BattleAccount.Factor.Match => "compass",
         BattleAccount.Factor.Front => "people",

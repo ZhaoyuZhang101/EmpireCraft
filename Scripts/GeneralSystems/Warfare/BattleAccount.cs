@@ -9,7 +9,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 于是各项加起来正好等于攻方战力 ÷ 守方战力的对数。不碰世界对象，便于单测(见 FrontSystem.ResolveCity)
 public sealed class BattleAccount
 {
-    public enum Factor { Men, Org, Veteran, Might, Arm, General, Supply, Tactics, Terrain, Match, Front, Wall, Landing, Dug, Fort, Famine, CityWall, Other }
+    public enum Factor { Men, Org, Veteran, Might, Arm, General, Supply, Tactics, Terrain, Match, Front, Wall, Landing, Dug, Fort, Famine, CityWall, Stratagem, Other }
 
     // 差不到这么多(约 3%)的不值一提
     private const float Slight = 0.03f;

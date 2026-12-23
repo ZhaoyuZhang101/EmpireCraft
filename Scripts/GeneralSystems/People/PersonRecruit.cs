@@ -121,37 +121,9 @@ public static class PersonRecruit
         extra.socialClass = group.social_class;
         extra.personal_ideology = group.ideology.ToString();
         extra.ideology_axes = IdeologyPopulationSystem.Scatter(CityPopulationSystem.GroupPoint(group)).Stored().ToArray();
-        if (People.Track(person) is EmpireCraft.Scripts.Data.Person record && (record.traits == null || record.traits.Count == 0)) RollTemper(record);
+        if (People.Track(person) is EmpireCraft.Scripts.Data.Person record && (record.traits == null || record.traits.Count == 0)) TemperInheritance.Roll(record, UnityEngine.Random.value < 0.5f ? 1 : 2);
         PersonView.Of(person).Note(string.Format(LM.Get(BioKey(kind)), home.GetCityName()), RecruitKey);
         return person;
-    }
-
-    // 心性特质(原版"mind"一组：贪婪、野心、知足、诚实、多疑、狡诈……)：同原版出生时的掷法按 rate_birth 加权，抽一两个，相克的不同时有
-    private const string TemperGroup = "mind";
-    private static List<ActorTrait> _tempers;
-
-    private static void RollTemper(EmpireCraft.Scripts.Data.Person record)
-    {
-        _tempers ??= AssetManager.traits?.list?.Where(trait => trait != null && trait.group_id == TemperGroup && trait.rate_birth > 0)
-            .ToList();
-        if (_tempers == null || _tempers.Count == 0) return;
-        record.traits ??= new List<string>();
-        int count = UnityEngine.Random.value < 0.5f ? 1 : 2;
-        for (int i = 0; i < count; i++)
-        {
-            List<ActorTrait> open = _tempers.Where(trait => !record.traits.Contains(trait.id) &&
-                                                             (trait.opposite_list == null ||
-                                                              !trait.opposite_list.Any(record.traits.Contains))).ToList();
-            int total = open.Sum(trait => trait.rate_birth);
-            if (total <= 0) return;
-            int roll = UnityEngine.Random.Range(0, total);
-            foreach (ActorTrait trait in open)
-            {
-                if ((roll -= trait.rate_birth) >= 0) continue;
-                record.traits.Add(trait.id);
-                break;
-            }
-        }
     }
 
     private static PopGroup Draw(City home, Kind kind) => kind switch
