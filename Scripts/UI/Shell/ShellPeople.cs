@@ -34,7 +34,8 @@ public static class ShellPeople
         PersonalClanIdentity identity = person.Identity;
         if (identity == null) return "";
         string held = HeldPeerages.NameOf(identity);
-        return !string.IsNullOrWhiteSpace(held) ? held : identity.prince_title ?? "";
+        if (!string.IsNullOrWhiteSpace(held)) return held;
+        return !string.IsNullOrWhiteSpace(identity.prince_title) ? identity.prince_title : RoyalStyle.PrincessTitle(identity);
     }
 
     public static FixedFaction Faction(PersonView person, Empire empire) => person.Alive ? FactionPeople.FactionOf(person, empire) : null;

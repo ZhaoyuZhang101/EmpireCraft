@@ -126,6 +126,37 @@ public static class PrinceLineage
         }
     }
 
+    // 公主到了年纪有封号(用户 2026-12-23)：华夏一系帝国每年一轮，在位皇帝的女儿还没有封号的，用本国的地名封"某某公主"。
+    // 地名先避开诸王用着的，不够用再只避别的公主。周制的王姬不另封
+    public static void GrantPrincesses(Empire empire)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        PersonalClanIdentity ruler = empire == null ? null : empire.EmperorPerson.Identity;
+        string culture = ruler == null ? null : CultureDoctrines.CultureOf(empire);
+        if (core == null || string.IsNullOrEmpty(culture) || !CultureDoctrines.IsHuaxia(culture) || RepublicSystem.IsRepublic(empire) ||
+            EnfeoffmentHelper.RegimeForbids(empire) || ZhouSuccession.Applies(core)) return;
+        List<PersonalClanIdentity> daughters = SpecificClanManager.getChildren(ruler).Select(pair => pair.Item2)
+            .Where(child => child != null && child.is_alive && child.sex == ActorSex.Female && !child.stripped_royal &&
+                            child.age >= GenealogyRules.Config.princess_from && string.IsNullOrWhiteSpace(child.princess_place))
+            .OrderBy(child => child.id).ToList();
+        if (daughters.Count == 0) return;
+        var sisters = new HashSet<string>();
+        foreach (SpecificClan clan in SpecificClanManager.LineageClans(empire.EmpireSpecificClan))
+        foreach (PersonalClanIdentity person in clan.SnapshotPeople())
+            if (person != null && person.is_alive && !string.IsNullOrWhiteSpace(person.princess_place)) sisters.Add(person.princess_place);
+        HashSet<string> taken = UsedTitles(empire);
+        foreach (PersonalClanIdentity daughter in daughters)
+        {
+            string place = NextPlace(empire, new HashSet<string>(taken.Concat(sisters))) ?? NextPlace(empire, sisters);
+            if (place == null) return;
+            sisters.Add(place);
+            daughter.princess_place = place;
+            daughter.RecordPersonalHistory(
+                string.Format(LM.Get("personal_history_peerage_granted"), empire.GetEmpireFullName(), RoyalStyle.PrincessTitle(daughter)),
+                kingdomName: core.GetKingdomName(), empireId: empire.id);
+        }
+    }
+
     private static void Grant(Empire empire, PersonalClanIdentity son, string title)
     {
         son.prince_title = title;

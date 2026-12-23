@@ -59,6 +59,39 @@ public sealed class GenealogyRules
     // 存档几百年下来越滚越大。0 = 不限
     public int crowd = 16000;
 
+    // 公主几岁起有封号(见 PrinceLineage.GrantPrincesses)
+    public int princess_from = 15;
+
+    // 封国请立世子(见 FiefHeirSystem)
+    public sealed class FiefHeir
+    {
+        // 国君几岁起请、嗣子至少几岁、每年多大机会；驳回以后隔几年再请
+        public int from = 28, youngest = 6, retry_years = 5;
+        public float chance = 0.3f;
+        // 驳回的机会：平时、正行推恩令另加、积怨最深时另加、合起来封顶；天命低于 weak_mandate 的朝廷只按几成
+        public float refuse = 0.06f, refuse_edict = 0.12f, refuse_grudge = 0.3f, refuse_max = 0.45f, weak_factor = 0.3f;
+        public int weak_mandate = 35;
+        // 驳回一次，封国对朝廷添多少不满(会淡去)
+        public int refuse_resent = 8;
+        // 没册过世子国君就死了：推恩至多分出都城以外的几成；直接除国、嗣子只留食邑的机会
+        public float cut_share = 0.67f, revert = 0.12f;
+
+        public bool Asks(int age, int yearsSinceRefused, double roll) => age >= from && yearsSinceRefused >= retry_years && roll < chance;
+
+        public float RefuseChance(int opinion, bool edict, int mandate)
+        {
+            float grudge = Math.Max(0f, Math.Min(1f, -opinion / 100f));
+            float value = Math.Min(refuse_max, refuse + (edict ? refuse_edict : 0f) + grudge * refuse_grudge);
+            return mandate < weak_mandate ? value * weak_factor : value;
+        }
+
+        // 每位没有承国的子孙一城，至多都城以外的 cut_share(零头进一，不到半成的抹掉)
+        public int Cuts(int otherCities, int youngerSons) => otherCities <= 0 || youngerSons <= 0 ? 0
+            : Math.Min(youngerSons, Math.Min(otherCities, (int)Math.Ceiling(otherCities * cut_share - 0.05f)));
+    }
+
+    public FiefHeir fief_heir = new();
+
     // 全世界在谱在世 living 人时的松紧(1 = 不收)
     public double Slack(int living) => crowd <= 0 || living <= crowd ? 1d : (double)crowd / living;
 

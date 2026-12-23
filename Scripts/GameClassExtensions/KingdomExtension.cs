@@ -444,6 +444,9 @@ public static class KingdomExtension
         public long designated_heir_id = -1L;
         // 钦定储君的族谱身份编号：没有实体的族谱人也能钦定(秘密立储按才具暗定，见 LateImperialSystem)；读写走 DesignateHeir 等
         public long designated_heir_identity = -1L;
+        // 封国受朝廷册封的世子(族谱身份编号，-1 = 没有)、上次请封被驳回的时间(见 FiefHeirSystem)
+        public long heir_invested_identity = -1L;
+        public double heir_refused_at = -1d;
         // 剧本点名的继承名单(见 ScenarioEventSystem 的 heir)：优先于继承法，头一位还能继位的就是储君。
         // 2026-12-01 第 6 期起按族谱身份记(scripted_heir_identities，名单上的人可以是没有实体的族谱人，即位时才落成)；
         // scripted_heirs 留作单位编号表：名单上眼下在地图上的人(见 SyncScriptedHeirs)，旧档只有它(读名单时按单位编号认回族谱身份)，

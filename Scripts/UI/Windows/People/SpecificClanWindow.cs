@@ -506,13 +506,10 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
 
     // 官职栏：当过皇帝的换成帝号——在位的"国号+年号+皇帝"(明永乐皇帝)，已故有庙号的"国号+庙号(年号)"(明成祖(永乐))，
     // 只有谥号的用"国号+谥号+帝"；已故有谥号的封君、藩王显示谥号(湘文侯、湘献王，见 FeudalPosthumousSystem、PrinceLineage)；
-    // 无谥号的藩王显示王号；其余显示记录的官职，没有写"白身"
+    // 太子世子、藩王王号、公主封号在官职之前，没有官职的皇子公主写名分(见 RoyalStyle.PostOf)，都没有写"白身"
     internal static string Post(PersonalClanIdentity identity)
     {
-        string fallback = identity != null && !identity.is_alive && !string.IsNullOrWhiteSpace(identity.posthumous_name)
-            ? identity.posthumous_name
-            : !string.IsNullOrWhiteSpace(identity?.prince_title) ? identity.prince_title
-            : string.IsNullOrWhiteSpace(identity?.officeName) ? LM.Get("clan_no_post") : identity.officeName;
+        string fallback = RoyalStyle.PostOf(identity);
         if (identity == null || identity.actor_id <= 0 || ModClass.EMPIRE_MANAGER == null) return fallback;
 
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)

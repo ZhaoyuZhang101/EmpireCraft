@@ -1239,6 +1239,11 @@ public static class EmpireCraftTooltipLibrary
         }
         string house = EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.NameOf(identity);
         if (house.Length > 0) return house;
+        // 没有爵位的：公主写封号，太子、世子、皇子等写名分(见 RoyalStyle)
+        string princess = EmpireCraft.Scripts.GeneralSystems.RoyalStyle.PrincessTitle(identity);
+        if (princess.Length > 0) return princess;
+        string style = EmpireCraft.Scripts.GeneralSystems.RoyalStyle.Of(identity);
+        if (style.Length > 0) return style;
         if (string.IsNullOrWhiteSpace(identity?.PeeragesLevel)) return "";
         return TranslateHelper.PeerageName(identity.PeeragesLevel);
     }

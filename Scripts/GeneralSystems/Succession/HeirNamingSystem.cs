@@ -52,7 +52,10 @@ public static class HeirNamingSystem
         string key = deposes ? "prince_deposed_history" : EmpireCraftKingdomBehCheckHeir.HeirCandidateCount(core) > 0 ? "emperor_names_heir_history" : "emperor_names_kinsman_history";
         core.DesignateHeir(pick);
         core.SetHeir(pick);
-        string text = deposes ? string.Format(LM.Get(key), ruler.Name, before.Name, pick.Name) : string.Format(LM.Get(key), ruler.Name, pick.Name);
+        // 太子、世子照名分写；旁支入嗣、还没受朝廷册封的封国嗣子写"储君"(见 RoyalStyle)
+        string style = RoyalStyle.HeirOf(pick.Identity);
+        if (string.IsNullOrEmpty(style)) style = LM.Get("clan_profile_heir");
+        string text = deposes ? string.Format(LM.Get(key), ruler.Name, before.Name, pick.Name) : string.Format(LM.Get(key), ruler.Name, pick.Name, style);
         Empire empire = core.GetEmpire();
         if (empire?.CoreKingdom == core)
         {
@@ -65,7 +68,7 @@ public static class HeirNamingSystem
             if (who.Identity != null) who.Note(line, relatedActorId: ruler.Body?.id ?? -1L, relatedIdentityId: ruler.Identity?.id ?? -1L, major: true);
         }
         if (deposes) Note(before, string.Format(LM.Get("bio_heir_deposed"), ruler.Name, pick.Name));
-        Note(pick, string.Format(LM.Get("bio_named_heir"), ruler.Name));
+        Note(pick, string.Format(LM.Get("bio_named_heir"), ruler.Name, style));
     }
 
     private static bool Applies(Empire empire, Kingdom core) =>

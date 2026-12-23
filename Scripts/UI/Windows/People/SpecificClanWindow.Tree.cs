@@ -342,7 +342,8 @@ public partial class SpecificClanWindow
     }
 
     private static bool HasPost(PersonalClanIdentity person) =>
-        !string.IsNullOrWhiteSpace(person.posthumous_name) || !string.IsNullOrWhiteSpace(person.prince_title) || !string.IsNullOrWhiteSpace(person.officeName);
+        !string.IsNullOrWhiteSpace(person.posthumous_name) || !string.IsNullOrWhiteSpace(person.prince_title) ||
+        !string.IsNullOrWhiteSpace(person.princess_place) || !string.IsNullOrWhiteSpace(person.officeName);
 
     // 树上的生卒：在世写岁数，故人写起止年
     private static string Span(PersonalClanIdentity person) => person.is_alive

@@ -147,6 +147,12 @@ public static class VassalInvestitureService
             empire.CoreKingdom.isRekt() || empire.CoreKingdom == vassal) return;
         if (heir == null || heir.isRekt() || !heir.isAlive() || !KingdomRulers.IsRulerOf(PersonView.Of(heir), vassal)) return;
 
+        // 生前受过册的世子：名分早定，直接受册，不再议(王室管不了诸侯的时候这份册封不作数)
+        if (FiefHeirSystem.Redeem(vassal, heir) && !ZhouEraSystem.RoyalReclaimBlocked(empire))
+        {
+            Record(empire, vassal, heir, "investiture_invested_heir_history", heir.getName(), vassal.GetKingdomName());
+            return;
+        }
         EvaluateKingdom(empire, vassal, out float authority, out float autonomy);
         InvestitureMode mode = Evaluate(authority, autonomy, IsSelfSuccessionEnacted(empire));
         // 周制春秋战国王室衰微：诸侯自立嗣君，天子不再册封或驳回改立，只能追认(春秋时实力足够才可能兴兵)

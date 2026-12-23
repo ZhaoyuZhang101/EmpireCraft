@@ -77,6 +77,16 @@ public static class GraceEdictService
         }
 
         if (sons.Count == 0) return Extinct();
+        sons = FiefHeirSystem.HeirFirst(fief, sons);
+        // 该请封却没册过世子的(见 FiefHeirSystem)：名分不定，朝廷可能就势除国，嗣子只留都城的食邑；强藩朝廷不敢动
+        bool lacksPatent = FiefHeirSystem.NeedsPatent(empire, fief) && !sons.Any(son => FiefHeirSystem.Invested(fief, son));
+        if (lacksPatent && (graceEdict || commanderyKingdom) && empire.SupportsAdministration() && FiefHeirSystem.RollRevert() &&
+            !VassalInvestitureService.DefiesPartition(empire, fief) &&
+            Dissolve(empire, fief, lastKing.name, sons[0], "fief_heir_revert_history"))
+        {
+            VassalReduction.Alarm(empire, null, VassalReductionRules.AlarmPeace);
+            return true;
+        }
         List<City> otherCities = (fief.cities ?? new List<City>())
             .Where(city => city != null && !city.isRekt() && city != fief.capital)
             .OrderByDescending(city => city.GetCityStrategicValue().Total).ThenBy(city => city.id)
@@ -87,7 +97,7 @@ public static class GraceEdictService
             // 世袭的埃米尔是行省坐大来的，不是封国，另有收放(见 EmirateSystem)
             if (EmirateSystem.Applies(empire) || fief.IsAdministrativeKingdomType() || JimiSystem.IsJimiAdministration(fief)) return false;
             if (otherCities.Count == 0) return Dissolve(empire, fief, lastKing.name, sons[0]);
-            return sons.Count > 1 && Partition(empire, fief, lastKing.name, sons, otherCities);
+            return sons.Count > 1 && Partition(empire, fief, lastKing.name, sons, otherCities, lacksPatent);
         }
         // 只有郡国并行、没有推恩令时，有子嗣就照常继承，不拆分(不落成，即位时再落成)
         if (!partible && !graceEdict) return false;
@@ -142,7 +152,7 @@ public static class GraceEdictService
     }
 
     // 推恩：嫡长一房承袭，其余各房封侯食邑，所食之城改设郡县。强藩可能抗命，那就一城不分
-    private static bool Partition(Empire empire, Kingdom fief, string lastKingName, List<PersonalClanIdentity> sons, List<City> otherCities)
+    private static bool Partition(Empire empire, Kingdom fief, string lastKingName, List<PersonalClanIdentity> sons, List<City> otherCities, bool lacksPatent)
     {
         Actor eldest = null;
         foreach (PersonalClanIdentity son in sons)
@@ -169,7 +179,7 @@ public static class GraceEdictService
 
         var granted = new List<string>();
         foreach ((PersonalClanIdentity son, City city) in younger.Zip(otherCities, (son, city) => (son, city))
-                     .Take(GraceEdictRules.Cuts(otherCities.Count, younger.Count)))
+                     .Take(FiefHeirSystem.Cuts(lacksPatent, otherCities.Count, younger.Count)))
         {
             city.joinAnotherKingdom(empire.CoreKingdom);
             if (city.kingdom != empire.CoreKingdom) continue;
@@ -188,10 +198,13 @@ public static class GraceEdictService
     }
 
     // 只剩一城：也改设郡县，嗣子留爵号食邑(有法理头衔的封国留王号，以城立的小国留侯爵)
-    private static bool Dissolve(Empire empire, Kingdom fief, string lastKingName, PersonalClanIdentity heir)
+    // 没册过世子而除国的(historyKey 另给)：不止一城，全国的城一并收归郡县
+    private static bool Dissolve(Empire empire, Kingdom fief, string lastKingName, PersonalClanIdentity heir,
+        string historyKey = "grace_edict_dissolve_history")
     {
         City seat = fief.capital ?? fief.cities?.FirstOrDefault();
         if (seat == null || seat.isRekt()) return false;
+        List<City> others = (fief.cities ?? new List<City>()).Where(city => city != null && !city.isRekt() && city != seat).ToList();
         KingdomTitle title = fief.GetMainTitle();
         string fiefName = fief.GetKingdomName();
         // 同 Partition：城归朝廷，先记爵再设郡
@@ -199,8 +212,9 @@ public static class GraceEdictService
         if (seat.kingdom != empire.CoreKingdom) return false;
         string name = CityPeerageSystem.Grant(empire, seat, PersonView.Of(heir),
             title != null ? PeeragesLevel.peerages_2 : PeeragesLevel.peerages_4, title?.data?.name ?? seat.GetCityName());
-        empire.SettleAdministration(new List<City> { seat }, title);
-        Record(empire, null, "grace_edict_dissolve_history", lastKingName, fiefName, heir.name, name);
+        foreach (City city in others) city.joinAnotherKingdom(empire.CoreKingdom);
+        empire.SettleAdministration(others.Where(city => city.kingdom == empire.CoreKingdom).Prepend(seat).ToList(), title);
+        Record(empire, null, historyKey, lastKingName, fiefName, heir.name, name);
         return true;
     }
 

@@ -555,6 +555,9 @@ public static class RoyalHouseSystem
         FavouriteSystem.Yearly(empire);
         EmpirePartitionSystem.Yearly(empire);
         PrinceLineage.GrantPrinces(empire);
+        // 公主封号、封国请立世子(见 RoyalStyle、FiefHeirSystem)
+        PrinceLineage.GrantPrincesses(empire);
+        FiefHeirSystem.Yearly(empire);
     }
 
     // 过生日时排下的生死，分帧执行(不在原版逐人更新年龄的循环里杀人)

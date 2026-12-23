@@ -182,10 +182,7 @@ public static partial class TerminalHost
     // 官职(同 SpecificClanWindow.Post)：当过皇帝的写帝号，已故有谥号的封君藩王写谥号，无谥号的藩王写王号，其余写官职，没有写"白身"
     internal static string ClanPost(PersonalClanIdentity identity)
     {
-        string fallback = identity != null && !identity.is_alive && !string.IsNullOrWhiteSpace(identity.posthumous_name)
-            ? identity.posthumous_name
-            : !string.IsNullOrWhiteSpace(identity?.prince_title) ? identity.prince_title
-            : string.IsNullOrWhiteSpace(identity?.officeName) ? LM.Get("clan_no_post") : identity.officeName;
+        string fallback = RoyalStyle.PostOf(identity);
         if (identity == null || ModClass.EMPIRE_MANAGER == null) return fallback;
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)
         {

@@ -842,6 +842,7 @@ public static partial class VirtualGenealogySystem
     private static bool Notable(PersonalClanIdentity person) =>
         HasPeerage(person) || HeldHighOffice(person) || person.ownedTitleNames?.Count > 0 ||
         !string.IsNullOrEmpty(person.posthumous_name) || !string.IsNullOrEmpty(person.prince_title) ||
+        !string.IsNullOrEmpty(person.princess_place) ||
         person.actor_id > 0 && (HistoryActors.Contains(person.actor_id) || FamousTalentSystem.OfActorId(person.actor_id) != null) ||
         WalletReserveTransfers.HasAssets(person.wallet_reserve);
 

@@ -137,7 +137,7 @@ public partial class SpecificClanWindow
         ScrollWindow.hideAllEvent();
     }
 
-    // 页首的小标：在不在地图上(或已故)、储君
+    // 页首的小标：在不在地图上(或已故)、名分(太子、世子、第几皇子、公主……见 RoyalStyle)、储君
     private static List<(string text, string hex)> ProfileTags(PersonalClanIdentity person, PersonView view)
     {
         var tags = new List<(string text, string hex)>
@@ -147,7 +147,12 @@ public partial class SpecificClanWindow
         };
         // 储君按人认：没有实体的虚拟储君也标(见 KingdomExtension.IsHeir)
         Kingdom realm = view.Kingdom;
-        if (realm?.data != null && !realm.isRekt() && realm.IsHeir(person)) tags.Add((LM.Get("clan_profile_heir"), WideKit.Gold));
+        string style = RoyalStyle.Of(person);
+        if (style.Length > 0) tags.Add((style, WideKit.Gold));
+        // 照继承顺序该他即位、还没正式定名分的另标；秘密立储的不露名。不是君主子女的(兄弟、旁支)照旧写"储君"
+        if (realm?.data != null && !realm.isRekt() && realm.IsHeir(person) && RoyalStyle.HeirOf(person).Length == 0 &&
+            !LateImperialSystem.SecretSuccession(realm))
+            tags.Add((LM.Get(style.Length > 0 ? "clan_profile_heir_next" : "clan_profile_heir"), WideKit.Gold));
         return tags;
     }
 
@@ -364,6 +369,7 @@ public partial class SpecificClanWindow
         if (house.Length > 0 && !parts.Contains(house)) parts.Insert(0, house);
         if (!string.IsNullOrWhiteSpace(person.prince_title) && !parts.Any(part => part != null && part.Contains(person.prince_title)))
             parts.Add(person.prince_title);
+        parts.Add(RoyalStyle.PrincessTitle(person));
         parts = parts.Where(part => !string.IsNullOrWhiteSpace(part)).Distinct().ToList();
         return parts.Count == 0 ? null : string.Join(" · ", parts);
     }

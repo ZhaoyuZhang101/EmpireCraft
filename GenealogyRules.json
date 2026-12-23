@@ -29,6 +29,22 @@
   "heir_kinsman_chance": 0.3,
   "heir_by_merit": 0.12,
   "heir_by_merit_wise": 0.35,
+  "princess_from": 15,
+  "fief_heir": {
+    "from": 28,
+    "youngest": 6,
+    "retry_years": 5,
+    "chance": 0.3,
+    "refuse": 0.06,
+    "refuse_edict": 0.12,
+    "refuse_grudge": 0.3,
+    "refuse_max": 0.45,
+    "weak_mandate": 35,
+    "weak_factor": 0.3,
+    "refuse_resent": 8,
+    "cut_share": 0.67,
+    "revert": 0.12
+  },
   "register": {
     "revise_years": 30,
     "flee_rename": 0.5,
