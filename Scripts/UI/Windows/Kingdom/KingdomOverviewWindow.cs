@@ -64,6 +64,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
     private AnnalsPage _annals;
     private AiRulerPage _ai;
     private AudiencePage _audience;
+    private ThronePage _throne;
     private ClassBoard _classes;
 
     public Kingdom ShellRealm => Alive(_kingdom) ? _kingdom : null;
@@ -142,6 +143,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         _annals = new AnnalsPage(() => OpenPage(Annals));
         _ai = new AiRulerPage(() => OpenPage(AiRule));
         _audience = new AudiencePage(() => OpenPage(AudiencePage.Id));
+        _throne = new ThronePage(() => OpenPage(ThronePage.Id));
     }
 
     private sealed class BackState
@@ -184,6 +186,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         _annals.Reset();
         _ai.Reset();
         _audience.Reset();
+        _throne.Reset();
         OpenPage(page);
     }
 
@@ -244,7 +247,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         Kingdom kingdom = _kingdom;
         ScrollWindow window = GetComponent<ScrollWindow>();
         if (window?.titleText != null) window.titleText.text = kingdom.GetKingdomFullName();
-        _page = page is Court or Affairs or Schemes or Scales or Law or Military or Claims or Annals or AiRule or AudiencePage.Id ? page : Summary;
+        _page = page is Court or Affairs or Schemes or Scales or Law or Military or Claims or Annals or AiRule or AudiencePage.Id or ThronePage.Id ? page : Summary;
         _wars = kingdom.getWars().Where(war => war != null && !war.isRekt() && !war.hasEnded())
             .OrderByDescending(war => war.main_attacker == kingdom || war.main_defender == kingdom).ThenByDescending(war => war.getAge()).ToList();
         // 竖屏的页签、底栏占多高由目录定，所以先画目录再画页
@@ -272,6 +275,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
                 case Annals: _annals.Draw(_shell, kingdom); break;
                 case AiRule: _ai.Draw(_shell, kingdom); break;
                 case AudiencePage.Id: _audience.Draw(_shell, kingdom); break;
+                case ThronePage.Id: _throne.Draw(_shell, kingdom); break;
                 case Scales: _scales.Draw(_shell, kingdom); break;
                 case Law: _law.Draw(_shell, kingdom); break;
                 case Military:
@@ -343,6 +347,12 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         {
             Id = id, Label = label ?? LM.Get(id), Icon = ShellArt.Icon(icon), Tip = RailNav.TipOf(id), Leaves = true, Open = go, Visible = visible
         };
+        RailNavItem Throne()
+        {
+            RailNavItem item = PageBits.Alarmed(Page(ThronePage.Id, "west_crown"), ThroneWarSystem.Of(kingdom) is { } contest ? ThroneWarSystem.Standing(contest).Count : 0);
+            item.Visible = ThronePage.Shown(kingdom);
+            return item;
+        }
         Empire empire = kingdom.GetEmpire();
         bool inEmpire = empire?.CoreKingdom != null && !empire.isRekt() && !empire.IsArchived();
         return new[]
@@ -351,6 +361,8 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
             Link("kov_open_empire", "banners", () => empire.SelectAndInspect(), inEmpire, inEmpire ? empire.GetEmpireName() : ""),
             Page(Court, "palace"),
             Page(AudiencePage.Id, "hu"),
+            // 西方王国的王位之争(见 ThroneWarSystem)：正争着的标红
+            Throne(),
             Page(Affairs, "governance"),
             Page(Schemes, "brush"),
             Page(Scales, "sentencing"),

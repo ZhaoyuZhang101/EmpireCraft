@@ -343,6 +343,8 @@ public class WarPatch: GamePatch
             VassalLoyalty.OnWarEnded(pWar, pWinner);
             RoyalPower.OnWarEnded(pWar, pWinner);
             RoyalCaptivity.OnWarEnded(pWar, pWinner);
+            // 王位之争：记下胜负，下个月收场(见 ThroneWarSystem.War)
+            ThroneWarSystem.OnWarEnded(pWar, pWinner);
             // 按开战目标结算和约(赔款、割地、吞并，见 WarGoalSystem)
             EmpireCraft.Scripts.GeneralSystems.WarGoalSystem.Settle(pWar, pWinner);
             // 凯旋受赏：胜方统帅记功，十万之师的赐爵、册为名将(见 WarCommandSystem.OnWarEnded)

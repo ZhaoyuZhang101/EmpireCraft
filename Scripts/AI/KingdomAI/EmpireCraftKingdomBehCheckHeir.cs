@@ -33,6 +33,8 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
             kingdom.RecoverToDefaultHeir();
             return BehResult.Continue;
         }
+        // 几家正争着王位：定局以前不另立储君(见 ThroneWarSystem)
+        if (EmpireCraft.Scripts.GeneralSystems.ThroneWarSystem.Of(kingdom)?.stage == EmpireCraft.Scripts.Data.ThroneWarState.Rally) return BehResult.Continue;
         // 空位按人判(君主改纯数据的国 king 留空，君主是国官职的任上者，见 KingdomRulers)
         bool vacancy = !kingdom.HasRulerPerson();
         if (vacancy && kingdom.IsEmpire() && ConstitutionalSuccessionSystem.ThroneBound(kingdom.GetEmpire()))

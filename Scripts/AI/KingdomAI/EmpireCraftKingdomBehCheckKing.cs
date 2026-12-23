@@ -97,6 +97,8 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
         {
             return BehResult.Continue;
         }
+        // 西方王国绝嗣、幼主、女主：另有血亲来争，争出结果以前王位空着(见 ThroneWarSystem)
+        if (!pKingdom.hasKing() && !pKingdom.HasRulerPerson() && ThroneWarSystem.TryHandleVacancy(pKingdom)) return BehResult.Continue;
         if (NeedSuccession(pKingdom))
         {
             // 交接：挑中的虚拟族人当场落成复核(立储不落成，即位才落成，见 EmpireCraftKingdomBehCheckHeir.ResolveHeir)

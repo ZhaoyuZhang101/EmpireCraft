@@ -34,7 +34,7 @@
 | `People` | 人物表、身故、征召、寿数、名将名臣、人生事件(规则在根目录 `LifeEvents.json`) |
 | `Clans` | 宗族、世家、族谱、姓氏 |
 | `Rulers` | 君主、权威、玉玺、巡幸、内帑、积弊、罪己诏与策免(`PenanceSystem`)、兼领称号(规则在根目录 `CoTitleRules.json`)、AI 执政(规则在根目录 `AiRuler.json`；名册两边都编，发问与执行只编进游戏)、召见问对(`Audience*`，规则在根目录 `Audience.json`；规则与旧录两边都编，其余只编进游戏；页面在 `UI/Shell/Pages/Audience*`) |
-| `Succession` | 继承、后宫、宗室、联姻、摄政空位 |
+| `Succession` | 继承、后宫、宗室、联姻、摄政空位；西方王国的王位之争(`ThroneWar*`，规则在根目录 `ThroneWarRules.json`，页面在 `UI/Shell/Pages/ThronePage`) |
 | `Court` | 朝堂、清议、朋党、官阶、科举、腐败；宦官掌禁军定策、先下手(`EunuchCoup`) |
 | `EmpireLaw` | 律法、量刑、罪案 |
 | `Factions` | 派系与诉求 |

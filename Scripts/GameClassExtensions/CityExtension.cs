@@ -103,6 +103,10 @@ public static class CityExtension
         public long fief_feud = -1L;
         public bool fief_feud_lead;
         public double fief_feud_at = -1d;
+        // 王位之争里国王应下的特许(tax 减税、church 教会免税，见 ThroneWarSystem.CharterFactor)：哪一国给的、到何时
+        public string throne_charter = "";
+        public long throne_charter_by = -1L;
+        public double throne_charter_until = -1d;
         // 封地沿革(新的在前，至多 WesternTitles.MaxFiefHistory 条)
         public List<EmpireCraft.Scripts.GeneralSystems.FiefEvent> county_history;
         // 以这座城为食邑的爵位(见 CityPeerageSystem)；没有为空

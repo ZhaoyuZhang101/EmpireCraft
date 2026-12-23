@@ -75,7 +75,7 @@ public static class TallRules
     private static readonly Dictionary<string, string> GroupByPage = new[]
     {
         (State, new[] { "overview", "empire_finance", "empire_condition", "empire_members", "empire_dependencies", "kov_open_empire" }),
-        (Court, new[] { "bureau", "audience_page", "affairs_page", "scheme_page", "scales", "empire_gentry", "empire_diet", "empire_constitution", "law" }),
+        (Court, new[] { "bureau", "audience_page", "throne_page", "affairs_page", "scheme_page", "scales", "empire_gentry", "empire_diet", "empire_constitution", "law" }),
         (Foreign, new[] { "military", "diplomacy", "kcl_page", "empire_papacy" }),
         (Livelihood, new[] { "technology", "market_window", "company_landscape_button" }),
         (Legacy, new[] { "kov_open_regime", "institutions", "annals", "nation_wiki_open", "ai_ruler_page", "empire_setting", "kov_open_traits", "kov_open_vanilla" })

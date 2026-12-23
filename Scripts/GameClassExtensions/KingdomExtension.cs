@@ -789,6 +789,12 @@ public static class KingdomExtension
         public double royal_split_at = -1d;
         // 弃权之约(对方国 id → 到期时间，见 ClaimRenunciation)
         public Dictionary<long, double> renounced_claims;
+        // 王位之争(见 ThroneWarSystem)：正争着的、了结的旧案、为哪位先君掂量过(族谱身份)、上回了结的时间；本国之君正领兵去争的别国王位
+        public EmpireCraft.Scripts.Data.ThroneWarState throne_war;
+        public List<EmpireCraft.Scripts.Data.ThroneWarRecord> throne_war_records;
+        public long throne_war_checked = -1L;
+        public double throne_war_ended = -1d;
+        public EmpireCraft.Scripts.Data.ThroneBid throne_bid;
         // 君主被俘(见 RoyalCaptivity)：在哪国手里、是哪位君主(族谱身份)、何时被俘、赎金应付与已付
         public long captive_holder = -1L;
         public long captive_ruler = -1L;

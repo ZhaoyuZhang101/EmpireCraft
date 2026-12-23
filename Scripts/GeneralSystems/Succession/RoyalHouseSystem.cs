@@ -500,6 +500,8 @@ public static class RoyalHouseSystem
             RoyalMarriageSystem.Monthly();
             // 西方：反霸同盟援战、恶名衰减、共主日久(见 WesternRealm)
             WesternRealm.Monthly();
+            // 西方王国的王位之争：站边、交兵、定局(见 ThroneWarSystem)
+            ThroneWarSystem.Monthly();
             WarlordEraSystem.FounderCapitulation();
             if (++_months % 12 != 0) return;
             Yearly.StartStages(YearStages);
