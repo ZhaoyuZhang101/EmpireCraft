@@ -5,6 +5,8 @@
   "strain_from": 50.0,
   "strain_weight": 0.2,
   "civil_war": 0.3,
+  "princes_per_year": 0.08,
+  "princes_most": 0.4,
   "split_weight": 0.35,
   "pressure_max": 45.0,
   "hero_first": 0.25,

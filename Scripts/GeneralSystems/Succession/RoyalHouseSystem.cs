@@ -551,6 +551,7 @@ public static class RoyalHouseSystem
         if (empire?.data == null || !empire.isAlive() || RepublicSystem.IsRepublic(empire)) return;
         Mishap(empire);
         PrinceStruggleSystem.Yearly(empire);
+        PrinceStruggleSystem.YearlyPrinces(empire);
         // 皇帝自己册立储君(见 HeirNamingSystem)
         HeirNamingSystem.Yearly(empire);
         // 东宫属官、太子监国(见 EasternPalace)

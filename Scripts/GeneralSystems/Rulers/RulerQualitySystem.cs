@@ -12,7 +12,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   即位时按才干、品性、成长环境定为 明君 / 中主 / 庸主 / 昏君(昏聩或荒淫) / 暴君，记作特质
 //   (明君 wiseRuler、庸弱 weakRuler、昏聩 fatuousRuler、荒淫 dissoluteRuler、暴虐 tyrantRuler；中主不记)：
 //   · 才干：治国 + 智力；品性：原版正负特质(懒惰、愚蠢偏昏聩，贪婪偏荒淫，邪恶、嗜血、疯狂偏暴虐)；
-//   · 成长环境：开国前后在马上、民间长大的头两三代偏好；生在深宫的后代随王朝年岁(每百年)与王朝周期压力逐代变差；
+//   · 成长环境：开国前后在马上、民间长大的头两三代偏好；生在深宫的后代随王朝年岁与王朝周期压力逐代变差，有封顶；
 //     幼年即位先待成年，不把摄政的治理成果当成幼主本人的资质；
 //   · 资质与开国、中兴功绩分开；幼主暂不定性，成年后评一次；有负面资质的不再获得中兴称号。
 // 效果(各处调用本类)：
@@ -202,8 +202,6 @@ public static class RulerQualitySystem
         return Grade.Tyrant;
     }
 
-    private const int EarlyGenerationYears = 60;
-
     // 深宫之弊：王朝开国后出生的(生在深宫)按王朝年岁与周期压力变差；开国前后出生的头几代偏好
     private static float PalaceDecay(Empire empire, Actor ruler) =>
         PalaceDecay(empire, Math.Max(0, (int)Math.Round((double)ruler.getAge())));
@@ -211,13 +209,9 @@ public static class RulerQualitySystem
     private static float PalaceDecay(Empire empire, int ruleAge)
     {
         // 分裂出的朝廷按它自己的年岁算，不把新一代算成几百年老朝的深宫子弟(见 DynasticCycleSystem.CourtAge)
-        int dynastyAge = DynasticCycleSystem.CourtAge(empire);
-        bool palaceRaised = dynastyAge > ruleAge;
-        if (!palaceRaised) return -0.3f;
-        // 历史周期律：立国头 60 年里长大的二三代还带着开国的家风(文景、贞观之后)，小有加成；之后随年岁、积弊变差
-        float pressure = DynasticCycleSystem.GetPressure(empire) / 150f;
-        if (dynastyAge < EarlyGenerationYears) return -0.1f + pressure;
-        return Mathf.Min(1.5f, 0.1f + (dynastyAge - EarlyGenerationYears) / 100f + pressure);
+        // 历史周期律：开国一代、立国头几十年长大的二三代偏好(文景、贞观之后)，之后随年岁、积弊变差，有封顶。
+        // 数在 LateDynastyRules.json 的 upbringing 一节
+        return LateDynastyRules.Config.upbringing.Decay(DynasticCycleSystem.CourtAge(empire), ruleAge, DynasticCycleSystem.GetPressure(empire));
     }
 
     #endregion

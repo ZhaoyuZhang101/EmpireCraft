@@ -295,5 +295,30 @@
     "years": 25,
     "refuse": 0.5,
     "loyalty": 15
+  },
+  "upbringing": {
+    "founder": -0.3,
+    "early": -0.1,
+    "early_years": 60,
+    "later": 0.1,
+    "per_century": 0.5,
+    "strain": 0.33,
+    "most": 0.7
+  },
+  "princes": {
+    "enabled": true,
+    "reign_years": 8,
+    "cooldown_years": 20,
+    "chance": 0.08,
+    "chance_most": 0.3,
+    "minor": 1.5,
+    "weak": 0.7,
+    "unfit": 1.2,
+    "controlled": 0.7,
+    "rise_ratio": 0.6,
+    "least": 2,
+    "most": 8,
+    "power_share": 0.4,
+    "join_chance": 0.6
   }
 }

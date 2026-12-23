@@ -25,6 +25,8 @@ public sealed class LateDynastyRules
     public PenanceRules penance = new();
     public EunuchRules eunuch = new();
     public LoyalistRules loyalist = new();
+    public UpbringingRules upbringing = new();
+    public PrincesRules princes = new();
 
     // 大疫(见 EpidemicSystem)
     public sealed class EpidemicRules
@@ -528,6 +530,55 @@ public sealed class LateDynastyRules
         public float LoyaltyPenalty(float yearsSince) => loyalty * Share(yearsSince);
     }
 
+    // 君主的成长环境(深宫之弊，见 RulerQualitySystem.PalaceDecay)：越大越难出明君、越容易出昏暴之君，负数是加成。
+    // 2026-12-23 用户"调低后期概率"：以前每百年加 1、积弊满加 0.67、封顶 1.5，两百年的老朝里明君只剩百分之三
+    public sealed class UpbringingRules
+    {
+        // 开国前出生、在马上民间长大的；立国头 early_years 年里长大的二三代
+        public float founder = -0.3f, early = -0.1f;
+        public int early_years = 60;
+        // 之后的底数、每百年加多少、王朝积弊满(100)时加多少、至多多少
+        public float later = 0.1f, per_century = 0.5f, strain = 0.33f, most = 0.7f;
+
+        // courtAge 朝廷年岁，rulerAge 君主年纪，pressure 王朝积弊(0~100)
+        public float Decay(int courtAge, int rulerAge, float pressure)
+        {
+            if (courtAge <= rulerAge) return founder;
+            float strained = strain * Clamp01(pressure / 100f);
+            float decay = courtAge < early_years ? early + strained
+                : later + (courtAge - early_years) / 100f * per_century + strained;
+            return Math.Min(most, decay);
+        }
+    }
+
+    // 诸王之乱：新君弱、藩王强时并起争位(见 PrinceStruggleSystem.YearlyPrinces)
+    public sealed class PrincesRules
+    {
+        public bool enabled = true;
+        // 新君即位几年以内；同一朝闹过一回隔几年
+        public int reign_years = 8, cooldown_years = 20;
+        // 每年的机会 = 底数 × 新君有多弱，至多几成
+        public float chance = 0.08f, chance_most = 0.3f;
+        // 新君有多弱：年幼、庸弱、昏聩荒淫暴虐；受制于权臣外戚的另加
+        public float minor = 1.5f, weak = 0.7f, unfit = 1.2f, controlled = 0.7f;
+        // 藩王个人的实力(名望、统兵、年纪)至少是新君几成；至少几家、至多几家；合起来的国力至少是朝廷几成
+        public float rise_ratio = 0.6f;
+        public int least = 2, most = 8;
+        public float power_share = 0.4f;
+        // 最强的 least 家必起，余下每家跟着起兵的机会
+        public float join_chance = 0.6f;
+
+        public bool Fresh(int years) => years >= 0 && years < reign_years;
+
+        public float Weakness(bool isMinor, bool isWeak, bool isUnfit, bool isControlled) =>
+            (isMinor ? minor : isUnfit ? unfit : isWeak ? weak : 0f) + (isControlled ? controlled : 0f);
+
+        public float Chance(float weakness) => weakness <= 0f ? 0f : Math.Min(chance_most, chance * weakness);
+
+        public bool Strong(int count, double princesPower, double courtPower) =>
+            count >= least && princesPower >= courtPower * power_share;
+    }
+
     private static float Clamp01(float value) => value < 0f ? 0f : value > 1f ? 1f : value;
 
     public const string FileName = "LateDynastyRules.json";
@@ -558,6 +609,8 @@ public sealed class LateDynastyRules
             _config.righteous ??= new RighteousRules();
             _config.pacify ??= new PacifyRules();
             _config.levy ??= new LevyRules();
+            _config.upbringing ??= new UpbringingRules();
+            _config.princes ??= new PrincesRules();
             _config.conduct ??= new ConductRules();
             _config.mines ??= new MineRules();
             _config.salt ??= new SaltRules();

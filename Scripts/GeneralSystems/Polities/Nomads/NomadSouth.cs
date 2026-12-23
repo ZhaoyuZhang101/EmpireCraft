@@ -43,7 +43,8 @@ public static class NomadSouth
         double now = World.world.getCurWorldTime();
         if (GapCache.TryGetValue(empire.data.id, out var cached) && now >= cached.at && Date.getMonthsSince(cached.at) < 1)
             return cached.gap;
-        float gap = Rules.Gap(empire.Legitimacy, DynasticCycleSystem.GetPressure(empire), InCivilWar(empire), SplitShare(empire));
+        float gap = Rules.Gap(empire.Legitimacy, DynasticCycleSystem.GetPressure(empire), InCivilWar(empire), SplitShare(empire),
+            PrincesWarYears(empire));
         if (GapCache.Count > 512) GapCache.Clear();
         GapCache[empire.data.id] = (gap, now);
         return gap;
@@ -170,6 +171,18 @@ public static class NomadSouth
                 if (war?.data != null && !war.hasEnded() && seen.Add(war.data.id) && CivilWar(war, empire, cities)) return true;
         }
         return false;
+    }
+
+    // 诸王之乱打了几年：还在打的争位之战里最久的一场；没有为 0
+    public static float PrincesWarYears(Empire empire)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        if (!Alive(core)) return 0f;
+        float months = 0f;
+        foreach (War war in core.getWars())
+            if (war?.data != null && !war.hasEnded() && war.main_defender == core && war.GetOrCreate().war_label == "princes")
+                months = UnityEngine.Mathf.Max(months, Date.getMonthsSince(war.data.created_time));
+        return months / 12f;
     }
 
     // 这场仗是不是哪家定居帝国的内战(借兵用，见 NomadHire)

@@ -21,6 +21,8 @@ public sealed class SteppeSouthRules
     public float strain_from = 50f, strain_weight = 0.2f;
     // 诸王内战、叛军打着朝廷时加几成
     public float civil_war = 0.3f;
+    // 诸王之乱打得越久隙越大(用户 2026-12-23：八王之乱是游牧入中原的开场)：每打一年再加几成，至多再加几成
+    public float princes_per_year = 0.08f, princes_most = 0.4f;
     // 割据、离心的成员占帝国城数的比例 × 几成
     public float split_weight = 0.35f;
     // 有隙满 1 时草原压力加几分(起兵门槛 40，见 SteppeRules.RaidThreshold)：隙到九成(唐末那样正统十几、割据近九成)单这一项就够；
@@ -76,12 +78,14 @@ public sealed class SteppeSouthRules
 
     private static float Clamp(float value) => Math.Max(0f, Math.Min(1f, value));
 
-    // 中原有隙：legit 正统(0~100)，strain 积弊(0~100)，civilWar 诸王内战/叛军打着朝廷，split 割据离心的城占几成
-    public float Gap(float legit, float strain, bool civilWar, float split)
+    // 中原有隙：legit 正统(0~100)，strain 积弊(0~100)，civilWar 诸王内战/叛军打着朝廷，split 割据离心的城占几成，
+    // princesYears 诸王之乱打了几年(没有为 0)
+    public float Gap(float legit, float strain, bool civilWar, float split, float princesYears = 0f)
     {
         float legitPart = legit_weight * Clamp((legit_from - legit) / Math.Max(1f, legit_from - legit_floor));
         float strainPart = strain_weight * Clamp((strain - strain_from) / Math.Max(1f, 100f - strain_from));
-        return Clamp(legitPart + strainPart + (civilWar ? civil_war : 0f) + split_weight * Clamp(split));
+        return Clamp(legitPart + strainPart + (civilWar ? civil_war : 0f) + split_weight * Clamp(split) +
+                     Math.Min(princes_most, princes_per_year * Math.Max(0f, princesYears)));
     }
 
     public float Pressure(float gap) => pressure_max * Clamp(gap);

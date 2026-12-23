@@ -26,17 +26,14 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   伏击者占先手(兵力按一倍半算)：胜则诛太子、逼皇帝退位；败则皇子伏诛。胜负、兵力写进史书。
 //   宫门之变、诸王争位兵败的皇子先按律以篡位论处(只处死本人，不连坐妻小，见 LawEvents)，再伏诛。
 // 诸王之乱(用户举"八王之乱"，游戏里叫"诸王之乱")：诸王争位时，宗室里就藩为王(做着帝国成员国君主)的，实力不弱于新君六成的
-//   各自起兵(至多四家，各打一场"某王争位之战"，标"诸王之乱")——谁攻下京城谁即位(见 CityPatch 藩王索取皇位)，余下的接着打新君；
-//   没有就藩之王才照旧由最强的兄弟一掷定胜负。
+//   各自起兵(至多八家，各打一场"某王争位之战"，标"诸王之乱")——谁攻下京城谁即位(见 CityPatch 藩王索取皇位)，余下的接着打新君；
+//   没有就藩之王才照旧由最强的兄弟一掷定胜负。立了储君也可能乱：新君弱、藩王强，见 PrinceStruggleSystem.Princes。
 public static partial class PrinceStruggleSystem
 {
     private const float DeposeChance = 0.03f, CoupChance = 0.015f, ContestChance = 0.35f;
     private const int PendingMonths = 6;
     // 宫门之变：伏击者先手的兵力倍数、胜率上下限；没统兵的皇子每点实力折多少亲兵
     private const float AmbushFactor = 1.5f, MinCoupOdds = 0.15f, MaxCoupOdds = 0.9f, RetainersPerStrength = 40f;
-    // 诸王之乱：起兵的门槛(实力是新君的几成)与至多几家
-    private const float PrinceRiseRatio = 0.6f;
-    private const int MaxPrinces = 4;
 
     public const string NoteDeposed = "deposed", NoteCoup = "coup", NoteStrife = "strife", NotePalaceCoup = "palace_coup",
         NoteUsurp = "usurp", NoteMilitaryCoup = "military_coup", NoteCourtChoice = "court_choice", NoteAcclaimed = "acclaimed",
@@ -253,31 +250,18 @@ public static partial class PrinceStruggleSystem
         return sum;
     }
 
-    // 诸王之乱：宗室里就藩为王的各自起兵争位；返回起兵了几家
-    private static int RiseOfPrinces(Empire empire, Actor emperor, float severity)
+    // 诸王之乱：就藩诸王(见 StrongPrinces)各自起兵争位，每家 chance 的机会，前 sure 家必起；cause 是几家并起时记进史书的那句
+    // (空 = 不写缘由)；返回起兵了几家
+    private static int RiseOfPrinces(Empire empire, PersonView emperor, List<(PersonView prince, Kingdom fief)> princes, float chance,
+        int sure = 0, string cause = null)
     {
         Kingdom core = empire.CoreKingdom;
-        SpecificClan clan = empire.EmpireSpecificClan ?? emperor.GetSpecificClan();
-        if (core?.data == null || clan == null || empire.kingdoms_list == null) return 0;
-        float emperorStrength = Mathf.Max(1f, Strength(emperor)) / (emperor.isAdult() ? 1f : 1.5f);
-        // 就藩之王按成员国的君主认(君主改纯数据后多没有实体，不在宗族的在世实体名单里，以前从那张名单里筛，
-        // 纯净地图下一位也筛不到，诸王之乱永远起不来，见 KingdomRulers)：起兵的是他的国，名字、实力按人读，不必落成。
-        // 共主兼领的只按主位那一国算一回
-        long emperorIdentity = emperor.GetPersonalIdentity()?.id ?? -1L;
-        List<(PersonView prince, Kingdom fief)> princes = empire.kingdoms_list.ToList()
-            .Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom != core && kingdom.GetEmpire() == empire)
-            .Select(kingdom => (prince: kingdom.RulerPerson(), fief: kingdom))
-            .Where(item => item.prince.Alive && item.prince.Adult && item.prince.Body != emperor &&
-                           (item.prince.Identity == null || item.prince.Identity.id != emperorIdentity) &&
-                           KingdomRulers.RealmOf(item.prince) == item.fief && FactionPeople.ClanOf(item.prince) == clan &&
-                           PersonStrength(item.prince) >= emperorStrength * PrinceRiseRatio)
-            .OrderByDescending(item => PersonStrength(item.prince)).Take(MaxPrinces).ToList();
         var risen = new List<PersonView>();
         // 已被卷进这一轮别的王的争位之战(结盟、附庸跟着参战)的不再另起：另起会让那一场作罢(见 StartLocalRebelling)
         var engaged = new HashSet<Kingdom>();
         foreach ((PersonView prince, Kingdom fief) in princes)
         {
-            if (UnityEngine.Random.value >= ContestChance * severity) continue;
+            if (risen.Count >= sure && UnityEngine.Random.value >= chance) continue;
             if (engaged.Contains(fief)) continue;
             if (!fief.StartLocalRebelling(EmpireCraft.Scripts.Enums.EmpireWarType.藩王索取皇位)) continue;
             War war = World.world.diplomacy.startWar(fief, core, WarTypeLibrary.normal);
@@ -287,14 +271,14 @@ public static partial class PrinceStruggleSystem
             foreach (Kingdom kingdom in war._list_attackers.Concat(war._list_defenders)) engaged.Add(kingdom);
             WarCatalog.ApplyName(war);
             WarChronicle.Record(war, WarChronicle.Declare, string.Format(LM.Get("war_log_prince_rose"), prince.Name,
-                fief.GetKingdomName(), emperor.getName()));
+                fief.GetKingdomName(), emperor.Name));
             risen.Add(prince);
         }
         if (risen.Count >= 2)
-            Record(empire, string.Format(LM.Get("princes_strife_history"), empire.GetEmpireName(),
-                string.Join(LM.Get("list_separator"), risen.Select(prince => prince.Name))), risen[0]);
+            Record(empire, string.Format(LM.Get(cause ?? "princes_strife_history"), empire.GetEmpireName(),
+                string.Join(LM.Get("list_separator"), risen.Select(prince => prince.Name)), emperor.Name), risen[0]);
         else if (risen.Count == 1)
-            Record(empire, string.Format(LM.Get("prince_rose_history"), risen[0].Name, emperor.getName()), risen[0]);
+            Record(empire, string.Format(LM.Get("prince_rose_history"), risen[0].Name, emperor.Name), risen[0]);
         return risen.Count;
     }
 
@@ -328,7 +312,12 @@ public static partial class PrinceStruggleSystem
     private static void Contest(Empire empire, Actor emperor, float severity)
     {
         // 有就藩之王的，起兵打仗(诸王之乱)
-        if (RiseOfPrinces(empire, emperor, severity) > 0) return;
+        PersonView emperorPerson = PersonView.Of(emperor);
+        if (RiseOfPrinces(empire, emperorPerson, StrongPrinces(empire, emperorPerson), ContestChance * severity) > 0)
+        {
+            if (empire.data.constitutional_economy != null) empire.data.constitutional_economy.princes_rose_at = World.world.getCurWorldTime();
+            return;
+        }
         PersonalClanIdentity identity = emperor.GetPersonalIdentity();
         if (identity == null) return;
         bool Rival(Actor actor) => actor?.data != null && actor.isAlive() && Grown(actor) && actor != emperor && !actor.IsRulerPerson() &&
