@@ -6,10 +6,10 @@
 //   城表 _CityTex：城编号 → R、G 归属编号(16 位)，B 兼属斜纹几道
 //   斜纹表 _StripeTex：城 c 第 k 道斜纹在第 c×每城道数+k 格
 //   颜色表 _OwnerTex(sRGB)：归属编号 o → 第 2o 格内色、2o+1 外框色
-//   归属信息表 _InfoTex：第 o 格 R、G 帝国编号，B 交战表位置，A 提亮
+//   归属信息表 _InfoTex：第 o 格 R、G 帝国编号，B 交战表位置，A 标记(128 提亮，64 所属帝国是藩国的朝堂)
 //   交战表 _WarTex：第 (乙位置) 行第 (甲位置) 列 R = 甲打不打乙
 // 规则同 SmoothBorders.ColorZone、Lifted：四邻里有归属不同的格(水面不算，海岸不描边)是边框——边框上挨着交战一方的(打仗时)
-// 画战线朱红，再看挨着帝国外面的(国家图层)描金，其余外框色；里面画内色，兼属的城每两格换一道斜纹(纯净地图)，悬停、选中的提亮。
+// 画战线朱红，再看挨着帝国外面的(国家图层)描金(藩国的朝堂描赤铜)，其余外框色；里面画内色，兼属的城每两格换一道斜纹(纯净地图)，悬停、选中的提亮。
 // 不归谁的格透明
 Shader "EmpireCraft/MapPalette"
 {
@@ -59,6 +59,9 @@ Shader "EmpireCraft/MapPalette"
 
             static const fixed4 FrontRed = fixed4(226.0 / 255.0, 64.0 / 255.0, 52.0 / 255.0, 1.0);
             static const fixed4 EmpireGold = fixed4(232.0 / 255.0, 184.0 / 255.0, 64.0 / 255.0, 1.0);
+
+            // 藩国朝堂的国界(同 MapTone.Copper)
+            static const fixed4 VassalCopper = fixed4(198.0 / 255.0, 110.0 / 255.0, 58.0 / 255.0, 1.0);
 
             struct appdata
             {
@@ -148,6 +151,9 @@ Shader "EmpireCraft/MapPalette"
                 float n3 = t.y > 0.0 ? OwnerOf(IdAt(t - float2(0, 1))) : -2.0;
                 bool edge = n0 >= 0.0 && n0 != owner || n1 >= 0.0 && n1 != owner || n2 >= 0.0 && n2 != owner || n3 >= 0.0 && n3 != owner;
                 float4 info = InfoOf(owner);
+                float marks = round(info.a * 255.0);
+                bool lit = marks >= 128.0;
+                bool vassal = fmod(marks, 128.0) >= 64.0;
                 fixed4 color;
                 if (edge)
                 {
@@ -159,7 +165,7 @@ Shader "EmpireCraft/MapPalette"
                     bool gold = !front && _Flags.y > 0.5 && empire > 0.0 &&
                                 (n0 > -2.0 && GoldAgainst(empire, n0) || n1 > -2.0 && GoldAgainst(empire, n1) ||
                                  n2 > -2.0 && GoldAgainst(empire, n2) || n3 > -2.0 && GoldAgainst(empire, n3));
-                    color = front ? FrontRed : gold ? EmpireGold : Fetch(_OwnerTex, _OwnerSize.xy, owner * 2.0 + 1.0);
+                    color = front ? FrontRed : gold ? (vassal ? VassalCopper : EmpireGold) : Fetch(_OwnerTex, _OwnerSize.xy, owner * 2.0 + 1.0);
                 }
                 else
                 {
@@ -178,7 +184,7 @@ Shader "EmpireCraft/MapPalette"
                         }
                     }
                     // 提亮(同 Lifted：只提里面，每个通道向白插值后截断)
-                    if (info.a > 0.5 && color.a > 0.0)
+                    if (lit && color.a > 0.0)
                     {
                         float3 v = round(color.rgb * 255.0);
                         color.rgb = floor(v + (255.0 - v) * _Flags.w + 0.0001) / 255.0;

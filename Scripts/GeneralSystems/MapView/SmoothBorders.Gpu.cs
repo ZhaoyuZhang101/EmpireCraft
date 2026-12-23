@@ -13,10 +13,10 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 这里照 CK3 的做法：显卡里放
 //   · 编号图：每格属于哪座城(平滑过的城轮廓，_tileCity)，被占、逐格推进、无人区补归属的格另记覆盖归属；
 //   · 城表：城 → 归属编号(_cityShade)与兼属斜纹几道；斜纹表：每城至多 8 道斜纹的颜色；
-//   · 颜色表：归属编号 → 内色、外框色(_palIn、_palOut)；归属信息表：所属帝国(金边)、交战表里的位置、悬停提亮；
+//   · 颜色表：归属编号 → 内色、外框色(_palIn、_palOut)；归属信息表：所属帝国(金边，藩国的朝堂赤铜边)、交战表里的位置、悬停提亮；
 //   · 交战表：本月真打起来的各方(FrontSystem.HasFront)两两交不交战(战线朱红)，
 // 着色器(源码 Tools/MapShader/EmpireMapPalette.shader，打好的包 Assets/Shaders/empiremap.win64，随仓库和发布包走)每帧按编号查表上色，规则同 ColorZone、Lifted：四邻归属不同的画边框
-// (水面不算)，边框上挨着交战一方的画朱红、挨着帝国外面的描金，其余外框色；里面内色，兼属的按每两格换一道斜纹，悬停、选中的提亮。
+// (水面不算)，边框上挨着交战一方的画朱红、挨着帝国外面的描金(藩国的朝堂描赤铜)，其余外框色；里面内色，兼属的按每两格换一道斜纹，悬停、选中的提亮。
 // 第 1 期：整座城换了归属(没被占)只改城表一格，不再逐格重算、重涂(见 ScanCity)；开着时 CPU 不再涂颜色、画布整图不传，关掉时整张重画一遍。
 // 还没有：换主翻牌(直接换)、文化宗教这类不按城的图层(照旧 CPU 画)。斜纹按这一格所属的城(CPU 按地块所属的城，城与城交界的几格可能不同)。
 // F6 开关，本局有效；不是 Windows、着色器包读不出、显卡不支持、上色出错都退回原来的画法
@@ -465,7 +465,9 @@ public static partial class SmoothBorders
         for (int owner = 1; owner < OwnerTable.Count; owner++) GpuOwnerEntry(owner);
     }
 
-    // 颜色表一方：第 2o 格内色、2o+1 外框色；归属信息表第 o 格：帝国编号(R、G)、交战表位置(B)、提亮(A)
+    // 颜色表一方：第 2o 格内色、2o+1 外框色；归属信息表第 o 格：帝国编号(R、G)、交战表位置(B)、标记(A：128 提亮，64 藩国的朝堂)
+    private const int GpuLit = 128, GpuVassal = 64;
+
     private static void GpuOwnerEntry(int owner)
     {
         if (owner <= 0 || owner * 2 + 1 >= _gpuOwner.Length || owner >= _gpuInfo.Length || owner >= OwnerTable.Count) return;
@@ -476,7 +478,7 @@ public static partial class SmoothBorders
         bool lit = meta != null && Lit(meta);
         GpuPut(_gpuOwner, owner * 2, _palIn[owner], ref _gpuOwnerDirty);
         GpuPut(_gpuOwner, owner * 2 + 1, _palOut[owner], ref _gpuOwnerDirty);
-        GpuPut(_gpuInfo, owner, new Color32((byte)(empire & 255), (byte)((empire >> 8) & 255), (byte)slot, (byte)(lit ? 255 : 0)), ref _gpuInfoDirty);
+        GpuPut(_gpuInfo, owner, new Color32((byte)(empire & 255), (byte)((empire >> 8) & 255), (byte)slot, (byte)((lit ? GpuLit : 0) | (_palCopper[owner] ? GpuVassal : 0))), ref _gpuInfoDirty);
     }
 
     private static void GpuPut(Color32[] table, int at, Color32 value, ref bool dirty)
