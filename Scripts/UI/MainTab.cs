@@ -104,8 +104,11 @@ internal static class MainTab
         // 模组设置挨着开关，哪一类都看得到
         Place(WindowButton("mod_settings_button", nameof(ModSettingsWindow),
             SpriteTextureLoader.getSprite("ui/icons/iconOptions"), "mod_settings_button"));
+        EmpireCraft.Scripts.Diagnostics.StartupClock.Lap("界面·标签页");
         _addButtons();
+        EmpireCraft.Scripts.Diagnostics.StartupClock.Lap("界面·按钮");
         _createWindows();
+        EmpireCraft.Scripts.Diagnostics.StartupClock.Lap("界面·窗口");
         PlaceGroups();
         PowerCategories.Attach(tab);
     }

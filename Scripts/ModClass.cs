@@ -242,7 +242,34 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         return "https://github.com/ZhaoyuZhang101/EmpireCraft";
     }
 
-    public void LoadCultureNameTemplate()
+    // 加载器在 OnLoad 之前已经把 Locales 下的文字表全读过一遍(见 ModCompileLoadService.LoadLocales)，再读一遍内容一模一样，
+    // 白花时间，还往日志里写一千多行。只有加载器没读到的(老版本不读子目录)才自己补；重载时表可能改过，照旧全读
+    private static bool AlreadyLoaded(string csv)
+    {
+        string key = File.ReadLines(csv).Skip(1).Select(line => line.Split(',')[0]).FirstOrDefault(cell => cell.Length > 0);
+        return key != null && LM.Has(key);
+    }
+
+    private static void LoadTable(string csv, bool reload)
+    {
+        if (reload || !File.Exists(csv) || !AlreadyLoaded(csv)) LM.LoadLocales(csv);
+    }
+
+    // 一个目录里的表是一起读的，看头一张就知道
+    private static void LoadTables(IEnumerable<string> tables, bool reload)
+    {
+        bool first = true;
+        foreach (string csv in tables)
+        {
+            string header = File.ReadLines(csv).FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(header) || !header.Contains(',')) continue;
+            if (first && !reload && AlreadyLoaded(csv)) return;
+            first = false;
+            LM.LoadLocales(csv);
+        }
+    }
+
+    public void LoadCultureNameTemplate(bool reload = false)
     {
         // 所有 Culture_* 文件夹都加载(不只是物种映射里用到的)，新加的文化文件夹放进来就生效
         string culturesRoot = Path.Combine(_declare.FolderPath, "Locales", "Cultures");
@@ -256,30 +283,22 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
             {
                 continue; // 这个文化没有文件夹，别影响后面的文化
             }
-            var dirs = Directory.EnumerateFiles(culturesPath, "*.csv", SearchOption.AllDirectories)
-            .ToList();
-            foreach (var dir in dirs) 
-            {
-                string header = File.ReadLines(dir).FirstOrDefault();
-                if (string.IsNullOrWhiteSpace(header) || !header.Contains(',')) continue;
-                LogService.LogInfo(dir);
-                LM.LoadLocales(dir);
-            }
+            LoadTables(Directory.EnumerateFiles(culturesPath, "*.csv", SearchOption.AllDirectories), reload);
             LogService.LogInfo("Add culture template: " + cultureName);
         }
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "Cultures", "YearName1.csv"));
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "Cultures", "YearName2.csv"));
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "Cultures", "MiaoHaoPrefixes.csv"));
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "Cultures", "MiaoHaoSuffixes.csv"));
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "Cultures", "ShiHao.csv"));
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "Cultures", "YearName1.csv"), reload);
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "Cultures", "YearName2.csv"), reload);
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "Cultures", "MiaoHaoPrefixes.csv"), reload);
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "Cultures", "MiaoHaoSuffixes.csv"), reload);
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "Cultures", "ShiHao.csv"), reload);
         // 通用政党命名词库(文化没有单独配置某个理念的党名时使用)
         string partyNamesPath = Path.Combine(_declare.FolderPath, "Locales", "Cultures", "PartyNames");
         if (Directory.Exists(partyNamesPath))
-            foreach (string partyNames in Directory.EnumerateFiles(partyNamesPath, "*.csv")) LM.LoadLocales(partyNames);
+            LoadTables(Directory.EnumerateFiles(partyNamesPath, "*.csv"), reload);
         // 通用书名词库(时代名著、普通书的固定书名/模板/词语；文化没单独配置时使用)
         string bookNamesPath = Path.Combine(_declare.FolderPath, "Locales", "Cultures", "Books");
         if (Directory.Exists(bookNamesPath))
-            foreach (string bookNames in Directory.EnumerateFiles(bookNamesPath, "*.csv")) LM.LoadLocales(bookNames);
+            LoadTables(Directory.EnumerateFiles(bookNamesPath, "*.csv"), reload);
         LogService.LogInfo("add year name template");
         LogService.LogInfo("加载谥号模板");
         LogService.LogInfo("加载庙号模板");
@@ -287,23 +306,27 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
 
     public void OnLoad(ModDeclare modDeclare, GameObject gameObject)
     {
+        StartupClock.Begin();
         AncientWarfareIsolation.CaptureOriginalCallbacks();
         _declare = modDeclare;
-        PerformanceTraceFile.Configure(modDeclare.FolderPath);
+        // 运行时写的文件一律不放模组目录：加载器拿目录里最新的文件时间判断源码改没改，
+        // 以前性能日志写在这里，每玩一次下回启动就要把全部源码重新编译一遍
+        PerformanceTraceFile.Configure(Application.persistentDataPath);
         _modObject = gameObject;
         EmpireCraftDebugProbe.Initialize();
         OnomasticsHelper.PreloadCultureFilesAsync();
         Config.isEditor = true; // Set this to true if you want to enable editor mode for your mod
         LogService.LogInfo("EmpireCraft Load Finished！！");
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "PeeragesLevelNames.csv"));
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "HonoraryOfficial.csv"));
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "MeritLevel.csv"));
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "OfficialRanks.csv"));
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "PeeragesLevelNames.csv"), false);
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "HonoraryOfficial.csv"), false);
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "MeritLevel.csv"), false);
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "OfficialRanks.csv"), false);
         //加载文化名称模板
         LoadCultureNameTemplate();
         // 韩语界面：名字词库按繁体抄给韩语(见 KoreanDisplayPatch)，要赶在应用语言表之前
         KoreanDisplayPatch.PrepareIfKorean();
         LM.ApplyLocale(); // Apply the loaded locales to the game
+        StartupClock.Lap("文字表");
         Type[] types = Assembly.GetExecutingAssembly().GetTypes();
         foreach (Type type in types)
         {
@@ -325,12 +348,15 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
                 }
             }
         }
+        StartupClock.Lap("补丁");
         // 易俗按钮逐项读取文化配置；必须先读文化，不能只生成范围开关、漏掉全部文化笔刷。
         OnomasticsRule.ReadSetting();
         // 高原三种地面格：读档、生成地图前就要在原版地块库里；也要赶在 LoadUI 前，
         // 高原画笔的神力在建按钮时才注册，地面格还没有就注册不上，按钮点了报空引用
         EmpireCraft.Scripts.GeneralSystems.PlateauTerrain.Register();
+        StartupClock.Lap("文化规则");
         LoadUI();
+        StartupClock.Lap("界面收尾");
         prefab_library = new GameObject("PrefabLibrary").transform;
         prefab_library.SetParent(transform);
         modConfig = LoadSettings();
@@ -339,6 +365,7 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         // 旧版与手机版加载器没有 ApplyCallbacks(读配置时已自己调回调)，按反射找，找不到就跳过，免得编不过
         typeof(ModConfig).GetMethod("ApplyCallbacks", Type.EmptyTypes)?.Invoke(modConfig, null);
         LogService.LogInfo($"[EmpireCraft][配置] 启动设置已应用：纯净地图={PURE_MAP_MODE}，高人口优化={PERFORMANCE_HIGH_POPULATION_MODE}");
+        StartupClock.Lap("设置");
         LogService.LogInfo("加载帝国模组更多世界提示");
         EmpireCraftWorldLogLibrary.init();
         EmpireCraftWorldLawGroupLibrary.init();
@@ -364,11 +391,14 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraft.Scripts.GeneralSystems.BookTypeRules.Register();
 #endif
         EmpireCraftWarshipLibrary.init();
+        StartupClock.Lap("内容登记");
         RegimeManager.init();
         // 政体的国家类别、官名文本(各政体目录下的 OfficialType.csv，如"侯国""公国""国")在 RegimeManager.init 里才读，
         // 上面那次 ApplyLocale 之后读的文本要再应用一次，否则国名后缀显示成 ZhouFeudalism_hou 这样的键名
         LM.ApplyLocale();
+        StartupClock.Lap("政体与制度");
         FactionManager.init();
+        StartupClock.Lap("派系与诉求");
         EmpireCraft.Scripts.GeneralSystems.EmpireLaw.EmpireLawSystem.init();
         EMPIRE_MANAGER = new EmpireManager();
         KINGDOM_TITLE_MANAGER = new KingdomTitleManager();
@@ -410,6 +440,7 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         {
             LogService.LogWarning($"[EmpireCraft] 在线更新初始化失败，跳过: {exception.Message}");
         }
+        StartupClock.Finish(_declare.UID);
     }
 
     public void LoadUI()
@@ -421,11 +452,11 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
 
     public void Reload()
     {
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "PeeragesLevelNames.csv"));
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "HonoraryOfficial.csv"));
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "MeritLevel.csv"));
-        LM.LoadLocales(Path.Combine(_declare.FolderPath, "Locales", "OfficialRanks.csv"));
-        LoadCultureNameTemplate();
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "PeeragesLevelNames.csv"), true);
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "HonoraryOfficial.csv"), true);
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "MeritLevel.csv"), true);
+        LoadTable(Path.Combine(_declare.FolderPath, "Locales", "OfficialRanks.csv"), true);
+        LoadCultureNameTemplate(true);
         LM.ApplyLocale();
         FactionManager.ConvertToObjectFromFactionType();
         LogService.LogInfo("EmpireCraft Reload Finish！！");

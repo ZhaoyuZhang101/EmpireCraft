@@ -24,6 +24,7 @@ WorldBox 模组（NML + Harmony，C#）。`Scripts/` 的源码同时编进两处
 - 考虑帧率：周期性的重活用 `FrameJobs` 分帧，不要堆在月初、年初一次算完。读写世界对象只在主线程。
 - 兼容手机版加载器（在手机上编译源码）：不用 `NeoModLoader.General.Event*`，不引用核心程序集以外的命名空间，新版加载器才有的接口用反射。
 - 动存档数据结构时，旧存档要能照常读。
+- 运行时写的文件(日志、玩家设置、缓存)不放模组目录，写到 `Application.persistentDataPath` 或 `ModClass.ModsConfigFolder()`：加载器拿目录里最新的文件时间判断源码改没改，写一次下回启动就全量重编。改完跑 `python tests/StartupRecompile/run.py`。
 
 ### 4. 游戏里的文字
 - 新加的东西五种语言一起做，凡是上界面的字都算(语言文件、名字词库、各政体称谓表 `OfficialType.csv`、文化名 `translate_*`、规则 json 里的语言行、剧本里的名字)：`Locales/ch.json` 繁体、`cz.json` 简体、`en.json` 英文、`es.json` 西语、`ko.json` 韩语。西语照英文翻，韩语照简体翻，术语见 `Tools/LocaleSync` 下的 `es_glossary.md`、`ko_glossary.md`。

@@ -192,10 +192,7 @@ public static class FactionManager
     public static void ConvertToObjectFromFactionType()
     {
 
-        var candidateTypes = EmpireCraft.Scripts.HelperFunc.SafeTypeDiscovery.GetConcreteDerivedTypes(
-                typeof(TemporaryFaction), AppDomain.CurrentDomain.GetAssemblies(),
-                message => LogService.LogWarning(message))
-            .ToList();
+        IReadOnlyList<Type> candidateTypes = EmpireCraft.Scripts.HelperFunc.TemporaryFactionTypes.All();
 
         foreach (var e in candidateTypes)
         {

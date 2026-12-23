@@ -42,9 +42,7 @@ public sealed class TemporaryFactionConverter : JsonConverter
         var className = enumName.StartsWith("国_", StringComparison.Ordinal)
             ? "KingdomMind_" + enumName.Substring("国_".Length)
             : "TempFac_" + enumName;
-        var t = SafeTypeDiscovery.GetConcreteDerivedTypes(typeof(TemporaryFaction),
-                AppDomain.CurrentDomain.GetAssemblies(), message => LogService.LogWarning(message))
-            .FirstOrDefault(x => x.Name == className);
+        Type t = TemporaryFactionTypes.Find(className);
         // 找不到类型(已删除的旧诉求)只跳过这一条，不让整份配置读不进来
         if (t == null)
         {

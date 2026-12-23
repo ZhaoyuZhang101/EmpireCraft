@@ -17,6 +17,8 @@ public sealed class EmpireCraftDebugProbeSettings
 /// <summary>
 /// Runtime probes for retail Unity builds where a managed debugger cannot attach.
 /// Settings are reloaded after each file change, so probes can be armed in-game.
+/// The settings file is written by hand when needed and never created here, and the log goes to the save folder:
+/// the loader recompiles the whole mod whenever any file in its folder is newer than the last build.
 /// </summary>
 public static class EmpireCraftDebugProbe
 {
@@ -34,21 +36,10 @@ public static class EmpireCraftDebugProbe
         string folder = ModClass._declare?.FolderPath;
         if (string.IsNullOrWhiteSpace(folder)) return;
         _configPath = Path.Combine(folder, ConfigFileName);
-        _logPath = Path.Combine(folder, LogFileName);
+        _logPath = Path.Combine(UnityEngine.Application.persistentDataPath, LogFileName);
         try
         {
-            if (!File.Exists(_configPath))
-            {
-                var template = new EmpireCraftDebugProbeSettings
-                {
-                    probes = new List<string>
-                    {
-                        "powerful_minister.candidate",
-                        "powerful_minister.progress"
-                    }
-                };
-                File.WriteAllText(_configPath, JsonConvert.SerializeObject(template, Formatting.Indented));
-            }
+            if (!File.Exists(_configPath)) return;
             ReloadSettings(force: true);
             LogService.LogInfo("[EmpireCraft] Runtime debug probe config: " + _configPath);
         }

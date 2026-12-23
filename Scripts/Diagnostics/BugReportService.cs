@@ -304,7 +304,7 @@ public static partial class BugReportService
             PlayerLogPath = FindPlayerLog(),
             SaveDataPath = FindEmpireCraftSaveData(),
             DebugLogPath = Path.Combine(
-                ModClass._declare?.FolderPath ?? "",
+                Application.persistentDataPath,
                 "EmpireCraft.debug.log"
             ),
             LegacyReportRoot = Path.Combine(
