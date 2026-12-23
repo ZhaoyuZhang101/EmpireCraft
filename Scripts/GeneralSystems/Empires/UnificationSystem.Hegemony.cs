@@ -21,6 +21,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     统一者占了三分之一以上的法理不算霸域(南北朝：统一者在南，北方由霸主收拾)；
 //   · 兼并之战：霸主对都城在霸域里、接壤的独立之国(连同别家霸主)开战，目标吞并，照统一战争的规矩(不受三十年停战、攻方议和，
 //     不受一代人侵占上限、过度扩张，打垮了举国并入，见 IsUnificationWar)；同时一场，霸域占到一半两场；城少的先打；
+//     一两城的小国不占这个场数，另外至多同时收两家，也不因为别人打过来就停手(用户 2026-12-23 问北方地多国碎难统一，选"小国不占场数")；
 //   · 霸域里一两城的小国见霸主势大，每年有机会归附；
 //   · 霸主做大了就够得上问鼎(见 PickContender)，成了统一者就不再是霸主；霸域里占得太少、城太少就失势。
 // 年结(Yearly)逐个天下清点，月结里霸主各自开战，同统一者一样一家一段(见 MonthBegin)。数值在根目录 RegionHegemonyRules.json
@@ -337,15 +338,27 @@ public static partial class UnificationSystem
     {
         if (!SwayPrey.TryGetValue(hegemon.id, out List<Kingdom> prey) || prey.Count == 0) return;
         SwayShares.TryGetValue(hegemon.id, out float share);
-        int wars = hegemon.getWars().Count(war => war?.data != null && !war.hasEnded() && war.isAttacker(hegemon) && IsSwayWar(war, hegemon) &&
-                                                  UnificationRules.HoldsSlot(IdleMonths(war), StallMonths(hegemon, war)));
-        if (wars >= Sway.Wars(share) || CorpsSystem.Unpaid(hegemon) || CorpsSystem.CannotFundWar(hegemon) || WarSituation.Overstretched(hegemon) ||
+        int bigWars = 0, smallWars = 0;
+        foreach (War war in hegemon.getWars())
+        {
+            if (war?.data == null || war.hasEnded() || !war.isAttacker(hegemon) || !IsSwayWar(war, hegemon) ||
+                !UnificationRules.HoldsSlot(IdleMonths(war), StallMonths(hegemon, war))) continue;
+            Kingdom foe = Sovereign(war.getMainDefender());
+            if (Alive(foe) && Sway.Small(WarSituation.SideCities(foe))) smallWars++;
+            else bigWars++;
+        }
+        bool mayBig = Sway.MayOpen(false, bigWars, smallWars, share), maySmall = Sway.MayOpen(true, bigWars, smallWars, share);
+        if (!mayBig && !maySmall || CorpsSystem.Unpaid(hegemon) || CorpsSystem.CannotFundWar(hegemon) || WarSituation.Overstretched(hegemon) ||
             WarGoalSystem.FightingForSurvival(hegemon, seriousOnly: true) || WarMuster.Mustering(hegemon)) return;
-        int ours = WarSituation.SideCities(hegemon), engaged = EngagedCities(hegemon, ours);
+        int ours = WarSituation.SideCities(hegemon), engaged = EngagedCities(hegemon, ours),
+            engagedByUs = EngagedCities(hegemon, ours, ownOnly: true);
         foreach (Kingdom target in prey)
         {
+            int theirs = Alive(target) ? WarSituation.SideCities(target) : 0;
+            bool small = Sway.Small(theirs);
+            if (!(small ? maySmall : mayBig)) continue;
             if (!Alive(target) || Sovereign(target) != target || hegemon.isInWarWith(target) || Shunned(hegemon, target) ||
-                TribalFissionService.Bound(hegemon, target) || UnificationRules.TwoFronts(ours, engaged, WarSituation.SideCities(target)) ||
+                TribalFissionService.Bound(hegemon, target) || UnificationRules.TwoFronts(ours, small ? engagedByUs : engaged, theirs) ||
                 !Borders(hegemon, target) ||
                 // 停战未满、同盟姻亲这些照旧守(自己的朝贡国可以收)。集结期间每月按同一道闸再看，登记前不先看会每月定策又作罢
                 !WarGate.CanDeclare(hegemon, target, ownTributary: true)) continue;
@@ -355,7 +368,7 @@ public static partial class UnificationSystem
                 WarGoalSystem.Preset(war, WarGoal.吞并);
             }
             if (!WarMuster.Declare(hegemon, target, EmpireWarType.None, WarGoal.吞并, after: Begun, gate: WarMuster.Gate.OwnTributary)) continue;
-            LogService.LogInfo($"[EmpireCraft][区域霸业] {hegemon.GetKingdomName()} 兼并霸域里的 {target.GetKingdomName()}");
+            LogService.LogInfo($"[EmpireCraft][区域霸业] {hegemon.GetKingdomName()} 兼并霸域里的 {target.GetKingdomName()}({theirs} 城，手上打大国 {bigWars} 场、收小国 {smallWars} 场)");
             return;
         }
     }

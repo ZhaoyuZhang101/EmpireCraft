@@ -21,6 +21,8 @@ public sealed class RegionHegemonyRules
     // 一个天下至多几家霸主；同时几场兼并之战(霸域占到 second_war_share 加一场)；兼并之战战线推进快几成
     public int max_per_realm = 4, max_wars = 1;
     public float second_war_share = 0.5f, push = 1.3f;
+    // 收小国：对方不过几城的不占上面的场数，另外至多同时几场；别人打过来的仗也不挡着收小国
+    public int small_cities = 2, small_wars = 2;
     // 霸域里一两城的小国望风归附：至多几城、正规军不到霸主几成、每年的机会
     public int submit_max_cities = 2;
     public float submit_ratio = 0.2f, submit_chance = 0.15f;
@@ -39,6 +41,12 @@ public sealed class RegionHegemonyRules
     public bool UnifierTurf(float unifierShare) => unifierShare >= unifier_share;
 
     public int Wars(float sphereShare) => max_wars + (sphereShare >= second_war_share ? 1 : 0);
+
+    public bool Small(int cities) => cities <= small_cities;
+
+    // 还能不能再开一场兼并之战：打大国只看大国的场数，收小国另有名额
+    public bool MayOpen(bool small, int bigWars, int smallWars, float sphereShare) =>
+        small ? smallWars < small_wars : bigWars < Wars(sphereShare);
 
     public bool MaySubmit(int cities, float strength, float ours) => cities <= submit_max_cities && ours > 0f && strength <= ours * submit_ratio;
 

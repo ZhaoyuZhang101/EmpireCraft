@@ -1856,13 +1856,14 @@ public static partial class UnificationSystem
     }
 
     // 正跟几家劲敌打着，合计几城(不论什么仗、谁先动的手；见 UnificationRules.TwoFronts)
-    private static int EngagedCities(Kingdom unifier, int ours)
+    // ownOnly：只算自己开的仗
+    private static int EngagedCities(Kingdom unifier, int ours, bool ownOnly = false)
     {
         int cities = 0;
         var counted = new HashSet<Kingdom>();
         foreach (War war in unifier.getWars())
         {
-            if (war?.data == null || war.hasEnded()) continue;
+            if (war?.data == null || war.hasEnded() || ownOnly && !war.isAttacker(unifier)) continue;
             Kingdom foe = Sovereign(war.isAttacker(unifier) ? war.getMainDefender() : war.getMainAttacker());
             if (!Alive(foe) || foe == unifier || !UnificationRules.MajorFoe(ours, WarSituation.SideCities(foe))) continue;
             if (UnificationRules.HoldsSlot(IdleMonths(war), StallMonths(unifier, war)) && counted.Add(foe)) cities += WarSituation.SideCities(foe);

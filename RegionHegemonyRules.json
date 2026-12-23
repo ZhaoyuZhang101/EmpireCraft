@@ -12,6 +12,8 @@
   "max_wars": 1,
   "second_war_share": 0.5,
   "push": 1.3,
+  "small_cities": 2,
+  "small_wars": 2,
   "submit_max_cities": 2,
   "submit_ratio": 0.2,
   "submit_chance": 0.15,
