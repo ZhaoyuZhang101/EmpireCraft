@@ -15,6 +15,7 @@ namespace EmpireCraft.Scripts.UI.Components;
 //   · 十二系文化各一套(见 CityStyleSystem.Family，跟着城区建筑走，改建完才换)，首都、首府各有独立的图标，
 //     其余按城郊档位 urban_tier 分五档；图集由 Tools/IconForge/city_marker_forge.py 生成；
 //   · 越远越少：先隐去县城、小镇、村落，再隐去大城、都会、首府，最远只留首都；挤在一起时低一级的先隐去；
+//   · 城市只画图标、平时不写城名，光标移到哪座才显示哪座的(用户 2026-12-23)；关城点不了，名字照写；
 //   · 关城也标出来(见 RuralSettlementSystem.Forts)：两山夹一座关楼，样式随所在的城，与首府、大城同一级显隐，只看不点；
 //   · 拉近到看得清城区(MapZoomTier.Near)就换回真实城区；点选只认图标(见 CityPick)，最远只剩首都那一档点不中。
 // 图标在地图浮层画布上、兵牌之下，按屏幕像素定大小；平移只挪整层，缩放或隔 RefreshSeconds 才重排
@@ -24,8 +25,10 @@ public static class CityMarkers
     private const int CellW = 80, CellH = 70, Kinds = 8;
     private const int Capital = 0, Seat = 1, Metropolis = 2, BigCity = 3, County = 4, Town = 5, Village = 6, Pass = 7;
     private const float RefreshSeconds = 0.5f, ListSeconds = 2f, Margin = 160f;
-    // 图标之间、图标与城名之间留几个屏幕像素
+    // 图标之间、图标与关名之间留几个屏幕像素
     private const float Gap = 3f;
+    // 名字的字号(1080 高的屏幕)
+    private const float Letters = 12f;
 
     // 图集的行序、各列图形的宽高(连描边)，与 city_marker_forge.py 一致
     private static readonly string[] Families =
@@ -41,6 +44,7 @@ public static class CityMarkers
         public RuralSettlement Fort;
         public Vector2 World;
         public int Kind, Family, People;
+        // 只有关城写名字
         public string Name;
     }
 
@@ -56,6 +60,7 @@ public static class CityMarkers
         public Text Label;
     }
 
+    private static Text _hover;
     private static bool _enabled = true;
     private static RectTransform _root;
     private static CanvasGroup _group;
@@ -148,6 +153,7 @@ public static class CityMarkers
             }
             _shift = shift;
             _root.anchoredPosition = _shift / Mathf.Max(0.01f, MapOverlayCanvas.Current.scaleFactor);
+            Hover();
         }
         catch (Exception error)
         {
@@ -155,6 +161,53 @@ public static class CityMarkers
             _reported = true;
             Hide();
         }
+    }
+
+    // 1080 高的屏幕一比一，更高的屏幕按比例放大
+    private static float Zoom => Mathf.Max(0.75f, Screen.height / 1080f);
+
+    // 城市图层自己有城名牌
+    private static bool Plates => World.world.nameplate_manager?.getCurrentMode() == MetaType.City || CityViewMap.Active;
+
+    // 光标下那座城的名字写在图标底下；最远只剩首都那一档点不中，名字照样显示
+    private static void Hover()
+    {
+        City city = null;
+        Rect area = default;
+        if (!Plates && !WildernessOverlay.OverPanels())
+        {
+            Vector2 mouse = (Vector2)Input.mousePosition - _shift;
+            foreach (Shown item in Placed)
+            {
+                if (!item.Area.Contains(mouse) || !Alive(item.City)) continue;
+                city = item.City;
+                area = item.Area;
+                break;
+            }
+        }
+        if (_hover == null)
+        {
+            if (city == null) return;
+            _hover = Label(_root);
+        }
+        if (_hover.enabled != (city != null)) _hover.enabled = city != null;
+        if (city == null) return;
+        // 新添的图标会排到后面，名字始终压在图标上
+        _hover.transform.SetAsLastSibling();
+        Write(_hover, city.GetCityName(), city.kingdom.capital == city ? new Color32(255, 227, 154, 255) : new Color32(244, 238, 222, 255),
+            new Vector2(area.center.x, area.y));
+    }
+
+    // 把名字写在 foot(图标底边中点，屏幕像素)下面
+    private static void Write(Text label, string name, Color32 color, Vector2 foot)
+    {
+        float scale = Mathf.Max(0.01f, MapOverlayCanvas.Current.scaleFactor), letters = Letters * Zoom;
+        label.text = name;
+        label.color = color;
+        // 字按画布单位给够大再缩回来，免得发糊
+        label.fontSize = Mathf.Max(6, Mathf.RoundToInt(letters));
+        label.rectTransform.localScale = Vector3.one / scale;
+        label.rectTransform.anchoredPosition = new Vector2(foot.x, foot.y - letters * 0.75f) / scale;
     }
 
     private static void Hide()
@@ -214,7 +267,7 @@ public static class CityMarkers
             Entries.Add(new Entry
             {
                 City = city, World = at, Kind = KindOf(city), Family = Mathf.Max(0, Array.IndexOf(Families, CityStyleSystem.Established(city))),
-                People = city.getPopulationPeople(), Name = city.GetCityName()
+                People = city.getPopulationPeople()
             });
         }
         foreach (RuralSettlement fort in RuralSettlementSystem.Forts())
@@ -255,13 +308,11 @@ public static class CityMarkers
         Placed.Clear();
         Taken.Clear();
         float scale = Mathf.Max(0.01f, MapOverlayCanvas.Current.scaleFactor), pixels = MapZoomTier.Current;
-        // 1080 高的屏幕一比一，更高的屏幕按比例放大
-        float zoom = Mathf.Max(0.75f, Screen.height / 1080f), icon = zoom * Mathf.Clamp(MapViewRules.Config.marker_scale, 0.2f, 2f);
+        float zoom = Zoom, icon = zoom * Mathf.Clamp(MapViewRules.Config.marker_scale, 0.2f, 2f);
         int least = Level(pixels) switch { 0 => Capital, 1 => BigCity, _ => Village };
-        // 城市图层自己有城名牌：图标挪到牌子上面，不再另写城名
-        bool plates = World.world.nameplate_manager?.getCurrentMode() == MetaType.City || CityViewMap.Active;
-        float lift = plates ? 18f * zoom : -High[County] * icon * 0.5f;
-        float letters = 12f * zoom;
+        // 有城名牌时图标挪到牌子上面
+        float lift = Plates ? 18f * zoom : -High[County] * icon * 0.5f;
+        float letters = Letters * zoom;
         int used = 0;
         foreach (Entry entry in Entries)
         {
@@ -281,19 +332,14 @@ public static class CityMarkers
             RectTransform rect = view.Icon.rectTransform;
             rect.anchoredPosition = new Vector2(area.x + wide / 2f, area.y) / scale;
             rect.sizeDelta = new Vector2(CellW * icon, CellH * icon) / scale;
-            // 城名写在图标底下，放不下的不写
-            float length = CorpsTooltipRows.Measure(entry.Name) / 6f * letters;
+            // 关名写在图标底下，放不下的不写；城市不写
+            float length = CorpsTooltipRows.Measure(entry.Name ?? string.Empty) / 6f * letters;
             var words = new Rect(screen.x - length / 2f, area.y - letters * 1.4f, length, letters * 1.3f);
-            bool named = (!plates || entry.Fort != null) && !string.IsNullOrEmpty(entry.Name) && !Crowded(words, area);
+            bool named = entry.Fort != null && !string.IsNullOrEmpty(entry.Name) && !Crowded(words, area);
             if (named) Taken.Add(words);
             if (view.Label.enabled != named) view.Label.enabled = named;
             if (!named) continue;
-            view.Label.text = entry.Name;
-            view.Label.color = entry.Kind == Capital ? new Color32(255, 227, 154, 255) : new Color32(244, 238, 222, 255);
-            // 字按画布单位给够大再缩回来，免得发糊
-            view.Label.fontSize = Mathf.Max(6, Mathf.RoundToInt(letters));
-            view.Label.rectTransform.localScale = Vector3.one / scale;
-            view.Label.rectTransform.anchoredPosition = new Vector2(0f, -letters * 0.75f / scale);
+            Write(view.Label, entry.Name, new Color32(244, 238, 222, 255), Vector2.zero);
         }
         for (int i = used; i < Views.Count; i++)
             if (Views[i].Icon.gameObject.activeSelf) Views[i].Icon.gameObject.SetActive(false);
@@ -316,9 +362,16 @@ public static class CityMarkers
         RectTransform rect = icon.rectTransform;
         rect.anchorMin = rect.anchorMax = Vector2.zero;
         rect.pivot = new Vector2(0.5f, 0f);
+        var view = new View { Icon = icon, Label = Label(icon.transform) };
+        Views.Add(view);
+        return view;
+    }
+
+    private static Text Label(Transform parent)
+    {
         var label = new GameObject("Name", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text), typeof(Outline)).GetComponent<Text>();
         label.gameObject.layer = _root.gameObject.layer;
-        label.transform.SetParent(icon.transform, false);
+        label.transform.SetParent(parent, false);
         Font font = MapOverlayCanvas.NameplateFont();
         label.font = font != null ? font : Resources.GetBuiltinResource<Font>("Arial.ttf");
         label.alignment = TextAnchor.MiddleCenter;
@@ -330,8 +383,6 @@ public static class CityMarkers
         Outline edge = label.GetComponent<Outline>();
         edge.effectColor = new Color(0.06f, 0.05f, 0.04f, 0.9f);
         edge.effectDistance = new Vector2(1f, -1f);
-        var view = new View { Icon = icon, Label = label };
-        Views.Add(view);
-        return view;
+        return label;
     }
 }

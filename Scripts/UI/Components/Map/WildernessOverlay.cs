@@ -770,7 +770,7 @@ public static class WildernessOverlay
 
     // 鼠标压在界面面板上(不算提示框自己、不算地图浮层)。提示框一弹出来就在鼠标底下，以前按 isOverUI 一律算压在界面上，
     // 提示随即收起、下一帧又弹，闪个不停(用户 2026-10-29 "我鼠标放上去都没有tooltips 刚显示出来就闪没了")
-    private static bool OverPanels()
+    internal static bool OverPanels()
     {
         if (!World.world.isOverUI()) return false;
         if (EventSystem.current == null) return true;
