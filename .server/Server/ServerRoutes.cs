@@ -307,7 +307,7 @@ internal static class ServerRoutes
     // 这几项由服务器自己定，不给改：终端开关与端口(关了就连不上了)、画面相关的、席位上限(在 server.json 里)
     private static readonly System.Collections.Generic.HashSet<string> Fixed = new()
     {
-        "terminal_mode_toggle", "Terminal_Port_Text", "terminal_lightweight_host_toggle", "pure_map_toggle", "Terminal_Max_Seats_Text"
+        "terminal_mode_toggle", "Terminal_Port_Text", "terminal_lightweight_host_toggle", "pure_map_toggle", "Terminal_Max_Seats_Text", "terminal_open_board_toggle"
     };
 
     private static string Text(string key, string fallback) => NeoModLoader.General.LM.Has(key) ? NeoModLoader.General.LM.Get(key) : fallback;

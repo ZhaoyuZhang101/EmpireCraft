@@ -428,6 +428,9 @@ public static partial class TerminalHost
         return part < parts.Length ? TerminalServer.Reply.Json(parts[part]) : TerminalServer.Reply.Error(400, "bad_request");
     }
 
+    // 有图可看的：各席位、管理员、开盘时大家共用的那一份
+    private static IEnumerable<Seat> MapSeats() => SeatByToken.Values.Concat(AdminByToken.Values).Concat(new[] { OpenView });
+
     private static void RunTerrain(float now)
     {
         if (now < _nextTerrain) return;
@@ -442,17 +445,17 @@ public static partial class TerminalHost
         {
             _urbanWarmed = false;
             _terrain.At = -UrbanRetrySeconds * 4f - TerrainSeconds;
-            foreach (Seat seat in SeatByToken.Values.Concat(AdminByToken.Values)) seat.NextSight = 0f;
+            foreach (Seat seat in MapSeats()) seat.NextSight = 0f;
         }
         // 平面图一遍没画完(每遍限时)：各席位的图提早重算，山川跟着接着画
         else if (_urbanPending && UrbanQueue.Count == 0 && _terrain != null && Time.realtimeSinceStartup - _terrain.At > UrbanRetrySeconds * 2f
                  && Time.realtimeSinceStartup - _terrain.At < TerrainSeconds)
         {
             _terrain.At = Time.realtimeSinceStartup - TerrainSeconds - 1f;
-            foreach (Seat seat in SeatByToken.Values.Concat(AdminByToken.Values)) seat.NextSight = 0f;
+            foreach (Seat seat in MapSeats()) seat.NextSight = 0f;
         }
         // 管理员看的全图同席位一样来要山川(见 TerminalHost.Admin)
-        foreach (Seat seat in SeatByToken.Values.Concat(AdminByToken.Values))
+        foreach (Seat seat in MapSeats())
         {
             if (!seat.TerrainWant || seat.MapCells == null) continue;
             seat.TerrainWant = false;

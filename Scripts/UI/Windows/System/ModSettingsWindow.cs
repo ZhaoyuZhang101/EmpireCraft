@@ -235,6 +235,8 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
                         Number("Terminal_Max_Seats_Text", 8, 1, 16, 1),
                         // 联机大厅(房间名、另填的大厅地址在终端窗口里填)
                         Switch("terminal_lobby_toggle", false),
+                        Switch("terminal_open_mode_toggle", false),
+                        Switch("terminal_open_board_toggle", true),
                         Switch("terminal_room_open_toggle", false),
                     }
                 },
@@ -492,7 +494,7 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
         ["Settlement_Migration_Percent_Text"] = "road_connect", ["Settlement_Food_Years_Text"] = "wheat", ["Settlement_Preparation_Months_Text"] = "brush",
         ["Settlement_Cooldown_Months_Text"] = "calendar", ["terminal_mode_toggle"] = "envoy", ["Terminal_Speed_Text"] = "locomotive",
         ["Terminal_Port_Text"] = "anchor", ["Terminal_Max_Seats_Text"] = "crown", ["terminal_lobby_toggle"] = "road_connect",
-        ["terminal_room_open_toggle"] = "keys", [EmpireCraft.Scripts.Terminal.LightweightHostMode.SettingId] = "bulb",
+        ["terminal_open_mode_toggle"] = "swords", ["terminal_open_board_toggle"] = "tablet", ["terminal_room_open_toggle"] = "keys", [EmpireCraft.Scripts.Terminal.LightweightHostMode.SettingId] = "bulb",
         [EmpireCraft.Scripts.Terminal.CoreHost.SettingId] = "tower"
     };
 

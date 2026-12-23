@@ -112,6 +112,8 @@ public class ModClass : MonoBehaviour, IMod, IReloadable, ILocalizable, IConfigu
         EmpireCraft.Scripts.GeneralSystems.HistoryScribe.Tick();
         // AI 执政：到时候发问，回话收进来照办(见 AiRuler)
         EmpireCraft.Scripts.GeneralSystems.AiRuler.Tick();
+        // 开盘模式的直播牌子(见 OpenBoard)
+        EmpireCraft.Scripts.UI.Components.OpenBoard.Tick();
         // 召见问对：回话收进来(见 Audience)
         EmpireCraft.Scripts.GeneralSystems.Audience.Tick();
         // 自动存档还在后台写：世界暂停着，模组后台都不走，只让国界跟上镜头

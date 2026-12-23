@@ -101,7 +101,7 @@ public class TerminalWindow : ShellWindow<TerminalWindow>
         (string, string, Color32, string)[] facts =
         {
             ("people", $"{seats.Count} / {TerminalPairing.Limit}", ShellColors.Text, LM.Get("terminal_kpi_seats")),
-            ("crown", seats.Count(seat => seat.Held).ToString(), ShellColors.Gold, LM.Get("terminal_kpi_ruling")),
+            ("crown", seats.Count(seat => seat.Held || TerminalHost.OpenRealmOf(seat) != null).ToString(), ShellColors.Gold, LM.Get("terminal_kpi_ruling")),
             ("locomotive", TerminalHost.Slowed ? TerminalHost.SpeedPercent + "%" : "100%", TerminalHost.Slowed ? ShellColors.Orange : ShellColors.Green,
                 LM.Get("terminal_kpi_speed"))
         };
@@ -188,7 +188,26 @@ public class TerminalWindow : ShellWindow<TerminalWindow>
         at += outsideTall + Gap;
         Pane state = body.Card(0f, at, width, body.H - at, LM.Get("terminal_lobby_title"), "diet");
         DrawRoom(state);
-        TerminalConnectCard.Draw(body, width + Gap, 0f, right, body.H, Refresh);
+        DrawOpen(body.Card(width + Gap, 0f, right, OpenTall, LM.Get("terminal_open_mode_toggle"), "swords", null, TerminalHost.OpenOn));
+        TerminalConnectCard.Draw(body, width + Gap, OpenTall + Gap, right, body.H - OpenTall - Gap, Refresh);
+    }
+
+    // 开盘模式(见 TerminalHost.Open)：开关、直播牌子、玩家名称去哪里管
+    private const float OpenTall = 54f + 36f * 3f;
+
+    private void DrawOpen(Pane card)
+    {
+        bool open = TerminalHost.OpenOn, board = TerminalHost.OpenBoardWanted;
+        card.Line(0f, 0f, card.W - 56f, "swords", LM.Get("terminal_open_mode_toggle"),
+            open ? string.Format(LM.Get("open_board_crowd"), TerminalHost.OpenPresent, TerminalHost.OpenFree) : LM.Get("terminal_open_mode_off"),
+            open ? ShellColors.Green : ShellColors.Muted, LM.Get("terminal_open_mode_toggle Description"));
+        card.Toggle(card.W - 46f, 3f, open, Then(() => ModSettingsWindow.SetSwitch("terminal_open_mode_toggle", !open)),
+            LM.Get("terminal_open_mode_toggle"), LM.Get("terminal_open_mode_toggle Description"));
+        card.Line(0f, 36f, card.W - 56f, "tablet", LM.Get("terminal_open_board_toggle"), "", ShellColors.Muted, LM.Get("terminal_open_board_toggle Description"));
+        card.Toggle(card.W - 46f, 39f, board, Then(() => ModSettingsWindow.SetSwitch("terminal_open_board_toggle", !board)),
+            LM.Get("terminal_open_board_toggle"), LM.Get("terminal_open_board_toggle Description"));
+        card.Line(0f, 72f, card.W - 106f, "eye", LM.Get("terminal_open_names"), "", ShellColors.Muted, LM.Get("terminal_open_names_hint"));
+        card.Button(LM.Get("terminal_open_manage"), card.W - 96f, 73f, 96f, 30f, Go(Seats), true, true, LM.Get("terminal_open_names"), LM.Get("terminal_open_names_hint"));
     }
 
     // 输入框的回车、失焦事件里不能当场拆掉它：放到下一帧重画
@@ -304,7 +323,7 @@ public class TerminalWindow : ShellWindow<TerminalWindow>
         {
             TerminalHost.RulerInfo info = rulers[_turn * PerPage + i];
             Kingdom realm = World.world.kingdoms.get(info.KingdomId);
-            bool mine = selected != null && selected.RulerId == info.Id, taken = !mine && info.TakenBy != null;
+            bool mine = selected != null && (selected.RulerId == info.Id || TerminalHost.OpenRealmOf(selected)?.id == info.KingdomId), taken = !mine && info.TakenBy != null;
             string role = LM.Get("terminal_role_" + info.Kind);
             string detail = string.Format(LM.Get("terminal_ruler_detail"), role, info.Cities, info.Age) +
                             (info.Kind == "member" && !string.IsNullOrEmpty(info.Empire) ? "\n" + info.Empire : "") +
@@ -345,20 +364,32 @@ public class TerminalWindow : ShellWindow<TerminalWindow>
             card.Hit(0f, 0f, card.W, 24f, null, LM.Get("terminal_kpi_speed"), voting);
             top = 28f;
         }
-        Pane list = card.Scroll(0f, top, card.W, card.H - top - 40f, seats.Count * 48f - 4f, "terminal_seats");
+        // 名称会上直播画面：选中的席位可以改名
+        float foot = selected == null ? 0f : 76f;
+        Pane list = card.Scroll(0f, top, card.W, card.H - top - Mathf.Max(40f, foot), seats.Count * 48f - 4f, "terminal_seats");
         for (int i = 0; i < seats.Count; i++)
         {
             TerminalHost.Seat seat = seats[i];
             Pane row = list.Cell(0f, i * 48f, list.W, 44f, seat == selected);
             row.Fill(10f, 17f, 10f, 10f, seat.Watched ? ShellColors.Green : ShellColors.Locked);
             row.Text(TerminalHost.SeatLabel(seat), 28f, 2f, list.W - 34f, 20f);
-            row.Text(seat.Held ? string.Format(LM.Get("terminal_seat_ruling"), seat.Realm?.data?.name ?? "", seat.Who.Name) : LM.Get("terminal_seat_vacant"),
-                28f, 22f, list.W - 34f, 18f, seat.Held ? ShellColors.Gold : ShellColors.Muted, 13f);
+            Kingdom opened = TerminalHost.OpenRealmOf(seat);
+            row.Text(opened != null ? string.Format(LM.Get("terminal_seat_ruling"), opened.GetKingdomName(), opened.RulerPerson().Name)
+                    : seat.Held ? string.Format(LM.Get("terminal_seat_ruling"), seat.Realm?.data?.name ?? "", seat.Who.Name) : LM.Get("terminal_seat_vacant"),
+                28f, 22f, list.W - 34f, 18f, seat.Held || opened != null ? ShellColors.Gold : ShellColors.Muted, 13f);
             row.Hit(0f, 0f, list.W, 44f, Then(() => _seat = seat.Token), TerminalHost.SeatLabel(seat), LM.Get(seat.Watched ? "terminal_seat_online" : "terminal_seat_away"));
         }
         if (selected == null) return;
         float half = (card.W - 6f) / 2f;
-        card.Button(LM.Get("terminal_seat_recall"), 0f, card.H - 34f, half, 34f, Then(() => TerminalHost.Assign(selected, -1)), true, selected.Held);
+        card.Text(LM.Get("terminal_open_names"), 0f, card.H - 70f, 90f, 30f, ShellColors.Muted, 14f);
+        card.Input(94f, card.H - 70f, card.W - 94f, 30f, selected.Name ?? "", TerminalHost.SeatLabel(selected), value =>
+        {
+            if ((value ?? "") == (selected.Name ?? "")) return;
+            TerminalHost.Rename(selected, value ?? "");
+            Later();
+        }, 16);
+        card.Button(LM.Get("terminal_seat_recall"), 0f, card.H - 34f, half, 34f, Then(() => TerminalHost.Assign(selected, -1)), true,
+            selected.Held || TerminalHost.OpenRealmOf(selected) != null);
         card.Button(LM.Get("terminal_seat_remove"), half + 6f, card.H - 34f, half, 34f, Then(() =>
         {
             TerminalHost.Remove(selected);

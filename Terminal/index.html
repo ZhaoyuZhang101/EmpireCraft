@@ -1133,6 +1133,8 @@ body.prmap #pr-find{display:flex;top:calc(8px + env(safe-area-inset-top))}
 
 <section id="s-prince" hidden><div id="pr-top"></div><div id="pr-body"></div><div id="pr-map"></div><div id="pr-tabs"></div></section>
 
+<section id="s-open" hidden></section>
+
 <section id="s-main" hidden>
   <div id="bar">
     <div class="row"><span class="hl"><span id="me-face"></span><span id="me-flag"></span><h1 id="realm"></h1></span><span class="sub hl"><img class="ic" data-ic="k_years" width="16" height="16" alt=""><span id="date"></span></span></div>
@@ -1581,7 +1583,7 @@ adm_room_name:"房间名",adm_room_auto:"未起名，用世界名「{0}」",adm_
 adm_self:"身份",adm_to_seat:"回到君主席位",adm_to_seat_sub:"这部手机另有一个普通席位，切过去领君主（有迷雾）",adm_pair_seat:"配一个普通席位",adm_pair_seat_sub:"要领君主，得用普通配对码另配一个席位",
 adm_logout:"退出管理员",adm_logout_sub:"这部手机不再是管理员，别的管理员不受影响",adm_switch:"切到管理员",adm_switch_sub:"这部手机已登入管理员：全图、席位、房间",adm_entry_sub:"填管理员码进入（码在电脑上的终端窗口里）",
 adm_army_total:"共 {0} 人",adm_n_gone:"那个席位已经不在了",adm_n_realm_gone:"那一国已经不在了",adm_n_city_calm:"安定：{0}",adm_n_city_give:"已划归：{0}",adm_n_city_give_fail:"划不过去：{0}",adm_n_city_levy:"已成军：{0}",adm_n_city_levy_fail:"成不了军：{0}",adm_n_realm_held:"{0} 有席位领着，归他自己办",adm_n_war:"已开战：{0}",adm_n_war_fail:"开不了战：{0}",adm_n_peace:"已议和：{0}",adm_n_peace_fail:"两国之间没有可和的仗：{0}",adm_n_treasury:"国库：{0}",adm_n_empire:"已称帝：{0}",adm_n_empire_fail:"称帝不成：{0}",adm_n_kicked:"已除名：{0}",adm_n_recalled:"已收回：{0}",adm_n_speed:"世界流速已定为 {0}",adm_n_paused:"世界已暂停",adm_n_resumed:"世界已继续",
-adm_n_new_code:"配对码已换",adm_n_room_open:"房间已公开",adm_n_room_private:"房间已改为凭配对码",adm_n_room_name:"房间名：{0}",adm_n_seat_limit:"席位上限：{0}",
+adm_n_new_code:"配对码已换",adm_n_open_mode_on:"开盘模式已开",adm_n_open_mode_off:"开盘模式已关",adm_om:"开盘模式",adm_om_note:"各领一国，只管开战结盟",adm_om_start:"开启",adm_om_stop:"关闭",adm_n_room_open:"房间已公开",adm_n_room_private:"房间已改为凭配对码",adm_n_room_name:"房间名：{0}",adm_n_seat_limit:"席位上限：{0}",
 why_recalled:"管理员收回了{0}的{1}，在图上另选一位君主。",
 adm_possess:"以此国操作",adm_war:"宣战",adm_give:"划归",adm_levy:"就地成军",adm_pick_give:"点地图上的国：{0} 划归谁",adm_give_sent:"已令 {0} 划归 {1}",adm_give_cap:"都城不能划走",adm_levy_ask:"在 {0} 就地成军？(不出国库)",adm_peace:"议和",adm_treasury:"国库",adm_empire:"称帝",adm_pick_war:"点地图上的对手：{0} 向谁宣战",adm_pick_peace:"点地图上的对手：{0} 与谁议和",adm_pick_none:"没点中别的国",adm_war_sent:"已令 {0} 向 {1} 宣战",adm_peace_sent:"已令 {0} 与 {1} 议和",adm_sent:"已下令",adm_empire_ask:"让 {0} 称帝？",adm_possess_back:"回到此国",adm_possess_card:"附身",adm_possess_none:"眼下没有附身哪一国。在图上点一个没有席位领着的国，选「以此国操作」。",adm_possess_go:"切过去",adm_release:"放手",adm_release_sub:"交还朝廷自己办；奏报、眼界、军令一并撤掉",adm_held_admin:"别的管理员附身着",adm_held_self:"眼下附身着",adm_god:"回到上帝视角",adm_possess_bar:"管理员附身中 · 点此回到上帝视角（附身不放）",adm_possess_note:"附身期间别国照没人领看待，有席位来领就让给他们。",adm_n_possessed:"已附身：{0}",adm_n_unpossessed:"已放手：{0}",adm_n_possess_taken:"{0}已有人领着，附身不了",adm_n_possess_gone:"这位君主已不在位",adm_n_yielded:"{0}有席位来领，已让出",adm_n_possess_idle:"许久没来，附身的国已交还朝廷",why_yielded:"有席位来领{0}的{1}，已让出。在图上另选一位君主，或回到上帝视角。",
 rs_modern:"近世",rs_papacy:"教廷",pp_title:"{0} · 教廷",pp_papal_crown:"请冕",pp_papal_crown_sub:"赴圣地请教宗加冕：献礼为一年经常收入的一成；封建制帝国要先远征圣地，到了才加冕",pp_papal_penance:"悔罪",pp_cost:"献上 {0}，教权回升，放弃叙任权之争",pp_papal_crusade:"号召圣战",pp_papal_crusade_sub:"照本宗的圣战目标号召诸国讨伐",pp_papal_order:"创立骑士团",pp_papal_order_sub:"东道国是教廷所在国，从本国挑团长",pp_ban:"绝罚",pp_pardon:"赦免",pp_banned:"绝罚中",pp_emperors:"各国皇帝（绝罚、赦免）",pp_go:"办",cr_more:"点开看详情",
@@ -1602,7 +1604,7 @@ adm_room_name:"房間名",adm_room_auto:"未起名，用世界名「{0}」",adm_
 adm_self:"身份",adm_to_seat:"回到君主席位",adm_to_seat_sub:"這部手機另有一個普通席位，切過去領君主（有迷霧）",adm_pair_seat:"配一個普通席位",adm_pair_seat_sub:"要領君主，得用普通配對碼另配一個席位",
 adm_logout:"退出管理員",adm_logout_sub:"這部手機不再是管理員，別的管理員不受影響",adm_switch:"切到管理員",adm_switch_sub:"這部手機已登入管理員：全圖、席位、房間",adm_entry_sub:"填管理員碼進入（碼在電腦上的終端窗口裡）",
 adm_army_total:"共 {0} 人",adm_n_gone:"那個席位已經不在了",adm_n_realm_gone:"那一國已經不在了",adm_n_city_calm:"安定：{0}",adm_n_city_give:"已劃歸：{0}",adm_n_city_give_fail:"劃不過去：{0}",adm_n_city_levy:"已成軍：{0}",adm_n_city_levy_fail:"成不了軍：{0}",adm_n_realm_held:"{0} 有席位領著，歸他自己辦",adm_n_war:"已開戰：{0}",adm_n_war_fail:"開不了戰：{0}",adm_n_peace:"已議和：{0}",adm_n_peace_fail:"兩國之間沒有可和的仗：{0}",adm_n_treasury:"國庫：{0}",adm_n_empire:"已稱帝：{0}",adm_n_empire_fail:"稱帝不成：{0}",adm_n_kicked:"已除名：{0}",adm_n_recalled:"已收回：{0}",adm_n_speed:"世界流速已定為 {0}",adm_n_paused:"世界已暫停",adm_n_resumed:"世界已繼續",
-adm_n_new_code:"配對碼已換",adm_n_room_open:"房間已公開",adm_n_room_private:"房間已改為憑配對碼",adm_n_room_name:"房間名：{0}",adm_n_seat_limit:"席位上限：{0}",
+adm_n_new_code:"配對碼已換",adm_n_open_mode_on:"開盤模式已開",adm_n_open_mode_off:"開盤模式已關",adm_om:"開盤模式",adm_om_note:"各領一國，只管開戰結盟",adm_om_start:"開啟",adm_om_stop:"關閉",adm_n_room_open:"房間已公開",adm_n_room_private:"房間已改為憑配對碼",adm_n_room_name:"房間名：{0}",adm_n_seat_limit:"席位上限：{0}",
 why_recalled:"管理員收回了{0}的{1}，在圖上另選一位君主。",
 adm_possess:"以此國操作",adm_war:"宣戰",adm_give:"劃歸",adm_levy:"就地成軍",adm_pick_give:"點地圖上的國：{0} 劃歸誰",adm_give_sent:"已令 {0} 劃歸 {1}",adm_give_cap:"都城不能劃走",adm_levy_ask:"在 {0} 就地成軍？(不出國庫)",adm_peace:"議和",adm_treasury:"國庫",adm_empire:"稱帝",adm_pick_war:"點地圖上的對手：{0} 向誰宣戰",adm_pick_peace:"點地圖上的對手：{0} 與誰議和",adm_pick_none:"沒點中別的國",adm_war_sent:"已令 {0} 向 {1} 宣戰",adm_peace_sent:"已令 {0} 與 {1} 議和",adm_sent:"已下令",adm_empire_ask:"讓 {0} 稱帝？",adm_possess_back:"回到此國",adm_possess_card:"附身",adm_possess_none:"眼下沒有附身哪一國。在圖上點一個沒有席位領著的國，選「以此國操作」。",adm_possess_go:"切過去",adm_release:"放手",adm_release_sub:"交還朝廷自己辦；奏報、眼界、軍令一併撤掉",adm_held_admin:"別的管理員附身著",adm_held_self:"眼下附身著",adm_god:"回到上帝視角",adm_possess_bar:"管理員附身中 · 點此回到上帝視角（附身不放）",adm_possess_note:"附身期間別國照沒人領看待，有席位來領就讓給他們。",adm_n_possessed:"已附身：{0}",adm_n_unpossessed:"已放手：{0}",adm_n_possess_taken:"{0}已有人領著，附身不了",adm_n_possess_gone:"這位君主已不在位",adm_n_yielded:"{0}有席位來領，已讓出",adm_n_possess_idle:"許久沒來，附身的國已交還朝廷",why_yielded:"有席位來領{0}的{1}，已讓出。在圖上另選一位君主，或回到上帝視角。",
 rs_modern:"近世",rs_papacy:"教廷",pp_title:"{0} · 教廷",pp_papal_crown:"請冕",pp_papal_crown_sub:"赴聖地請教宗加冕：獻禮為一年經常收入的一成；封建制帝國要先遠征聖地，到了才加冕",pp_papal_penance:"悔罪",pp_cost:"獻上 {0}，教權回升，放棄敘任權之爭",pp_papal_crusade:"號召聖戰",pp_papal_crusade_sub:"照本宗的聖戰目標號召諸國討伐",pp_papal_order:"創立騎士團",pp_papal_order_sub:"東道國是教廷所在國，從本國挑團長",pp_ban:"絕罰",pp_pardon:"赦免",pp_banned:"絕罰中",pp_emperors:"各國皇帝（絕罰、赦免）",pp_go:"辦",cr_more:"點開看詳情",
@@ -1623,7 +1625,7 @@ adm_room_name:"Room name",adm_room_auto:"Unnamed: uses the world name “{0}”"
 adm_self:"Identity",adm_to_seat:"Back to the ruler seat",adm_to_seat_sub:"This phone also has an ordinary seat; switch to it to rule (with fog)",adm_pair_seat:"Pair an ordinary seat",adm_pair_seat_sub:"To rule, pair an ordinary seat with the pairing code",
 adm_logout:"Sign out of admin",adm_logout_sub:"This phone stops being admin; other admins are unaffected",adm_switch:"Switch to admin",adm_switch_sub:"This phone is signed in as admin: whole map, seats, room",adm_entry_sub:"Enter the admin code shown in the terminal window on the computer",
 adm_army_total:"{0} men in all",adm_n_gone:"That seat is gone",adm_n_realm_gone:"That realm is gone",adm_n_city_calm:"Order: {0}",adm_n_city_give:"Transferred: {0}",adm_n_city_give_fail:"Could not transfer: {0}",adm_n_city_levy:"Corps raised: {0}",adm_n_city_levy_fail:"Could not raise a corps: {0}",adm_n_realm_held:"{0} is held by a seat",adm_n_war:"War begun: {0}",adm_n_war_fail:"Could not start the war: {0}",adm_n_peace:"Peace made: {0}",adm_n_peace_fail:"No war to end: {0}",adm_n_treasury:"Treasury: {0}",adm_n_empire:"Proclaimed empire: {0}",adm_n_empire_fail:"Could not proclaim: {0}",adm_n_kicked:"Removed: {0}",adm_n_recalled:"Recalled: {0}",adm_n_speed:"World speed set to {0}",adm_n_paused:"World paused",adm_n_resumed:"World resumed",
-adm_n_new_code:"Pairing code changed",adm_n_room_open:"Room is open",adm_n_room_private:"Room is code-only",adm_n_room_name:"Room name: {0}",adm_n_seat_limit:"Seat limit: {0}",
+adm_n_new_code:"Pairing code changed",adm_n_open_mode_on:"Open play is on",adm_n_open_mode_off:"Open play is off",adm_om:"Open Play",adm_om_note:"One realm each: wars and alliances only",adm_om_start:"Turn on",adm_om_stop:"Turn off",adm_n_room_open:"Room is open",adm_n_room_private:"Room is code-only",adm_n_room_name:"Room name: {0}",adm_n_seat_limit:"Seat limit: {0}",
 why_recalled:"An admin recalled {1} of {0}. Pick another ruler on the map.",
 adm_possess:"Play this realm",adm_war:"Declare war",adm_give:"Transfer",adm_levy:"Raise corps",adm_pick_give:"Tap a realm: who should receive {0}",adm_give_sent:"{0} ordered transferred to {1}",adm_give_cap:"A capital cannot be transferred",adm_levy_ask:"Raise a corps at {0}? (no cost to the treasury)",adm_peace:"Make peace",adm_treasury:"Treasury",adm_empire:"Proclaim empire",adm_pick_war:"Tap the enemy: who should {0} attack",adm_pick_peace:"Tap the enemy: who should {0} make peace with",adm_pick_none:"No other realm tapped",adm_war_sent:"{0} ordered to declare war on {1}",adm_peace_sent:"{0} ordered to make peace with {1}",adm_sent:"Order sent",adm_empire_ask:"Proclaim {0} an empire?",adm_possess_back:"Back to this realm",adm_possess_card:"Possession",adm_possess_none:"Not playing any realm. Tap a realm no seat holds on the map and choose “Play this realm”.",adm_possess_go:"Switch to it",adm_release:"Let go",adm_release_sub:"The court runs it again; reports, sight and orders are dropped",adm_held_admin:"Another admin is playing it",adm_held_self:"You are playing it",adm_god:"Back to the god view",adm_possess_bar:"Admin playing this realm · tap for the god view (keeps it)",adm_possess_note:"Other realms treat it as unheld; a seat that picks it takes it over.",adm_n_possessed:"Now playing: {0}",adm_n_unpossessed:"Let go: {0}",adm_n_possess_taken:"{0} is already held",adm_n_possess_gone:"That ruler is no longer on the throne",adm_n_yielded:"A seat picked {0}; handed over",adm_n_possess_idle:"Idle too long; the realm went back to its court",why_yielded:"A seat picked {1} of {0}, so it was handed over. Pick another ruler on the map, or go back to the god view.",
 rs_modern:"Modern",rs_papacy:"See",pp_title:"{0} · the See",pp_papal_crown:"Seek coronation",pp_papal_crown_sub:"Be crowned by the pope; the gift is a tenth of a year’s steady income. Feudal empires must first journey to the see",pp_papal_penance:"Do penance",pp_cost:"Offer {0}; papal authority recovers and the investiture fight is dropped",pp_papal_crusade:"Call a holy war",pp_papal_crusade_sub:"Rally the faithful against this church’s holy-war target",pp_papal_order:"Found a knightly order",pp_papal_order_sub:"Hosted by the see’s realm, with a grand master from it",pp_ban:"Excommunicate",pp_pardon:"Pardon",pp_banned:"under a ban",pp_emperors:"Emperors (ban or pardon)",pp_go:"Do it",cr_more:"Tap for details",
@@ -1650,7 +1652,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=42;
+var NEED=43;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -1679,7 +1681,7 @@ function api(method,path,body){
   if(body){opt.body=JSON.stringify(body);opt.headers["Content-Type"]="application/json"}
   return fetch(BASE+path,opt).then(function(r){return r.json().then(function(j){return{status:r.status,json:j}},function(){return{status:r.status,json:{}}})});
 }
-function show(id){["s-pair","s-wait","s-load","s-vacant","s-prince","s-main"].forEach(function(s){$(s).hidden=s!==id});$("nav").hidden=id!=="s-main";document.body.classList.toggle("main",id==="s-main");document.body.classList.toggle("admin",id==="s-main"&&asAdmin());document.body.classList.toggle("vacant",id==="s-vacant")}
+function show(id){["s-pair","s-wait","s-load","s-vacant","s-prince","s-main","s-open"].forEach(function(s){$(s).hidden=s!==id});$("nav").hidden=id!=="s-main";document.body.classList.toggle("main",id==="s-main");document.body.classList.toggle("admin",id==="s-main"&&asAdmin());document.body.classList.toggle("vacant",id==="s-vacant")}
 
 // 配对
 $("pair-go").onclick=function(){
@@ -1743,6 +1745,7 @@ function poll(){
     if(state.lang&&T[state.lang]&&state.lang!==lang){lang=state.lang;applyLang()}
     render();
     // 总图、军情都是"变了才取"：state 里各带一个数，同手上那份对不上才去要
+    if(state.open&&!state.vacant)return;
     if(state.loaded&&(!map||mapShown()&&state.mapStamp!==map.stamp)&&Date.now()-lastMapAt>2500)loadMap();
     // 山川上回没取全就停了：过几秒从头再取(不然图一直是黑的)
     else if(state.loaded&&map&&map.ts&&(!terr||terr.ts!==map.ts)&&!terrBusy&&terrStopAt&&Date.now()-terrStopAt>5000)loadTerrain();
@@ -1807,6 +1810,15 @@ function loadClock(){
 function render(){
   if(window.PERSONA&&(!state.loaded||state.admin))PERSONA.reset();
   if(!state.loaded){show("s-wait");srvWait();waitLoad(state.loading);return}
+  // 开盘模式(见 openmode.js)：挑国时有地图，领了国就没有
+  var opened=!state.admin&&state.open;document.body.classList.toggle("ompick",!!(opened&&state.vacant));
+  if(opened){
+    if(!window.OPENMODE){show("s-wait");return}
+    if(OPENMODE.picking()){if(!picking){picking=true;resetMap();mapInto(true)}if(syncing())return;OPENMODE.draw();if(map)drawMap()}
+    else{if(!state.vacant&&picking){picking=false;mapInto(false);resetMap()}OPENMODE.draw()}
+    return;
+  }
+  if(window.OPENMODE)OPENMODE.off();
   if(state.admin){renderAdmin();return}
   // 选人页也先过加载界面(用户 2026-11-13 "我的加载界面呢")：疆域、山川都到了再出图，不让人对着一张黑图
   // 做着皇子(见 renderPrince)：不走选人页
@@ -1926,6 +1938,7 @@ function renderNext(){
   });
 }
 function pickRealm(r){
+  if(state.open&&window.OPENMODE){OPENMODE.pick(r);return}
   var who=r&&r.id?(state.rulers||[]).filter(function(x){return x.kid===r.id})[0]:null;
   if(!who){panel(r?r.name:t("m_wild"),[t("pick_none")]);return}
   panel(who.realm+" · "+who.ruler,[t("ruler_detail",t("role_"+who.kind),who.cities,who.age),
@@ -7656,7 +7669,7 @@ function drawMap(){
   // 底图交给显卡时上面这张只画字和牌子，两倍清晰度够了(三倍的大画布每帧清空、合成都吃力)
   var cv=$("map"),v=map.view,dpr=Math.min(G3.on&&!G3.bad?2:3,window.devicePixelRatio||1),cssW=cv.clientWidth||320,cssH;
   // 图铺满页签栏以外的地方；全屏时、选人页(没有页签栏)整个屏幕都是图
-  cssH=mapFull()||picking?window.innerHeight:prMapOn()?($("mapbox").clientHeight||window.innerHeight):($("p-map").clientHeight||window.innerHeight);
+  cssH=document.body.classList.contains("ompick")?$("mapbox").clientHeight:mapFull()||picking?window.innerHeight:prMapOn()?($("mapbox").clientHeight||window.innerHeight):($("p-map").clientHeight||window.innerHeight);
   // 大小没变就不重设：重设长宽等于把整块画布(手机上七八百万字节)扔掉重开一块，以前每帧都这样(用户 2026-12-08 嫌地图卡)
   var bw0=Math.round(cssW*dpr),bh0=Math.round(cssH*dpr);
   if(cv.width!==bw0)cv.width=bw0;
@@ -8940,6 +8953,10 @@ function renderAdminRoom(){
   var open=el("button","act"+(r.open?"":" primary"));open.style.margin="0";
   open.appendChild(document.createTextNode(t(r.open?"adm_make_private":"adm_make_open")));
   open.onclick=function(){open.disabled=true;adminSend({id:"room_open",choice:r.open?"off":"on"})};
+  // 开盘模式：独立服务器没有终端窗口，从这里开
+  var om=el("button","act"+(r.openMode?"":" primary"));om.style.margin="0";om.appendChild(document.createTextNode(t(r.openMode?"adm_om_stop":"adm_om_start")));
+  om.onclick=function(){om.disabled=true;adminSend({id:"open_mode",choice:r.openMode?"off":"on"})};
+  lobby.appendChild(liAct(t("adm_om"),t("adm_om_note"),om));
   lobby.appendChild(liAct(t("adm_open"),t(r.open?"adm_open_on":"adm_open_off")+" · "+t("adm_open_note"),open));
   lobby.appendChild(li(t("adm_room_name"),r.name?null:t("adm_room_auto",r.auto||""),el("span","sub",r.name||r.auto||""),adminRoomSheet));
   box.appendChild(lobby);
@@ -9721,6 +9738,8 @@ window.EC={T:T,el:el,t:t,sic:sic,short:short,prFace:prFace,flagEl:flagEl,yaqiSki
     annals:function(k){annalsTab=k;store("ec_annals",k);goPage("annals")},group:function(g){if(openGroup!==g||!$("decrees").firstChild){openGroup=g;renderDecrees()}}}};
 $("vacant-life").onclick=function(){if(window.PERSONA)PERSONA.open()};
 (function(){var s=document.createElement("script");s.src=BASE+"/persona.js?v="+NEED;s.onload=function(){applyLang();if(state)render();
+  // 开盘模式的几屏
+  var o=document.createElement("script");o.src=BASE+"/openmode.js?v="+NEED;o.onload=function(){if(state)render()};document.body.appendChild(o);
   // 外交各屏借 persona.js 的部件，等它好了再载
   var d=document.createElement("script");d.src=BASE+"/diplomacy.js?v="+NEED;d.onload=function(){applyLang();if(state)render();
   // 制度与科技挂在外交那一套上，最后载

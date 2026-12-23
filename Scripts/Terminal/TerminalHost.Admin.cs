@@ -39,7 +39,7 @@ public static partial class TerminalHost
     // 网页认席位用的记号(令牌的摘要，不把别人的令牌发给管理员)
     private static readonly Dictionary<string, string> SeatKeys = new();
     private static readonly HashSet<string> AdminIds = new()
-        { "kick", "recall", "speed", "pause", "new_code", "room_open", "room_name", "seat_limit", "era_lock",
+        { "kick", "recall", "speed", "pause", "new_code", "room_open", "open_mode", "room_name", "seat_limit", "era_lock",
           // 地图卡片上对没人领的国下的令：宣战、议和、拨款/抽走国库、称帝(见 AdminRealmDo)
           "war", "peace", "treasury", "empire",
           // 城卡上对一座城下的令：调安定、划归别国、就地成军(见 AdminCityDo)
@@ -316,7 +316,7 @@ public static partial class TerminalHost
             ["monthNo"] = MonthNow(), ["code"] = Code, ["limit"] = TerminalPairing.Limit, ["maxLimit"] = TerminalPairing.MaxLimit,
             ["clock"] = WorldClock(now),
             ["actual"] = LaggingSpeedPercent,
-            ["admins"] = AdminCount,
+            ["admins"] = AdminCount, ["openMode"] = OpenOn,
             ["room"] = new JObject
             {
                 ["lobby"] = LobbyEnabled, ["online"] = LobbyOnline, ["open"] = RoomOpen, ["name"] = RoomName ?? "",
@@ -338,6 +338,18 @@ public static partial class TerminalHost
                 row["cities"] = seat.Realm.cities?.Count ?? 0;
                 row["look"] = Look(seat.Who, seat.Realm);
                 row["color"] = Hex(RealmMiniMap.KingdomColor(seat.Realm));
+            }
+            else if (OpenRealmOf(seat) is { } held)
+            {
+                PersonView head = held.RulerPerson();
+                row["ruler"] = head.Exists ? head.Name : "";
+                row["rid"] = head.Id.ToString();
+                row["realm"] = NameOf(held);
+                row["kid"] = held.id.ToString();
+                row["role"] = Role(held);
+                row["cities"] = held.cities.Count;
+                row["look"] = head.Exists ? Look(head, held) : "";
+                row["color"] = Hex(RealmMiniMap.KingdomColor(held));
             }
             seats.Add(row);
         }
@@ -437,7 +449,7 @@ public static partial class TerminalHost
     private static bool SeatHolds(Kingdom kingdom)
     {
         foreach (Seat seat in SeatByToken.Values)
-            if (seat.Held && seat.Realm == kingdom) return true;
+            if (seat.Held && seat.Realm == kingdom || kingdom != null && seat.Open.Realm == kingdom.id) return true;
         return false;
     }
 
@@ -675,6 +687,15 @@ public static partial class TerminalHost
                 EmpireCraft.Scripts.UI.Windows.ModSettingsWindow.SetSwitch("terminal_room_open_toggle", open);
                 RoomOpen = open;
                 AdminNote(god, open ? "room_open" : "room_private");
+                break;
+            }
+            // 开盘模式(见 TerminalHost.Open)：独立服务器没有终端窗口，只能从这里开
+            case "open_mode":
+            {
+                bool on = choice == "on";
+                EmpireCraft.Scripts.UI.Windows.ModSettingsWindow.SetSwitch("terminal_open_mode_toggle", on);
+                OpenWanted = on;
+                AdminNote(god, on ? "open_mode_on" : "open_mode_off");
                 break;
             }
             case "room_name":

@@ -77,7 +77,7 @@ public static class TerminalConnectCard
     }
 
     // 白底黑码，四周留四格白边；一格一个像素，点采样放大
-    private static Texture2D Code(string url)
+    internal static Texture2D Code(string url)
     {
         if (_texture != null && _textureFor == url) return _texture;
         bool[,] modules = TerminalQr.Encode(url);

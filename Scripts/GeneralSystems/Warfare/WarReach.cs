@@ -86,8 +86,11 @@ public static class WarReach
     {
         if (attacker?.data == null || defender?.data == null || attacker == defender) return false;
         bool ai = AiRulerBook.Forbids(attacker, defender);
-        if (!ai && !DiplomacyLaws.WarBlocked) return false;
+        // 开盘模式：有人领着的国由他定打不打(见 TerminalHost.OpenForbids)
+        bool held = EmpireCraft.Scripts.Terminal.TerminalHost.OpenForbids(attacker, defender);
+        if (!ai && !held && !DiplomacyLaws.WarBlocked) return false;
         if (ScenarioDeclaring || ExemptType(type) || ColonySystem.Rising || Uprising(attacker, defender)) return false;
+        if (held) return true;
         string caller = Caller();
         // 交给 AI 执政的国：别的系统替它定的仗不打(见 AiRulerBook)
         if (ai)

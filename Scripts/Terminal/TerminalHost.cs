@@ -40,7 +40,7 @@ public static partial class TerminalHost
     // 终端这一头的版本：手机网页每次打开都读磁盘上最新的文件，游戏里跑的却是启动时编译的那一份。
     // 网页要的版本比这个高，就提示重启游戏(用户 2026-11-11 进游戏后："很多政令我点了都没有回应"——新按钮发给了旧服务)。
     // 加了网页用得着的新命令、新字段就加一
-    public const int Version = 42;
+    public const int Version = 43;
     public static int Port = 8765;
     // 有席位领着君主时世界流速的百分比
     public static int SpeedPercent = 10;
@@ -201,6 +201,8 @@ public static partial class TerminalHost
         // 管理员自己那一份(AdminByToken 里的)记着他附身席位的令牌
         internal string Possessor, PossessToken;
         internal float NextState, NextSight;
+        // 开盘模式(见 TerminalHost.Open)：领着哪一国、战功、等着答的事
+        internal readonly OpenSeat Open = new();
         // 主位认不出时把各国扫一遍认新任：上回为谁扫的、下回几时再扫(见 RulingRealm(Seat, PersonView))
         internal long SweptFor = -1L;
         internal float NextRealmSweep;
@@ -472,8 +474,8 @@ public static partial class TerminalHost
     {
         var signature = new global::System.Text.StringBuilder();
         signature.Append(Running ? Code : "-").Append(Lan ? 'L' : 'l').Append(Port).Append(LobbyState).Append(RoomOpen ? 'O' : 'o');
-        signature.Append(SpeedPercent).Append(VoteLine() ?? "").Append(TerminalPairing.Limit).Append(AdminLine());
-        foreach (Seat seat in Seats()) signature.Append('|').Append(seat.Token, 0, 4).Append(seat.RulerId).Append(seat.Watched ? '+' : '-');
+        signature.Append(OpenOn ? 'P' : 'p').Append(SpeedPercent).Append(VoteLine() ?? "").Append(TerminalPairing.Limit).Append(AdminLine());
+        foreach (Seat seat in Seats()) signature.Append('|').Append(seat.Token, 0, 4).Append(seat.RulerId).Append('/').Append(seat.Open.Realm).Append(seat.Name).Append(seat.Watched ? '+' : '-');
         string now = signature.ToString();
         if (now == _signature) return;
         bool first = _signature == null;
@@ -503,11 +505,13 @@ public static partial class TerminalHost
     public static void Remove(Seat seat)
     {
         if (seat == null) return;
+        if (seat.Open.Realm >= 0) OpenRelease(seat);
         Pairing.Remove(seat.Token);
         SeatByToken.TryRemove(seat.Token, out _);
         DropBallot(seat.Token);
         Pairing.NewCodeNow();
-        if (LobbyEnabled && RoomOpen) EmpireCraft.Scripts.UI.Windows.ModSettingsWindow.SetSwitch("terminal_room_open_toggle", false);
+        // 开盘给观众进的，除名一个人不把房间关了
+        if (LobbyEnabled && RoomOpen && !OpenOn) EmpireCraft.Scripts.UI.Windows.ModSettingsWindow.SetSwitch("terminal_room_open_toggle", false);
     }
 
     // 电脑上给席位指定君主(随时能换；actorId < 0 是收回)。同一位君主不能两个席位领
@@ -518,6 +522,8 @@ public static partial class TerminalHost
         // 管理员附身着这位君主：让给来领的席位(见 TerminalHost.Possess)
         if (actorId >= 0 && seat.Possessor == null) YieldPossession(actorId);
         seat.Vacate("none");
+        // 开盘时收回、改派：先交还手里那一国(见 TerminalHost.Open 的 OpenTick)
+        if (seat.Open.Realm >= 0) OpenRelease(seat);
         seat.PrinceKin = -1;
         seat.GentryKin = -1;
         seat.GeneralKin = -1;
@@ -554,6 +560,7 @@ public static partial class TerminalHost
             seat.StateJson = null;
         }
         RulerPacts.Clear();
+        ResetOpen();
         RebellionNoticed.Clear();
         ResetHistory();
         _campaigning = Array.Empty<Kingdom>();
@@ -621,6 +628,15 @@ public static partial class TerminalHost
         bool ready = WorldReady();
         string waiting = ready ? null : WaitingJson(false);
         bool any = false, watching = false, mapped = false;
+        // 开盘模式(见 TerminalHost.Open)
+        try
+        {
+            RunOpen(ready, now);
+        }
+        catch (Exception exception)
+        {
+            LogService.LogWarning($"[EmpireCraft][开盘] 看天下出错: {exception}");
+        }
         foreach (Seat seat in SeatByToken.Values)
         {
             if (!ready)
@@ -635,6 +651,11 @@ public static partial class TerminalHost
             }
             try
             {
+                if (OpenOn && seat.Possessor == null)
+                {
+                    OpenTick(seat, now);
+                    continue;
+                }
                 Resolve(seat);
                 RunPrince(seat);
                 RunGentry(seat);
@@ -706,6 +727,7 @@ public static partial class TerminalHost
                 LogService.LogWarning($"[EmpireCraft][终端] 备状态出错: {exception.Message}");
             }
         }
+        if (ready && OpenOn) RunOpenMap(now, ref mapped);
         // 管理员看的全图、军情、房间(见 TerminalHost.Admin)
         RunAdmins(ready, now, ref mapped);
         _anyRuler = any;
@@ -796,6 +818,8 @@ public static partial class TerminalHost
         if (string.IsNullOrEmpty(token) || !SeatByToken.TryGetValue(token, out Seat mine))
             return TerminalServer.Reply.Error(401, "unpaired");
         Interlocked.Exchange(ref mine.LastClientTicks, DateTime.UtcNow.Ticks);
+        TerminalServer.Reply? opened = OpenHandle(mine, method, path, body);
+        if (opened.HasValue) return opened.Value;
         if (method == "GET" && path == "/api/state") return TerminalServer.Reply.Json(mine.StateJson ?? "{\"loaded\":false}");
         if (method == "GET" && path == "/api/map") return TerminalServer.Reply.Json(mine.MapJson ?? "{\"ready\":false}");
         if (method == "GET" && path == "/api/armies") return TerminalServer.Reply.Json(mine.ArmyJson ?? "{\"ready\":false}");
@@ -864,6 +888,8 @@ public static partial class TerminalHost
         ["/apple-touch-icon.png"] = "image/png",
         // 身份玩法的几页(见 TerminalHost.Life)
         ["/persona.js"] = "text/javascript",
+        // 开盘模式(见 TerminalHost.Open)
+        ["/openmode.js"] = "text/javascript",
         // 外交各屏(见 TerminalHost.Diplomacy)
         ["/diplomacy.js"] = "text/javascript",
         // 制度与科技各屏(见 TerminalHost.Reform)
@@ -1012,7 +1038,7 @@ public static partial class TerminalHost
     {
         bool possessing = except?.Possessor != null;
         foreach (Seat seat in SeatByToken.Values)
-            if (seat != except && seat.RulerId == actorId && (seat.Possessor == null || possessing)) return seat;
+            if (seat != except && (seat.RulerId == actorId || actorId > 0 && seat.Open.Ruler == actorId) && (seat.Possessor == null || possessing)) return seat;
         return null;
     }
 
@@ -1197,7 +1223,7 @@ public static partial class TerminalHost
     private static JObject PlayerOf(Kingdom kingdom, Seat except)
     {
         if (kingdom == null) return null;
-        Seat host = HostOf(kingdom, except);
+        Seat host = OpenHolders.TryGetValue(kingdom.getID(), out Seat opened) ? opened : HostOf(kingdom, except);
         return host == null ? null : new JObject { ["name"] = SeatLabel(host), ["online"] = host.Watched };
     }
 

@@ -27,6 +27,8 @@ public static class WarGate
         if (DiplomacyLaws.WarBlocked) return false;
         // 交给 AI 执政的国：只打它自己点过头的(见 AiRulerBook)
         if (AiRulerBook.Forbids(attacker, target)) return false;
+        // 开盘模式有人领着的国、立了盟约停战约的(见 TerminalHost.OpenForbids)
+        if (EmpireCraft.Scripts.Terminal.TerminalHost.OpenForbids(attacker, target)) return false;
         // 核恐怖平衡：冷战双方的盟主都有核，彼此不直接开战(见 WorldOrderSystem)
         if (WorldOrderSystem.MutuallyDeterred(attacker, target)) return false;
         // 关键行业有三成以上操在对方资本手里：受制于人，不向它开战(见 CompanySystem)

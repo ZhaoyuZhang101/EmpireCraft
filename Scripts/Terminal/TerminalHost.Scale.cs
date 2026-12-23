@@ -386,6 +386,8 @@ public static partial class TerminalHost
         foreach (War war in victim.getWars().ToList())
         {
             if (war?.data == null || war.hasEnded() || !war.isDefender(victim) || war.hasKingdom(ally)) continue;
+            // 开盘时打上门来的也是盟友：两头都不帮
+            if (OpenOn && war.main_attacker != null && OpenAllied(ally, war.main_attacker)) continue;
             war.joinDefenders(ally);
             Seat seat = SeatByToken.Values.FirstOrDefault(found => found.Held && found.Realm == ally);
             if (seat != null)

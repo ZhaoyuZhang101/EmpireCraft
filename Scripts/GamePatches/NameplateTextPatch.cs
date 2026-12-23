@@ -23,6 +23,7 @@ public class NameplateTextPatch:GamePatch
     {
 #if !EC_SERVER
         UI.Components.AiRulerBadge.OnPlate(__instance, pMeta as Kingdom);
+        UI.Components.OpenPlayerTag.OnPlate(__instance, pMeta as Kingdom);
 #endif
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(pMeta)) return;
         __instance._banner_kingdoms.transform.localScale = Vector3.one;

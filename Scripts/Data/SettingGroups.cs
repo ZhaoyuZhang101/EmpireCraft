@@ -41,7 +41,7 @@ public static class SettingGroups
         ("mod_settings_cat_terminal", new[]
         {
             "terminal_mode_toggle", "Terminal_Speed_Text", "Terminal_Port_Text", "Terminal_Max_Seats_Text", "terminal_lobby_toggle",
-            "terminal_room_open_toggle", "Terminal_Room_Name_Text", "Terminal_Lobby_Line_Text", "Terminal_Lobby_Url_Text",
+            "terminal_open_mode_toggle", "terminal_open_board_toggle", "terminal_room_open_toggle", "Terminal_Room_Name_Text", "Terminal_Lobby_Line_Text", "Terminal_Lobby_Url_Text",
             "Terminal_Public_Url_Text", "terminal_lightweight_host_toggle", "terminal_core_host_toggle"
         })
     };

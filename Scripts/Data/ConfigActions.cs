@@ -230,6 +230,15 @@ namespace EmpireCraft.Scripts.Data
         {
             EmpireCraft.Scripts.Terminal.TerminalHost.RoomOpen = on;
         }
+        // 开盘模式与它的直播牌子(见 TerminalHost.Open、OpenBoard)
+        public static void TerminalOpenModeCallBack(bool on)
+        {
+            EmpireCraft.Scripts.Terminal.TerminalHost.OpenWanted = on;
+        }
+        public static void TerminalOpenBoardCallBack(bool on)
+        {
+            EmpireCraft.Scripts.Terminal.TerminalHost.OpenBoardWanted = on;
+        }
         public static void TerminalRoomNameCallBack(string text)
         {
             EmpireCraft.Scripts.Terminal.TerminalHost.RoomName = text ?? "";

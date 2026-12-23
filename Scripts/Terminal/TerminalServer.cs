@@ -236,10 +236,16 @@ public sealed class TerminalPairing
     public static volatile bool ConcurrentMode;
     public const int MaxStored = 100000, MaxConcurrent = 64;
     public static int MaxLimit => ConcurrentMode ? MaxConcurrent : MaxSeats;
+    // 开盘模式的房间(见 TerminalHost.Open)：至多几部手机，0 是没开盘。开盘时配对码一直不换、连错也不锁：
+    // 二维码挂在直播画面上，观众一个接一个照着它进来
+    public static volatile int OpenRoom;
+    private const int MaxKept = 512;
+    // 满了让哪个席位腾出来(答它的令牌；没有可腾的答 null)
+    public static Func<string> Evict;
 
     public static int Limit
     {
-        get => _limit;
+        get => Math.Max(_limit, OpenRoom);
         set => _limit = Math.Max(1, Math.Min(MaxLimit, value));
     }
 
@@ -276,7 +282,7 @@ public sealed class TerminalPairing
                 foreach (string line in File.ReadAllLines(path))
                 {
                     string[] parts = line.Split((char)9);
-                    if (parts[0].Length == 32 && _seats.Count < (ConcurrentMode ? MaxStored : MaxSeats))
+                    if (parts[0].Length == 32 && _seats.Count < (ConcurrentMode ? MaxStored : MaxKept))
                         _seats.Add(new KeyValuePair<string, string>(parts[0], parts.Length > 1 ? parts[1] : ""));
                 }
             }
@@ -290,6 +296,19 @@ public sealed class TerminalPairing
     public void NewCodeNow()
     {
         lock (_gate) _code = NewCode();
+    }
+
+    // 改名；答清理过的
+    public string Rename(string token, string name)
+    {
+        lock (_gate)
+        {
+            string clean = CleanName(name);
+            for (int i = 0; i < _seats.Count; i++)
+                if (_seats[i].Key == token) _seats[i] = new KeyValuePair<string, string>(token, clean);
+            Save();
+            return clean;
+        }
     }
 
     public void Remove(string token)
@@ -321,12 +340,13 @@ public sealed class TerminalPairing
         lock (_gate)
         {
             full = false;
-            locked = DateTime.UtcNow < _lockedUntil;
+            bool open = OpenRoom > 0;
+            locked = !open && DateTime.UtcNow < _lockedUntil;
             if (locked) return null;
             _code ??= NewCode();
             if (code == null || !Same(_code, code.Trim()))
             {
-                if (++_fails >= MaxFails)
+                if (!open && ++_fails >= MaxFails)
                 {
                     _fails = 0;
                     _lockedUntil = DateTime.UtcNow.AddSeconds(LockSeconds);
@@ -336,12 +356,14 @@ public sealed class TerminalPairing
                 return null;
             }
             _fails = 0;
+            // 开盘时满了：离线最久的空席位腾出来
+            if (_seats.Count >= Limit && open && Evict?.Invoke() is { } gone) _seats.RemoveAll(seat => seat.Key == gone);
             if (_seats.Count >= Limit)
             {
                 full = true;
                 return null;
             }
-            _code = NewCode();
+            if (!open) _code = NewCode();
             string token = Hex(16);
             _seats.Add(new KeyValuePair<string, string>(token, CleanName(name)));
             Save();

@@ -1109,6 +1109,9 @@ public static class TerritoryLabelRenderer
         public Kingdom realm;
         private AiRulerBadge _ai_badge;
         private AiRealmMark _ai_mark;
+#if !EC_SERVER
+        private OpenPlayerTag _open_tag;
+#endif
         private TerritoryLabelGoldGradient _gold_gradient;
         private TerritoryLabelOutline _outline, _rim;
         private int _source_signature;
@@ -1626,6 +1629,11 @@ public static class TerritoryLabelRenderer
                 curvature * _reference_width * 0.5f / _raster_factor, scale * _raster_factor * canvasScale, visibility * screenCoverageVisibility);
             AiRealmMark.OnLabel(ref _ai_mark, rect, realm, _reference_width / _raster_factor, _reference_height / _raster_factor,
                 scale * _raster_factor * canvasScale, visibility * screenCoverageVisibility);
+#if !EC_SERVER
+            // 开盘模式：国名下方写玩家名称
+            OpenPlayerTag.OnLabel(ref _open_tag, rect, realm, _reference_height * 0.5f / _raster_factor,
+                curvature * _reference_width * 0.5f / _raster_factor, scale * _raster_factor * canvasScale, visibility * screenCoverageVisibility);
+#endif
             if (ignoreOverlap) rect.SetAsLastSibling();
             if (!_text.gameObject.activeSelf) _text.gameObject.SetActive(true);
             _text.enabled = true;
