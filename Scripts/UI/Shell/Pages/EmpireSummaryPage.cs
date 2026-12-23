@@ -44,6 +44,7 @@ public sealed partial class EmpireSummaryPage
     private void Turn(int tab)
     {
         Tab = tab;
+        _moving = false;
         _redraw();
     }
 
@@ -54,6 +55,7 @@ public sealed partial class EmpireSummaryPage
 
     public void Draw(RealmShell shell, Kingdom realm)
     {
+        if (_realm != realm) _moving = false;
         _realm = realm;
         _empire = realm.GetEmpire();
         bool zhou = ZhouEraSystem.Applies(_empire);
@@ -95,18 +97,26 @@ public sealed partial class EmpireSummaryPage
         const float left = 546f, upper = 412f;
         float x = left + 8f, right = page.W - x, below = top + upper + 8f, lower = page.H - below;
         List<Kingdom> members = Members();
-        Pane land = page.Card(0f, top, left, upper, LM.Get("empire_rail_territory"), "title",
-            string.Format(LM.Get("empire_cities_value"), members.Sum(kingdom => kingdom.countCities())));
-        ShellMap.Realms(land, 0f, 0f, land.W, land.H, "empire:" + _realm.id, new HashSet<Kingdom>(members), LM.Get("mini_map_zoom_hint"),
-            kingdom => kingdom.GetKingdomFullName(), kingdom =>
-            {
-                if (kingdom != _realm && PageBits.Alive(kingdom)) KingdomOverviewWindow.Open(kingdom);
-            });
+        if (_moving) DrawMove(page, 0f, top, left, upper);
+        else DrawLand(page, top, left, upper, members);
         DrawPower(page, x, top, right, 244f, members);
         DrawUrgent(page, x, top + 252f, right, upper - 252f, wars);
         DrawKeyPeople(page.Card(0f, below, 270f, lower, LM.Get("realm_court"), "palace"));
         DrawFactionShares(page, 278f, below, 436f, lower);
         DrawState(page, 722f, below, page.W - 722f, lower);
+    }
+
+    private void DrawLand(Pane page, float top, float left, float upper, List<Kingdom> members)
+    {
+        const float bar = 34f;
+        Pane land = page.Card(0f, top, left, upper, LM.Get("empire_rail_territory"), "title",
+            string.Format(LM.Get("empire_cities_value"), members.Sum(kingdom => kingdom.countCities())));
+        ShellMap.Realms(land, 0f, 0f, land.W, land.H - bar - 6f, "empire:" + _realm.id, new HashSet<Kingdom>(members), LM.Get("mini_map_zoom_hint"),
+            kingdom => kingdom.GetKingdomFullName(), kingdom =>
+            {
+                if (kingdom != _realm && PageBits.Alive(kingdom)) KingdomOverviewWindow.Open(kingdom);
+            });
+        DrawCapitalBar(land, 0f, land.H - bar, land.W, bar);
     }
 
     // 六个主要的数；点了去哪一页(空 = 点不动)

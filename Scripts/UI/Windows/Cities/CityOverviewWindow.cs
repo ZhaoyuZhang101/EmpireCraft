@@ -453,11 +453,18 @@ public partial class CityOverviewWindow : ShellWindow<CityOverviewWindow>, IShel
             ScrollWindow.showWindow(nameof(EmpireCoreWindow));
         });
         Row(111f, "sun", lead == null ? null : TianxiaSystem.Name(lead), LM.Get("tianxia_label"), () => TianxiaWindow.Open(lead));
-        Decree(card, 11f, 152f, city, RulerDecrees.MoveCapital);
+        // 左边下旨迁都，右边当场迁(见 DirectCapital)
+        Decree(card, 11f, 152f, city, RulerDecrees.MoveCapital, 156f);
+        Kingdom court = DirectCapital.CourtOf(city);
+        card.IconButton("palace", 173f, 152f, 40f, 33f, () =>
+        {
+            Say(DirectCapital.Move(court, city) ? string.Format(LM.Get("capital_move_done"), city.GetCityName()) : LM.Get("mil_failed"));
+            Refresh();
+        }, LM.Get("capital_move_title"), LM.Get("capital_move_here_tip"), enabled: DirectCapital.CanMove(court, city), red: true);
         Decree(card, 11f, 190f, city, MultiCapitalSystem.IsJing(city) ? RulerDecrees.RemoveJing : RulerDecrees.AddJing);
     }
 
-    private void Decree(Pane card, float x, float y, City city, string id)
+    private void Decree(Pane card, float x, float y, City city, string id, float width = 202f)
     {
         Kingdom own = ShellRealm, realm = own?.GetEmpire()?.CoreKingdom ?? own;
         PersonView ruler = realm?.RulerPerson() ?? default;
@@ -467,7 +474,7 @@ public partial class CityOverviewWindow : ShellWindow<CityOverviewWindow>, IShel
             (realm, ruler, fit) = (own, local, true);
         int have = RulerDecrees.Authority(realm), need = RulerDecrees.MinAuthority(id);
         bool enough = have >= need;
-        card.Button(LM.Get("plot_" + id), x, y, 202f, 33f, () =>
+        card.Button(LM.Get("plot_" + id), x, y, width, 33f, () =>
         {
             string refused = DecisionSystem.Launch(ruler, id, city.data.id);
             Say(LM.Get(refused ?? "cityw_decree_sent"));

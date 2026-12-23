@@ -163,25 +163,8 @@ public static class RulerDecrees
         if (!CanMoveCapital(realm) || target?.data == null || target.isRekt() || target.kingdom != realm || target == realm.capital) return false;
         City old = realm.capital;
         Empire court = Court(realm);
-        EmpireCore core = court == null ? null : EmpireCoreManager.Get(court);
-        if (core != null)
-        {
-            // 帝国中央：京师的记录跟着改(不改的话下个月"还于旧都"又迁回去)，旧都记作前都(多京里排头一个陪京)
-            if (old != null && old != target) core.former_capital = old.data.id;
-            else if (core.former_capital == target.data.id) core.former_capital = -1L;
-            core.SetCoreCapital(target);
-        }
-        realm.GetOrCreate().decreed_capital = target.data.id;
-        realm.setCapital(target);
-        if (realm.capital != target) return false;
-        if (court != null)
-        {
-            CoreCapitalRestorationSystem.AlignAdministration(court, realm, target);
-            MultiCapitalSystem.Yearly(court);
-        }
-        AdministrativeControlSystem.Refresh(realm);
-        PureMapPatch.Redraw(target);
-        if (old != null) PureMapPatch.Redraw(old);
+        // 京师记录、锚定、行政区随都城走，见 DirectCapital
+        if (!DirectCapital.Settle(realm, court, target)) return false;
         // 迁都营建宫室、官署，征发民力：记工役，算大兴土木(见 CorveeSystem)
         CorveeSystem.Add(realm, CorveeSystem.CapitalMove, true);
         if (court != null)

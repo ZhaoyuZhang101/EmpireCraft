@@ -17,6 +17,11 @@ public sealed partial class EmpireSummaryPage
     {
         page.Segments(0f, page.W, tabs, "empire_summary_tabs");
         const float top = TallBits.ChipHeight + TallBits.Gap;
+        if (_moving)
+        {
+            DrawMove(page, 0f, top, page.W, page.H - top);
+            return;
+        }
         var stack = new PageBits.Stack();
         // 正统、民族情绪之外再看一条：王朝积弊、独裁度，都没有的看苛政
         var readings = Readings();
@@ -24,6 +29,7 @@ public sealed partial class EmpireSummaryPage
         stack.RulerCard(_empire.EmperorPerson, HeadTitle(_empire, _realm), year, new[] { Of(0), Of(1), Of(MonarchyLegitimacy.Applies(_empire) || Republic ? 3 : 2) },
             () => Turn(Detail));
         stack.Figures(Figures(Members()), _open);
+        stack.Add(40f, (pane, y, width, height) => DrawCapitalBar(pane, 0f, y, width, height));
         stack.UrgentCard(Urgent(wars).ToList());
         TallFactions(stack);
         stack.PeopleCard(KeyPeople().Where(item => item.person.Alive || item.icon == "phoenix")
