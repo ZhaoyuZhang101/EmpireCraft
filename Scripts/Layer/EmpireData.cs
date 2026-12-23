@@ -161,6 +161,8 @@ public class EmpireData : MetaObjectData
     public string name_place_title = "";
     // 攀附同姓前代国号的姓(刘氏称汉、李氏称唐，见 RealmNamingSystem.SelectAncestralName)
     public string ancestral_surname = "";
+    // 受封立朝堂时天子所赐的国号(见 VassalCourt.Open)：国号还是它，就不自己改(见 RealmNamingSystem.GrantedName)
+    public string granted_name = "";
     public string founding_prefix = "";
     public string rival_name_prefix = "";
     public string pre_tianxia_name = "";

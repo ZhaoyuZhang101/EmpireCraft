@@ -204,6 +204,8 @@ public static class VassalCourt
             data.vassal_court = before;
             return false;
         }
+        // 霸府里受封的国公、王：国号是天子所赐，记下来，日后朝廷没了也不自己改
+        if (data.served_empire >= 0) court.data.granted_name = court.GetEmpireName();
         Refresh();
         data.court_rank = ZhouEraSystem.IsDetachedVassal(kingdom) ? rank.ToString() : "";
         Plain(court);

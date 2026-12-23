@@ -84,6 +84,8 @@ public static partial class RealmNamingSystem
         if (kingdom.HasCustomCountryNaming() || empire.data.name_source == SourceScenario || HoldsUniversal(empire)) return false;
         // 宗主赐的国号(朝鲜)不改：显示的一直是赐号，改了也白改，每年还记一笔
         if (SubTianxia.BestowedName(kingdom).Length > 0) return false;
+        // 奉着别人的正朔、国号是天子所赐的，不自己改
+        if (GrantedName(empire, kingdom)) return false;
         // 名号交给 AI 的由它自己议，不替它改(见 Council)
         if (AiRulerBook.Reserves(kingdom, "name")) return false;
         // 冠着失都方位、或让过号的不改(改号会清掉方位，收复旧都时又按旧前缀还原，见 CapitalLossNamingSystem、Contest.Yield)
@@ -175,8 +177,13 @@ public static partial class RealmNamingSystem
         return new EmpireFoundingNameChoice(name, EmpireFoundingNameSource.Ancestral, surname);
     }
 
-    // 立国后改号攀附同姓前代(李寿改成为汉、刘䶮改越为汉)：发家法理名、受封国名、美号、篡位封国起的号才改；
-    // 剧本定的、玩家自定、复国承祖号、据帝国法理为号、持普世之名的不改。每年一检(见 CapitalLossNamingSystem.TryYearlyScan)
+    // 国号不由自己定的：还奉着一个朝廷(霸府国公、称藩的诸侯，见 VassalCourt.LordOf)，或国号就是当初天子所赐的那个
+    private static bool GrantedName(Empire empire, Kingdom kingdom) =>
+        VassalCourt.LordOf(kingdom) != null ||
+        !string.IsNullOrEmpty(empire.data.granted_name) && string.Equals(empire.data.granted_name, empire.GetEmpireName(), StringComparison.Ordinal);
+
+    // 立国后改号攀附同姓前代(李寿改成为汉、刘䶮改越为汉)：发家法理名、美号起的号才改；
+    // 受封之国的号(先封王再受禅、篡位者的封国、天子所赐)不改(用户 2026-12-24 "他本来就是晋国公还是天子封的怎么能自己随意改国号")，剧本定的、玩家自定、复国承祖号、据帝国法理为号、持普世之名的不改。每年一检(见 CapitalLossNamingSystem.TryYearlyScan)
     public static bool TryAncestralRename(Empire empire)
     {
         if (!Enabled || empire?.data == null || empire.isRekt() || empire.IsArchived()) return false;
@@ -184,7 +191,7 @@ public static partial class RealmNamingSystem
         if (kingdom?.data == null || kingdom.isRekt() || kingdom.capital == null || !IsHuaxia(empire) || !UsesFoundingRules(kingdom))
             return false;
         int source = empire.data.name_source;
-        if (source != SourceKingdomTitle && source != SourceEnfeoffed && source != SourceGrandName && source != SourceUsurper) return false;
+        if (source != SourceKingdomTitle && source != SourceGrandName || GrantedName(empire, kingdom)) return false;
         if (kingdom.HasCustomCountryNaming() || HoldsUniversal(empire) || AiRulerBook.Reserves(kingdom, "name")) return false;
         if (empire.data.capital_loss_prefix_applied || empire.data.title_claim_yielded) return false;
         if (UnityEngine.Random.value >= AncestralRenameChance) return false;
