@@ -42,7 +42,7 @@
 | `Decisions` | 决议与大政 |
 | `Empires` | 立国称帝、天下、法理、统一、分治、南渡、多京、霸府时局(`HegemonCourt.*`，规则在根目录 `HegemonRules.json`)、区域霸业(`UnificationSystem.Hegemony`，规则在根目录 `RegionHegemonyRules.json`)；末年诸事的共用部分(`LateDynasty*`，规则在根目录 `LateDynastyRules.json`；大疫、河工在 `Livelihood`，宗禄在 `Succession`，钱法、矿监税使、私盐在 `Finance`，戍卒哗变在 `Warfare`，谶语、遗民复国、海寇在 `Rebellion`，罪己诏在 `Rulers`，宦官定策在 `Court`；殉国与不仕新朝在本目录 `LoyalistSystem`) |
 | `Vassals` | 附庸、分封、羁縻、朝贡，高寒高原之国的称臣受封(规则在根目录 `PlateauRules.json`) |
-| `Administration` | 行政区划、控制力、飞地、异族之地；省与省之间孤悬的城怎么并(规则在根目录 `ProvinceRules.json`) |
+| `Administration` | 行政区划、控制力、飞地、异族之地；省与省之间孤悬的城怎么并、城易主后与本土隔断的城归谁(规则在根目录 `ProvinceRules.json`) |
 | `Diplomacy` | 邦交、同盟、质子、世界格局；`Modern` 近代的邦交、条约、危机、公会表决、谍报 |
 | `Dependencies` | 殖民地、傀儡国、流亡政府 |
 | `WarGoals` | 开战理由、目标、战局、议和、战后、存亡关头的死战与请降(规则在根目录 `SurrenderRules.json`) |

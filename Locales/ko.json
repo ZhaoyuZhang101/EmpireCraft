@@ -11721,6 +11721,7 @@
   "exclave_release_history": "{0}은(는) 해마다 재정이 빠듯해 비지 {1}의 관할을 포기하고 맞닿은 {2}에 넘겼다.",
   "exclave_independence_history": "{0}의 비지 {1}이(가) 본토와 단절되어 {2}(으)로 자립했다.",
   "exclave_handover_history": "{0}의 월경지 {1}은(는) 사방이 {2}의 영내이므로 {2}에 귀속되었다.",
+  "exclave_cut_join_history": "{0}의 {1}은(는) 본토와 단절되어 맞닿은 {2}에 귀부했다.",
   "faltering_members_history": "{0}의 정통성이 무너져(정통성 {1}) 명령이 법리 영역 밖으로 나가지 못하자 {2}이(가) 각자 독립했다",
   "city_pop_savings_format": "{0}(연 소비 {1})",
   "territory_font_seal_huaxia_on": "화하 국호에 전서 사용: 켜짐(접미사 없음)",

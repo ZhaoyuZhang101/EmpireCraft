@@ -320,6 +320,7 @@ public class SaveManagerPatch : GamePatch
         EmpireCraft.Scripts.GeneralSystems.CityFragmentSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.TributaryRelations.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.EnclosedSubjects.ResetWorldState();
+        EmpireCraft.Scripts.GeneralSystems.RealmContinuity.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.WildernessDevelopmentSystem.ResetWorldState();
         EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckKing.ResetWorldState();
         EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckPlots.ResetWorldState();

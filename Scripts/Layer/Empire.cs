@@ -3485,6 +3485,9 @@ public class Empire : MetaObject<EmpireData>
         pKingdom.EmpireLeave(isLeave);
         // 记下离开的帝国与时间(十年内不自愿回来)、神力放出的保护期；诊断日志(见 MembershipCooldown)
         if (!isCoreKingdom) MembershipCooldown.OnLeft(pKingdom, this, isLeave);
+        // 走了一国，两边的版图都可能断开(见 RealmContinuity)
+        RealmContinuity.Note(pKingdom);
+        RealmContinuity.Note(CoreKingdom);
         cities_list = this.cities_list.Except(pKingdom?.cities??new List<City>()).ToList();
         if (isCoreKingdom)
         {

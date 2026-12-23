@@ -11727,6 +11727,7 @@
   "exclave_release_history": "After prolonged fiscal pressure, {0} relinquished the exclave {1} to bordering {2}.",
   "exclave_independence_history": "{0}'s exclave {1}, cut off from the homeland, breaks away as {2}.",
   "exclave_handover_history": "{0}'s exclave {1}, surrounded on every side by {2}, passes to {2}.",
+  "exclave_cut_join_history": "{1}, cut off from the heartland of {0}, goes over to neighboring {2}.",
   "faltering_members_history": "{0}'s authority has collapsed (legitimacy {1}); its writ no longer runs beyond its own lands, and {2} go their own way",
   "city_pop_savings_format": "{0} (spending {1}/yr)",
   "territory_font_seal_huaxia_on": "Huaxia names in seal script: On (no suffix)",

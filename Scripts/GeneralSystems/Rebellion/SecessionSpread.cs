@@ -100,7 +100,7 @@ public static class SecessionSpread
                         queue.Enqueue(next);
                     }
             if (!part.Any(city => Neighbours(city).Any(next => next?.kingdom == rebel))) continue;
-            // 被隔开的一片比起事一方还大的不跟：小股起事吞不下一大片，那一片留给原主当飞地(归飞地审计)。以前满洲北边一城闹饥荒，
+            // 被隔开的一片比起事一方还大的不跟：小股起事吞不下一大片，那一片留给原主，限期连不上再自立(见 RealmContinuity)。以前满洲北边一城闹饥荒，
             // 连同跟着走的四座城，一口气隔断带走二三十座，清开局两三年就丢了满洲老家
             if (part.Count > Math.Max(MaxCities, rebel.cities?.Count ?? 0)) continue;
             foreach (City city in part)

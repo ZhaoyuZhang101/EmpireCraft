@@ -17,6 +17,17 @@ public sealed class ProvinceRules
     // 一国隔在别国境内的飞地：四邻的陆地有这么多是同一家的，就算被它围死，整片划给它(见 ExclaveMaintenanceSystem)
     public float enclosed_share = 0.9f;
 
+    // 与本土隔断的一片当场怎么定(见 RealmContinuity)：不过这么多座城的归接壤的一家，更大的自立
+    public int merge_cities = 3;
+    // 挑接壤的一家时，交战的敌国按几倍接壤算
+    public float foe_weight = 1.5f;
+    // 还在打仗时，大片的隔断满几个月才自立
+    public int large_months = 6;
+    // 还在打仗时，有港口没被封锁的(滩头)守几个月
+    public int port_months = 12;
+    // 都城困在小片里：别处的城有它这么多倍就迁都过去
+    public float capital_shift = 3f;
+
     public const string FileName = "ProvinceRules.json";
     private static ProvinceRules _config;
 

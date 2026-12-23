@@ -11727,6 +11727,7 @@
   "exclave_release_history": "Tras una prolongada presión fiscal, {0} cedió el exclave {1} a la vecina {2}.",
   "exclave_independence_history": "El exclave {1} de {0}, aislado de la metrópoli, se separa como {2}.",
   "exclave_handover_history": "El exclave {1} de {0}, rodeado por todos lados por {2}, pasa a {2}.",
+  "exclave_cut_join_history": "{1}, aislada del núcleo de {0}, pasa a la vecina {2}.",
   "faltering_members_history": "La autoridad de {0} se ha derrumbado (legitimidad {1}); sus órdenes ya no llegan más allá de sus propias tierras, y {2} siguen su propio camino",
   "city_pop_savings_format": "{0} (gasto {1}/año)",
   "territory_font_seal_huaxia_on": "Nombres huaxia en escritura de sello: sí (sin sufijo)",
