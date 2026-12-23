@@ -159,6 +159,8 @@ try {
         [IO.Compression.ZipFile]::CreateFromDirectory($coreOut, $coreZip, [IO.Compression.CompressionLevel]::Optimal, $false)
         Write-Host ("  {0} ({1:N1} MB)" -f $coreZip, ((Get-Item $coreZip).Length / 1MB))
 
+        # release.ps1 出 EmpireCraft_Ver_<版本>.zip(通用)和同名的 .dll(放进模组根目录就不用编译)；
+        # 更新线路上传的是 dist\online 里那份 zip，多带了这个 dll，不拷回项目，免得两个同名的弄混
         Step "发布模组更新 $version"
         if (-not (Test-Path (Join-Path $Work "release.ps1"))) { throw "找不到 release.ps1(它不在仓库里，要在 $Root 下)。" }
         # 核心目录 RegimeEditor\core 在 .gitignore 里：release.ps1 要求副本干净，不忽略的话刚编进来的核心算没跟踪的文件，
@@ -166,7 +168,7 @@ try {
         & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Work "release.ps1") -CoreArchive $coreZip -DeltaBaseDirectory (Join-Path $Root "dist")
         $released = $LASTEXITCODE -eq 0
         # 打好的包拷回项目的 dist\
-        $zips = @(Get-ChildItem (Join-Path $Work "dist") -Filter "*.zip" -ErrorAction SilentlyContinue)
+        $zips = @(Get-ChildItem (Join-Path $Work "dist") -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in @(".zip", ".dll") })
         if ($zips.Count -gt 0) {
             New-Item -ItemType Directory -Force (Join-Path $Root "dist") | Out-Null
             foreach ($zip in $zips) { Copy-Item $zip.FullName (Join-Path $Root "dist") -Force; Write-Host "  包在 $(Join-Path $Root "dist\$($zip.Name)")" }

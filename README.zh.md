@@ -42,10 +42,11 @@
 ## 安装
 
 1. 安装 **WorldBox** 和 **NeoModLoader**。
-2. 把发布包解压到 WorldBox 的 `Mods` 目录。
+2. 把 `EmpireCraft_Ver_<版本>.zip` 解压到 WorldBox 的 `Mods` 目录。
+   - 可选：把同版本的 `EmpireCraft_Ver_<版本>.dll` 放进模组文件夹根目录，首次启动不用编译源码。它按电脑版游戏编译，手机上没有验证过；换版本时先删掉旧的 dll。
 3. 启动游戏并启用模组。电脑版之后可在游戏里在线更新。
 
-手机版需要手机上的 NeoModLoader，不提供在线更新。
+手机版需要手机上的 NeoModLoader，不提供在线更新：更新时先删掉旧的模组文件夹，再放新包。
 
 ## 参与开发
 

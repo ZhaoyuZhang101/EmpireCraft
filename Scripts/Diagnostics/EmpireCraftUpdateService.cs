@@ -1171,6 +1171,7 @@ public static class EmpireCraftUpdateService
             throw new Exception("Update package contains a Git checkout marker.");
         TryDeleteDirectory(candidate);
         CopyDirectory(target, candidate);
+        PrebuiltAssembly.Remove(candidate);
         foreach (string directory in Directory.GetDirectories(source))
         {
             string destination = Path.Combine(candidate, Path.GetFileName(directory));

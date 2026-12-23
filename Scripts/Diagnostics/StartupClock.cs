@@ -38,7 +38,7 @@ public static class StartupClock
         Lap("其余");
         var text = new StringBuilder($"[EmpireCraft][启动] 初始化 {_last:0.0} 秒：");
         text.Append(string.Join("、", Laps.OrderByDescending(lap => lap.Value).Select(lap => $"{lap.Key} {lap.Value:0.00}")));
-        text.Append(Compiled(uid) switch
+        text.Append(PrebuiltAssembly.Tidy() ? "；用的是编译好的 DLL" : Compiled(uid) switch
         {
             true => "；这次启动重新编译了源码",
             false => "；用的是上次编译好的",
@@ -48,7 +48,7 @@ public static class StartupClock
         _watch = null;
     }
 
-    // 加载器这次启动有没有重新编译：编译结果的写入时间在进程启动之后就是编过。查不出来(手机版、发布成 DLL 的)返回空
+    // 加载器这次启动有没有重新编译：编译结果的写入时间在进程启动之后就是编过。查不出来(手机版)返回空
     private static bool? Compiled(string uid)
     {
         try

@@ -42,10 +42,11 @@ When AI is used, the records it needs are sent to the provider; with a top-up th
 ## Installation
 
 1. Install **WorldBox** and **NeoModLoader**.
-2. Extract the release package into WorldBox's `Mods` folder.
+2. Extract `EmpireCraft_Ver_<version>.zip` into WorldBox's `Mods` folder.
+   - Optional: put `EmpireCraft_Ver_<version>.dll` of the same version into the mod folder's root to skip compiling on first start. It is built against the desktop game and untested on phones; delete the old dll when changing versions.
 3. Start the game and enable the mod. On desktop, later versions can be installed from inside the game.
 
-Phones need the mobile NeoModLoader and have no in-game updates.
+Phones need the mobile NeoModLoader and have no in-game updates: delete the old mod folder before extracting a new package.
 
 ## Development
 

@@ -59,7 +59,7 @@ dotnet build .server/EmpireCraft.Server.csproj -v q -nologo
 - 提交说明：一行中文短标题，空一行，2～5 条要点。像普通程序员写的日志，不引用对话。
 - **提交说明不加 `Co-Authored-By` 等署名行，也不写模型名**，即使工具默认要求加。
 - 不强推，不改写已推送的历史。
-- 发版照 `Docs/release-build.md`，版本号先问用户。令牌由用户自己输入。
+- 发版照 `Docs/release-build.md`(一个通用 zip 加一个同版本的 dll)，版本号先问用户。令牌由用户自己输入。
 
 ### 7. 收尾
 - 汇报写清：改了什么，验证了什么，没验证什么，有没有提交和推送。

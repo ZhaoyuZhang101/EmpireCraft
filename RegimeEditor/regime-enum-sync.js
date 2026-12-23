@@ -237,6 +237,9 @@ function syncEnums(modRoot) {
   if (changed) {
     fs.writeFileSync(regimeSystem, Buffer.concat([bom ? Buffer.from([0xef, 0xbb, 0xbf]) : Buffer.alloc(0), Buffer.from(updated, "utf8")]));
   }
+  // 根目录有编译好的 dll 时游戏不看源码
+  const prebuilt = fs.readdirSync(baseDir).filter((name) => /^EmpireCraft_Ver_.*\.dll$/i.test(name));
+  if (changed && prebuilt.length) problems.push(`模组目录里有编译好的 ${prebuilt.join("、")}，删掉它再启动游戏，新成员才会生效`);
   const head = changed ? "同步完成，RegimeSystem.cs 已追加新成员，请重新编译模组:" : "同步完成，代码枚举已是最新，没有改动:";
   const text = [head, ...lines, ...problems.map((problem) => "注意：" + problem)].join("\n");
   return { changed, lines, problems, text };
