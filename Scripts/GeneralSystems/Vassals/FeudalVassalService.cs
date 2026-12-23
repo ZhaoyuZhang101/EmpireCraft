@@ -593,7 +593,8 @@ public static class FeudalVassalService
     public static bool CanDeclareExternalWar(Kingdom attacker, Kingdom target,
         bool includeImperialMembers = false)
     {
-        if (BarredFromWar(attacker, target)) return false;
+        // 议会王权的国，国库见底时会议不准国王对外开战(见 EstatesSystem)
+        if (BarredFromWar(attacker, target) || EstatesSystem.RefusesWar(attacker)) return false;
         bool hostile = (World.world?.diplomacy?.getOpinion(attacker, target)?.total ?? 0) < 0;
         if (!hostile && includeImperialMembers && attacker.IsEmpire())
         {

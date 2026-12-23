@@ -15,13 +15,15 @@ public static class RoyalPowerRules
     public const float TaxShare = 0.5f, PrivatePerHead = 0.05f;
 
     // quality：明君 +15，庸主 0，昏君、幼主 −15，被俘 −30
-    public static float Target(float capitalShare, int cities, float quality, bool centralized, bool broke)
+    public static float Target(float capitalShare, int cities, float quality, bool centralized, bool broke, float pact = 0f)
     {
         float power = 40f + Math.Max(0f, Math.Min(1f, capitalShare)) * 45f;
         power -= Math.Min(25f, Math.Max(0, cities - 3) * 2.5f);
         power += quality;
         if (centralized) power += 20f;
         if (broke) power -= 10f;
+        // 等级会议让出去的权、走上的路(见 EstatesSystem.PowerShift)
+        power += pact;
         return Math.Max(0f, Math.Min(100f, power));
     }
 

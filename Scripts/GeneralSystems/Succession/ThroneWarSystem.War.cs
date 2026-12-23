@@ -16,9 +16,6 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 王位之争·交兵与定局：站边期满谁让谁打、开战、每月看打到哪、收场、兑现价码
 public static partial class ThroneWarSystem
 {
-    // 正在开王位之争的仗(HolyRomanSystem.ContainedWar：不拉姻亲、不扩附庸、不升级；帮谁的邻国由这里自己拉进来)
-    public static bool Declaring { get; private set; }
-
     #region 站边期满
 
     private static void Conclude(Kingdom kingdom, ThroneWarState state)
@@ -118,23 +115,12 @@ public static partial class ThroneWarSystem
         else if (kingdom.hasAlliance() && realm.hasAlliance() && kingdom.getAlliance() == realm.getAlliance()) kingdom.getAlliance().leave(kingdom);
         foreach (City city in cities)
             if (city.kingdom == kingdom) city.joinAnotherKingdom(realm);
-        War war;
-        Declaring = true;
-        try
-        {
-            war = World.world.diplomacy.startWar(realm, kingdom, WarTypeLibrary.normal);
-            if (war?.data != null) war.SetEmpireWarType(EmpireWarType.王位之争);
-        }
-        finally
-        {
-            Declaring = false;
-        }
+        War war = InnerWar.Start(realm, kingdom, EmpireWarType.王位之争, string.Format(LM.Get("throne_war_name"), kingdom.GetKingdomName()));
         if (war?.data == null)
         {
             Return(kingdom, state, realm, null);
             return false;
         }
-        war.data.name = string.Format(LM.Get("throne_war_name"), kingdom.GetKingdomName());
         claimant.realm = realm.id;
         claimant.war = war.data.id;
         claimant.start_held = Held(state, realm, war);
@@ -165,13 +151,10 @@ public static partial class ThroneWarSystem
 
     #region 打到哪了
 
-    private static War WarOf(ThroneClaimant claimant) =>
-        claimant.war < 0L ? null : World.world.wars.get(claimant.war) is { } war && war.data != null && !war.hasEnded() ? war : null;
+    private static War WarOf(ThroneClaimant claimant) => InnerWar.Of(claimant.war);
 
     // 他那边握着争位开始时本国几成的城
-    private static float Held(ThroneWarState state, Kingdom realm, War war) => state.cities.Count == 0 ? 0f :
-        state.cities.Select(CityOf).Count(city => city != null && (city.kingdom == realm || war != null && war._list_attackers.Contains(city.kingdom))) /
-        (float)state.cities.Count;
+    private static float Held(ThroneWarState state, Kingdom realm, War war) => InnerWar.Held(state.cities, realm, war);
 
     // 战争收场(WarPatch.end_war)：城的归属这时不好动，记下胜负，由每月推进收场
     public static void OnWarEnded(War war, WarWinner winner)
@@ -301,16 +284,7 @@ public static partial class ThroneWarSystem
     // 争位开始时是本国的城、眼下在他那边手里的，收回本国；自立的那一国并回来
     private static void Return(Kingdom kingdom, ThroneWarState state, Kingdom realm, War war)
     {
-        var side = new HashSet<Kingdom>();
-        if (realm != null) side.Add(realm);
-        if (war?.data != null) side.UnionWith(war._list_attackers.Where(member => member != null));
-        side.Remove(kingdom);
-        bool own = realm != null && state.claimants.All(claimant => claimant.home != realm.id);
-        foreach (City city in state.cities.Select(CityOf).ToList())
-            if (city != null && side.Contains(city.kingdom)) city.joinAnotherKingdom(kingdom);
-        if (!own) return;
-        foreach (City city in realm.cities.ToList())
-            if (Alive(city) && city.kingdom == realm) city.joinAnotherKingdom(kingdom);
+        InnerWar.Return(state.cities, kingdom, realm, war, realm != null && state.claimants.All(claimant => claimant.home != realm.id));
     }
 
     // 别家都有了下落：得位的兑现价码，了结

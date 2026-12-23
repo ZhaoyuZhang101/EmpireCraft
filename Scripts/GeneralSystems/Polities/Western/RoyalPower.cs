@@ -54,7 +54,7 @@ public static class RoyalPower
             _ => -15f
         };
         return RoyalPowerRules.Target(share, kingdom.cities.Count, quality, FeudalVassalService.HasDirectAdministration(kingdom),
-            TreasurySystem.Enabled(kingdom) && kingdom.GetTreasuryBalance() <= 0L);
+            TreasurySystem.Enabled(kingdom) && kingdom.GetTreasuryBalance() <= 0L, EstatesSystem.PowerShift(kingdom));
     }
 
     #region 城主私兵
@@ -68,7 +68,8 @@ public static class RoyalPower
         ? (int)(CityPopulationSystem.GetBackgroundTotal(city) * RoyalPowerRules.PrivatePerHead * PrivateShare(city)) : 0;
 
     // 国王在这城能征到的、能收到的(CityPopulationSystem.LevyBackground、TreasurySystem.CollectResidentTax)
-    public static float LevyFactor(City city) => 1f - PrivateShare(city);
+    // 立过"不出国境作战"之约、国王又出兵在外的，贵族那份再少(见 EstatesSystem)
+    public static float LevyFactor(City city) => (1f - PrivateShare(city)) * EstatesSystem.LevyFactor(city);
     public static float TaxFactor(City city) => 1f - PrivateShare(city) * RoyalPowerRules.TaxShare;
 
     // 这位领主手里的城：自己的，加上夺来的
@@ -144,7 +145,8 @@ public static class RoyalPower
     private static void Recover(Kingdom kingdom)
     {
         City taken = kingdom.cities.FirstOrDefault(city => city?.data != null && city.GetOrCreate().fief_over >= 0L);
-        if (taken == null) return;
+        // 立过"同侪审判"之约：不经同侪不能收回领主的邑
+        if (taken == null || EstatesSystem.Bound(kingdom, EstatesRules.Peers)) return;
         City seat = SeatOf(taken);
         taken.GetOrCreate().fief_over = -1L;
         if (seat != taken) Tell("royal_power_recovered", kingdom, kingdom.GetKingdomName(), seat.GetCityName(), taken.GetCityName());

@@ -33,7 +33,9 @@ public enum TreasuryCategory
     // 宗禄：养宗室的俸禄(见 RoyalStipend)；铸劣钱、滥发钞多进的钱另记(见 CoinageSystem)
     Stipend, Debasement,
     // 交子会子的钞引之利(见 SongStatecraft)
-    PaperMoney
+    PaperMoney,
+    // 等级会议批给国王的款；国王不经会议强征的款(退还时也记它)(见 EstatesSystem)
+    EstatesGrant, ForcedLevy
 }
 
 public sealed class TreasuryReport

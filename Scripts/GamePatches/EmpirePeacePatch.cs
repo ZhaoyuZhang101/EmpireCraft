@@ -122,7 +122,7 @@ public class EmpirePeacePatch : GamePatch
     {
         EmpireWarType.劫掠, EmpireWarType.地方独立, EmpireWarType.派系叛乱, EmpireWarType.地方叛乱, EmpireWarType.民族叛乱,
         EmpireWarType.宗教叛乱, EmpireWarType.清君侧, EmpireWarType.藩王索取皇位, EmpireWarType.附庸独立, EmpireWarType.不奉诏,
-        EmpireWarType.对立国王, EmpireWarType.私战, EmpireWarType.王位之争
+        EmpireWarType.对立国王, EmpireWarType.私战, EmpireWarType.王位之争, EmpireWarType.贵族起兵
     };
 
     // 别国打上门来的仗：主守方是本帝国的、主攻方不是，不算叛乱争位劫掠这些(见 NotDefence)
