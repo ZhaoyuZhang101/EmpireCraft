@@ -647,10 +647,12 @@ public static class RoyalMarriageSystem
     }
 
     // 外家入继：从先君出发沿父母、子女找血亲，近的在前(同样近的成年人在前、年长的在前)
-    public static IEnumerable<(PersonalClanIdentity person, int distance)> Cognates(PersonalClanIdentity origin, int limit)
+    // bloodOnly：往下走过就不再往上——不经子女走到配偶和配偶的娘家(那是姻亲，不是先君的血亲)
+    public static IEnumerable<(PersonalClanIdentity person, int distance)> Cognates(PersonalClanIdentity origin, int limit, bool bloodOnly = false)
     {
         if (origin == null) yield break;
         var seen = new HashSet<long> { origin.id };
+        var below = new HashSet<long>();
         var frontier = new List<PersonalClanIdentity> { origin };
         for (int depth = 1; depth <= limit && frontier.Count > 0; depth++)
         {
@@ -658,7 +660,9 @@ public static class RoyalMarriageSystem
             foreach (PersonalClanIdentity person in frontier)
                 foreach (long id in Relatives(person))
                 {
-                    if (!seen.Add(id)) continue;
+                    bool up = id == person.father || id == person.mother;
+                    if (bloodOnly && up && below.Contains(person.id) || !seen.Add(id)) continue;
+                    if (!up) below.Add(id);
                     PersonalClanIdentity relative = SpecificClanManager.getPerson(id);
                     if (relative != null) next.Add(relative);
                 }

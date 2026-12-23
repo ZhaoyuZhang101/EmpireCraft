@@ -400,7 +400,8 @@ public partial class Actor
     // 这两处对他都是假，同游戏里一样；要认"是不是城主、哪城的城主"用 CityLeaders.CityOf
     public bool isCityLeader() => city != null && city.leader == this;
     public bool isImportantPerson() => isKing() || isCityLeader();
-    public bool isUnitFitToRule() => isAlive() && isAdult();
+    // 同原版：在世、属文明国家就行，不看年龄——幼主可以即位(要成年的地方各自另判 isAdult)
+    public bool isUnitFitToRule() => isAlive() && isKingdomCiv();
     public bool isWarrior() => _profession == UnitProfession.Warrior;
     public bool isFavorite() => false;
     public bool isFighting() => false;

@@ -820,12 +820,13 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         return (Pick(kingdom, candidates, parent, skip, out _), relation.ColorString(pColor: new Color(0.3f, 0.3f, 0.9f)));
     }
 
+    // 只认血亲：遗孀和她娘家是姻亲，不经子女绕过去(见 Cognates 的 bloodOnly)
     // 外家入继：沿父母、子女找先君六步以内的血亲(含外嫁女子的后代)，近的在前；入继者本是别国君主的两国共主。
     // 虚拟族人只看前六个(以前是至多落成六个)，按族谱判、不落成
     private static (PersonView heir, string relation) CognaticHeir(Kingdom kingdom, PersonalClanIdentity parent, HashSet<long> skip, int steps = 6)
     {
         int counted = 0;
-        foreach ((PersonalClanIdentity person, int _) in RoyalMarriageSystem.Cognates(parent, steps))
+        foreach ((PersonalClanIdentity person, int _) in RoyalMarriageSystem.Cognates(parent, steps, true))
         {
             if (person.is_virtual && counted >= 6) continue;
             if (person.is_virtual) counted++;
