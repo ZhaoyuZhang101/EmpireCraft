@@ -28,6 +28,9 @@ public sealed class SteppeSouthRules
     public float pressure_max = 45f;
 
     // ── 雄主 ──
+    // 盟主每回劫掠得手掷一次：头一胜的机会、每多一胜加多少、至多多少。
+    // 原来两胜才有 10%、打输清零，约 275 年才出一个；2026-12-22 改头一胜 15%、至多 60%，实玩一局得手 14 回仍没出一个，次日再调高
+    public float hero_first = 0.25f, hero_step = 0.15f, hero_most = 0.7f;
     // 劫掠有隙之国得手：出雄主的机会再加 有隙 × hero_bonus
     public float hero_bonus = 0.25f;
     // 单国劫掠本来不掷雄主；对方有隙到多少起也掷，机会打几折
@@ -83,7 +86,10 @@ public sealed class SteppeSouthRules
 
     public float Pressure(float gap) => pressure_max * Clamp(gap);
 
-    // 劫掠得手出雄主的机会：baseChance 照威望(SteppeRules.HeroChance)，league 是不是联盟
+    // 只看威望(得手几回)的机会
+    public float HeroBase(int prestige) => prestige < 1 ? 0f : Math.Min(hero_most, hero_first + hero_step * (prestige - 1));
+
+    // 劫掠得手出雄主的机会：baseChance 照威望(HeroBase)，league 是不是联盟
     public float HeroChance(float baseChance, float gap, bool league)
     {
         float chance = baseChance + hero_bonus * Clamp(gap);

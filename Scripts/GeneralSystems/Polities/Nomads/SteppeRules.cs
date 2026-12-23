@@ -111,10 +111,6 @@ public static class SteppeRules
     // 草原苦寒的纪元：寒冬(冰封、悲怆)或五谷不生(黑暗)
     public static bool HardEra(bool winter, bool cropsGrow) => winter || !cropsGrow;
 
-    // 盟主转雄主的机会(每回得胜之后掷一次)：头一胜 15%，每多一胜 +15%，至多 60%。
-    // 以前两胜才有 10%、打输清零：2026-12-22 六局 132 年推算约 275 年才出一个，草原永远统一不了(用户选"一胜起 15%，打输只减一")
-    public static float HeroChance(int prestige) => prestige < 1 ? 0f : Math.Min(0.6f, 0.15f * prestige);
-
     // 被打退之后剩多少威望
     public static int PrestigeAfterDefeat(int prestige) => Math.Max(0, prestige - 1);
 

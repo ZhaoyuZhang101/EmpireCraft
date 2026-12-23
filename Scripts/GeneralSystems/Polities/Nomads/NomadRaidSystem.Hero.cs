@@ -12,7 +12,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 出雄主与失败内讧：
 //   · 盟主威望(SteppeState.prestige)：率众劫掠得手(抢到过、或被买和)一回 +1；被打退减一，首领本人威望 −RepulsedRenown；
-//     换了首领从零算。单国劫掠也记威望，只有联盟得手后才掷成雄主——机会见 SteppeRules.HeroChance(头一胜 15%，每回 +15%，至多 60%)；
+//     换了首领从零算。单国劫掠也记威望，只有联盟得手后才掷成雄主——机会见 SteppeSouthRules.HeroBase(头一胜 25%，每多一胜 +15%，至多 70%)；
 //     劫的是衰弱的中原，机会再加 有隙 × 0.25，有隙过半时单国得手也掷(打对折，见 SteppeSouthRules.HeroChance)；
 //   · 成雄主(下个月办，不在战争收尾那一帧里改帝国)：盟主还不是帝国的，称汗建国(EmpireManager.NewEmpire + 称帝收尾，按武力霸权)，
 //     首领即开国雄主(RulerTraitSystem.Founder)；已是汗国核心的，大汗得开国雄主之号。这一回出过兵的各部(独立的游牧政权，
@@ -53,7 +53,7 @@ public static partial class NomadRaidSystem
         // 劫的是衰弱的中原(见 NomadSouth.GapOf)：机会加成，单国得手也掷(用户 2026-12-22 选"中原衰弱时多出雄主")
         float gap = NomadSouth.GapOf(war?.main_defender);
         float chance = HeroEligible(leader)
-            ? SteppeSouthRules.Config.HeroChance(SteppeRules.HeroChance(steppe.prestige), gap, league)
+            ? SteppeSouthRules.Config.HeroChance(SteppeSouthRules.Config.HeroBase(steppe.prestige), gap, league)
             : 0f;
         bool hero = chance > 0f && UnityEngine.Random.value < chance;
         if (hero)
