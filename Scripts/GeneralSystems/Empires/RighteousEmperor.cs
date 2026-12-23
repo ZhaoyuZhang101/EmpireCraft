@@ -270,7 +270,7 @@ public static class RighteousEmperor
         if (banners == null) return;
         SpecificClan house = SpecificClanManager.Get(banners.Key);
         string dynasty = banners.First().GetOrCreate().rebel_banner_name;
-        if (house == null || RealmNamingSystem.InUse(dynasty)) return;
+        if (house == null || RealmNamingSystem.NameInUse(dynasty, null)) return;
         // 盟主：最强的一国，得有都城以外的城(立国要借一座)；自己就是前朝之后的用不着另立
         Kingdom patron = banners.Where(state => state.cities.Count >= 2 &&
                 !SpecificClanManager.SameLineage(FactionPeople.ClanOf(state.RulerPerson()), house))

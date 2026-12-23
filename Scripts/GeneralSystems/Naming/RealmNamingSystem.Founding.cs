@@ -42,9 +42,8 @@ public static partial class RealmNamingSystem
 
     // 起义军打前朝旗号的机会
     private const float RebelBannerChance = 0.3f;
-    // 前朝旗号只打亡国不过这么多年、且统治过起事之地的(红巾军在中原复宋、绿林在关东复汉)：
+    // 前朝旗号只打统治过起事之地的(红巾军在中原复宋、绿林在关东复汉)，打哪一朝、念到什么时候见 FormerDynasties：
     // 以前打的是本天下最近亡的那一朝，不论远近，关中起事打出江南吴国的旗号(用户 2026-12-12 转群友"这么远""这个姓从没称帝过")
-    private const int RebelBannerMaxYears = 200;
 
     // 挑战称帝(去帝号战争，见 ImperialLegitimacyChallengeService.StartChallenge)：不走复国、攀附同姓；帝国法理照②，够格就用它的名
     private static int _challengeFounding;
@@ -348,7 +347,7 @@ public static partial class RealmNamingSystem
     // 这一回立国不许用的国号：盟主弑义帝、受禅自立，不能再号前朝(见 RighteousEmperor.Seize)
     internal static string BarredName;
 
-    private static bool NameInUse(string name, Empire except) =>
+    internal static bool NameInUse(string name, Empire except) =>
         Barred(name) || NameHeld(name, except);
 
     private static bool Barred(string name) => !string.IsNullOrWhiteSpace(BarredName) && string.Equals(name, BarredName, StringComparison.Ordinal);
@@ -546,7 +545,9 @@ public static partial class RealmNamingSystem
             mine.city_center.x, mine.city_center.y) ?? RealmNameRules.Later;
     }
 
-    // ③ 起义军：起事时打了前朝旗号的，称帝用前朝号；本天下有人在用同号按复国规则加方位或"后"
+    // ③ 起义军：打前朝旗号、为首的又以前朝宗室自居的(真宗室，或冒名还没被揭穿，见 PretenderSystem.Claims)，称帝用前朝号；
+    // 本天下有人在用同号按复国规则加方位或"后"。只拿前朝当号召的，得了天下另立国号(用户 2026-12-23 "复宋不是说真的就复宋,
+    // 除非他打着前朝宗室的旗号"：红巾军奉宋，朱元璋建的是明)
     private static EmpireFoundingNameChoice SelectBannerName(Empire empire, Kingdom kingdom)
     {
         var extra = kingdom.GetOrCreate();
@@ -555,6 +556,11 @@ public static partial class RealmNamingSystem
         extra.rebel_banner_name = "";
         EmpireCore bannerCore = EmpireCoreManager.Get(extra.rebel_banner_core_id);
         extra.rebel_banner_core_id = -1L;
+        if (!PretenderSystem.Claims(kingdom))
+        {
+            LogService.LogInfo($"[EmpireCraft][选定国号] 起义军 {kingdom.GetKingdomName()} 只拿{banner}当号召，不是前朝宗室，另立国号");
+            return null;
+        }
         string prefix = "";
         if (NameInUse(banner, empire))
         {
@@ -596,43 +602,15 @@ public static partial class RealmNamingSystem
         if (claim) PretenderSystem.OnBanner(rebels, origin, clan);
     }
 
-    internal static bool InUse(string name) => NameInUse(name, null);
-
-    // 前朝：本天下当前在位王朝之前、已亡的那一朝(最近亡的)，名字与在位王朝不同、眼下没人在用
+    // 前朝：本天下里起事那座城的人还念着的一朝(见 FormerDynasties)，名字与在位王朝不同、眼下没人在用
     private static (string name, long coreId, SpecificClan clan) FormerDynasty(EmpireCore lead, Empire reigning, City place)
     {
         if (lead == null || ModClass.EMPIRE_MANAGER == null) return ("", -1L, null);
-        string current = reigning?.GetEmpireName() ?? "";
         // 反异族王朝的，不会去复另一个异族王朝
-        bool native = DynastyOrigin.Foreign(reigning);
-        SpecificClan best = null;
-        EmpireCore bestCore = null;
-        SpecificClan[] clans;
-        try
-        {
-            clans = SpecificClanManager._specificClans.ToArray();
-        }
-        catch
-        {
-            return ("", -1L, null);
-        }
-        foreach (SpecificClan clan in clans)
-        {
-            if (clan == null || !clan.HasHistoryEmpire() || clan.empire_fall_timestamp < 0d) continue;
-            if (best != null && clan.empire_fall_timestamp <= best.empire_fall_timestamp) continue;
-            if (native && clan.foreign_house) continue;
-            string name = EmpireCoreManager.NormalizeCoreName(clan.empire_name);
-            if (string.IsNullOrWhiteSpace(name) || string.Equals(name, current, StringComparison.Ordinal) || NameInUse(name, null)) continue;
-            EmpireCore core = AncestralCore(clan);
-            if (core == null || TianxiaSystem.Lead(core) != lead) continue;
-            if (Date.getYearsSince(clan.empire_fall_timestamp) > RebelBannerMaxYears) continue;
-            if (place != null && !EmpireCoreManager.GetCities(core).Contains(place)) continue;
-            if (ModClass.EMPIRE_MANAGER.Any(empire => empire?.data != null && !empire.isRekt() && !empire.IsArchived() &&
-                                                      SpecificClanManager.SameLineage(empire.EmpireSpecificClan, clan))) continue;
-            best = clan;
-            bestCore = core;
-        }
-        return best == null ? ("", -1L, null) : (EmpireCoreManager.NormalizeCoreName(best.empire_name), bestCore?.id ?? -1L, best);
+        FormerDynasties.Former former = FormerDynasties.Heaviest(reigning, core => TianxiaSystem.Lead(core) == lead &&
+                                                                 (place == null || EmpireCoreManager.GetCities(core).Contains(place)),
+                                                                 nativeOnly: DynastyOrigin.Foreign(reigning));
+        return former == null ? ("", -1L, null) : (former.Name, former.Core.id, former.Clan);
     }
 
     // 帝国内部改朝换代(权臣篡位、外戚代立、太后另立……，见 Empire.NewEmperor)：用篡位者的封国名(他持有的王国法理)，没有封国用美号；

@@ -2983,6 +2983,11 @@ public static class WorldMapScenario
         LogService.LogInfo($"[EmpireCraft][世界地图] 剧本自带法理：{_eraTitleIds.Count} 块，写明 {moved.Values.Sum(list => list.Count)} 城，跟走 {followed} 城，兼属 {_eraShares.Count} 处");
     }
 
+    // 独立的教廷之国的都城(与 PapacySystem.SeatPapalStates 立成教宗国的是同一国)
+    private static bool IsPapalSee(PlannedCity city) =>
+        city.data != null && string.IsNullOrEmpty(city.owner?.data?.overlord) &&
+        WorldMapReligion.IsPapalSeat(city.data.id, city.data.region, city.owner?.data?.faith, _era.year);
+
     private static void BuildTitles()
     {
         _titleByRegion.Clear();
@@ -3000,9 +3005,10 @@ public static class WorldMapScenario
                 string chosen = group.First().region.capital;
                 // 别国在这个地区的城更多的小国，都城不当地区法理的首府(安条克不代表整个叙利亚)，它另立自己的法理(见 OwnTitles)
                 List<PlannedCity> written = group.Where(city => !city.random).ToList();
+                // 教廷也另立：教宗国是教会之国的名号，不是一块地的名，拿它当地区法理名，封在佛罗伦萨的也叫教宗国
                 bool Corner(PlannedCity city) => city.owner?.data != null && !city.owner.data.empire && city.owner.capital == city &&
-                                                 written.Where(other => other.owner != null).GroupBy(other => other.owner)
-                                                     .Any(other => other.Count() > written.Count(own => own.owner == city.owner));
+                                                 (IsPapalSee(city) || written.Where(other => other.owner != null).GroupBy(other => other.owner)
+                                                     .Any(other => other.Count() > written.Count(own => own.owner == city.owner)));
                 PlannedCity seat = (string.IsNullOrEmpty(chosen) ? null : group.FirstOrDefault(city => city.data.id == chosen)) ??
                                    written.Where(city => city.owner?.capital == city && !Corner(city)).OrderBy(city => city.rank).FirstOrDefault() ??
                                    group.OrderBy(city => city.random ? 2 : Corner(city) ? 1 : 0).ThenBy(city => city.rank).First();

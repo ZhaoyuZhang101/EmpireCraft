@@ -14,8 +14,11 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 冒名宗室、遗民复国(用户 2026-12-22 "继续做后面几条末年设定"，选了"冒名宗室、遗民复国")：
 //   · 起事打出前朝旗号的(见 RealmNamingSystem.TryRaiseBanner)，为首的有几成自称前朝之后：真是那一族的血脉就是真宗室，不然是冒名；
-//   · 前朝亡了几年到几十年里，遗民每年有机会在前朝故地起事复国：前朝的族人还有活着住在本朝境内的，几成由真宗室出面，
+//   · 前朝亡了几年以后，遗民每年有机会在前朝故地起事复国：前朝的族人还有活着住在本朝境内的，几成由真宗室出面，
 //     不然由人冒名；异族入主、本朝末世时更容易；起事的号称"复某军"(华夏一线，见 rebel_banner_army)；
+//   · 复哪一朝、念到什么时候见 FormerDynasties；刚亡时人心最盛，之后淡下去但不归零；
+//   · 异族皇族治下的遗民不认它的开国气象(用户 2026-12-23 "异族占领之后的话时间可以不用那么紧")：以前元一统后三十年不起事，
+//     正好盖住宋刚亡、人心最盛的那些年；
 //   · 真宗室号召力大，冒名的小一些；冒名的每年有机会被揭穿(前朝还有真血脉在世更容易)，揭穿了部众散去几成。
 // 数在 LateDynastyRules.json 的 pretender 一节。年结(见 LateDynasty)，只在主线程
 public static class PretenderSystem
@@ -52,6 +55,14 @@ public static class PretenderSystem
         data.pretender_exposed = false;
     }
 
+    // 为首的以前朝宗室自居、没被揭穿：称帝才接着用前朝国号(见 RealmNamingSystem.SelectBannerName)
+    public static bool Claims(Kingdom rebels)
+    {
+        if (rebels?.data == null) return false;
+        var data = rebels.GetOrCreate();
+        return data.pretender_clan_id >= 0 && (data.pretender_real || !data.pretender_exposed);
+    }
+
     public static void Yearly(Empire empire)
     {
         if (!Rules.enabled || empire?.data == null || empire.CoreKingdom == null || !DynasticCycleSystem.Applies(empire)) return;
@@ -59,38 +70,17 @@ public static class PretenderSystem
         Rise(empire);
     }
 
-    // 本朝境内最近亡的那一朝：亡了 years_min~years_max 年、名号没人在用、血脉没在别处当皇帝，故地有城在本朝手里
-    private static (SpecificClan clan, EmpireCore core, int years) Fallen(Empire empire)
-    {
-        SpecificClan[] clans;
-        try { clans = SpecificClanManager._specificClans.ToArray(); }
-        catch { return (null, null, 0); }
-        SpecificClan best = null;
-        EmpireCore bestCore = null;
-        foreach (SpecificClan clan in clans)
-        {
-            if (clan == null || !clan.HasHistoryEmpire() || clan.empire_fall_timestamp < 0d) continue;
-            if (best != null && clan.empire_fall_timestamp <= best.empire_fall_timestamp) continue;
-            int years = Date.getYearsSince(clan.empire_fall_timestamp);
-            if (years < Rules.years_min || years > Rules.years_max) continue;
-            if (SpecificClanManager.SameLineage(empire.EmpireSpecificClan, clan)) continue;
-            string name = DynastyName(clan);
-            if (string.IsNullOrWhiteSpace(name) || string.Equals(name, empire.GetEmpireName(), StringComparison.Ordinal)) continue;
-            EmpireCore core = RealmNamingSystem.AncestralCore(clan);
-            if (core == null || !EmpireCoreManager.GetCities(core).Any(city => Alive(city) && city.kingdom?.GetEmpire() == empire)) continue;
-            if (ModClass.EMPIRE_MANAGER.Any(other => other?.data != null && !other.isRekt() && !other.IsArchived() &&
-                                                     SpecificClanManager.SameLineage(other.EmpireSpecificClan, clan))) continue;
-            best = clan;
-            bestCore = core;
-        }
-        return best == null ? (null, null, 0) : (best, bestCore, Date.getYearsSince(best.empire_fall_timestamp));
-    }
+    // 本朝境内还有人念着的前朝里最重的一朝(见 FormerDynasties)，故地有城在本朝手里
+    private static FormerDynasties.Former Fallen(Empire empire) =>
+        FormerDynasties.Heaviest(empire, core => EmpireCoreManager.GetCities(core).Any(city => Alive(city) && city.kingdom?.GetEmpire() == empire));
 
     // 遗民复国
     private static void Rise(Empire empire)
     {
-        (SpecificClan clan, EmpireCore core, int years) = Fallen(empire);
-        if (clan == null) return;
+        FormerDynasties.Former former = Fallen(empire);
+        if (former == null) return;
+        SpecificClan clan = former.Clan;
+        EmpireCore core = former.Core;
         // 复这一朝的兵还在和本朝打着，不另起
         if (empire.CoreKingdom.getWars().Any(war => war?.main_attacker is Kingdom rebel && rebel.data != null && !rebel.isRekt() &&
                                                     rebel.GetOrCreate().pretender_clan_id == clan.id)) return;
@@ -99,8 +89,8 @@ public static class PretenderSystem
         if (homeland.Count == 0) return;
         City old = World.world.cities.get(clan.capital_city_id);
         City site = homeland.Contains(old) ? old : homeland.OrderByDescending(CityPopulationSystem.Households).First();
-        bool foreign = ForeignLandSystem.IsForeign(site, empire);
-        if (UnityEngine.Random.value >= Rules.RiseChance(years, foreign, DynasticCycleSystem.InCrisis(empire))) return;
+        bool foreign = FormerDynasties.ForeignHouse(empire, site);
+        if (UnityEngine.Random.value >= Rules.RiseChance(former.Years, foreign, DynasticCycleSystem.InCrisis(empire), former.Weight)) return;
         // 真宗室：前朝族人有成年的住在本朝境内，几成由他出面，就在他住的城起事
         PersonView heir = default;
         if (UnityEngine.Random.value < Rules.real_share)
@@ -121,7 +111,7 @@ public static class PretenderSystem
         string dynasty = DynastyName(clan);
         Kingdom rebel = LateDynasty.Raise(site, heir, "rebellion_reason_restore",
             string.Format(LM.Get("pretender_rising_detail"), dynasty), real ? Rules.real_bonus : Rules.fake_bonus,
-            real ? "pretender_rising_real_history" : "pretender_rising_history");
+            real ? "pretender_rising_real_history" : "pretender_rising_history", defiant: foreign);
         if (rebel == null) return;
         Mark(rebel, clan, real);
         if (RealmNamingSystem.IsHuaxia(rebel))

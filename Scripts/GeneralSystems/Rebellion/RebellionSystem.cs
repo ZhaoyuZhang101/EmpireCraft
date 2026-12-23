@@ -33,6 +33,10 @@ public static class RebellionSystem
         GraceYearsRemaining(kingdom) == 0 && !RulerTraitSystem.FounderShield(kingdom) && !UnificationSystem.Settled(kingdom) &&
         !MembershipCooldown.ManualJoinActive(kingdom);
 
+    // 前朝遗民反异族皇族(见 PretenderSystem)：不看开国气象、开国雄主、入伙的宽限，只守「禁止叛乱」和神力拉入的稳定期
+    public static bool CanDefy(Kingdom kingdom) => kingdom != null && !kingdom.isRekt() && !RebellionsBanned() &&
+        !MembershipCooldown.ManualJoinActive(kingdom);
+
     // 拥兵自立的向背(用户 2026-10-20 定"拥兵自立失效要修")：对朝廷的好感里去掉"同帝国 +100""受封五十年内 +100"两项名分——
     // 它们只说明是成员、不说明忠心；"正统 (正统−50)×5"一项改按离自立门槛的远近算 (正统 − 门槛)×5，门槛照
     // NomadCycleSystem.SecessionGate(平时 40，汗国兵败每丢一成城抬 10、至多 70)。其余好感(同文化同宗教、宗族、

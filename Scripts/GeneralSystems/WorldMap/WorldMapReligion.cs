@@ -80,22 +80,37 @@ public static class WorldMapReligion
         return column;
     }
 
+    // 一座城当年奉哪个教：剧本写明的先，再是城自己的，再是地区的
+    private static string FaithIn(FileData file, int column, string cityId, string regionId, string faith)
+    {
+        string religion = string.IsNullOrEmpty(faith) ? null : faith;
+        if (religion == null && cityId != null && file.cities != null && file.cities.TryGetValue(cityId, out Dictionary<string, string> row))
+            row.TryGetValue(file.years[column].ToString(), out religion);
+        if (religion == null && regionId != null && file.regions.TryGetValue(regionId, out List<string> columns) && column < columns.Count)
+            religion = columns[column];
+        return religion;
+    }
+
+    // 这座城当年是不是教廷所在(普世教会的圣地，分出的教会不算)。立法理时宗教还没立，照宗教表认
+    public static bool IsPapalSeat(string cityId, string regionId, string faith, int year)
+    {
+        FileData file = Load();
+        if (string.IsNullOrEmpty(cityId) || file?.religions == null || file.years == null || file.years.Count == 0) return false;
+        string religion = FaithIn(file, Column(file, year), cityId, regionId, faith);
+        Definition church = file.religions.FirstOrDefault(definition => definition.id == religion);
+        return church != null && church.faith == nameof(FaithType.Church) && string.IsNullOrEmpty(church.parent) && AtYear(church.holy, year) == cityId;
+    }
+
     public static void Apply(int year, List<Place> places, List<(Kingdom kingdom, City capital, Layer.Empire empire)> realms)
     {
         FileData file = Load();
         if (file?.religions == null || file.years == null || file.years.Count == 0) return;
         int column = Column(file, year);
-        string yearKey = file.years[column].ToString();
         // 各城本时代的宗教
         var faithOf = new Dictionary<City, string>();
         foreach (Place place in places.Where(place => place.city?.data != null && !place.city.isRekt()))
         {
-            string religion = string.IsNullOrEmpty(place.faith) ? null : place.faith;
-            if (religion == null && file.cities != null && file.cities.TryGetValue(place.id, out Dictionary<string, string> row))
-                row.TryGetValue(yearKey, out religion);
-            if (religion == null && place.region != null && file.regions.TryGetValue(place.region, out List<string> columns) &&
-                column < columns.Count)
-                religion = columns[column];
+            string religion = FaithIn(file, column, place.id, place.region, place.faith);
             if (!string.IsNullOrEmpty(religion)) faithOf[place.city] = religion;
         }
         var byId = file.religions.Where(definition => !string.IsNullOrEmpty(definition.id))

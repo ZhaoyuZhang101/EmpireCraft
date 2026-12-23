@@ -197,10 +197,17 @@ public sealed class LateDynastyRules
     public sealed class PretenderRules
     {
         public bool enabled = true;
-        // 前朝亡后第几年到第几年之间会有人打旧国号起事
-        public int years_min = 3, years_max = 60;
-        // 一年起事的机会(每个前朝)：照例、治它故地的是异族加倍、当朝在末世再加倍
-        public float chance = 0.04f;
+        // 前朝亡后头几年还没人打旧国号起事；没有总年限，翻篇看朝代(见 FormerDynasties)
+        public int years_min = 3;
+        // 一年起事的机会：头 fresh_years 年 fresh_chance，再过 fade_years 年淡到 chance，不归零；
+        // 治它故地的皇族是异族，这两段年数都乘 foreign_span、机会加倍；当朝在末世再加倍；短命的前朝按分量打折，至多打到 appeal_min
+        public float chance = 0.02f, fresh_chance = 0.1f, appeal_min = 0.3f;
+        public int fresh_years = 20, fade_years = 40;
+        public float foreign_span = 3f;
+        // 前朝的分量：国祚满 full_years 年算 1，做过天下共主另加 sovereign_weight
+        public float full_years = 100f, sovereign_weight = 0.5f;
+        // 后来的一朝在同一块帝国法理上撑满几年(或做过天下共主)才算坐稳过；它比前朝至少晚亡这么多年
+        public int successor_years = 10;
         // 起事打旗号时自称前朝宗室的机会；前朝还有在世的宗室时真宗室出头的机会
         public float claim = 0.5f, real_share = 0.3f;
         // 声势：真宗室、冒名的义军多几成
@@ -208,8 +215,21 @@ public sealed class LateDynastyRules
         // 冒名的一年被揭穿的机会(前朝正统后人还在世加倍)；揭穿了散几成人马
         public float expose = 0.15f, expose_loss = 0.4f;
 
-        public float RiseChance(int years, bool foreign, bool crisis) =>
-            years < years_min || years > years_max ? 0f : chance * (foreign ? 2f : 1f) * (crisis ? 2f : 1f);
+        public float Weight(int reign, bool sovereign) =>
+            Clamp01(reign / Math.Max(1f, full_years)) + (sovereign ? sovereign_weight : 0f);
+
+        // gap：后来的一朝比前朝晚亡几年
+        public bool Succeeds(int reign, bool sovereign, bool sameCore, int gap) =>
+            gap >= successor_years && (sovereign || sameCore && reign >= successor_years);
+
+        public float RiseChance(int years, bool foreign, bool crisis, float weight)
+        {
+            if (years < years_min) return 0f;
+            float span = foreign ? Math.Max(1f, foreign_span) : 1f;
+            float faded = Clamp01((years - fresh_years * span) / Math.Max(1f, fade_years * span));
+            return Clamp01((fresh_chance + (chance - fresh_chance) * faded) * (foreign ? 2f : 1f) * (crisis ? 2f : 1f) *
+                           Math.Max(appeal_min, Clamp01(weight)));
+        }
 
         public float ExposeChance(bool heirAlive) => Clamp01(expose * (heirAlive ? 2f : 1f));
     }
