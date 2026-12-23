@@ -105,6 +105,8 @@ public static class EmpireCraftStrategicScheduler
         FrameJobs.Run("被围从属国", FrameJobs.Priority.Low, EnclosedSubjects.Tick);
         // 高寒高原之国看正统与门户来朝(每年，见 PlateauTributary)
         FrameJobs.Run("高原来朝", FrameJobs.Priority.Low, PlateauTributary.Tick);
+        // 城易主后与本土隔断的城当场定归属(每帧至多一国，见 RealmContinuity)
+        FrameJobs.Run("版图连片", FrameJobs.Priority.Normal, RealmContinuity.Tick);
         FrameJobs.Run("飞地年度维护", FrameJobs.Priority.Low, ExclaveMaintenanceSystem.Tick);
         // 断了补给的孤城开城归降(每月，每帧至多一国，见 FrontSystem.CutOff)
         FrameJobs.Run("孤城归降", FrameJobs.Priority.Low, FrontSystem.CutOffTick);

@@ -89,6 +89,8 @@ public static class ExclaveMaintenanceSystem
 
     private static void Run(Kingdom realm)
     {
+        // 连不上的小片先归接壤的一家，剩下的(隔海的、大片的)再照下面的规矩
+        RealmContinuity.Settle(realm);
         // 奉义帝的各国不是朝廷的飞地(见 RighteousEmperor)
         if (realm?.data == null || realm.isRekt() || RighteousEmperor.Active(realm.GetEmpire()) || Realm(realm) != realm || !Valid(realm.capital, realm)) return;
         Finish(new Audit

@@ -795,6 +795,9 @@ public static class KingdomExtension
         public long throne_war_checked = -1L;
         public double throne_war_ended = -1d;
         public EmpireCraft.Scripts.Data.ThroneBid throne_bid;
+        // 等级会议(见 EstatesSystem)：会、约章、贵族联盟；本国是贵族起兵时自立的，记着逼的是哪一国
+        public EmpireCraft.Scripts.Data.EstatesState estates;
+        public EmpireCraft.Scripts.Data.ThroneBid estates_bid;
         // 君主被俘(见 RoyalCaptivity)：在哪国手里、是哪位君主(族谱身份)、何时被俘、赎金应付与已付
         public long captive_holder = -1L;
         public long captive_ruler = -1L;

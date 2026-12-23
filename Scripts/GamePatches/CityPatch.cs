@@ -2073,6 +2073,7 @@ public class CityPatch : GamePatch
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(__instance)) return;
         if (__instance.kingdom?.GetRegime() != null) __instance.RefreshCityDisplayName();
         OccupationReadIndex.Invalidate(__instance);
+        EmpireCraft.Scripts.GeneralSystems.RealmContinuity.Note(__instance, null);
         if (__instance.hasTitle())
         {
             __instance.GetTitle().isBeenControlled();

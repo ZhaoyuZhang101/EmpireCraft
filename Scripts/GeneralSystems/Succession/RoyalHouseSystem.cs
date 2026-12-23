@@ -502,6 +502,8 @@ public static class RoyalHouseSystem
             WesternRealm.Monthly();
             // 西方王国的王位之争：站边、交兵、定局(见 ThroneWarSystem)
             ThroneWarSystem.Monthly();
+            // 西方王国的等级会议与贵族联盟(见 EstatesSystem)
+            EstatesSystem.Monthly();
             WarlordEraSystem.FounderCapitulation();
             if (++_months % 12 != 0) return;
             Yearly.StartStages(YearStages);

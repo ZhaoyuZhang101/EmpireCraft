@@ -1,5 +1,10 @@
 {
   "tiny_exclave_zones": 2,
   "yearly_folds": 2,
-  "enclosed_share": 0.9
+  "enclosed_share": 0.9,
+  "merge_cities": 3,
+  "foe_weight": 1.5,
+  "large_months": 6,
+  "port_months": 12,
+  "capital_shift": 3.0
 }

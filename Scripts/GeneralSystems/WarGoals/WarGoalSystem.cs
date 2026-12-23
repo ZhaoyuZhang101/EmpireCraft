@@ -64,10 +64,12 @@ public static class WarGoalSystem
         EmpireWarType.附庸独立, EmpireWarType.清君侧, EmpireWarType.索取法理, EmpireWarType.去帝号,
         EmpireWarType.帝国正统, EmpireWarType.不奉诏, EmpireWarType.获取帝国, EmpireWarType.征伐不服,
         EmpireWarType.私战, EmpireWarType.对立国王, EmpireWarType.草场之争, EmpireWarType.逼冕,
-        EmpireWarType.王位之争
+        EmpireWarType.王位之争, EmpireWarType.贵族起兵
     };
 
     private static readonly List<(long city, long to)> PendingCessions = new();
+    // 和约割的城还在逐帧交割
+    internal static bool Ceding => PendingCessions.Count > 0;
     private static readonly List<(long lord, long subject)> PendingVassals = new();
     // 统一战争(含共主平定之战)议和割让、吞并的城：易主时记作统一所得(不计代际侵占，见 AdministrativeControlSystem.GenerationConquests)。
     // 和约结算时仗还没结束，城却排在之后几帧才易主，那时已认不出是统一战争——以前只有战时攻下的城算统一所得(2026-11-07 用户选 B)

@@ -42,13 +42,13 @@
 | `Decisions` | 决议与大政 |
 | `Empires` | 立国称帝、天下、法理、统一、分治、南渡、多京、霸府时局(`HegemonCourt.*`，规则在根目录 `HegemonRules.json`)、王朝出身与义帝(`DynastyOrigin`、`RighteousEmperor`；异族王朝解体在 `Rebellion` 的 `ForeignCollapse`)、区域霸业(`UnificationSystem.Hegemony`，规则在根目录 `RegionHegemonyRules.json`)；末年诸事的共用部分(`LateDynasty*`，规则在根目录 `LateDynastyRules.json`；大疫、河工在 `Livelihood`，宗禄在 `Succession`，钱法、矿监税使、私盐在 `Finance`，戍卒哗变在 `Warfare`，谶语、遗民复国、海寇在 `Rebellion`，罪己诏在 `Rulers`，宦官定策在 `Court`；殉国与不仕新朝在本目录 `LoyalistSystem`) |
 | `Vassals` | 附庸、分封、羁縻、朝贡，高寒高原之国的称臣受封(规则在根目录 `PlateauRules.json`) |
-| `Administration` | 行政区划、控制力、飞地、异族之地；省与省之间孤悬的城怎么并(规则在根目录 `ProvinceRules.json`) |
+| `Administration` | 行政区划、控制力、飞地、异族之地；省与省之间孤悬的城怎么并、城易主后与本土隔断的城归谁(规则在根目录 `ProvinceRules.json`) |
 | `Diplomacy` | 邦交、同盟、质子、世界格局；`Modern` 近代的邦交、条约、危机、公会表决、谍报 |
 | `Dependencies` | 殖民地、傀儡国、流亡政府 |
 | `WarGoals` | 开战理由、目标、战局、议和、战后、存亡关头的死战与请降(规则在根目录 `SurrenderRules.json`) |
 | `Warfare` | 军团、战线、都督区与附编、边镇(规则在根目录 `BorderPostRules.json`)、胜算拆账(`BattleAccount`、`FrontSystem.Account`，只给界面看)、接战正面、兵种地形、追击、守援分开与城墙器械(`FrontSystem.Garrison`，规则在根目录 `BattleRules.json`、`SiegeRules.json`)、平叛分级调兵(`Suppression*`，规则在根目录 `SuppressionRules.json`)、就近出兵与远征会合(`Expedition*`，规则在根目录 `ExpeditionRules.json`)、后勤、海军、空袭、屠戮；地方募兵与督抚坐大(`ProvincialLevy`，八旗勇营也继承它)、官军扰民(`TroopConduct`)，规则在根目录 `LateDynastyRules.json` |
 | `Rebellion` | 叛乱、自立、革命、复辟、军阀；流寇(`RovingBands`)与招抚复叛(`Pacification`)；海寇据点、海禁与招抚(`PirateSystem`) |
-| `Polities` | 各文明特有体制：`Western` `Huaxia` `Nomads` `Banners` `Japan` `Arab` `Aosong` `Tribal` |
+| `Polities` | 各文明特有体制：`Western` `Huaxia` `Nomads` `Banners` `Japan` `Arab` `Aosong` `Tribal`；西方王国的等级会议与贵族联盟在 `Western`(`Estates*`，规则在根目录 `EstatesRules.json`，页面在 `UI/Shell/Pages/EstatesPage`) |
 | `Finance` | 国库、预算、税、国债、钱包；矿监税使(`MiningCommissioners`)、私盐与盐枭(`SaltSmuggling`) |
 | `Trade` | 商品、市场、商路、船队、经济圈 |
 | `Companies` | 公司与财团 |

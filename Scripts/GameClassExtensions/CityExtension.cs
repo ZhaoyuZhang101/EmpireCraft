@@ -107,6 +107,9 @@ public static class CityExtension
         public string throne_charter = "";
         public long throne_charter_by = -1L;
         public double throne_charter_until = -1d;
+        // 城主在等级会议里算哪一级(0 贵族、1 教士、2 市民；-1 = 没有，见 EstatesSystem.Classify)；国王拉拢过、到何时为止不入贵族联盟
+        public int estate = -1;
+        public double estate_courted = -1d;
         // 封地沿革(新的在前，至多 WesternTitles.MaxFiefHistory 条)
         public List<EmpireCraft.Scripts.GeneralSystems.FiefEvent> county_history;
         // 以这座城为食邑的爵位(见 CityPeerageSystem)；没有为空
@@ -266,6 +269,8 @@ public static class CityExtension
         public int massacre_victims;
         public double massacre_last = -1d;
         // 战时中央代管(见 WartimeCustodySystem)：打下本城的成员国、原属国、所在战争；-1 = 不在代管中
+        // 开局就与本土隔断的，记那时的国(见 RealmContinuity)
+        public long opening_exclave_of = -1L;
         public long custody_capturer_id = -1L, custody_enemy_id = -1L, custody_war_id = -1L;
         // 国库出资兴建的官营产业建筑(见 EnterpriseSystem)
         public List<long> public_enterprise_ids = new List<long>();
