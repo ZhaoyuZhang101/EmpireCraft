@@ -14,7 +14,10 @@ namespace EmpireCraft.Scripts.UI.Components;
 // 地图拉远时城市改画成小城标(用户 2026-12-23，照 Tasks/ui-mockups/city-relief.png；设置「城市显示」关得掉)：
 //   · 十二系文化各一套(见 CityStyleSystem.Family，跟着城区建筑走，改建完才换)，首都、首府各有独立的图标，
 //     其余按城郊档位 urban_tier 分五档；图集由 Tools/IconForge/city_marker_forge.py 生成；
-//   · 越远越少：先隐去县城、小镇、村落，再隐去大城、都会、首府，最远只留首都；挤在一起时低一级的先隐去；
+//   · 越远越少：先隐去县城、小镇、村落，再隐去大城、都会、首府，最远只留大国首都；挤在一起时低一级的先隐去；
+//   · 只突出重点(用户 2026-12-23 "地图上图标过多了")：首都按国的分量分三等(见 MapViewRules.CapitalGrade)，天子、霸主、大国的才用首都图标、
+//     远近都画，中等国的当首府，一两城的小国按城的规模——列国林立时一城一国，全当首都就满屏都是；正在交战的城远近都画；
+//     其余的让开国名和停着的兵牌，彼此隔开一段；
 //   · 城市只画图标、平时不写城名，光标移到哪座才显示哪座的(用户 2026-12-23)；关城点不了，名字照写；
 //   · 关城也标出来(见 RuralSettlementSystem.Forts)：两山夹一座关楼，样式随所在的城，与首府、大城同一级显隐，只看不点；
 //   · 拉近到看得清城区(MapZoomTier.Near)就换回真实城区；点选只认图标(见 CityPick)，最远只剩首都那一档点不中。
@@ -44,6 +47,9 @@ public static class CityMarkers
         public RuralSettlement Fort;
         public Vector2 World;
         public int Kind, Family, People;
+        // 画到哪一级才露面(见 Level)、占地方的先后；Key 的不用让开别人；Petty 是小国的首都，国名就标着它
+        public int Level, Order;
+        public bool Key, Petty;
         // 只有关城写名字
         public string Name;
     }
@@ -73,6 +79,8 @@ public static class CityMarkers
     private static readonly List<Entry> Entries = new();
     private static readonly List<Shown> Placed = new();
     private static readonly List<Rect> Taken = new();
+    // 上一回画着的(城、关各按编号)：再让位要压得更深，免得在边上来回时忽隐忽现
+    private static HashSet<long> _was = new(), _now = new();
     private static readonly List<View> Views = new();
     private static readonly Sprite[] Sprites = new Sprite[12 * Kinds];
     private static bool _loaded;
@@ -95,8 +103,9 @@ public static class CityMarkers
     // 看全整张图时一格占多少屏幕像素
     private static float Whole => Mathf.Min(Screen.height / (float)Mathf.Max(1, MapBox.height), Screen.width / (float)Mathf.Max(1, MapBox.width));
 
-    // 这么远画到哪一级：0 只画首都，1 加首府、都会、大城，2 全画
-    private static int Level(float pixels) => MapViewRules.Config.MarkerLevel(pixels, Whole);
+    // 这么远画到哪一级：0 只画大国首都和交战的城，1 加首府、都会、大城，2 全画。城市图层本就是看城的，早些全画
+    private static int Level(float pixels) =>
+        Plates && pixels >= MapViewRules.Config.marker_major_max ? 2 : MapViewRules.Config.MarkerLevel(pixels, Whole);
 
     // 光标下的城标；最远只剩首都那一档点不中
     public static City Hit(Vector2 mouse)
@@ -259,14 +268,20 @@ public static class CityMarkers
     private static void List()
     {
         Entries.Clear();
+        int largest = 0;
+        foreach (Kingdom kingdom in World.world.kingdoms)
+            if (kingdom?.data != null && !kingdom.isRekt()) largest = Mathf.Max(largest, kingdom.countCities());
         foreach (City city in World.world.cities)
         {
             if (!Alive(city)) continue;
             WorldTile tile = city.getTile();
             Vector2 at = tile != null ? new Vector2(tile.x + 0.5f, tile.y + 0.5f) : (Vector2)city.city_center;
+            int kind = KindOf(city, largest, out bool petty);
+            bool fought = FrontSystem.Battles.TryGetValue(city.id, out FrontSystem.BattleView battle) && !FrontSystem.BattleOver(city, battle, false);
             Entries.Add(new Entry
             {
-                City = city, World = at, Kind = KindOf(city), Family = Mathf.Max(0, Array.IndexOf(Families, CityStyleSystem.Established(city))),
+                City = city, World = at, Kind = kind, Petty = petty, Key = kind == Capital || fought,
+                Level = kind == Capital || fought ? 0 : kind <= BigCity ? 1 : 2, Order = fought ? Mathf.Min(1, kind * 2) : kind * 2, Family = Mathf.Max(0, Array.IndexOf(Families, CityStyleSystem.Established(city))),
                 People = city.getPopulationPeople()
             });
         }
@@ -277,22 +292,28 @@ public static class CityMarkers
             string style = string.IsNullOrEmpty(fort.style) ? CityStyleSystem.Established(city) : fort.style;
             Entries.Add(new Entry
             {
-                City = city, Fort = fort, World = new Vector2(fort.x + 0.5f, fort.y + 0.5f), Kind = Pass,
+                City = city, Fort = fort, World = new Vector2(fort.x + 0.5f, fort.y + 0.5f), Kind = Pass, Level = 1, Order = BigCity * 2 + 1,
                 Family = Mathf.Max(0, Array.IndexOf(Families, style)), People = fort.size, Name = fort.name
             });
         }
         // 高一级的先占地方，同级的看人口；编号垫底，免得一样大的两座轮流隐现
-        Entries.Sort((a, b) => Rank(a.Kind) != Rank(b.Kind) ? Rank(a.Kind).CompareTo(Rank(b.Kind))
+        Entries.Sort((a, b) => a.Order != b.Order ? a.Order.CompareTo(b.Order)
             : a.People != b.People ? b.People.CompareTo(a.People) : a.Fort != null && b.Fort != null ? a.Fort.id.CompareTo(b.Fort.id) : a.City.data.id.CompareTo(b.City.data.id));
     }
 
-    // 占地方的先后、显隐的级别：关城排在大城之后、县城之前
-    private static int Rank(int kind) => kind == Pass ? BigCity * 2 + 1 : kind * 2;
-
-    // 首都、首府不论规模；首府是一方法理(辖两座城以上)的治所和各京
-    private static int KindOf(City city)
+    // 大国首都、首府不论规模；首府是中等国的首都、一方法理(辖两座城以上)的治所和各京。petty：小国的首都
+    private static int KindOf(City city, int largest, out bool petty)
     {
-        if (city.kingdom.capital == city) return Capital;
+        petty = false;
+        Kingdom kingdom = city.kingdom;
+        if (kingdom.capital == city)
+        {
+            int grade = MapViewRules.Config.CapitalGrade(kingdom.IsEmpire() || UnificationSystem.IsHegemon(kingdom) || ZhouEraSystem.IsHegemon(kingdom),
+                kingdom.IsInEmpire(), kingdom.countCities(), largest);
+            if (grade == 2) return Capital;
+            if (grade == 1) return Seat;
+            petty = true;
+        }
         KingdomTitle title = city.GetTitle();
         if (title != null && title.title_capital == city && title.city_list?.Count > 1 || MultiCapitalSystem.IsJing(city)) return Seat;
         int tier = city.GetOrCreate().urban_tier;
@@ -309,20 +330,25 @@ public static class CityMarkers
         Taken.Clear();
         float scale = Mathf.Max(0.01f, MapOverlayCanvas.Current.scaleFactor), pixels = MapZoomTier.Current;
         float zoom = Zoom, icon = zoom * Mathf.Clamp(MapViewRules.Config.marker_scale, 0.2f, 2f);
-        int least = Level(pixels) switch { 0 => Capital, 1 => BigCity, _ => Village };
+        int level = Level(pixels);
+        bool plates = Plates;
+        float apart = level < 2 && !plates ? Mathf.Max(Gap, MapViewRules.Config.marker_gap * zoom) : Gap;
+        _now.Clear();
         // 有城名牌时图标挪到牌子上面
-        float lift = Plates ? 18f * zoom : -High[County] * icon * 0.5f;
+        float lift = plates ? 18f * zoom : -High[County] * icon * 0.5f;
         float letters = Letters * zoom;
         int used = 0;
         foreach (Entry entry in Entries)
         {
-            if (Rank(entry.Kind) > Rank(least == BigCity ? Pass : least)) break;
-            if (!Alive(entry.City)) continue;
+            if (entry.Level > level || !Alive(entry.City)) continue;
             Vector3 screen = camera.WorldToScreenPoint(entry.World);
             if (screen.x < -Margin || screen.y < -Margin || screen.x > Screen.width + Margin || screen.y > Screen.height + Margin) continue;
             float wide = Wide[entry.Kind] * icon, high = High[entry.Kind] * icon;
             var area = new Rect(Mathf.Round(screen.x - wide / 2f), Mathf.Round(screen.y + lift), wide, high);
-            if (Crowded(area)) continue;
+            if (Crowded(area, entry.Key ? Gap : apart)) continue;
+            long id = entry.Fort != null ? -1L - entry.Fort.id : entry.City.id;
+            if (!entry.Key && !plates && Covered(area, _was.Contains(id), level < 2 || entry.Petty)) continue;
+            _now.Add(id);
             Taken.Add(area);
             if (entry.Fort == null) Placed.Add(new Shown { City = entry.City, Area = area });
             View view = used < Views.Count ? Views[used] : Add();
@@ -335,7 +361,7 @@ public static class CityMarkers
             // 关名写在图标底下，放不下的不写；城市不写
             float length = CorpsTooltipRows.Measure(entry.Name ?? string.Empty) / 6f * letters;
             var words = new Rect(screen.x - length / 2f, area.y - letters * 1.4f, length, letters * 1.3f);
-            bool named = entry.Fort != null && !string.IsNullOrEmpty(entry.Name) && !Crowded(words, area);
+            bool named = entry.Fort != null && !string.IsNullOrEmpty(entry.Name) && !Crowded(words, Gap, area);
             if (named) Taken.Add(words);
             if (view.Label.enabled != named) view.Label.enabled = named;
             if (!named) continue;
@@ -343,11 +369,19 @@ public static class CityMarkers
         }
         for (int i = used; i < Views.Count; i++)
             if (Views[i].Icon.gameObject.activeSelf) Views[i].Icon.gameObject.SetActive(false);
+        (_was, _now) = (_now, _was);
     }
 
-    private static bool Crowded(Rect area, Rect? own = null)
+    // 压着国名(names 才查)或停着的兵牌。shown：上一回画着的，压进去四分之一才算
+    private static bool Covered(Rect area, bool shown, bool names)
     {
-        var wider = new Rect(area.x - Gap, area.y - Gap, area.width + 2f * Gap, area.height + 2f * Gap);
+        if (shown) area = new Rect(area.x + area.width * 0.25f, area.y + area.height * 0.25f, area.width * 0.5f, area.height * 0.5f);
+        return names && TerritoryLabelRenderer.Covers(area) || CorpsMapRenderer.Covers(area);
+    }
+
+    private static bool Crowded(Rect area, float gap, Rect? own = null)
+    {
+        var wider = new Rect(area.x - gap, area.y - gap, area.width + 2f * gap, area.height + 2f * gap);
         foreach (Rect taken in Taken)
             if (taken != own && taken.Overlaps(wider)) return true;
         return false;

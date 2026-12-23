@@ -22,9 +22,10 @@ public sealed class CommandRules
     // 平时不养军的小国：至多几座城；仗打完几个月才散
     public int levy_cities = 3, levy_linger_months = 6;
     // 远景藏起的小兵牌：人数上限；且不到眼前最大一块的几成
-    public float counter_hide_men = 1000f, counter_hide_share = 0.15f;
+    // (用户 2026-12-23 嫌图标多，太平的放宽到三千，交战的仍是一千)
+    public float counter_hide_men = 3000f, counter_hide_share = 0.15f;
     // 远看(用户 2026-12-19 嫌打仗时满屏兵牌)：交战中的兵牌不到眼前最大一块的几成也藏；拉到最远屏上至多留几块(大的先留)
-    public float counter_war_hide_share = 0.06f;
+    public float counter_war_hide_share = 0.06f, counter_war_hide_men = 1000f;
     public int counter_far_most = 16;
     // 军团行军路径(见 CorpsRoutes)：一块兵牌至多画几路、屏上至多几条(兵多的先留)
     public int arrow_headings = 2, arrow_most = 32;
@@ -93,7 +94,7 @@ public sealed class CommandRules
 
     // 交战中的兵牌远看藏不藏：门槛比太平的低(只藏零头)，拉到一半远才开始
     public bool HidesAtWar(float strength, float strongest, float far) =>
-        far > 0.5f && strength < Math.Min(counter_hide_men, strongest * counter_war_hide_share) * Math.Min(1f, (far - 0.5f) * 2f);
+        far > 0.5f && strength < Math.Min(counter_war_hide_men, strongest * counter_war_hide_share) * Math.Min(1f, (far - 0.5f) * 2f);
 
     // 屏上至多几块兵牌：far 0.5 以内不限；过了一半从四倍 counter_far_most 收到最远的一倍
     public int FarMost(float far)

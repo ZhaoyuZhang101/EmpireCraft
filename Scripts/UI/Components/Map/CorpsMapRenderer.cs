@@ -641,6 +641,18 @@ public static partial class CorpsMapRenderer
     private static bool _zoomed;
     private static Vector3 _pixelScale = Vector3.one;
 
+    // 屏幕上这块地方压不压着停着的兵牌(见 CityMarkers；途中的一会儿就过去，不算)
+    public static bool Covers(Rect area)
+    {
+        foreach (PlateView view in Views)
+        {
+            if (view.Leaving || !view.Live || view.Corps is { Moving: true } || view.Fleet is { Sailing: true } || !view.Counter.Root.gameObject.activeInHierarchy) continue;
+            Vector3 at = view.Counter.Root.position;
+            if (Mathf.Abs(at.x - area.center.x) < view.Half.x + area.width * 0.5f && Mathf.Abs(at.y - area.center.y) < view.Half.y + area.height * 0.5f) return true;
+        }
+        return false;
+    }
+
     // 地图上的一块牌子(兵牌、舰队)：认领头那支军，只要它还在就一直用同一块；换了领头的接着用。
     // 冒出来的淡入(从哪块分出来的就从那块滑出来)，没了的淡出(并进哪块就滑过去)，位置一下变了的滑过去——
     // 以前按兵力名次取牌子，谁多了几十人就换一块，没了、冒出来都是一下子的事

@@ -711,6 +711,15 @@ public static class TerritoryLabelRenderer
     // 图层收起自己的铭牌(不画领土大字的图层每帧都调)：无人区名由 HostLateUpdate 自己管，不在这里收
     public static void HideAll() => HideLabels(false);
 
+    // 屏幕上这块地方压不压着画出来的领土名(见 CityMarkers)
+    public static bool Covers(Rect area)
+    {
+        var bounds = new ScreenLabelBounds(area.center, area.width * 0.5f, area.height * 0.5f, 0f);
+        foreach (ScreenLabelBounds label in _occupied_label_bounds)
+            if (bounds.Overlaps(label)) return true;
+        return false;
+    }
+
     private static void HideLabels(bool wild)
     {
         foreach (RuntimeLabel label in _labels.Values)
@@ -749,6 +758,7 @@ public static class TerritoryLabelRenderer
         if (_submission_frame < 0 || !names || manager.getCurrentMode() != _submission_mode)
         {
             HideLabels(true);
+            _occupied_label_bounds.Clear();
             return;
         }
         _render_order.Clear();

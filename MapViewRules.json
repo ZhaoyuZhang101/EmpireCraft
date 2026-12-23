@@ -5,7 +5,11 @@
   "marker_major_whole": 1.2,
   "marker_major_min": 1.0,
   "marker_major_max": 1.6,
-  "marker_all_whole": 2.0,
-  "marker_all_min": 1.6,
-  "marker_all_max": 2.4
+  "marker_gap": 22,
+  "marker_realm_seat": 3,
+  "marker_realm_major": 4,
+  "marker_realm_share": 0.25,
+  "marker_all_whole": 3.0,
+  "marker_all_min": 2.6,
+  "marker_all_max": 3.2
 }
