@@ -1076,7 +1076,7 @@ public static class ActorExtension
         PersonalClanIdentity identity = a.GetPersonalIdentity();
         Kingdom kingdom = a.kingdom;
         Empire empire = kingdom?.GetEmpire();
-        string historyDate = empire?.GetYearNameWithTime();
+        string historyDate = VassalCourt.YearOf(kingdom);
         identity.RecordPersonalHistory(content, historyDate, kingdom?.GetKingdomName(), empire?.id ?? -1L, eventKey,
             relatedActorId, relatedPersonalIdentityId, major);
     }

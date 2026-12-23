@@ -58,7 +58,16 @@ public static class ZhouEraSystem
 
     public static bool Applies(Empire empire) =>
         empire != null && !empire.isRekt() && !empire.IsArchived() &&
-        empire.CoreKingdom?.GetRegime()?.type == RegimeType.ZhouFeudalism;
+        empire.CoreKingdom?.GetRegime()?.type == RegimeType.ZhouFeudalism && !VassalCourtOnly(empire);
+
+    // 战国诸侯自己的朝堂(见 VassalCourt)：不是周室
+    private static bool VassalCourtOnly(Empire empire)
+    {
+        long id = empire.CoreKingdom.GetOrCreate().zhou_sphere_id;
+        if (id < 0 || id == empire.id || !empire.CoreKingdom.GetOrCreate().vassal_court) return false;
+        Empire sphere = ModClass.EMPIRE_MANAGER?.get(id);
+        return sphere?.data != null && !sphere.isRekt() && !sphere.IsArchived() && sphere.CoreKingdom?.GetRegime()?.type == RegimeType.ZhouFeudalism;
+    }
 
     public static ZhouEraState State(Empire empire)
     {
@@ -92,7 +101,10 @@ public static class ZhouEraSystem
     {
         if (kingdom?.data == null || kingdom.isRekt()) return null;
         Empire member = kingdom.GetEmpire();
-        if (member != null) return Applies(member) ? member : null;
+        if (member != null && Applies(member)) return member;
+        // 诸侯自己的朝堂连同它的各郡：按那位诸侯所属的周室
+        if (member != null && member.CoreKingdom?.GetOrCreate().vassal_court != true) return null;
+        if (member != null) kingdom = member.CoreKingdom;
         long id = kingdom.GetOrCreate().zhou_sphere_id;
         if (id < 0 || ModClass.EMPIRE_MANAGER == null) return null;
         Empire sphere = ModClass.EMPIRE_MANAGER.get(id);
@@ -186,7 +198,19 @@ public static class ZhouEraSystem
     public static bool WarringRivals(Kingdom a, Kingdom b) =>
         a != null && b != null && a != b && SphereOf(a) is Empire empire && SphereOf(b) == empire && State(empire).era == Warring;
 
-    public static bool IsDetachedVassal(Kingdom kingdom) => kingdom?.GetEmpire() == null && SphereOf(kingdom) != null;
+    // (立了自己朝堂的也算，它朝堂下的各郡不算)
+    public static bool IsDetachedVassal(Kingdom kingdom) =>
+        kingdom?.data != null && !kingdom.isRekt() && (kingdom.GetEmpire() == null || kingdom.IsEmpire() && kingdom.GetOrCreate().vassal_court) &&
+        SphereOf(kingdom) != null;
+
+    // 诸侯的爵位对应的官名档(公 5、侯 6、伯 7、子 8)：立了朝堂的国家类别是中央，按立朝堂时记下的爵位
+    public static int PeerageOffice(Kingdom kingdom) => (kingdom.IsEmpire() ? kingdom.GetOrCreate().court_rank : kingdom.GetKingdomType().ToString()) switch
+    {
+        nameof(KingdomType.ZhouFeudalism_gong) => 5,
+        nameof(KingdomType.ZhouFeudalism_bo) => 7,
+        nameof(KingdomType.ZhouFeudalism_zi) => 8,
+        _ => 6
+    };
 
     // 进宗法分封时按共事年数定下的爵位(用户 2026-10-26 选"爵位按资历"，见 TribalFissionService.Enfeoff；国家类别见
     // EmpireCraftKingdomBehCheckKingdomType.CalcKingdomType)：周制、在周室之内的诸侯照定下的，不再按城数、族属改；
@@ -216,7 +240,7 @@ public static class ZhouEraSystem
             kingdom != empire.CoreKingdom && kingdom.hasCities()) ?? Enumerable.Empty<Kingdom>();
         if (!Applies(empire) || State(empire).era < Warring || World.world?.kingdoms == null) return members;
         IEnumerable<Kingdom> detached = World.world.kingdoms.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() &&
-            kingdom.hasCities() && kingdom.GetEmpire() == null && kingdom.GetOrCreate().zhou_sphere_id == empire.id);
+            kingdom.hasCities() && kingdom.GetOrCreate().zhou_sphere_id == empire.id && IsDetachedVassal(kingdom));
         return members.Concat(detached).ToList();
     }
 
@@ -225,8 +249,7 @@ public static class ZhouEraSystem
     {
         if (!Applies(empire) || State(empire).era < Warring || World.world?.kingdoms == null) return new List<Kingdom>();
         return World.world.kingdoms.Where(kingdom => kingdom?.data != null && !kingdom.isRekt() && kingdom.hasCities() &&
-                                                     kingdom.GetEmpire() == null &&
-                                                     kingdom.GetOrCreate().zhou_sphere_id == empire.id).ToList();
+                                                     kingdom.GetOrCreate().zhou_sphere_id == empire.id && IsDetachedVassal(kingdom)).ToList();
     }
 
     // 周室"天下"的城与人口：战国时诸侯不在帝国名下，帝国自己的统计(国力、赋税用)不含他们，显示时连他们一起算

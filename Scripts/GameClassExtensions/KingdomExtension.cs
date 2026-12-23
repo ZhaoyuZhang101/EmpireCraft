@@ -464,6 +464,20 @@ public static class KingdomExtension
         public bool defiant;
         public long chastised_by = -1L;
         public long resident_id = -1L;
+        // 藩国自有朝堂(见 VassalCourt)：这一国的帝国是藩国的朝堂(子天下之国不记)；霸府时局里所奉的朝廷(-1 = 没有另立朝堂)；
+        // 所奉的年号、从哪年算起、出自哪个朝廷(-1 = 那个朝廷没了，沿用末代年号)、是不是异族王朝的；"有某"尊称里的朝号；上次入京述职
+        public bool vassal_court;
+        // 战国诸侯立朝堂时的爵位(国家类别名，见 ZhouEraSystem.PeerageOffice)
+        // 诸侯出身的国家用哪一国的官名(见 DynastyNaming.KeepStateOffices)；空＝不分国别
+        public string state_offices = "";
+        public string court_rank = "";
+        public long served_empire = -1L;
+        public string era_name = "";
+        public double era_since = -1d;
+        public long era_lord = -1L;
+        public bool era_foreign;
+        public string bound_to = "";
+        public double audience_at = -1d;
         // 下一位君主怎么继的位(废立、兵变、争位，见 PrinceStruggleSystem.Note)：新君即位时写进纪年
         public string succession_note = "";
         public long succession_note_actor = -1L;
@@ -1749,7 +1763,7 @@ public static class KingdomExtension
         if (!(k.GetOrCreate().leave_taken_alliance_preference >= 1.0)) return;
         k.RemoveTakenAlliance();
         // 子天下之国断了朝贡是不臣，共主按年议讨伐，只另立藩王(见 SubTianxia.Willing)
-        if (EmpireCraft.Scripts.GeneralSystems.SubTianxia.BarsEmpire(k))
+        if (EmpireCraft.Scripts.GeneralSystems.SubTianxia.IsFief(k))
         {
             EmpireCraft.Scripts.GeneralSystems.SubTianxia.Defy(k, core);
             return;
@@ -2038,6 +2052,13 @@ public static class KingdomExtension
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(k)) return false;
         return k.GetOrCreate().given_empire != -1L;
     }
+    // 向现在这位宗主称藩几年；没有宗主为 0
+    public static int TakenAllianceYears(this Kingdom kingdom)
+    {
+        double since = kingdom?.data == null || !kingdom.HasTakenAlliance() ? -1d : kingdom.GetOrCreate().last_taken_alliance_timestamp;
+        return since < 0d || since > World.world.getCurWorldTime() ? 0 : Date.getYearsSince(since);
+    }
+
     public static bool HasTakenAlliance(this Kingdom k)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(k)) return false;
@@ -4408,7 +4429,9 @@ public static class KingdomExtension
     {
         if (kingdom == null || pKingdomTaget == null) return false;
         if (!kingdom.IsInEmpire() || !pKingdomTaget.IsInEmpire()) return false;
-        return kingdom.GetEmpireID() == pKingdomTaget.GetEmpireID();
+        // 霸府时局里立了自己朝堂的国公，与同奉一个朝廷的仍是一家(见 HegemonCourt.CourtOf)
+        return kingdom.GetEmpireID() == pKingdomTaget.GetEmpireID() ||
+               HegemonCourt.CourtOf(kingdom) is Empire court && court == HegemonCourt.CourtOf(pKingdomTaget);
     }
 
     public static void SetEmpireID(this Kingdom kingdom, long value)

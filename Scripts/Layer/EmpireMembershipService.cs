@@ -19,7 +19,7 @@ public static class EmpireMembershipService
         if (kingdom?.data == null || kingdom.isRekt()) return null;
         Empire empire = kingdom.IsInEmpire() ? kingdom.GetEmpire() : null;
         // 霸府时局的诸镇像战国诸侯那样各画各的(见 HegemonCourt)
-        if (empire != null && HegemonCourt.IsLord(kingdom)) return null;
+        if (empire != null && !kingdom.IsEmpire() && HegemonCourt.IsLord(kingdom)) return null;
         if (empire == null && FeudalVassalService.GetOverlord(kingdom) != null)
             empire = EmpireCoreControl.Sovereign(kingdom)?.GetEmpire();
         return empire?.data != null && !empire.isRekt() && !empire.IsArchived() ? empire : null;

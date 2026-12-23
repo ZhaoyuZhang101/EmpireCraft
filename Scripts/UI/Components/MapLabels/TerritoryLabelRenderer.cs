@@ -143,6 +143,37 @@ public static class TerritoryLabelRenderer
         arc_curvature = 0.1f
     };
 
+    // 藩国的朝堂(见 VassalCourt)：亮赤铜，比帝国的金色低一级(用户 2026-12-23 看并排图定)；上方所奉朝廷的国号仍是金色小字
+    public static readonly TerritoryLabelStyle VassalStyle = new TerritoryLabelStyle
+    {
+        text_color = new Color(1f, 1f, 1f, 0.85f),
+        outline_color = new Color32(48, 22, 10, 215),
+        size_multiplier = 0.90f,
+        territory_padding = 0.95f,
+        min_font_size = 6,
+        rich_text = true,
+        use_gold_gradient = true,
+        gold_top = new Color32(255, 190, 140, 255),
+        gold_bottom = new Color32(184, 92, 46, 255),
+        bridge_internal_gaps = true,
+        arc_curvature = 0.1f
+    };
+
+    public static readonly TerritoryLabelStyle FadedVassalStyle = new TerritoryLabelStyle
+    {
+        text_color = new Color(1f, 1f, 1f, 0.224f),
+        outline_color = new Color32(48, 22, 10, 52),
+        size_multiplier = 0.90f,
+        territory_padding = 0.95f,
+        min_font_size = 6,
+        rich_text = true,
+        use_gold_gradient = true,
+        gold_top = new Color32(255, 190, 140, 255),
+        gold_bottom = new Color32(184, 92, 46, 255),
+        bridge_internal_gaps = true,
+        arc_curvature = 0.1f
+    };
+
     public static readonly TerritoryLabelStyle FadedEmpireStyle = new TerritoryLabelStyle
     {
         text_color = new Color(1f, 1f, 1f, 0.224f),
@@ -1485,7 +1516,7 @@ public static class TerritoryLabelRenderer
             if (style.use_gold_gradient)
             {
                 _text.color = Color.white;
-                _gold_gradient.Configure(style.gold_top, style.gold_bottom, textAlpha);
+                _gold_gradient.Configure(style.gold_top, style.gold_bottom, textAlpha, style.rich_text);
             }
             else
             {
@@ -1546,7 +1577,7 @@ public static class TerritoryLabelRenderer
             {
                 textAlpha *= screenCoverageVisibility;
                 if (style.use_gold_gradient)
-                    _gold_gradient.Configure(style.gold_top, style.gold_bottom, textAlpha);
+                    _gold_gradient.Configure(style.gold_top, style.gold_bottom, textAlpha, style.rich_text);
                 else
                 {
                     Color textColor = style.text_color;
@@ -1863,9 +1894,12 @@ public sealed class TerritoryLabelGoldGradient : BaseMeshEffect
     private Color _top = new Color32(255, 244, 194, 255);
     private Color _bottom = new Color32(184, 156, 68, 255);
     private float _alpha = 1f;
+    private bool _tags;
 
-    public void Configure(Color top, Color bottom, float alpha)
+    public void Configure(Color top, Color bottom, float alpha, bool tags = false)
     {
+        if (_tags != tags && graphic != null) graphic.SetVerticesDirty();
+        _tags = tags;
         bool changed = !enabled || _top != top || _bottom != bottom || !Mathf.Approximately(_alpha, alpha);
         _top = top;
         _bottom = bottom;
@@ -1899,6 +1933,8 @@ public sealed class TerritoryLabelGoldGradient : BaseMeshEffect
         for (int i = 0; i < vertexHelper.currentVertCount; i++)
         {
             vertexHelper.PopulateUIVertex(ref vertex, i);
+            // 富文本里自带颜色的小字(所奉朝廷的国号)照自己的颜色，不染成渐变
+            if (_tags && (vertex.color.r < 250 || vertex.color.g < 250 || vertex.color.b < 250)) continue;
             Color color = Color.Lerp(_bottom, _top, (vertex.position.y - minY) / height);
             color.a *= _alpha;
             vertex.color = color;

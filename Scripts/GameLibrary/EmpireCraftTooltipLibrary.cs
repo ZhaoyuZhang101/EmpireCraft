@@ -541,7 +541,8 @@ public static class EmpireCraftTooltipLibrary
                 ? "republic_common_era_label" : "republic_era_label",
                 RepublicSystem.GetCalendarText(pEmpire), "#FE9900", false, true, 21);
         }
-        else if ((regime?.HasEraName() == true || pEmpire.data.year_name_on_by_player) && pEmpire.HasYearName())
+        else if ((regime?.HasEraName() == true || pEmpire.data.year_name_on_by_player) && pEmpire.HasYearName() ||
+                 VassalCourt.YearText(pEmpire.CoreKingdom).Length > 0)
         {
             pTooltip.addLineText("year_name", pEmpire.GetYearNameWithTime(), "#FE9900", false, true, 21);
         }

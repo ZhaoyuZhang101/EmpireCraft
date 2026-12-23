@@ -790,13 +790,20 @@ public static partial class VirtualGenealogySystem
         "LvLing_officiallevel_7", "LvLing_officiallevel_7_han", "LvLing_officiallevel_7_ming", "LvLing_officiallevel_7_japan",
         "LvLing_officiallevel_8", "LvLing_officiallevel_8_han", "LvLing_officiallevel_8_tang", "LvLing_officiallevel_8_ming",
         "LvLing_officiallevel_8_fu_tang", "LvLing_officiallevel_8_fu_ming", "LvLing_officiallevel_8_japan",
+        // 藩国朝堂的地方官(见 DynastyNaming.VassalKey)；琉球的按司是有地盘的领主，不列
+        "LvLing_officiallevel_7_korea_han", "LvLing_officiallevel_7_korea_tang", "LvLing_officiallevel_7_korea_ming", "LvLing_officiallevel_7_viet_tang",
+        "LvLing_officiallevel_7_viet_ming", "LvLing_officiallevel_8_korea_han", "LvLing_officiallevel_8_korea_tang", "LvLing_officiallevel_8_korea_ming",
+        "LvLing_officiallevel_8_viet_tang", "LvLing_officiallevel_8_viet_ming", "LvLing_officiallevel_8_ryukyu",
         "Modern_officiallevel_5", "Modern_officiallevel_6",
         "NomadFeudalism_officiallevel_3", "NomadFeudalism_officiallevel_5",
         "Transmigrant_officiallevel_3", "Transmigrant_officiallevel_4", "Transmigrant_officiallevel_4_zone",
         "YouMu_officiallevel_4", "YouMu_officiallevel_4_aztec", "YouMu_officiallevel_4_ojibwe",
         "YouMu_officiallevel_5", "YouMu_officiallevel_5_aztec", "YouMu_officiallevel_5_ojibwe",
         "YouMu_officiallevel_6", "YouMu_officiallevel_6_aztec", "YouMu_officiallevel_6_ojibwe",
-        "ZhouFeudalism_officiallevel_9", "ZhouFeudalism_officiallevel_9_zhou"
+        "ZhouFeudalism_officiallevel_9", "ZhouFeudalism_officiallevel_9_zhou",
+        "ZhouFeudalism_officiallevel_9_spring", "ZhouFeudalism_officiallevel_9_warring", "ZhouFeudalism_officiallevel_9_chu", "ZhouFeudalism_officiallevel_9_qi",
+        "LvLing_officiallevel_8_chu_state", "LvLing_officiallevel_8_qi_state", "LvLing_officiallevel_8_jin_state", "LvLing_officiallevel_8_lu_state",
+        "ZhouFeudalism_officiallevel_9_jin_spring", "ZhouFeudalism_officiallevel_9_lu"
     };
 
     // 史书与在位记录里提到的人(按单位 id)：每轮瘦身开始时收一遍；官称跟着当前语言，也在这时取

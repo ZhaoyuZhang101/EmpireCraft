@@ -492,6 +492,11 @@ private static void DrawEmpireCraftOccupiedZones(QuantumSpriteAsset pAsset)
                 Sprite pSprite;
                 switch (kingdom.GetKingdomType())
                 {
+                    // 藩国的君主用官员的头像(见 VassalCourt)
+                    case KingdomType.ZhouFeudalism_empire when EmpireCraft.Scripts.GeneralSystems.VassalCourt.Shown(kingdom):
+                    case KingdomType.LvLing_centre when EmpireCraft.Scripts.GeneralSystems.VassalCourt.Shown(kingdom):
+                        pSprite = king.has_attack_target ? EmpireCraft.Scripts.HelperFunc.SpriteGetHelper._officer_sprite_angry : king.hasPlot() ? EmpireCraft.Scripts.HelperFunc.SpriteGetHelper._officer_sprite_surprised : kingdom.hasEnemies() ? EmpireCraft.Scripts.HelperFunc.SpriteGetHelper._officer_sprite_normal : EmpireCraft.Scripts.HelperFunc.SpriteGetHelper._officer_sprite_happy;
+                        break;
                     case KingdomType.ZhouFeudalism_empire:
                     case KingdomType.LvLing_centre:
                         pSprite = king.has_attack_target ?  _LvLing_emperor_sprite_angry: king.hasPlot() ? _LvLing_emperor_sprite_surprised : kingdom.hasEnemies() ? _LvLing_emperor_sprite_normal : _LvLing_emperor_sprite_happy;

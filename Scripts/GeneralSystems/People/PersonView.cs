@@ -395,7 +395,7 @@ public readonly struct PersonView
         }
         Kingdom kingdom = Kingdom;
         Empire empire = kingdom?.GetEmpire();
-        Identity?.RecordPersonalHistory(content, empire?.GetYearNameWithTime(), kingdom?.GetKingdomName(), empire?.id ?? -1L,
+        Identity?.RecordPersonalHistory(content, VassalCourt.YearOf(kingdom), kingdom?.GetKingdomName(), empire?.id ?? -1L,
             eventKey, relatedActorId, relatedIdentityId, major);
     }
 

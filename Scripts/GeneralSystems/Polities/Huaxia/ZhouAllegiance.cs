@@ -48,7 +48,7 @@ public static class ZhouAllegiance
     {
         Empire empire = ZhouEraSystem.SphereOf(defender);
         if (empire == null || empire.CoreKingdom != defender || ZhouEraSystem.Era(empire) < ZhouEraSystem.Warring ||
-            attacker.GetEmpire() != null || ZhouEraSystem.SphereOf(attacker) != empire) return false;
+            attacker.GetEmpire() is Empire own && own.CoreKingdom != attacker || ZhouEraSystem.SphereOf(attacker) != empire) return false;
         ZhouEraState state = ZhouEraSystem.State(empire);
         return !state.kings.Contains(attacker.id) ||
                state.usurped_at >= 0d && Date.getYearsSince(state.usurped_at) < ZhouRules.Config.royal_respite_years;

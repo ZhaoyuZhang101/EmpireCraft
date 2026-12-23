@@ -161,6 +161,7 @@ ICONS = {
     'mk_roma': 'ui/icons/emperor/marker_roma.png',
     'mk_pope': 'ui/icons/emperor/marker_pope.png',
     'mk_modern': 'ui/icons/emperor/marker_modern.png',
+    'mk_vassal': 'ui/icons/emperor/marker_vassal.png',
 }
 # 各种厂、各种矿：图标名就是 f_厂种、r_矿种
 for _name in ('chemical_plant electrical_works gunpowder_mill heavy_aircraft_factory heavy_factory heavy_shipyard iron_foundry kiln '

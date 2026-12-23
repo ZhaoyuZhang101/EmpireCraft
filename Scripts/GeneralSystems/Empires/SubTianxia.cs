@@ -11,7 +11,6 @@ using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.System;
 using NeoModLoader.General;
-using NeoModLoader.services;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
 
@@ -19,9 +18,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 各条规矩接在现成的系统上：
 //   · 本文化自成一个天下(彼此照常相争)，又算在主天下的势力范围里：主天下的统一战争、区域霸业不打它，它也不在主天下里问鼎
 //     (见 UnificationSystem.Tally、SameRealm)；
-//   · 就是藩国，不立帝国(用户 2026-12-23 "不应该有帝国政体""他就是藩国"，以前可以立朝廷只称王)：立帝国的总入口拦着
-//     (见 BarsEmpire、EmpireManager.NewEmpire)，君主是国王、继承人是世子，帝国图层上只是一国；旧档里已立的退回王国(见 Demote)。
-//     进了近代的(StateModernization.IsModernPower)照常组建政府；旧档里已立帝国又成了主天下以外国家从属的，改称帝国不退；
+//   · 是藩国，但有自己完整的朝堂(用户 2026-12-23 "朝鲜还是有自己的完整的国家建制好点")：可以立朝廷(底层是 Empire)，称王不称帝、
+//     不设年号，继承人是世子。称了藩的够格时自己设朝堂，不算称帝(见 VassalCourt.Found)。进了近代、成了主天下以外国家从属的，改称帝国；
 //   · 国号由主天下的正统王朝赐(用户 2026-12-23 "可以直接用子天下的天下名，但需要向正统中原王国赐予""赐予后就会一直是这个名字，
 //     直到被推翻")：向受天命的主天下之国称藩后，赐以天下名(文化配置 sub_tianxia_name，按地设的用法理台上的子天下名)，
 //     没得赐之前用自己的国名；换宗主、断朝贡都不改，君主换了别家才收回，新的一家另请(见 Bestow)；
@@ -37,6 +35,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 法理台另能按地设(用户 2026-12-22 "法理台里面可以设置嘛""子天下需要能命名""给子天下设置多个帝国法理")：帝国法理记子天下名
 // (EmpireCore.sub_tianxia_name)，同一天下里同名的几片连成一个子天下；都城在里面的国不论什么文化都照上面的规矩，主天下是这片所在的天下。
 // 文化定的优先(朝鲜文化的国在哪都是华夏的子天下)
+// 称王、年号、请封、述职、地图上的样子是各种藩国通用的，见 VassalCourt
 public static class SubTianxia
 {
     public const float TributeChance = 0.5f;
@@ -108,24 +107,28 @@ public static class SubTianxia
     // 两国里有一国是另一国所在天下的子天下之国：统一战争里不算同一个天下(同一个子天下里的照常相争)
     public static bool Apart(Kingdom a, Kingdom b) => (Under(a, TianxiaOf(b)) || Under(b, TianxiaOf(a))) && Circle(a) != Circle(b);
 
-    private static string TianxiaOf(Kingdom kingdom) =>
+    internal static string TianxiaOf(Kingdom kingdom) =>
         kingdom?.data == null || kingdom.isRekt() ? "" : CultureService.GetRealmCulture(kingdom).GetTianxiaId();
 
-    // 不许立帝国：子天下之国是藩国；进了近代的、已改称帝国的不拦。只看这一国自己，不看它眼下在谁的帝国里
-    public static bool BarsEmpire(Kingdom kingdom) =>
+    // 立了朝廷的按中央算，没立的就是自己
+    internal static Kingdom Core(Kingdom kingdom) =>
+        kingdom?.data == null || kingdom.isRekt() ? null : kingdom.GetEmpire()?.CoreKingdom ?? kingdom;
+
+    // 藩国：子天下之国，进了近代的、已改称帝国的不算
+    public static bool IsFief(Kingdom kingdom) =>
         Is(kingdom) && !kingdom.GetOrCreate().sub_tianxia_imperial && !StateModernization.IsModernPower(kingdom);
 
     // 称王：子天下之国(立了朝廷的按中央)，还没改称帝国
     public static bool StyledAsKing(Kingdom kingdom)
     {
-        Kingdom core = kingdom?.data == null || kingdom.isRekt() ? null : kingdom.GetEmpire()?.CoreKingdom ?? kingdom;
+        Kingdom core = Core(kingdom);
         return Is(core) && !core.GetOrCreate().sub_tianxia_imperial;
     }
 
     // 已改称帝国(称谓照华夏本来的，见 DynastyNaming.CultureVariant)
     public static bool Imperial(Kingdom kingdom)
     {
-        Kingdom core = kingdom?.data == null || kingdom.isRekt() ? null : kingdom.GetEmpire()?.CoreKingdom ?? kingdom;
+        Kingdom core = Core(kingdom);
         return Is(core) && core.GetOrCreate().sub_tianxia_imperial;
     }
 
@@ -134,7 +137,7 @@ public static class SubTianxia
     {
         Kingdom lord = suzerain?.CoreKingdom;
         return lord?.data != null && court?.data != null && lord != court && court.IsEmpire() && StyledAsKing(court) &&
-               Under(court, TianxiaOf(lord));
+               (Under(court, TianxiaOf(lord)) || HoldsMain(lord, MainOf(court)));
     }
 
     // 宗主：这一国称藩的主天下之国(帝国按中央)；不是子天下之国、没称藩、宗主不是主天下的为 null
@@ -146,7 +149,7 @@ public static class SubTianxia
     }
 
     // 这一国受着 main 这个主天下的天命
-    private static bool HoldsMain(Kingdom kingdom, string main) => kingdom != null && !string.IsNullOrEmpty(main) &&
+    internal static bool HoldsMain(Kingdom kingdom, string main) => kingdom != null && !string.IsNullOrEmpty(main) &&
         TianxiaSystem.MandateOf(kingdom) is EmpireCore lead && TianxiaSystem.TianxiaId(lead) == main;
 
     // 宗主为藩属出兵不论自己忙不忙、打不打得过：攻方是这个子天下以外的国家(子天下里自家相争照常规)，或宗主派了官驻在那里
@@ -159,8 +162,10 @@ public static class SubTianxia
     {
         if (attacker?.data == null || target?.data == null || attacker == target || attacker.isRekt() || target.isRekt() ||
             attacker.IsInSameEmpire(target)) return false;
-        if (Commanded(attacker)) return true;
-        if (!BarsEmpire(target)) return false;
+        if (Commanded(Core(attacker))) return true;
+        // 藩国自己的各道照它的朝廷算
+        target = Core(target);
+        if (!IsFief(target)) return false;
         Kingdom realm = FrontSystem.Realm(attacker);
         return !Is(realm) && !StateModernization.IsModernPower(realm) && target.GetOrCreate().chastised_by != realm.id &&
                (Under(target, TianxiaOf(realm)) || HoldsMain(realm, MainOf(target)));
@@ -171,7 +176,7 @@ public static class SubTianxia
     // 自己断了对主天下的朝贡(见 KingdomExtension.StartToTaken)：记作不臣
     public static void Defy(Kingdom kingdom, Kingdom lord)
     {
-        if (!BarsEmpire(kingdom) || kingdom.GetOrCreate().defiant || !HoldsMain(lord, MainOf(kingdom))) return;
+        if (!IsFief(kingdom) || kingdom.GetOrCreate().defiant || !HoldsMain(lord, MainOf(kingdom))) return;
         kingdom.GetOrCreate().defiant = true;
         EventRecorder.Record(lord.GetEmpire(), string.Format(LM.Get("sub_tianxia_defiant_history"), kingdom.GetKingdomName(),
             lord.GetKingdomName()), logKingdom: kingdom);
@@ -199,7 +204,7 @@ public static class SubTianxia
     // 兴师问罪：打得过、出得起、够得着才发兵，目标定死为另立君主
     public static bool Punish(Kingdom holder, Kingdom kingdom)
     {
-        if (!HoldsMain(holder, MainOf(kingdom)) || !BarsEmpire(kingdom) || DiplomacyLaws.WarBlocked || WarSituation.TooBusyForWar(holder) ||
+        if (!HoldsMain(holder, MainOf(kingdom)) || !IsFief(kingdom) || DiplomacyLaws.WarBlocked || WarSituation.TooBusyForWar(holder) ||
             CorpsSystem.CannotFundWar(holder) || !holder.GetEmpire().CanStartPunitiveWar(kingdom) || !WarReach.Reachable(holder, kingdom)) return false;
         KingdomExtension.KingdomExtraData data = kingdom.GetOrCreate();
         long before = data.chastised_by;
@@ -225,7 +230,7 @@ public static class SubTianxia
     // 问罪之师破城不易主(见 CityPatch.FinishedCaptureCore)；破了都城就此收兵、另立藩王
     public static bool Withholds(City city, Kingdom captor)
     {
-        Kingdom owner = city?.kingdom;
+        Kingdom owner = Core(city?.kingdom);
         if (!Chastised(owner) || captor == null) return false;
         War war = owner.getWars().FirstOrDefault(item => item != null && !item.hasEnded() && Punitive(item) && item.main_defender == owner &&
                                                          item._list_attackers.Contains(captor));
@@ -279,7 +284,7 @@ public static class SubTianxia
     // 兵权在宗主派的驻官手里
     public static bool Commanded(Kingdom kingdom) => Resident(kingdom).Alive;
 
-    public static string ResidentTitle(Kingdom kingdom) => string.Format(LM.Get("sub_tianxia_resident_title"), kingdom.GetKingdomName());
+    public static string ResidentTitle(Kingdom kingdom) => string.Format(LM.Get("sub_tianxia_resident_title"), Named(kingdom));
 
     // 这人驻在哪国(人物页的小标)；没有为空
     public static string PostOf(PersonView person)
@@ -307,7 +312,7 @@ public static class SubTianxia
         PersonView resident = Resident(kingdom);
         if (stationed && !resident.Alive) data.resident_id = -1L;
         if (lord == null) return;
-        bool peace = BarsEmpire(kingdom) && HoldsMain(lord, MainOf(kingdom)) && TianxiaSystem.PhaseOf(lord) == TianxiaSystem.Peace;
+        bool peace = IsFief(kingdom) && HoldsMain(lord, MainOf(kingdom)) && TianxiaSystem.PhaseOf(lord) == TianxiaSystem.Peace;
         double ours = WarSituation.Power(lord), theirs = WarSituation.Power(kingdom);
         if (resident.Alive)
         {
@@ -352,31 +357,33 @@ public static class SubTianxia
         return TianxiaOf(kingdom);
     }
 
-    // 王国 AI 每月一查(见 EmpireCraftKingdomBehCheckPlots)：旧档里立了帝国的退回王国，近代的、成了主天下以外国家从属的改称帝国；
-    // 没立帝国的看该不该赐国号、收国号
+    // 王国 AI 每月一查(见 EmpireCraftKingdomBehCheckPlots)：近代的、成了主天下以外国家从属的改称帝国；其余看赐国号、派驻官，
+    // 再办各种藩国通用的(设朝堂、年号、述职，见 VassalCourt.Monthly)
     public static void Monthly(Kingdom kingdom)
     {
         if (kingdom?.data == null || kingdom.isRekt()) return;
-        if (!kingdom.IsEmpire())
+        if (!Subordinate(kingdom))
         {
+            if (kingdom.IsEmpire() && StyledAsKing(kingdom) && Elevate(kingdom)) return;
             if (Is(kingdom) || kingdom.GetOrCreate().resident_id > 0)
             {
                 Settle(kingdom);
                 Station(kingdom);
             }
-            Bestow(kingdom);
-            return;
         }
-        if (!StyledAsKing(kingdom)) return;
+        Bestow(kingdom);
+        VassalCourt.Monthly(kingdom);
+    }
+
+    // 在别人的帝国里做成员
+    private static bool Subordinate(Kingdom kingdom) => kingdom.IsInEmpire() && !kingdom.IsEmpire();
+
+    // 立了朝廷的子天下之国：近代的、成了主天下以外国家从属的，改称帝国
+    private static bool Elevate(Kingdom kingdom)
+    {
         Kingdom outsider = OutsideLord(kingdom);
         Empire empire = kingdom.GetEmpire();
-        if (empire?.data == null) return;
-        if (outsider == null && !StateModernization.IsModernPower(kingdom))
-        {
-            // 受着天命的是天下共主(迁都进了按地设的子天下)，不退
-            if (TianxiaSystem.MandateOf(kingdom) == null) Demote(empire, kingdom);
-            return;
-        }
+        if (empire?.data == null || outsider == null && !StateModernization.IsModernPower(kingdom)) return false;
         string before = empire.GetEmpireFullName();
         kingdom.GetOrCreate().sub_tianxia_imperial = true;
         // 国号后缀按帝国重取(见 Empire.GetBaseEmpireFullName)
@@ -384,42 +391,18 @@ public static class SubTianxia
         if (Suzerain(kingdom) != null) kingdom.RemoveTakenAlliance();
         string key = outsider != null ? "sub_tianxia_forced_empire_history" : "sub_tianxia_modern_empire_history";
         EventRecorder.Record(empire, string.Format(LM.Get(key), before, empire.GetEmpireFullName(), outsider?.GetKingdomName() ?? ""));
+        return true;
     }
 
-    // 退回王国：各道、封国并回本国(不然帝国一撤各自独立)，羁縻之地、正在起兵的不并；历代君主记作国王，再撤帝国。
-    // 按接续撤(continued)：国还在，不算亡国，不进已亡名录
-    private static void Demote(Empire empire, Kingdom kingdom)
-    {
-        try
-        {
-            foreach (Kingdom member in empire.kingdoms_list.ToList())
-            {
-                if (member?.data == null || member.isRekt() || member == kingdom || member.GetEmpire() != empire ||
-                    member.IsLocalRebelling() || member.IsFactionRebelling() || JimiSystem.IsJimiAdministration(member)) continue;
-                foreach (City city in member.cities.ToList())
-                    if (city?.data != null && !city.isRekt()) city.joinAnotherKingdom(kingdom);
-            }
-            foreach (EmpireCraftHistory reign in empire.data.history ?? new List<EmpireCraftHistory>())
-                if (reign != null) reign.styled_king = true;
-            if (empire.data.currentHistory != null) empire.data.currentHistory.styled_king = true;
-            string before = empire.GetEmpireName();
-            EmpireManager.HandBackRealmTech(empire);
-            ModClass.EMPIRE_MANAGER.dissolveEmpire(empire, continued: true);
-            EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(kingdom);
-            LogService.LogInfo($"[EmpireCraft][子天下] {before} 是藩国，不立帝国，退回王国 {kingdom.GetKingdomName()}");
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft][子天下] 退回王国失败: {exception.Message}");
-        }
-    }
+    // 本名(不带"有某"的尊称)
+    private static string Named(Kingdom kingdom) => BestowedName(kingdom) is { Length: > 0 } name ? name : kingdom.GetKingdomName();
 
-    // 受赐的国号(按界面语言)；没有、在别人帝国里、自己立了帝国的为空
+    // 受赐的国号(按界面语言)；没有、在别人帝国里的为空
     public static string BestowedName(Kingdom kingdom)
     {
         if (kingdom?.data == null || kingdom.isRekt()) return "";
         string name = kingdom.GetOrCreate().bestowed_name;
-        return string.IsNullOrEmpty(name) || kingdom.IsInEmpire() || kingdom.IsEmpire() ? "" : WorldMapData.PickParts(name);
+        return string.IsNullOrEmpty(name) || Subordinate(kingdom) || Imperial(kingdom) ? "" : WorldMapData.PickParts(name);
     }
 
     // 赐国号、收国号(见类头)。君主一时空缺不算被推翻
@@ -427,7 +410,7 @@ public static class SubTianxia
     {
         KingdomExtension.KingdomExtraData data = kingdom.GetOrCreate();
         bool held = !string.IsNullOrEmpty(data.bestowed_name);
-        if (!held && (kingdom.IsInEmpire() || !StyledAsKing(kingdom))) return;
+        if (!held && (Subordinate(kingdom) || !StyledAsKing(kingdom))) return;
         PersonView ruler = kingdom.RulerPerson();
         SpecificClan house = ruler.Alive ? FactionPeople.ClanOf(ruler) : null;
         if (house == null) return;
@@ -468,6 +451,6 @@ public static class SubTianxia
                        PuppetStateSystem.Master(kingdom) ?? ColonySystem.MetropoleOf(kingdom);
         if (lord?.data == null || lord.isRekt() || lord == kingdom) return null;
         string main = MainOf(kingdom);
-        return TianxiaOf(lord) == main || MainOf(lord) == main ? null : lord;
+        return TianxiaOf(lord) == main || MainOf(lord) == main || HoldsMain(lord, main) ? null : lord;
     }
 }

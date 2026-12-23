@@ -100,6 +100,7 @@ public static partial class HegemonCourt
             }
         }
         // 先记回军府再核类别：类别变了才会换发官职(不换的话国名改了、官名还是节度使)
+        if (lord.IsEmpire()) return;
         lord.SetKingdomType(KingdomType.LvLing_jiedushi);
         EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(lord);
         World.world.zone_calculator?.dirtyAndClear();

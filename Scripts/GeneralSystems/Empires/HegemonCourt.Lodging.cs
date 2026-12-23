@@ -26,7 +26,7 @@ public static partial class HegemonCourt
         Kingdom core = empire.CoreKingdom;
         if (!Alive(core) || core.cities?.Count > 0) return false;
         if (righteous) return RighteousEmperor.Hosted(empire);
-        foreach (Kingdom member in empire.kingdoms_list)
+        foreach (Kingdom member in Realm(empire))
             if (member != core && Hosts(empire, member)) return true;
         return false;
     }
@@ -54,10 +54,10 @@ public static partial class HegemonCourt
         if (Seized(empire) && !(empire.data.hegemon_restored && own != null))
         {
             Kingdom holder = World.world?.kingdoms?.get(empire.data.hegemon_kingdom_id);
-            if (Alive(holder) && holder.GetEmpire() == empire && Usable(holder.capital)) return holder.capital;
+            if (Alive(holder) && CourtOf(holder) == empire && Usable(holder.capital)) return holder.capital;
         }
         if (HostOf(empire) is Kingdom host && Usable(host.capital)) return host.capital;
-        return own ?? empire.kingdoms_list.Where(member => Hosts(empire, member) && Usable(member.capital))
+        return own ?? Realm(empire).Where(member => Hosts(empire, member) && Usable(member.capital))
             .OrderByDescending(member => member.cities.Count).FirstOrDefault()?.capital;
     }
 

@@ -746,7 +746,8 @@ public static class WarGoalSystem
                         else WarReparationsSystem.Impose(defender, attacker);
                         break;
                     case WarGoal.扶立:
-                        if (defender.IsEmpire() || !Install(attacker, defender)) WarReparationsSystem.Impose(defender, attacker);
+                        // 藩国的朝堂可以问罪换君(见 SubTianxia.Punish)
+                        if (defender.IsEmpire() && !SubTianxia.Chastised(defender) || !Install(attacker, defender)) WarReparationsSystem.Impose(defender, attacker);
                         break;
                 }
             }
@@ -883,7 +884,7 @@ public static class WarGoalSystem
         }
         foreach ((City city, Kingdom holder) in held) PendingCessions.Add((city.id, holder.id));
         int ceded = held.Count;
-        if (annex && !defender.IsEmpire())
+        if (annex && (!defender.IsEmpire() || VassalCourt.IsCourt(defender.GetEmpire())))
         {
             Dictionary<long, int> initial = war.GetOrCreate().initial_cities;
             int before = initial != null && initial.TryGetValue(WarSituation.SideKey(defender), out int count) ? count : 0;

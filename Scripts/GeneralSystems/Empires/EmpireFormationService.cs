@@ -495,8 +495,7 @@ public static class EmpireFormationService
 
     public static bool HasImperialRule(Kingdom kingdom)
     {
-        // 子天下之国是藩国，不称帝(见 SubTianxia)
-        if (kingdom == null || SubTianxia.BarsEmpire(kingdom)) return false;
+        if (kingdom == null) return false;
         string culture = CultureService.GetInstitutionCulture(kingdom);
         if (!CultureService.IsValidCulture(culture) || InstitutionSystem.HasFeature(culture, ImperialFeature)) return true;
         InstitutionNodeConfig node = ImperialNode(culture);
@@ -511,7 +510,6 @@ public static class EmpireFormationService
         if (kingdom?.data == null || kingdom.isRekt()) return LM.Get("empire_why_gone");
         if (!kingdom.HasRulerPerson()) return LM.Get("empire_why_no_ruler");
         if (kingdom.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.Modern) return LM.Get("empire_why_modern");
-        if (SubTianxia.BarsEmpire(kingdom)) return LM.Get("empire_why_sub_tianxia");
         if (ZhouEraSystem.BlocksRivalEmpire(kingdom)) return LM.Get("empire_why_zhou");
         if (ConstitutionalSuccessionSystem.BlocksRivalThrone(kingdom)) return LM.Get("empire_why_unbroken_line");
         if (PapacySystem.ScenarioSeeBarred(kingdom)) return LM.Get("empire_why_papal_scenario");
@@ -557,7 +555,9 @@ public static class EmpireFormationService
 
     public static bool IsSubject(Kingdom kingdom) =>
         kingdom?.data != null && !kingdom.isRekt() &&
-        (FeudalVassalService.GetOverlord(kingdom) != null || kingdom.HasTakenAlliance() || WarlordEraSystem.Dependent(kingdom));
+        (FeudalVassalService.GetOverlord(kingdom) != null || kingdom.HasTakenAlliance() || WarlordEraSystem.Dependent(kingdom) ||
+         // 奉着别的朝廷的藩国(霸府国公、战国诸侯，见 VassalCourt)
+         kingdom.IsEmpire() && VassalCourt.LordOf(kingdom) != null);
 
     // 从属之国的帝国不用帝号(群友 2026-11-16 "依旧有x属xx称帝"，用户选"只改称呼")：先称了帝、后来才成了属地、保护国、
     // 朝贡国或封建附庸的，帝国层照旧(朝廷、成员国都在)，从属期间全称不带帝国字样(见 Empire.GetBaseEmpireFullName)、
@@ -568,7 +568,7 @@ public static class EmpireFormationService
         // 日本本就不称帝国，受册封、朝贡照旧奉天皇(见 JapanCourt)
         !JapanCourt.IsCourt(core) &&
         // 子天下的朝廷本就称王；改称了帝国的从属于外国也照称帝国(见 SubTianxia)
-        !SubTianxia.Is(core) &&
+        !SubTianxia.Is(core) && !VassalCourt.StyledAsKing(core) &&
         (FeudalVassalService.GetOverlord(core) != null || core.HasTakenAlliance() || ColonySystem.MetropoleOf(core) != null);
 
     private static bool MeetsBaseRequirements(Kingdom kingdom, bool requireNonNegativeTreasury)

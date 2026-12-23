@@ -21,6 +21,12 @@ public static class PrinceLineage
 
     private static string KingSuffix => LM.Get("default_peerages_2") ?? "王";
 
+    // 藩国(见 VassalCourt)的诸子低一等，封君不封王
+    private static string LordSuffix => LM.Get("vassal_prince_suffix") ?? "君";
+
+    private static string SuffixOf(string title) =>
+        title.EndsWith(KingSuffix) ? KingSuffix : LordSuffix.Length > 0 && title.EndsWith(LordSuffix) ? LordSuffix : "";
+
     // 受封(LogPeerageGranted)：封的是王就记下王号
     public static void NoteGrant(Actor actor, string titleName)
     {
@@ -122,7 +128,7 @@ public static class PrinceLineage
             string place = NextPlace(empire, used);
             if (place == null) return;
             used.Add(place);
-            Grant(empire, son, place + KingSuffix);
+            Grant(empire, son, place + (VassalCourt.IsCourt(empire) ? LordSuffix : KingSuffix));
         }
     }
 
@@ -187,7 +193,7 @@ public static class PrinceLineage
         foreach (SpecificClan clan in SpecificClanManager.LineageClans(empire.EmpireSpecificClan))
         foreach (PersonalClanIdentity person in clan.SnapshotPeople())
             if (person != null && person.is_alive && !string.IsNullOrWhiteSpace(person.prince_title))
-                used.Add(person.prince_title.EndsWith(KingSuffix) ? person.prince_title.Substring(0, person.prince_title.Length - KingSuffix.Length) : person.prince_title);
+                used.Add(person.prince_title.Substring(0, person.prince_title.Length - SuffixOf(person.prince_title).Length));
         used.Add(empire.GetEmpireName() ?? "");
         return used;
     }
@@ -225,7 +231,8 @@ public static class PrinceLineage
         if (person == null || string.IsNullOrWhiteSpace(person.prince_title) || !string.IsNullOrWhiteSpace(person.posthumous_name)) return;
         if (person._specificClan?.Patrilineal() != true) return;
         string title = person.prince_title;
-        string place = title.EndsWith(KingSuffix) ? title.Substring(0, title.Length - KingSuffix.Length) : title;
+        string suffix = SuffixOf(title), place = title.Substring(0, title.Length - suffix.Length);
+        if (suffix.Length == 0) suffix = KingSuffix;
         if (string.IsNullOrWhiteSpace(place)) return;
         // 同一王号先前的藩王用过的谥字
         var used = new HashSet<string>();
@@ -233,8 +240,8 @@ public static class PrinceLineage
         foreach (PersonalClanIdentity other in clan.SnapshotPeople())
         {
             string name = other?.posthumous_name;
-            if (other == person || string.IsNullOrEmpty(name) || !name.StartsWith(place) || !name.EndsWith(KingSuffix)) continue;
-            string middle = name.Substring(place.Length, name.Length - place.Length - KingSuffix.Length);
+            if (other == person || string.IsNullOrEmpty(name) || !name.StartsWith(place) || !name.EndsWith(suffix) || name.Length < place.Length + suffix.Length) continue;
+            string middle = name.Substring(place.Length, name.Length - place.Length - suffix.Length);
             string later = LM.Get("posthumous_later_prefix") ?? "";
             if (!string.IsNullOrEmpty(later) && middle.StartsWith(later)) middle = middle.Substring(later.Length);
             used.Add(middle);
@@ -245,7 +252,7 @@ public static class PrinceLineage
         var decision = PosthumousNameGenerator.DecideVassal(-1, age, killed, 0, new HashSet<string>(used));
         string shi = LM.Get(decision.shi);
         if (string.IsNullOrWhiteSpace(shi)) return;
-        string posthumous = place + (used.Contains(shi) ? LM.Get("posthumous_later_prefix") ?? "" : "") + shi + KingSuffix;
+        string posthumous = place + (used.Contains(shi) ? LM.Get("posthumous_later_prefix") ?? "" : "") + shi + suffix;
         person.posthumous_name = posthumous;
         if (recordHistory)
             person.RecordPersonalHistory(string.Format(LM.Get("feudal_posthumous_history"), posthumous, LM.Get(decision.reason)));
@@ -302,7 +309,7 @@ public static class PrinceLineage
                 int start = content.IndexOf(before);
                 if (start < 0 || !content.EndsWith(after)) continue;
                 string title = content.Substring(start + before.Length, content.Length - after.Length - start - before.Length);
-                if (!title.EndsWith(KingSuffix)) continue;
+                if (SuffixOf(title).Length == 0) continue;
                 person.prince_title = title;
                 filled++;
                 break;

@@ -113,8 +113,8 @@ public static class DynastyNaming
         // 子天下之国改称帝国以后(见 SubTianxia)：不再用本文化称王的称谓，照华夏本来的(朝廷称帝国)
         if (SubTianxia.Imperial(kingdom)) return LM.Has(key + SubTianxia.ImperialSuffix) ? key + SubTianxia.ImperialSuffix : null;
         string variant = CultureVariant(key, CultureService.GetRealmCulture(kingdom));
-        // 法理台按地设的子天下、本文化没有专属称谓的：称王的通用称谓(国、国王、王后)
-        if (variant == null && LM.Has(key + SubTianxia.KingSuffix) && SubTianxia.StyledAsKing(kingdom)) variant = key + SubTianxia.KingSuffix;
+        // 藩国(见 VassalCourt)、法理台按地设的子天下，本文化没有专属称谓的：称王的通用称谓(国、国王、王后)
+        if (variant == null && LM.Has(key + SubTianxia.KingSuffix) && VassalCourt.Kingly(kingdom)) variant = key + SubTianxia.KingSuffix;
         return variant;
     }
 
@@ -218,6 +218,8 @@ public static class DynastyNaming
     private static bool CircuitLu(Kingdom kingdom)
     {
         Empire empire = kingdom?.data != null && kingdom.IsInEmpire() ? kingdom.GetEmpire() : null;
+        // 藩国照所奉的朝廷(见 VassalCourt.Model)
+        empire = VassalCourt.Model(empire) ?? empire;
         Kingdom core = empire?.CoreKingdom ?? kingdom;
         return core?.data != null && core.GetOrCreate().circuit_lu || CircuitInstitution(empire);
     }
@@ -271,6 +273,78 @@ public static class DynastyNaming
         _ => null
     };
 
+    // 藩国朝堂里官名、官署名的文本键(用户 2026-12-23 "官职也要符合时代""同步中央的制度就行")：按所奉朝廷眼下的官制分档，
+    // 先找"键_文化_阶段"(汉制 han、唐宋制 tang、明制 ming)，再找"键_文化"，再是通用的藩国叫法；都没有的为 null，照中央的叫法
+    public static string VassalKey(string key, Kingdom owner)
+    {
+        if (string.IsNullOrEmpty(key) || owner?.data == null || owner.isRekt() || !VassalCourt.Kingly(owner)) return null;
+        string stage = StageSuffix(StageOf(owner)), culture = SubTianxia.Core(owner) is Kingdom core ? CultureService.GetRealmCulture(core) : null;
+        string local = string.IsNullOrEmpty(culture) ? key : $"{key}_{culture.ToLowerInvariant()}";
+        if (local != key)
+        {
+            if (stage != null && LM.Has($"{local}_{stage}")) return $"{local}_{stage}";
+            if (LM.Has(local)) return local;
+        }
+        return LM.Has(key + SubTianxia.KingSuffix) ? key + SubTianxia.KingSuffix : null;
+    }
+
+    // 春秋、战国诸侯的官名、官署名(用户 2026-12-23 "春秋战国时期的诸侯的官制不大一样")：不照王室的太师、太傅、太保。先找
+    // "键_国别_时代"、"键_国别"(楚的令尹、秦的大良造、晋的中军将……哪国用哪套见 ZhouRules.json 的 state_offices)，再找"键_时代"；
+    // 不是周室诸侯、西周的为 null。周室直辖的郡、王畿照旧
+    public static string StateKey(string key, Kingdom owner)
+    {
+        if (string.IsNullOrEmpty(key) || SubTianxia.Core(owner) is not Kingdom core) return null;
+        // 在周室里的诸侯自己就是一国；立了朝堂的连同它的郡按中央
+        if (core.GetEmpire() is Empire own && own.CoreKingdom == core && ZhouEraSystem.Applies(own))
+        {
+            if (owner == core || owner.GetKingdomType() == KingdomType.ZhouFeudalism_jun)
+            {
+                // 诸侯代周称王天下、仍行分封的：接着用本国那一套(周室自己没有记号)
+                string kept = core.GetOrCreate().state_offices;
+                return string.IsNullOrEmpty(kept) ? null : LM.Has($"{key}_{kept}_warring") ? $"{key}_{kept}_warring" : LM.Has($"{key}_{kept}") ? $"{key}_{kept}" : null;
+            }
+            core = owner;
+        }
+        if (ZhouEraSystem.SphereOf(core) is not Empire sphere || sphere.CoreKingdom == core) return null;
+        int era = ZhouEraSystem.Era(sphere);
+        if (era is not (ZhouEraSystem.Spring or ZhouEraSystem.Warring)) return null;
+        string stage = era == ZhouEraSystem.Spring ? "spring" : "warring", state = ZhouRules.Config.OfficeStyle(core.GetKingdomName());
+        if (state != null)
+        {
+            if (LM.Has($"{key}_{state}_{stage}")) return $"{key}_{state}_{stage}";
+            if (LM.Has($"{key}_{state}")) return $"{key}_{state}";
+        }
+        return LM.Has($"{key}_{stage}") ? $"{key}_{stage}" : null;
+    }
+
+    // 诸侯出身的朝廷改行郡县、称了帝，官名仍沿用本国的(用户 2026-12-23 "秦制, 齐制, 楚制都各不相同, 他们称帝后呢")：秦是丞相、国尉、奉常，
+    // 楚仍是令尹、上柱国，齐仍是相国、大司马。只在汉制这一档；改行三省、内阁以后照新制(记号随即清掉，见 KeepStateOffices)
+    public static string DynasticStateKey(string key, Kingdom owner)
+    {
+        if (SubTianxia.Core(owner) is not Kingdom core) return null;
+        string kept = core.GetOrCreate().state_offices;
+        return !string.IsNullOrEmpty(kept) && LM.Has($"{key}_{kept}_state") && StageOf(owner) == HuaxiaCourtStage.Han ? $"{key}_{kept}_state" : null;
+    }
+
+    // 每月(见 VassalCourt.Monthly)：周室的诸侯记下自己用的是哪一国的官名；进了三省、内阁制的清掉
+    public static void KeepStateOffices(Kingdom kingdom)
+    {
+        KingdomExtension.KingdomExtraData data = kingdom.GetOrCreate();
+        if (ZhouEraSystem.SphereOf(kingdom) is Empire sphere)
+        {
+            if (sphere.CoreKingdom != kingdom && ZhouRules.Config.OfficeStyle(kingdom.GetKingdomName()) is string style) data.state_offices = style;
+        }
+        else if (!string.IsNullOrEmpty(data.state_offices) && StageOf(kingdom) is (HuaxiaCourtStage.Tang or HuaxiaCourtStage.Ming)) data.state_offices = "";
+    }
+
+    // 官署名的文本键(六部、三省、都察院……见各政体 SystemConfig.json 的 pre)
+    public static string OfficeKey(string pre, NanoObject meta)
+    {
+        if (string.IsNullOrEmpty(pre)) return pre;
+        Kingdom owner = meta switch { Kingdom k => k, City town => town.kingdom, Army army => army.getKingdom(), _ => null };
+        return owner == null ? pre : StateKey(pre, owner) ?? VassalKey(pre, owner) ?? pre;
+    }
+
     // 官名(品级)的文本键：地方官、军府、禁军镇戍按阶段改称；没有对应的历代称谓时用政体原名
     public static string RankKey(RegimeType regime, int officeType, NanoObject meta)
     {
@@ -279,6 +353,12 @@ public static class DynastyNaming
         // 霸府时局里受封国公的镇：是国不是王爵(见 HegemonCourt.Bestow)
         if (regime == RegimeType.LvLing && officeType == 5 && meta is Kingdom lord && HegemonCourt.RankOf(lord) == HegemonRules.StageDuke)
             return "tang_peerage_guogong";
+        // 国公自立了朝堂的：君主仍是国公，正室称夫人(见 VassalCourt)
+        if (regime == RegimeType.LvLing && officeType is (0 or 13) && owner?.IsEmpire() == true && HegemonCourt.RankOf(owner) == HegemonRules.StageDuke)
+            return officeType == 0 ? "tang_peerage_guogong" : "ZhouFeudalism_officiallevel_15";
+        // 战国诸侯自立了朝堂的：国君照原来的爵位，称了王的称王
+        if (regime == RegimeType.ZhouFeudalism && officeType == 0 && owner?.IsEmpire() == true && ZhouEraSystem.IsDetachedVassal(owner))
+            return ZhouEraSystem.IsKing(owner) ? "ZhouFeudalism_officiallevel_wang" : "ZhouFeudalism_officiallevel_" + ZhouEraSystem.PeerageOffice(owner);
         // 八旗多元制的官名(议政王大臣、总督、都统……)，没配的照律令(见 BannerSystem)
         if (regime == RegimeType.LvLing && LM.Has($"Banner_officiallevel_{officeType}") && BannerSystem.Practices(owner))
             return $"Banner_officiallevel_{officeType}";
@@ -291,6 +371,9 @@ public static class DynastyNaming
         // 元首制：帝国核心的首领称元首(见 Empire.IsPrincipate)
         if (officeType == 0 && regime == RegimeType.ClassicalRepublic && owner?.GetEmpire() is Empire ownerEmpire &&
             ownerEmpire.CoreKingdom == owner && ownerEmpire.IsPrincipate() && LM.Has(key + "_principate")) key += "_principate";
+        if (regime == RegimeType.ZhouFeudalism && (officeType <= 4 || officeType == 9 && meta is City) && StateKey(key, owner) is string stateKey) return stateKey;
+        if (regime == RegimeType.LvLing && officeType is (8 or >= 23) && (officeType != 8 || meta is City) && DynasticStateKey(key, owner) is string dynasticKey) return dynasticKey;
+        if (regime is (RegimeType.LvLing or RegimeType.ZhouFeudalism) && VassalKey(key, owner) is string vassalKey) return vassalKey;
         if (CultureVariant(owner, key) is string cultureKey) return cultureKey;
         if (LineSuffix(owner) is string lineSuffix && LM.Has(key + lineSuffix)) return key + lineSuffix;
         if (regime == RegimeType.Origin)

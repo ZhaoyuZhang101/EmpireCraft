@@ -299,7 +299,7 @@ public static partial class SmoothBorders
         }
         color = default;
         if (front) color = frontLead && (x + y) / 2 % 2 == 0 ? MapTone.Front : MapTone.FrontDark;
-        else if (outer) color = outerLead ? MapTone.Brass : MapTone.Ink;
+        else if (outer) color = !outerLead ? MapTone.Ink : _palCopper[owner] ? MapTone.Copper : MapTone.Brass;
         else if (plain) color = _canvasGold ? MapTone.Ink : _palEdge[owner];
         else if (inner) color = _palEdge[owner];
         else return false;

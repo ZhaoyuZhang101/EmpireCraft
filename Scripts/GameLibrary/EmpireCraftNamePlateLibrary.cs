@@ -1455,6 +1455,8 @@ public static class EmpireCraftNamePlateLibrary
         public string AreaName; // 兼镇主镇合挂那块的军号(连同下面那行小字)；不在兼镇里为 null
         public TerritoryLabelStyle Style;
         public bool Seal, Imperial; // Imperial：帝国的中央国，国家图层上用帝国样式
+        public string Label; // 国家图层上写的字
+        public bool Vassal; // 藩国(见 VassalCourt.Shown)
         public Empire MapEmpire;
     }
 
@@ -1463,7 +1465,7 @@ public static class EmpireCraftNamePlateLibrary
         public Empire Empire;
         public float Until;
         public string Name;
-        public bool Renderable, Seal;
+        public bool Renderable, Seal, Vassal;
     }
 
     private static readonly Dictionary<long, KingdomPlate> _kingdom_plates = new();
@@ -1489,6 +1491,9 @@ public static class EmpireCraftNamePlateLibrary
         plate.Imperial = own != null;
         plate.EmpireName = own != null && IsRenderableEmpire(own) ? GetSafeEmpireName(own) : null;
         plate.Style = GetTerritoryKingdomStyle(kingdom);
+        // 藩国的朝堂：赤铜国名，上方写所奉朝廷的国号(见 VassalCourt)
+        plate.Vassal = VassalCourt.Shown(kingdom);
+        plate.Label = plate.EmpireName == null ? plate.Name : plate.Vassal ? Tagged(plate.EmpireName, kingdom) : plate.EmpireName;
         plate.Seal = UseSealName(kingdom);
         plate.MapEmpire = EmpireMembershipService.MapEmpire(kingdom);
         plate.Until = PlateUntil(kingdom.id, now);
@@ -1509,7 +1514,8 @@ public static class EmpireCraftNamePlateLibrary
         }
         plate.Empire = empire;
         plate.Renderable = IsRenderableEmpire(empire);
-        plate.Name = plate.Renderable ? GetSafeEmpireName(empire) : "";
+        plate.Vassal = VassalCourt.Shown(empire.CoreKingdom);
+        plate.Name = !plate.Renderable ? "" : plate.Vassal ? Tagged(GetSafeEmpireName(empire), empire.CoreKingdom) : GetSafeEmpireName(empire);
         plate.Seal = UseSealName(empire.CoreKingdom);
         plate.Until = PlateUntil(empire.id, now);
         return plate.Renderable ? plate : null;
@@ -1531,8 +1537,8 @@ public static class EmpireCraftNamePlateLibrary
             if (view == 2 && empire.CoreKingdom.HasGivenAlliance()) continue;
 
             TerritoryLabelStyle style = empire == hoveredEmpire
-                ? TerritoryLabelRenderer.FadedEmpireStyle
-                : TerritoryLabelRenderer.EmpireStyle;
+                ? plate.Vassal ? TerritoryLabelRenderer.FadedVassalStyle : TerritoryLabelRenderer.FadedEmpireStyle
+                : plate.Vassal ? TerritoryLabelRenderer.VassalStyle : TerritoryLabelRenderer.EmpireStyle;
             TerritoryLabelRenderer.SubmitCities(
                 $"political-empire:{view}:{empire.id}",
                 plate.Name,
@@ -1633,9 +1639,9 @@ public static class EmpireCraftNamePlateLibrary
             }
             TerritoryLabelRenderer.SubmitCities(
                 plate.Id,
-                plate.EmpireName ?? plate.Name,
+                plate.Label,
                 kingdom.cities,
-                plate.Imperial ? TerritoryLabelRenderer.EmpireStyle : plate.Style,
+                plate.Imperial && !plate.Vassal ? TerritoryLabelRenderer.EmpireStyle : plate.Style,
                 kingdom == hoveredKingdom || seat != null && seat == hoveredArea,
                 sealFont: plate.Seal,
                 withWilderness: true, realm: kingdom);
@@ -1906,7 +1912,7 @@ public static class EmpireCraftNamePlateLibrary
             return $"{name}\n<size=70><color=#FF5555>{label}</color></size>";
         }
         // 战国离开帝国的周诸侯：名字下面一行金字"某诸侯国"(霸主、羁縻地区同理，见 ZhouVassalTag)
-        if (HegemonCourt.PlateTag(kingdom) != null || ZhouVassalTag(kingdom) != null) return Tagged(name, kingdom);
+        if (VassalCourt.Tag(kingdom) != null || ZhouVassalTag(kingdom) != null) return Tagged(name, kingdom);
         if (!kingdom.HasTakenAlliance()) return name;
         Empire overlord = kingdom.GetTakenAllianceEmpire();
         if (!IsRenderableEmpire(overlord)) return name;
@@ -1915,17 +1921,21 @@ public static class EmpireCraftNamePlateLibrary
     }
 
     // 名字下面带上那行金色小字(没有就是名字本身)。霸府时局里的军府反过来：所奉朝廷的国号写在名字上方(见 HegemonCourt.PlateTag)
-    private static string Tagged(string name, Kingdom kingdom) =>
-        HegemonCourt.PlateTag(kingdom) is string court ? $"<size=70><color=#E8B840>{court}</color></size>\n{name}"
-        : ZhouVassalTag(kingdom) is string tag ? $"{name}\n<size=70><color=#E8B840>{tag}</color></size>" : name;
+    // 各种藩国都这么写(见 VassalCourt.Tag)
+    private static string Tagged(string name, Kingdom kingdom)
+    {
+        if (ZhouVassalTag(kingdom) is string tag) name = $"{name}\n<size=70><color=#E8B840>{tag}</color></size>";
+        return VassalCourt.Tag(kingdom) is string court ? $"<size=70><color=#E8B840>{court}</color></size>\n{name}" : name;
+    }
 
     private static TerritoryLabelStyle GetTerritoryKingdomStyle(Kingdom kingdom)
     {
         // 挟制天子的那一镇镶金边
         if (HegemonCourt.IsHolder(kingdom)) return TerritoryLabelRenderer.HolderStyle;
         bool rebelling = kingdom != null && (kingdom.IsFactionRebelling() || kingdom.IsLocalRebelling());
+        if (!rebelling && FeudalVassalService.GetOverlord(kingdom) == null && VassalCourt.Shown(kingdom)) return TerritoryLabelRenderer.VassalStyle;
         // 带第二行小字(附庸宗主、战国周诸侯金字)的要开富文本，否则 <size>/<color> 标签会原样显示
-        if (FeudalVassalService.GetOverlord(kingdom) != null || HegemonCourt.PlateTag(kingdom) != null || ZhouVassalTag(kingdom) != null)
+        if (FeudalVassalService.GetOverlord(kingdom) != null || VassalCourt.Tag(kingdom) != null || ZhouVassalTag(kingdom) != null)
             return rebelling ? TerritoryLabelRenderer.FeudalVassalRebellionStyle
                 : TerritoryLabelRenderer.FeudalVassalStyle;
         return rebelling ? TerritoryLabelRenderer.RebellionKingdomStyle : TerritoryLabelRenderer.KingdomStyle;
@@ -1960,13 +1970,11 @@ public static class EmpireCraftNamePlateLibrary
         }
     }
 
-    // 铭牌第二行小字：春秋霸主标"霸主"；战国离开帝国的周诸侯标"某某诸侯国"；羁縻地区(都护府、羁縻州)标青字"羁縻 · 某帝国"
+    // 铭牌第二行小字：春秋霸主标"霸主"；战国离开帝国的周诸侯所奉的国号写在上方(见 VassalCourt.Tag)；羁縻地区(都护府、羁縻州)标青字"羁縻 · 某帝国"
     // (用户 2026-10-17 选"地图标记")；奉部落联盟为共主的部落(见 TribalFissionService)：标"共事某某"
     private static string ZhouVassalTag(Kingdom kingdom)
     {
         if (ZhouEraSystem.IsHegemon(kingdom)) return LM.Get("zhou_plate_hegemon");
-        if (ZhouEraSystem.IsDetachedVassal(kingdom) && ZhouEraSystem.SphereOf(kingdom) is Empire sphere)
-            return string.Format(LM.Get("zhou_vassal_tag"), sphere.GetEmpireName());
         if (JimiSystem.IsJimiAdministration(kingdom) && kingdom.GetEmpire() is Empire jimi && !jimi.isRekt())
             return $"<color=#7FD8C8>{string.Format(LM.Get("jimi_plate_tag"), jimi.GetEmpireName())}</color>";
         return TribalFissionService.OverlordOf(kingdom) is Empire overlord
@@ -1979,7 +1987,11 @@ public static class EmpireCraftNamePlateLibrary
         Kingdom lord = FeudalVassalService.GetOverlord(subject);
         int fontSize = Mathf.Max(1, Mathf.RoundToInt(plate._text_name.fontSize * 0.55f));
         if (AiRulerBadge.PlateLine(subject) is string ruled) text = $"{text}\n<size={fontSize}>{ruled}</size>";
-        if (HegemonCourt.PlateTag(subject) is string court) return $"<size={fontSize}><color=#E8B840>{court}</color></size>\n{text}";
+        if (VassalCourt.Tag(subject) is string court)
+        {
+            if (lord == null && ZhouVassalTag(subject) is string rank) text = $"{text}\n<size={fontSize}><color=#E8B840>{rank}</color></size>";
+            return $"<size={fontSize}><color=#E8B840>{court}</color></size>\n{text}";
+        }
         if (lord == null)
             return ZhouVassalTag(subject) is string zhou
                 ? $"{text}\n<size={fontSize}><color=#E8B840>{zhou}</color></size>"
@@ -2632,9 +2644,9 @@ public static class EmpireCraftNamePlateLibrary
                     text = OverallHelperFunc.JoinNameParts(displayName,
                         RepublicSystem.GetCalendarText(empire), empire.CountPopulation().ToString());
                 }
-                else if (empire.IsAllowToMakeYearName())
+                else if (empire.IsAllowToMakeYearName() || VassalCourt.YearText(empire.CoreKingdom).Length > 0)
                 {
-                    if (empire.HasYearName())
+                    if (empire.HasYearName() || !empire.IsAllowToMakeYearName())
                     {
                         text = OverallHelperFunc.JoinNameParts(displayName,
                             empire.GetYearNameWithTime(), empire.CountPopulation().ToString());

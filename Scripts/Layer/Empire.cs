@@ -407,6 +407,8 @@ public class Empire : MetaObject<EmpireData>
             if (!string.IsNullOrWhiteSpace(customName)) return customName;
         }
         if (data == null) return CoreKingdom?.GetKingdomName() ?? "";
+        // 藩国受赐的国号(见 SubTianxia.Bestow)
+        if (SubTianxia.BestowedName(CoreKingdom) is { Length: > 0 } bestowed) return bestowed;
         if (!string.IsNullOrWhiteSpace(data.core_name)) return data.core_name;
         if (string.IsNullOrWhiteSpace(data.name)) return CoreKingdom?.GetKingdomName() ?? "";
         return EnsureEmpireCoreName();
@@ -433,8 +435,10 @@ public class Empire : MetaObject<EmpireData>
             {
                 return CoreKingdom.GetCustomCountryFullName(GetEmpireName());
             }
-            string coreName = EnsureEmpireCoreName();
+            string coreName = SubTianxia.BestowedName(CoreKingdom) is { Length: > 0 } bestowed ? bestowed : EnsureEmpireCoreName();
             if (string.IsNullOrWhiteSpace(coreName)) return data.name ?? "";
+            // "有明朝鲜国"(见 VassalCourt.Bind)
+            coreName = VassalCourt.FormalName(CoreKingdom, coreName);
             // 改制共和后国号后缀按执政理念取
             string ideologySuffix = CoreKingdom?.GetOrCreate().ideology_country_suffix;
             // 没经过改制就成了共和国的(直接组建政府、旧存档)补一个后缀，免得国号只剩核心名
@@ -1271,7 +1275,7 @@ public class Empire : MetaObject<EmpireData>
     // 玩家在帝国设置里亲手关掉的不动(见 EmpireSettingWindow.ToggleYearName)
     public bool AdoptCourtNames()
     {
-        if (data == null || data.has_year_name || data.year_name_off_by_player || NoDynasty) return false;
+        if (data == null || data.has_year_name || data.year_name_off_by_player || NoDynasty || VassalCourt.StyledAsKing(CoreKingdom)) return false;
         // 按人认：君主改纯数据后原版 king 是空的，按实体认就一直补不上
         PersonView emperor = EmperorPerson;
         if (!emperor.Exists || CoreKingdom?.GetRegime()?.HasEraName() != true) return false;
@@ -1499,6 +1503,8 @@ public class Empire : MetaObject<EmpireData>
         if (IsRepublicState) return RepublicSystem.GetCalendarText(this);
         // 穿越政权用公元纪年
         if (NoDynasty) return string.Format(LM.Get("republic_common_era_format"), Date.getYearsSince(0d) + 1);
+        // 藩国奉所属朝廷的年号(见 VassalCourt)
+        if (VassalCourt.YearText(CoreKingdom) is { Length: > 0 } served) return served;
         if (this.data.has_year_name)
         {
             if (HasEmperorPerson())
@@ -1591,7 +1597,9 @@ public class Empire : MetaObject<EmpireData>
             }
             // 按立国之国判文化线：这时 CoreKingdom 还没指过来(在下面)，按帝国判一律不用年号
             // (用户 2026-12-13 "咸运霖8年"：荆、燕、越开国都没年号，界面退回写皇帝的名字)
-            data.has_year_name = regime.HasEraName() && EmpireCraft.Scripts.GeneralSystems.RealmNamingSystem.UsesCourtNames(kingdom);
+            data.has_year_name = regime.HasEraName() && EmpireCraft.Scripts.GeneralSystems.RealmNamingSystem.UsesCourtNames(kingdom) &&
+                                 // 藩国的朝堂不设年号(见 VassalCourt)
+                                 !VassalCourt.StyledAsKing(kingdom);
             regime.GetPlayerFactions().ForEach(f=>
             {
                 f.EmpireId = this.getID();
@@ -1635,7 +1643,13 @@ public class Empire : MetaObject<EmpireData>
         {
             NewEmperor(founder, !isSplit);
             if (!scripted) RecordFoundingNameHistory(foundingName, founder);
-            if (JapanCourt.IsCourt(this))
+            // 藩国设朝堂另记(见 VassalCourt.Open)
+            if (VassalCourt.StyledAsKing(kingdom))
+            {
+                if (!scripted) this.RecordHistory(directContent: string.Format(LM.Get("vassal_court_founded"), founder.getName(),
+                    kingdom.capital.GetCityName(), GetEmpireName()), actorId: founder.id, kingdomId: kingdom.id, prepend: true);
+            }
+            else if (JapanCourt.IsCourt(this))
                 this.RecordHistory(directContent: string.Format(LM.Get("history_new_empire_tenno"), founder.getName(),
                     kingdom.capital.GetCityName(), GetEmpireName()), actorId: founder.id, kingdomId: kingdom.id, prepend: true);
             else if (data.has_year_name)

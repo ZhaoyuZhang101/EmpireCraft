@@ -8,6 +8,7 @@
   · marker_pope.png：同一枚环，冠换成教宗三重冕(骨白蜂巢形冠身、三道金冠、顶上宝球与十字、身后两条朱红垂带)——教宗；
   · marker_modern.png：只有环——现代国家的领导人，印面上游戏里叠本国圆徽；
   · marker_minister.png：冠换成直脚官帽——霸府时局里挟制天子的权臣；
+  · marker_vassal.png：铁圈、乌纱帽——向中原称藩而自有朝堂的国王；
   · marker_gauge.png / marker_gauge_fill.png(38×38，同一像素大小)：权臣印外面那圈暗槽与金环，游戏里按权威几成转着填；
   · marker_edict.png：一卷诏书——权臣号召诸镇讨僭越时挂在应召那几镇上。
   · marker_youmu/arabic/india/japan/aztec/ojibwe.png：各文化谱系的冠(汗冠、缠头巾与新月、印度王冠、十六瓣菊纹、羽冠、鹰羽)；
@@ -215,9 +216,24 @@ def eagle_feathers(img):
         over(img, shade(rrect(cells(c, 17, c, 18, pad=0.5), 2), (imf.RED, SKY, imf.RED, FEATHER)[i % 4], bevel=3, gloss=0.8))
 
 
-def overlay(crown):
+IRON_RING = ((158, 164, 170), (78, 84, 90), (16, 18, 20))      # 熟铁：外圈
+GAUZE = ((128, 128, 138), (58, 58, 68), (14, 14, 20))             # 乌纱
+
+
+def vassal_hat(img):
+    """藩国国王的乌纱帽：圆顶后山、前低一阶的帽身、两侧椭圆短翅，帽正一块碧玉。不用金色。"""
+    shade, over, rrect, ellipse = imf.shade, imf.over, imf.rrect, imf.ellipse
+    for c0, c1 in ((4, 7), (17, 20)):                                                            # 短翅
+        over(img, shade(ellipse(cells(c0, 13, c1, 15, pad=0)), GAUZE, bevel=6, gloss=1.0))
+    over(img, shade(rrect(cells(9, 7, 15, 13, pad=0), 30), GAUZE, bevel=10, gloss=1.0))          # 后山
+    over(img, shade(rrect(cells(8, 11, 16, 16, pad=0), 12), GAUZE, bevel=9, gloss=1.0))          # 帽身
+    over(img, shade(rrect(cells(8, 17, 16, 17, pad=0), 3), imf.BONE, bevel=3, gloss=0.4))        # 帽口白边
+    over(img, shade(rrect(cells(12, 13, 12, 14, pad=0), 4), imf.JADE, bevel=4, gloss=1.0))       # 帽正
+
+
+def overlay(crown, metal=None):
     img = imf.canvas()
-    imf.over(img, ef.shade(ef.ring(124, 104), ef.GOLD, bevel=9))
+    imf.over(img, ef.shade(ef.ring(124, 104), metal or ef.GOLD, bevel=9))
     layer = imf.canvas()
     crown(layer)
     return imf.pixelize(imf.over(img, imf.inset(layer, 0.7, imf.C, imf.C + 2)))
@@ -232,6 +248,8 @@ CROWNS = {
     "marker_modern.png": lambda img: None,
     # 霸府时局里挟制天子的权臣
     "marker_minister.png": imf.obj_minister,
+    # 称藩的国王(朝鲜、吴越一类，见 SubTianxia.StyledAsKing)：铁圈，不用旧铜
+    "marker_vassal.png": vassal_hat,
     # 各文化谱系(见 EmperorMarkerRenderer.Crowns)
     "marker_youmu.png": khan_cap,
     "marker_arabic.png": turban,
@@ -240,6 +258,10 @@ CROWNS = {
     "marker_aztec.png": feather_crown,
     "marker_ojibwe.png": eagle_feathers,
 }
+
+
+# 外圈不用旧铜的
+RINGS = {"marker_vassal.png": IRON_RING}
 
 
 def gauge(full):
@@ -416,7 +438,7 @@ def dust():
 def build():
     icons = {"marker_field.png": field()}
     for name, crown in CROWNS.items():
-        icons[name] = overlay(crown)
+        icons[name] = overlay(crown, RINGS.get(name))
     icons["marker_gauge.png"] = gauge(False)
     icons["marker_gauge_fill.png"] = gauge(True)
     icons["marker_edict.png"] = edict()

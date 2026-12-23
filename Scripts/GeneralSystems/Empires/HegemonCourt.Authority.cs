@@ -149,7 +149,7 @@ public static partial class HegemonCourt
     // 诸镇打下一座城(见 CityPatch)：讨僭越时算权臣号令有功
     public static void OnCityTaken(Kingdom former, Kingdom victor)
     {
-        if (victor?.GetEmpire() is not Empire empire || !Active(empire) || !Seized(empire) || former?.GetEmpire() is not Empire foe ||
+        if (CourtOf(victor) is not Empire empire || !Active(empire) || !Seized(empire) || former?.GetEmpire() is not Empire foe ||
             foe.id != empire.data.hegemon_call_foe_id || !IsLord(victor)) return;
         AddAuthority(empire, Rules.authority_crusade_city);
     }
@@ -158,7 +158,7 @@ public static partial class HegemonCourt
     private static void Humble(Empire empire, Kingdom holder, Empire foe)
     {
         string name = foe.GetEmpireFullName(), ruler = foe.HasEmperorPerson() ? foe.EmperorPerson.Name : foe.CoreKingdom.GetKingdomName();
-        double ours = Power(Bloc(empire, holder).Concat(empire.kingdoms_list.Where(member => empire.data.hegemon_called?.Contains(member.id) == true)).Distinct());
+        double ours = Power(Bloc(empire, holder).Concat(Realm(empire).Where(member => empire.data.hegemon_called?.Contains(member.id) == true)).Distinct());
         if (WarSituation.Power(foe) > ours)
         {
             AddAuthority(empire, Rules.authority_crusade * 0.4f);
@@ -272,7 +272,7 @@ public static partial class HegemonCourt
             return;
         }
         // 外敌来犯被打退，当权的也出了兵
-        if (holder != null && winner == WarWinner.Defenders && war.isDefender(holder) && war.main_attacker?.GetEmpire() != empire)
+        if (holder != null && winner == WarWinner.Defenders && war.isDefender(holder) && CourtOf(war.main_attacker) != empire)
             AddAuthority(empire, Rules.authority_guard);
     }
 

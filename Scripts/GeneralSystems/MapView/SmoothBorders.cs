@@ -690,7 +690,7 @@ public static partial class SmoothBorders
             if (edge && goldLayer && EmpireOf(owner) is Empire empire &&
                 (EmpireDiffers(empire, x + 1, y, width, height) || EmpireDiffers(empire, x - 1, y, width, height) ||
                  EmpireDiffers(empire, x, y + 1, width, height) || EmpireDiffers(empire, x, y - 1, width, height)))
-                color = MapTone.Brass;
+                color = VassalEdge(empire) ? MapTone.Copper : MapTone.Brass;
             pixels[id] = Marked(id, color);
         }
         _paintedZone = zone.id;
@@ -2111,7 +2111,7 @@ public static partial class SmoothBorders
     {
         int key = ColorKey(SafeColor(meta));
         // 金边看附庸算进宗主的帝国(见 EmpireOf)：以前只比成员名单，附庸归附、离开时金边不重画，留下残线
-        return meta is Kingdom kingdom ? unchecked(key * 31 + (int)(EmpireMembershipService.MapEmpire(kingdom)?.id ?? -1L)) : key;
+        return meta is Kingdom kingdom ? unchecked((key * 31 + (int)(EmpireMembershipService.MapEmpire(kingdom)?.id ?? -1L)) * 2 + (VassalCourt.Shown(kingdom) ? 1 : 0)) : key;
     }
 
     // 图层诊断用(见 LayerDiagnostics)：色块没刷新——这块地上次画成的归属或颜色与眼下的实际归属对不上，原版却没来重画
@@ -2277,6 +2277,9 @@ public static partial class SmoothBorders
         if (HegemonCourt.SphereOf(kingdom) is Empire court) return court;
         return PureMapMode.Enabled ? EmpireMembershipService.MapEmpire(kingdom) : null;
     }
+
+    // 这一圈是藩国的朝堂：描赤铜，不描金(见 VassalCourt)
+    internal static bool VassalEdge(Empire empire) => empire != null && VassalCourt.Kingly(empire.CoreKingdom);
 
     private static bool EmpireDiffers(Empire empire, int x, int y, int width, int height) =>
         x >= 0 && y >= 0 && x < width && y < height && EmpireOf(OwnerCached(x, y)) != empire;

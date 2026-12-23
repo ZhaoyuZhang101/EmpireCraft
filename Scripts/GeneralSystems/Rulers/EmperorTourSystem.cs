@@ -100,6 +100,18 @@ public static class EmperorTourSystem
         return true;
     }
 
+    // 藩国国君入京述职(见 VassalCourt)：只画行程，走法同出访；史书由那边记。不在同一块陆地的不画
+    internal static bool GoAudience(Empire court, City to)
+    {
+        var data = court?.data;
+        PersonView ruler = court?.EmperorPerson ?? default;
+        TileZone home = Home(court)?.getTile()?.zone, seat = to?.getTile()?.zone;
+        if (!PureMapMode.Enabled || data == null || !string.IsNullOrEmpty(data.tour_kind) || !ruler.Alive || home == null || seat == null ||
+            home == seat || !CorpsSystem.SameLand(home, seat)) return false;
+        Start(court, ruler, home, Visit, to.data.id, -1L);
+        return true;
+    }
+
     // 还要走几个月；不在外头、没有去处的给 -1
     public static int MonthsLeft(Empire empire)
     {

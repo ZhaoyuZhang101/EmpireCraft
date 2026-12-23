@@ -1246,6 +1246,8 @@ public static partial class SmoothBorders
     private static Empire[] _palEmpire = Array.Empty<Empire>();
     // 霸府时局的诸镇与朝廷：外圈金边画两格宽(见 BoldRing)
     private static bool[] _palBold = Array.Empty<bool>();
+    // 所属的帝国是藩国的朝堂(国界描赤铜，见 VassalEdge)
+    private static bool[] _palCopper = Array.Empty<bool>();
     // 这一方眼下提不提亮(见 Lit)
     private static bool[] _palLit = Array.Empty<bool>();
     private static int[] _palEpoch = Array.Empty<int>();
@@ -1295,6 +1297,7 @@ public static partial class SmoothBorders
             Array.Resize(ref _palEdge, size);
             Array.Resize(ref _palEmpire, size);
             Array.Resize(ref _palBold, size);
+            Array.Resize(ref _palCopper, size);
             Array.Resize(ref _palLit, size);
             Array.Resize(ref _palRank, size);
             Array.Resize(ref _palDash, size);
@@ -1312,6 +1315,7 @@ public static partial class SmoothBorders
                 (_palEdge[owner], _palRank[owner], _palDash[owner]) = EmpireCraft.Scripts.Layer.AiRealmMap.LineOf(meta as Kingdom);
             _palEmpire[owner] = meta as Empire ?? EmpireOf(meta);
             _palBold[owner] = _canvasGold && meta is Kingdom lord && HegemonCourt.SphereOf(lord) != null;
+            _palCopper[owner] = VassalEdge(_palEmpire[owner]);
             _palLit[owner] = Lit(meta);
         }
         catch (Exception)
@@ -1319,6 +1323,7 @@ public static partial class SmoothBorders
             _palIn[owner] = _palOut[owner] = _palEdge[owner] = new Color32(0, 0, 0, 0);
             _palEmpire[owner] = null;
             _palBold[owner] = false;
+            _palCopper[owner] = false;
             _palLit[owner] = false;
         }
     }

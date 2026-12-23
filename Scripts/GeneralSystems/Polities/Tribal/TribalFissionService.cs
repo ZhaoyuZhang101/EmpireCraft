@@ -309,7 +309,7 @@ public static class TribalFissionService
     // 10-17 起部落不因结盟结成部落联盟，以前每部都是帝国、没有同盟，碰不到这里；如今部落是国、会结盟，照旧不并盟友
     private static Empire Confederation(Kingdom head)
     {
-        if (head.IsInEmpire() || ModClass.EMPIRE_MANAGER == null || EmpireFormationService.IsSubject(head) || SubTianxia.BarsEmpire(head)) return null;
+        if (head.IsInEmpire() || ModClass.EMPIRE_MANAGER == null || EmpireFormationService.IsSubject(head)) return null;
         // 禁止帝国：不结部落联盟(联盟就是帝国)，在退出同盟之前先问(用户 2026-12-08 "世界法则不生效")
         if (EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return null;
         Alliance alliance = head.hasAlliance() ? head.getAlliance() : null;
@@ -921,7 +921,7 @@ public static class TribalFissionService
     // 给独立的部落立帝国做周室(推戴，天命同部落联盟)：先退出同盟(帝国与同盟不兼容)
     private static Empire Proclaim(Kingdom head)
     {
-        if (head.IsInEmpire() || EmpireFormationService.IsSubject(head) || SubTianxia.BarsEmpire(head)) return null;
+        if (head.IsInEmpire() || EmpireFormationService.IsSubject(head)) return null;
         // 禁止帝国：不给独立部落立帝国，退出同盟之前先问(用户 2026-12-08 "世界法则不生效")
         if (EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return null;
         if (head.hasAlliance()) head.getAlliance().leave(head);

@@ -246,6 +246,8 @@ public static partial class EmperorMarkerRenderer
         }
     }
 
+    private const string VassalCap = "ui/icons/emperor/marker_vassal";
+
     // 帝国的冠：按帝国制度文化的谱系查表；现代国家只画环、印面叠国徽(没有国徽的照旧画冠)。隔两秒重查
     private static Sprite CrownOf(Empire empire, out Sprite badge)
     {
@@ -262,7 +264,9 @@ public static partial class EmperorMarkerRenderer
         {
             badge = null;
             string set = CultureDoctrines.SetOf(CultureDoctrines.CultureOf(empire));
-            crown = (Crowns.TryGetValue(set, out string path) ? Load(path) : null) ?? Load(DefaultCrown);
+            // 藩国的君主：铁圈官帽，不戴冕(用户 2026-12-23 "不用皇帝的图标，用官员的""单独画一个""也不要金边，用铁的"，见 VassalCourt)
+            crown = VassalCourt.Shown(empire.CoreKingdom) ? Load(VassalCap) : null;
+            crown ??= (Crowns.TryGetValue(set, out string path) ? Load(path) : null) ?? Load(DefaultCrown);
         }
         EmpireCrowns[id] = (crown, badge, now);
         return crown;

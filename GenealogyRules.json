@@ -69,6 +69,20 @@
     "disgrace_grievance": 10,
     "disgrace_oust": 0.5
   },
+  "vassal_court": {
+    "found_cities": 3,
+    "found_population": 200,
+    "found_chance": 0.05,
+    "proclaim_chance": 0.02,
+    "bound_years": 10,
+    "bound_loyal": 0.2,
+    "bound_break": 0.5,
+    "audience_years": 6,
+    "audience_years_commanded": 3,
+    "audience_chance": 0.06,
+    "audience_ease": 0.3,
+    "refuse_leaving": 0.1
+  },
   "register": {
     "revise_years": 30,
     "flee_rename": 0.5,

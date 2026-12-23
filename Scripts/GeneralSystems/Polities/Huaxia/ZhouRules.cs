@@ -22,6 +22,17 @@ public sealed class ZhouRules
     public int rally_retry_years = 5;
     public int rally_years = 20;
 
+    // 春秋、战国诸侯各用哪一套官名(见 DynastyNaming.StateKey)：套名 → 国名(各语言写法)。没列的用当时通行的
+    public global::System.Collections.Generic.Dictionary<string, string[]> state_offices = new();
+
+    public string OfficeStyle(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || state_offices == null) return null;
+        foreach (var style in state_offices)
+            if (style.Value != null && Array.IndexOf(style.Value, name) >= 0) return style.Key;
+        return null;
+    }
+
     public const string FileName = "ZhouRules.json";
     private static ZhouRules _config;
 

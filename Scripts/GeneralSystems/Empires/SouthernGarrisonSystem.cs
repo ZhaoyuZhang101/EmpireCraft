@@ -63,6 +63,8 @@ public static class SouthernGarrisonSystem
     public static bool IsGarrison(Kingdom kingdom)
     {
         if (!Alive(kingdom)) return false;
+        // 立了自己朝堂的国公照旧是一镇(见 HegemonCourt.Serving)
+        if (HegemonCourt.ServedBy(kingdom) != null) return true;
         Empire empire = kingdom.GetEmpire();
         return Nominal(empire) && kingdom != empire.CoreKingdom &&
                EmpireCraftKingdomBehCheckKingdomType.IsHereditaryGarrison(kingdom, kingdom.GetRegime());
@@ -72,7 +74,7 @@ public static class SouthernGarrisonSystem
     public static bool IsInternalWar(War war)
     {
         Kingdom attacker = war?.main_attacker, defender = war?.main_defender;
-        return IsGarrison(attacker) && IsGarrison(defender) && attacker.GetEmpire() == defender.GetEmpire();
+        return IsGarrison(attacker) && IsGarrison(defender) && HegemonCourt.CourtOf(attacker) == HegemonCourt.CourtOf(defender);
     }
 
     // 每月(SouthernRetreatSystem.Check)：期内一年结算一次
@@ -146,7 +148,7 @@ public static class SouthernGarrisonSystem
     // 诸镇火并
     public static void Feuds(Empire empire, float chance = FeudChance, int limit = FeudsPerYear)
     {
-        List<Kingdom> garrisons = empire.kingdoms_list.Where(IsGarrison).ToList();
+        List<Kingdom> garrisons = HegemonCourt.Realm(empire).Where(IsGarrison).ToList();
         int wars = 0;
         foreach (Kingdom attacker in garrisons.OrderByDescending(kingdom => kingdom.GetNationalPower()).ToList())
         {

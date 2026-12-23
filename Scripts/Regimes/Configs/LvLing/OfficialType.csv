@@ -113,3 +113,146 @@ LvLing_officiallevel_19_ryukyu,奉仪,Consort Hogi,奉儀,Consorte Hogi,봉의
 LvLing_officiallevel_20_ryukyu,孺人,Consort Jujin,孺人,Consorte Jujin,유인
 LvLing_officiallevel_21_ryukyu,美人,Consort Bijin,美人,Consorte Bijin,미인
 LvLing_officiallevel_22_ryukyu,才人,Consort Saijin,才人,Consorte Saijin,재인
+LvLing_officiallevel_23_korea_han,上佐平,Chief Minister,上佐平,Primer Ministro,상좌평
+LvLing_officiallevel_24_korea_han,兵官佐平,Minister of War,兵官佐平,Ministro de Guerra,병관좌평
+LvLing_officiallevel_25_korea_han,内臣佐平,Minister of the Interior,內臣佐平,Ministro del Interior,내신좌평
+LvLing_officiallevel_26_korea_han,太学博士,Erudite of the Academy,太學博士,Erudito de la Academia,태학박사
+LvLing_officiallevel_27_korea_han,位和府令,Head of Personnel,位和府令,Jefe de Personal,위화부령
+LvLing_officiallevel_28_korea_han,卫士佐平,Minister of the Guard,衛士佐平,Ministro de la Guardia,위사좌평
+LvLing_officiallevel_29_korea_han,乘府令,Head of the Royal Stables,乘府令,Jefe de las Caballerizas Reales,승부령
+LvLing_officiallevel_30_korea_han,朝廷佐平,Minister of Justice,朝廷佐平,Ministro de Justicia,조정좌평
+LvLing_officiallevel_31_korea_han,领客府令,Head of Foreign Guests,領客府令,Jefe de Huéspedes Extranjeros,영객부령
+LvLing_officiallevel_32_korea_han,内省私臣,Steward of the Royal House,內省私臣,Mayordomo de la Casa Real,내성사신
+LvLing_officiallevel_33_korea_han,内头佐平,Minister of the Treasury,內頭佐平,Ministro del Tesoro,내두좌평
+LvLing_officiallevel_34_korea_han,例作府令,Head of Works,例作府令,Jefe de Obras,예작부령
+LvLing_officiallevel_5_korea_han,葛文王,Royal Kinsman Prince,葛文王,Príncipe de la Casa Real,갈문왕
+LvLing_officiallevel_6_korea_han,军主,Garrison Commander,軍主,Comandante de Guarnición,군주
+LvLing_officiallevel_7_korea_han,方领,Regional Commander,方領,Comandante Regional,방령
+LvLing_officiallevel_8_korea_han,郡将,District Commander,郡將,Comandante de Distrito,군장
+LvLing_officiallevel_9_korea_han,侍卫府将军,General of the Royal Guard,侍衛府將軍,General de la Guardia Real,시위부장군
+LvLing_officiallevel_10_korea_han,大幢将军,General of the Great Banner,大幢將軍,General del Gran Estandarte,대당장군
+LvLing_officiallevel_11_korea_han,幢主,Banner Commander,幢主,Comandante de Estandarte,당주
+LvLing_officiallevel_12_korea_han,逻头,Patrol Captain,邏頭,Capitán de Patrulla,나두
+LvLing_officiallevel_1_korea_tang,门下侍中,Supreme Chancellor,門下侍中,Canciller Supremo,문하시중
+LvLing_officiallevel_2_korea_tang,尚书左仆射,Left Vice Director,尚書左僕射,Vicedirector de la Izquierda,상서좌복야
+LvLing_officiallevel_3_korea_tang,中枢院使,Head of the Privy Council,中樞院使,Jefe del Consejo Privado,중추원사
+LvLing_officiallevel_4_korea_tang,尚书,Minister,尚書,Ministro,상서
+LvLing_officiallevel_5_korea_tang,公,Duke,公,Duque,공
+LvLing_officiallevel_6_korea_tang,兵马使,Army Commissioner,兵馬使,Comisionado del Ejército,병마사
+LvLing_officiallevel_7_korea_tang,按察使,Surveillance Commissioner,按察使,Comisionado de Inspección,안찰사
+LvLing_officiallevel_8_korea_tang,牧使,Magistrate,牧使,Magistrado,목사
+LvLing_officiallevel_9_korea_tang,上将军,Grand General,上將軍,Gran General,상장군
+LvLing_officiallevel_10_korea_tang,大将军,General,大將軍,General,대장군
+LvLing_officiallevel_11_korea_tang,防御使,Defense Commissioner,防禦使,Comisionado de Defensa,방어사
+LvLing_officiallevel_12_korea_tang,镇将,Garrison Captain,鎮將,Capitán de Guarnición,진장
+LvLing_officiallevel_4_korea_ming,判书,Minister,判書,Ministro,판서
+LvLing_officiallevel_35_korea_ming,大司宪,Inspector General,大司憲,Inspector General,대사헌
+LvLing_officiallevel_36_korea_ming,都承旨,Chief Royal Secretary,都承旨,Primer Secretario Real,도승지
+LvLing_officiallevel_37_korea_ming,判义禁府事,Chief of the State Tribunal,判義禁府事,Jefe del Tribunal de Estado,판의금부사
+LvLing_officiallevel_6_korea_ming,兵马节度使,Provincial Army Commander,兵馬節度使,Comandante del Ejército Provincial,병마절도사
+LvLing_officiallevel_7_korea_ming,观察使,Governor,觀察使,Gobernador,관찰사
+LvLing_officiallevel_8_korea_ming,牧使,Magistrate,牧使,Magistrado,목사
+LvLing_officiallevel_9_korea_ming,训练大将,Commander of the Capital Guard,訓鍊大將,Comandante de la Guardia de la Capital,훈련대장
+LvLing_officiallevel_10_korea_ming,统制使,Supreme Field Commander,統制使,Comandante Supremo de Campaña,통제사
+LvLing_officiallevel_11_korea_ming,佥节制使,Garrison Commander,僉節制使,Comandante de Guarnición,첨절제사
+LvLing_officiallevel_12_korea_ming,万户,Fort Captain,萬戶,Capitán de Fuerte,만호
+LvLing_officiallevel_23_viet_han,雒侯,Lac Marquis,雒侯,Marqués Lac,낙후
+LvLing_officiallevel_24_viet_han,十道将军,General of the Ten Circuits,十道將軍,General de los Diez Circuitos,십도장군
+LvLing_officiallevel_25_viet_han,士师,Chief Justice,士師,Juez Supremo,사사
+LvLing_officiallevel_26_viet_han,博士,Erudite,博士,Erudito,박사
+LvLing_officiallevel_6_viet_han,雒将,Lac General,雒將,General Lac,낙장
+LvLing_officiallevel_1_viet_tang,辅国太尉,Grand Marshal of the Realm,輔國太尉,Gran Mariscal del Reino,보국태위
+LvLing_officiallevel_2_viet_tang,左仆射,Left Vice Director,左僕射,Vicedirector de la Izquierda,좌복야
+LvLing_officiallevel_3_viet_tang,参知政事,Associate Councillor,參知政事,Consejero Adjunto,참지정사
+LvLing_officiallevel_6_viet_tang,经略使,Frontier Commissioner,經略使,Comisionado de Frontera,경략사
+LvLing_officiallevel_7_viet_tang,安抚使,Pacification Commissioner,安撫使,Comisionado de Pacificación,안무사
+LvLing_officiallevel_8_viet_tang,知府,Prefect,知府,Prefecto,지부
+LvLing_officiallevel_9_viet_tang,殿前指挥使,Palace Guard Commander,殿前指揮使,Comandante de la Guardia de Palacio,전전지휘사
+LvLing_officiallevel_10_viet_tang,都统,Army Commander,都統,Comandante del Ejército,도통
+LvLing_officiallevel_11_viet_tang,镇遏使,Garrison Commissioner,鎮遏使,Comisionado de Guarnición,진알사
+LvLing_officiallevel_12_viet_tang,寨主,Stockade Captain,寨主,Capitán de Empalizada,채주
+LvLing_officiallevel_4_viet_ming,尚书,Minister,尚書,Ministro,상서
+LvLing_officiallevel_35_viet_ming,都御史,Censor-in-Chief,都御史,Censor Jefe,도어사
+LvLing_officiallevel_6_viet_ming,镇守,Regional Commander,鎮守,Comandante Regional,진수
+LvLing_officiallevel_7_viet_ming,承宣使,Provincial Commissioner,承宣使,Comisionado Provincial,승선사
+LvLing_officiallevel_8_viet_ming,知府,Prefect,知府,Prefecto,지부
+LvLing_officiallevel_9_viet_ming,殿前都检点,Chief of the Palace Guard,殿前都檢點,Jefe de la Guardia de Palacio,전전도검점
+LvLing_officiallevel_10_viet_ming,都督,Commander-in-Chief,都督,Comandante en Jefe,도독
+LvLing_officiallevel_11_viet_ming,总兵使,Commander,總兵使,Comandante,총병사
+LvLing_officiallevel_12_viet_ming,守御使,Defense Officer,守禦使,Oficial de Defensa,수어사
+LvLing_officiallevel_1_ryukyu,摄政,Regent,攝政,Regente,섭정
+LvLing_officiallevel_2_ryukyu,三司官,Councilor of Three,三司官,Consejero de los Tres,삼사관
+LvLing_officiallevel_3_ryukyu,御物奉行,Treasury Magistrate,御物奉行,Magistrado del Tesoro,어물봉행
+LvLing_officiallevel_4_ryukyu,奉行,Magistrate of Affairs,奉行,Magistrado de Asuntos,봉행
+LvLing_officiallevel_23_ryukyu,摄政,Regent,攝政,Regente,섭정
+LvLing_officiallevel_24_ryukyu,三司官,Councilor of Three,三司官,Consejero de los Tres,삼사관
+LvLing_officiallevel_25_ryukyu,御物奉行,Treasury Magistrate,御物奉行,Magistrado del Tesoro,어물봉행
+LvLing_officiallevel_35_ryukyu,三司官,Councilor of Three,三司官,Consejero de los Tres,삼사관
+LvLing_officiallevel_6_ryukyu,按司,Aji,按司,Aji,안사
+LvLing_officiallevel_7_ryukyu,按司,Aji,按司,Aji,안사
+LvLing_officiallevel_8_ryukyu,地头代,District Steward,地頭代,Administrador de Distrito,지두대
+LvLing_officiallevel_9_ryukyu,近习头,Captain of the Attendants,近習頭,Capitán de los Asistentes,근습두
+LvLing_officiallevel_10_ryukyu,大将,General,大將,General,대장
+LvLing_officiallevel_11_ryukyu,在番,Garrison Commander,在番,Comandante de Guarnición,재번
+LvLing_officiallevel_12_ryukyu,势头,Constable,勢頭,Alguacil,세두
+LvLing_officiallevel_1_subtianxia,国相,Chancellor of the Realm,國相,Canciller del Reino,국상
+LvLing_officiallevel_23_subtianxia,国相,Chancellor of the Realm,國相,Canciller del Reino,국상
+LvLing_officiallevel_5_subtianxia,君,Lord,君,Señor,군
+zhongshusheng_all_korea_tang,中书门下省,Secretariat-Chancellery,中書門下省,Secretaría-Cancillería,중서문하성
+shangshusheng_all_korea_tang,尚书都省,Department of State Affairs,尚書都省,Departamento de Asuntos de Estado,상서도성
+menxiasheng_all_korea_tang,中枢院,Privy Council,中樞院,Consejo Privado,중추원
+libu_full_korea_ming,吏曹,Board of Personnel,吏曹,Junta de Personal,이조
+li3bu_full_korea_ming,礼曹,Board of Rites,禮曹,Junta de Ritos,예조
+gongbu_full_korea_ming,工曹,Board of Works,工曹,Junta de Obras,공조
+xingbu_full_korea_ming,刑曹,Board of Justice,刑曹,Junta de Justicia,형조
+bingbu_full_korea_ming,兵曹,Board of War,兵曹,Junta de Guerra,병조
+hubu_full_korea_ming,户曹,Board of Revenue,戶曹,Junta de Ingresos,호조
+duchayuan_all_korea_ming,司宪府,Office of the Inspector General,司憲府,Oficina del Inspector General,사헌부
+tongzhengsi_all_korea_ming,承政院,Royal Secretariat,承政院,Secretaría Real,승정원
+dalisi_all_korea_ming,义禁府,State Tribunal,義禁府,Tribunal de Estado,의금부
+cabinet_leader_korea_ming,领议政,Chief State Councillor,領議政,Primer Consejero de Estado,영의정
+libu_full_ryukyu,双纸库里,Office of Records,雙紙庫裡,Oficina de Registros,쌍지고리
+li3bu_full_ryukyu,锁之侧,Office of Foreign Affairs,鎖之側,Oficina de Asuntos Exteriores,쇄지측
+xingbu_full_ryukyu,平等之侧,Office of Justice,平等之側,Oficina de Justicia,평등지측
+hubu_full_ryukyu,所带方,Office of Revenue,所帶方,Oficina de Ingresos,소대방
+gongbu_full_ryukyu,作事方,Office of Works,作事方,Oficina de Obras,작사방
+bingbu_full_ryukyu,船手方,Office of Ships,船手方,Oficina de Navíos,선수방
+LvLing_officiallevel_24_qin_state,国尉,Commandant of State,國尉,Comandante de Estado,국위
+LvLing_officiallevel_26_qin_state,奉常,Master of Ceremonies,奉常,Maestro de Ceremonias,봉상
+LvLing_officiallevel_27_qin_state,郎中令,Prefect of the Gentlemen,郎中令,Prefecto de los Gentilhombres,낭중령
+LvLing_officiallevel_31_qin_state,典客,Director of Guests,典客,Director de Huéspedes,전객
+LvLing_officiallevel_33_qin_state,治粟内史,Treasurer of Grain,治粟內史,Tesorero del Grano,치속내사
+LvLing_officiallevel_23_chu_state,令尹,Prime Minister,令尹,Primer Ministro,영윤
+LvLing_officiallevel_24_chu_state,上柱国,Pillar of State,上柱國,Pilar del Estado,상주국
+LvLing_officiallevel_25_chu_state,左徒,Royal Counselor,左徒,Consejero Real,좌도
+LvLing_officiallevel_26_chu_state,卜尹,Master of Divination,卜尹,Maestro de Adivinación,복윤
+LvLing_officiallevel_27_chu_state,郎尹,Master of the Gentlemen,郎尹,Maestro de los Gentilhombres,낭윤
+LvLing_officiallevel_28_chu_state,环列之尹,Master of the Palace Guard,環列之尹,Maestro de la Guardia de Palacio,환열지윤
+LvLing_officiallevel_29_chu_state,监马尹,Master of Horses,監馬尹,Maestro de Caballos,감마윤
+LvLing_officiallevel_30_chu_state,司败,Minister of Punishments,司敗,Ministro de Castigos,사패
+LvLing_officiallevel_32_chu_state,三闾大夫,Grandee of the Royal Clans,三閭大夫,Magnate de los Clanes Reales,삼려대부
+LvLing_officiallevel_33_chu_state,太府,Grand Treasurer,太府,Gran Tesorero,태부
+LvLing_officiallevel_34_chu_state,工尹,Master of Works,工尹,Maestro de Obras,공윤
+LvLing_officiallevel_8_chu_state,县公,County Lord,縣公,Señor de Condado,현공
+LvLing_officiallevel_23_qi_state,相国,Chancellor,相國,Canciller,상국
+LvLing_officiallevel_24_qi_state,大司马,Grand Marshal,大司馬,Gran Mariscal,대사마
+LvLing_officiallevel_25_qi_state,大谏,Chief Remonstrator,大諫,Amonestador Jefe,대간
+LvLing_officiallevel_30_qi_state,大司理,Chief Judge,大司理,Juez Supremo,대사리
+LvLing_officiallevel_31_qi_state,大行,Master of Envoys,大行,Maestro de Embajadores,대행
+LvLing_officiallevel_33_qi_state,大司田,Minister of Fields,大司田,Ministro de Campos,대사전
+LvLing_officiallevel_34_qi_state,工师,Master of Works,工師,Maestro de Obras,공사
+LvLing_officiallevel_8_qi_state,都大夫,Grandee of the City,都大夫,Magnate de la Ciudad,도대부
+LvLing_officiallevel_23_jin_state,正卿,Chief Minister,正卿,Primer Ministro,정경
+LvLing_officiallevel_24_jin_state,中军将,General of the Center Army,中軍將,General del Ejército Central,중군장
+LvLing_officiallevel_8_jin_state,县大夫,County Grandee,縣大夫,Magnate de Condado,현대부
+LvLing_officiallevel_23_song_state,右师,Preceptor of the Right,右師,Preceptor de la Derecha,우사
+LvLing_officiallevel_24_song_state,大司马,Grand Marshal,大司馬,Gran Mariscal,대사마
+LvLing_officiallevel_25_song_state,左师,Preceptor of the Left,左師,Preceptor de la Izquierda,좌사
+LvLing_officiallevel_30_song_state,大司寇,Grand Minister of Justice,大司寇,Gran Ministro de Justicia,대사구
+LvLing_officiallevel_33_song_state,大司徒,Grand Minister of the Multitude,大司徒,Gran Ministro del Pueblo,대사도
+LvLing_officiallevel_23_zheng_state,当国,Regent of the State,當國,Regente del Estado,당국
+LvLing_officiallevel_30_zheng_state,司寇,Minister of Justice,司寇,Ministro de Justicia,사구
+LvLing_officiallevel_30_lu_state,司寇,Minister of Justice,司寇,Ministro de Justicia,사구
+LvLing_officiallevel_8_lu_state,邑宰,Town Steward,邑宰,Administrador de Villa,읍재
+LvLing_officiallevel_23_wu_state,太宰,Grand Steward,太宰,Gran Administrador,태재
+LvLing_officiallevel_31_wu_state,行人,Master of Envoys,行人,Maestro de Embajadores,행인

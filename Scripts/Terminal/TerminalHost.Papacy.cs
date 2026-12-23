@@ -82,6 +82,8 @@ public static partial class TerminalHost
                     row["w"] = "modern";
                     if (FlagTag(empire.CoreKingdom) is string flag) row["ft"] = flag;
                 }
+                // 藩国的君主：铁圈官帽(见 VassalCourt)
+                else if (VassalCourt.Shown(empire.CoreKingdom)) row["w"] = "vassal";
                 if (own) row["me"] = true;
                 crowns.Add(row);
             }

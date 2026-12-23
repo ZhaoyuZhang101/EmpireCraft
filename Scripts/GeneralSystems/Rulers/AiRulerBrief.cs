@@ -31,6 +31,7 @@ public static class AiRulerBrief
     public static string YearText(Kingdom realm)
     {
         Empire empire = realm?.GetEmpire();
+        if (VassalCourt.YearText(realm) is { Length: > 0 } served) return Plain(served);
         if (empire != null && empire.HasYearName()) return Plain(empire.GetYearNameWithTime());
         return string.Format(LM.Get("ai_ruler_year"), Date.getCurrentYear());
     }

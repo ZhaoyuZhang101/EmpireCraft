@@ -57,7 +57,8 @@ public static partial class HegemonCourt
 
     // 时局里的军府(京畿以外的世袭军府)
     public static bool IsLord(Kingdom kingdom) =>
-        Alive(kingdom) && kingdom.GetEmpire() is Empire empire && Active(empire) && kingdom != empire.CoreKingdom &&
+        // 立了自己朝堂的国公照旧是诸镇之一(见 Serving)
+        ServedBy(kingdom) != null || Alive(kingdom) && kingdom.GetEmpire() is Empire empire && Active(empire) && kingdom != empire.CoreKingdom &&
         EmpireCraftKingdomBehCheckKingdomType.IsHereditaryGarrison(kingdom, kingdom.GetRegime());
 
     // 挟制天子的那一镇；没有为空
@@ -65,7 +66,7 @@ public static partial class HegemonCourt
     {
         if (!Active(empire) || empire.data.hegemon_kingdom_id < 0) return null;
         Kingdom holder = World.world?.kingdoms?.get(empire.data.hegemon_kingdom_id);
-        return IsLord(holder) && holder.GetEmpire() == empire && holder.HasRulerPerson() ? holder : null;
+        return IsLord(holder) && CourtOf(holder) == empire && holder.HasRulerPerson() ? holder : null;
     }
 
     public static bool Held(Empire empire) => HolderOf(empire) != null;
@@ -75,7 +76,7 @@ public static partial class HegemonCourt
 
     // 同奉一位天子的这一圈(地图描金)：朝廷、诸镇都算；不在时局里为空
     public static Empire SphereOf(Kingdom kingdom) =>
-        kingdom != null && kingdom.IsInEmpire() && kingdom.GetEmpire() is Empire empire && (Active(empire) || RighteousEmperor.Active(empire)) ? empire : null;
+        kingdom != null && kingdom.IsInEmpire() && CourtOf(kingdom) is Empire empire && (Active(empire) || RighteousEmperor.Active(empire)) ? empire : null;
 
     // 铭牌国名上方的小字：诸镇奉哪个朝廷的正朔，只写国号，朝廷带方位的一并写上(用户 2026-12-18
     // "把唐这个字放在铭牌上方, 就单字一个唐, 有方位就加方位")
@@ -83,16 +84,16 @@ public static partial class HegemonCourt
     {
         // 奉义帝的各国同样标出所奉的国号(见 RighteousEmperor)
         if (!IsLord(kingdom) && !RighteousEmperor.IsLord(kingdom)) return null;
-        Empire empire = kingdom.GetEmpire();
+        Empire empire = CourtOf(kingdom);
         return OverallHelperFunc.JoinNameParts(OverallHelperFunc.LocalizeDirectPrefix(empire.data), empire.GetEmpireName());
     }
 
     // 天子(或代天子的当权者)给的爵：HegemonRules.StageDuke 国公、StageKing 王；没有为 0
     public static int RankOf(Kingdom kingdom) => IsLord(kingdom) ? kingdom.GetOrCreate().hegemon_rank : 0;
 
-    public static bool IsHolder(Kingdom kingdom) => Alive(kingdom) && HolderOf(kingdom.GetEmpire()) == kingdom;
+    public static bool IsHolder(Kingdom kingdom) => Alive(kingdom) && HolderOf(CourtOf(kingdom)) == kingdom;
 
-    private static List<Kingdom> Lords(Empire empire) => empire.kingdoms_list.Where(IsLord).ToList();
+    private static List<Kingdom> Lords(Empire empire) => Realm(empire).Where(IsLord).ToList();
 
     // 一方势力：一镇连同它兼领的各镇、同一位君主名下的各镇。主镇在前
     private static List<Kingdom> Bloc(Empire empire, Kingdom kingdom)
@@ -101,7 +102,7 @@ public static partial class HegemonCourt
         // 主镇已不是军府(收回改了州郡)的，各算各的
         if (!IsLord(seat)) seat = kingdom;
         var bloc = new List<Kingdom> { seat };
-        foreach (Kingdom other in empire.kingdoms_list)
+        foreach (Kingdom other in Realm(empire))
             if (other != seat && IsLord(other) && (CommandAreaSystem.MapSeat(other) == seat ||
                                                   other.HasRulerPerson() && seat.HasRulerPerson() && RulerPersonText.SameRuler(other, seat)))
                 bloc.Add(other);
@@ -123,7 +124,7 @@ public static partial class HegemonCourt
         return result.OrderByDescending(entry => entry.power).ToList();
     }
 
-    private static double Power(IEnumerable<Kingdom> bloc) => bloc.Where(Alive).Sum(kingdom => kingdom.GetNationalPower());
+    private static double Power(IEnumerable<Kingdom> bloc) => bloc.Where(Alive).Sum(PowerOf);
 
     private static int YearsSince(double at) =>
         at < 0d || World.world.getCurWorldTime() < at ? 0 : Date.getYearsSince(at);
@@ -138,9 +139,9 @@ public static partial class HegemonCourt
     {
         if (war?.data == null || war.hasEnded()) return false;
         if (war.main_attacker == member || war.main_defender == member) return true;
-        Empire empire = member.GetEmpire();
+        Empire empire = CourtOf(member);
         foreach (Kingdom foe in war.isAttacker(member) ? war.getDefenders() : war.getAttackers())
-            if (foe?.data != null && empire != null && foe.GetEmpire() == empire) return true;
+            if (foe?.data != null && empire != null && CourtOf(foe) == empire) return true;
         return false;
     }
 
@@ -153,11 +154,11 @@ public static partial class HegemonCourt
         if (cities.Count == 0)
         {
             alone = !World.world.kingdoms.Any(kingdom => Alive(kingdom) && !kingdom.wild && kingdom.cities?.Count > 0 &&
-                                                        kingdom.GetEmpire() != empire && UnificationSystem.SameSphere(kingdom, core));
+                                                        CourtOf(kingdom) != empire && UnificationSystem.SameSphere(kingdom, core));
             return alone ? 1f : 0f;
         }
-        int held = cities.Count(city => city?.kingdom != null && city.kingdom.GetEmpire() == empire);
-        alone = cities.All(city => city?.kingdom == null || city.kingdom.wild || city.kingdom.isNeutral() || city.kingdom.GetEmpire() == empire);
+        int held = cities.Count(city => city?.kingdom != null && CourtOf(city.kingdom) == empire);
+        alone = cities.All(city => city?.kingdom == null || city.kingdom.wild || city.kingdom.isNeutral() || CourtOf(city.kingdom) == empire);
         return held / (float)cities.Count;
     }
 
@@ -296,6 +297,7 @@ public static partial class HegemonCourt
     private static void End(Empire empire, string key, string why = null)
     {
         if (empire?.data == null) return;
+        RecallAll(empire);
         if (empire.data.hegemon_kingdom_id >= 0) Release(empire);
         empire.data.hegemon_host_id = -1L;
         // 天子还在外头的，走回自己的都城(时局散了照样走完，见 EmperorTourSystem.Journey)
@@ -433,7 +435,7 @@ public static partial class HegemonCourt
         {
             Kingdom gone = World.world.kingdoms.get(data.hegemon_kingdom_id);
             // 君位一时空着的等下个月
-            if (IsLord(gone) && gone.GetEmpire() == empire && Date.getMonthsSince(data.hegemon_seen_at) < 12) return;
+            if (IsLord(gone) && CourtOf(gone) == empire && Date.getMonthsSince(data.hegemon_seen_at) < 12) return;
             string name = data.hegemon_name;
             Release(empire);
             Say(empire, empire.EmperorPerson, empire.CoreKingdom, "hegemon_lost_history", true, name, empire.EmperorPerson.Name);
@@ -584,7 +586,7 @@ public static partial class HegemonCourt
                 if (!Active(empire)) continue;
                 if (empire.data.hegemon_war_id != id)
                 {
-                    if (war.main_attacker?.GetEmpire() == empire || war.main_defender?.GetEmpire() == empire ||
+                    if (CourtOf(war.main_attacker) == empire || CourtOf(war.main_defender) == empire ||
                         empire.data.hegemon_call_war_id == id || empire.data.hegemon_edict_war_id == id) Settle(empire, war, winner);
                     continue;
                 }
@@ -592,7 +594,7 @@ public static partial class HegemonCourt
                 Kingdom victor = war.main_attacker;
                 // 争天子的败了，当权的更稳
                 if (winner == WarWinner.Defenders) AddAuthority(empire, Rules.authority_edict);
-                if (winner != WarWinner.Attackers || !Active(empire) || !IsLord(victor) || victor.GetEmpire() != empire || !victor.HasRulerPerson() ||
+                if (winner != WarWinner.Attackers || !Active(empire) || !IsLord(victor) || CourtOf(victor) != empire || !victor.HasRulerPerson() ||
                     !empire.HasEmperorPerson()) return;
                 string former = empire.data.hegemon_name;
                 PersonView ruler = victor.RulerPerson();
@@ -750,7 +752,7 @@ public static partial class HegemonCourt
     private static void Beyond(Empire empire, Kingdom holder, List<Kingdom> ours, double power)
     {
         Kingdom target = World.world.kingdoms.Where(kingdom => Alive(kingdom) && !kingdom.wild && kingdom.capital != null &&
-                kingdom.GetEmpire() != empire && UnificationSystem.SameRealm(kingdom, holder) && Borders(ours, kingdom) &&
+                CourtOf(kingdom) != empire && UnificationSystem.SameRealm(kingdom, holder) && Borders(ours, kingdom) &&
                 !ours.Any(member => member.isInWarWith(kingdom)))
             .OrderBy(kingdom => kingdom.GetNationalPower()).FirstOrDefault();
         if (target == null || power < WarSituation.Power(FrontSystem.Realm(target) ?? target) * Rules.edict_ratio) return;
@@ -899,9 +901,12 @@ public static partial class HegemonCourt
     private static bool Usurp(Empire empire, Kingdom holder, List<(Kingdom seat, List<Kingdom> bloc, double power)> foes, bool rash)
     {
         Kingdom court = empire.CoreKingdom;
-        if (!holder.hasCapital() || !holder.HasRulerPerson() || holder.GetEmpire() != empire) return false;
+        if (!holder.hasCapital() || !holder.HasRulerPerson() || CourtOf(holder) != empire) return false;
         // 不许自立(见 SecessionGate)：别镇起不了兵，就不提前称帝
         if (foes.Count > 0 && SecessionGate.Forbids("篡位群攻", empire.GetEmpireFullName())) return false;
+        // 各国公先撤朝堂并回来，下面照诸镇受禅、群起的老路走(见 Serving)
+        RecallAll(empire);
+        if (holder.GetEmpire() != empire) return false;
         PersonView ruler = holder.RulerPerson();
         string oldName = empire.GetEmpireFullName(), rulerName = ruler.Name;
         List<Kingdom> ours = Bloc(empire, holder);
@@ -1008,6 +1013,7 @@ public static partial class HegemonCourt
     // 一方势力脱离帝国自成一方：兼镇到了帝国外头没有都督可言，各镇并进主镇。没封过王的仍称军(见 CalcKingdomType)。没走成为空
     private static Kingdom Found(Empire empire, List<Kingdom> bloc)
     {
+        foreach (Kingdom member in bloc) Recall(member);
         List<Kingdom> inside = bloc.Where(member => Alive(member) && member.GetEmpire() == empire && !member.IsEmpire()).ToList();
         Kingdom lord = inside.FirstOrDefault();
         if (lord == null) return null;
@@ -1037,7 +1043,7 @@ public static partial class HegemonCourt
         if (Usable(patron?.capital)) twin.data.hegemon_seat_city = patron.capital.data.id;
         SouthernGarrisonSystem.Enfeoff(twin);
         Entrust(twin);
-        if (IsLord(patron) && patron.GetEmpire() == twin) Seize(twin, patron, Rules.authority_contest);
+        if (IsLord(patron) && CourtOf(patron) == twin) Seize(twin, patron, Rules.authority_contest);
         else LogService.LogWarning($"{Tag} {twin.GetEmpireFullName()} 立起来了，{patron?.name} 没能当权");
     }
 
@@ -1051,6 +1057,7 @@ public static partial class HegemonCourt
             if (entry.bloc.Contains(holder) || entry.power < power * Rules.rival_ratio || Friendly(entry.seat, holder) ||
                 UnityEngine.Random.value >= Rules.rival_chance) continue;
             string hegemon = holder.RulerPerson().Name;
+            foreach (Kingdom member in entry.bloc) Recall(member);
             Empire twin = EmpirePartitionSystem.RaiseRoyal(empire, entry.seat, entry.bloc, renameSource: true, out Actor royal);
             if (twin == null) continue;
             Enthrone(twin, entry.seat);
@@ -1113,7 +1120,7 @@ public static partial class HegemonCourt
     // 国家窗口、悬停提示：这一国在时局里的处境；不在时局里为空
     public static string StatusText(Kingdom kingdom)
     {
-        Empire empire = kingdom?.GetEmpire();
+        Empire empire = CourtOf(kingdom);
         if (!Alive(kingdom) || !Active(empire)) return null;
         Kingdom holder = HolderOf(empire);
         if (kingdom == empire.CoreKingdom)

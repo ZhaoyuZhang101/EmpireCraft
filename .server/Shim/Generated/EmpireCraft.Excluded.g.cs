@@ -404,6 +404,7 @@ namespace EmpireCraft.Scripts.UI.Components
         public const global::System.Single ExhaustedSeconds = 120f;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FadedAllianceStyle;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FadedEmpireStyle;
+        public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FadedVassalStyle;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FeudalVassalRebellionStyle;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FeudalVassalStyle;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle HolderStyle;
@@ -415,6 +416,7 @@ namespace EmpireCraft.Scripts.UI.Components
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle RebellionKingdomStyle;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle TianxiaStyle;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle UncoredTianxiaStyle;
+        public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle VassalStyle;
         public const global::System.Int32 WildFarZones = (global::System.Int32)(16);
         public const global::System.Int32 WildMidZones = (global::System.Int32)(3);
         [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]

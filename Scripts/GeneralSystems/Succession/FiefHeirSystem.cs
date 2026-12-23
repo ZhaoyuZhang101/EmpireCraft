@@ -17,14 +17,15 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 朝廷也可能不准：封国对朝廷积怨深、正行推恩令的更容易驳回，天命衰微的朝廷不敢多驳。驳回的几年后再请，封国添一笔不满；
 //   · 世子即位不必再议，直接受册(见 VassalInvestitureService.OnVassalSuccession)；
 //   · 没册过世子国君就死了：仍按继承法接位，但推恩时多分出几城，也可能干脆除国、嗣子只留食邑(见 GraceEdictService)。
-// 春秋以后周王室管不了诸侯，霸府时局里受过封的镇也不听朝廷的，都不走这一套。数值在 GenealogyRules.json 的 fief_heir
+// 帝国外头的藩国(朝鲜一类、称藩的诸侯、立了朝堂的国公，见 VassalCourt)同样向所奉的朝廷请封(用户 2026-12-23 "要像中央请示")。
+// 春秋以后周王室管不了诸侯，霸府时局里没立朝堂的镇也不听朝廷的，都不走这一套。数值在 GenealogyRules.json 的 fief_heir
 public static class FiefHeirSystem
 {
     private static GenealogyRules.FiefHeir Rules => GenealogyRules.Config.fief_heir;
 
     // 这个封国的嗣子要不要朝廷册封才算世子
     public static bool NeedsPatent(Empire empire, Kingdom fief) =>
-        Applies(empire) && RoyalStyle.IsFief(empire, fief) && !HegemonCourt.IsLord(fief);
+        Applies(empire) && (RoyalStyle.IsFief(empire, fief) && !HegemonCourt.IsLord(fief) || VassalCourt.Petitions(empire, fief));
 
     private static bool Applies(Empire empire)
     {
@@ -40,7 +41,7 @@ public static class FiefHeirSystem
     public static void Yearly(Empire empire)
     {
         if (!Applies(empire)) return;
-        foreach (Kingdom fief in empire.kingdoms_list.ToList())
+        foreach (Kingdom fief in empire.kingdoms_list.Concat(VassalCourt.VassalsOf(empire)).ToList())
         {
             try
             {
@@ -79,7 +80,9 @@ public static class FiefHeirSystem
             UnityEngine.Random.value < Rules.RefuseChance(opinion, GraceEdictService.IsActive(empire), empire.Mandate))
         {
             data.heir_refused_at = now;
-            VassalReduction.Resent(empire, fief, Rules.refuse_resent);
+            // 帝国外的藩国：不满记在离心上
+            if (fief.GetEmpire() == empire) VassalReduction.Resent(empire, fief, Rules.refuse_resent);
+            else data.leave_taken_alliance_preference = Math.Min(1f, data.leave_taken_alliance_preference + GenealogyRules.Config.vassal_court.refuse_leaving);
             Record(empire, fief, pick, "fief_heir_refused_history", fief.GetKingdomName(), ruler.Name, pick.Name);
             return;
         }
@@ -88,7 +91,7 @@ public static class FiefHeirSystem
         data.heir_invested_identity = pick.Identity.id;
         data.heir_refused_at = -1d;
         string style = RoyalStyle.HeirOf(pick.Identity);
-        if (string.IsNullOrEmpty(style)) style = LM.Get("royal_style_heir_fief");
+        if (string.IsNullOrEmpty(style)) style = LM.Get(fief.GetEmpire() == empire ? "royal_style_heir_fief" : "royal_style_heir_realm");
         Record(empire, fief, pick, "fief_heir_invested_history", fief.GetKingdomName(), ruler.Name, pick.Name, style);
         pick.Note(string.Format(LM.Get("bio_fief_heir_invested"), fief.GetKingdomName(), style), relatedActorId: ruler.Body?.id ?? -1L,
             relatedIdentityId: ruler.Identity?.id ?? -1L, major: true);

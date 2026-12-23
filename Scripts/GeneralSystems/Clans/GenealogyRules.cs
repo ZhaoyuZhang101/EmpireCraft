@@ -126,6 +126,31 @@ public sealed class GenealogyRules
 
     public EastPalace east_palace = new();
 
+    // 藩国自有朝堂(见 VassalCourt)
+    public sealed class VassalCourts
+    {
+        // 设朝堂：至少几城、多少人口，每月多大机会；不再有宗主的每月多大机会称帝
+        public int found_cities = 3, found_population = 200;
+        public float found_chance = 0.05f, proclaim_chance = 0.02f;
+        // "有某"的尊称：称藩满几年、离心低于多少才有，高过多少去掉
+        public int bound_years = 10;
+        public float bound_loyal = 0.2f, bound_break = 0.5f;
+        // 述职：隔几年、到年头以后每月多大机会；有驻官的隔几年；每次离心减多少
+        public int audience_years = 6, audience_years_commanded = 3;
+        public float audience_chance = 0.06f, audience_ease = 0.3f;
+        // 请立世子被驳回：离心加多少
+        public float refuse_leaving = 0.1f;
+
+        public bool Roomy(int cities, int population) => cities >= found_cities && population >= found_population;
+
+        public bool Bound(bool already, int years, float leaving) => already ? leaving <= bound_break : years >= bound_years && leaving < bound_loyal;
+
+        public bool Attends(int years, bool commanded, double roll) =>
+            years >= (commanded ? audience_years_commanded : audience_years) && roll < audience_chance;
+    }
+
+    public VassalCourts vassal_court = new();
+
     // 全世界在谱在世 living 人时的松紧(1 = 不收)
     public double Slack(int living) => crowd <= 0 || living <= crowd ? 1d : (double)crowd / living;
 

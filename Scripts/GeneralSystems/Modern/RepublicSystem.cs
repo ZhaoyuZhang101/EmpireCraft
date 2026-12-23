@@ -121,9 +121,12 @@ public static class RepublicSystem
         // 从属之国的君主不称皇帝，称国主(见 EmpireFormationService.StyledAsSubject)
         if (data != null && !IsRepublic(empire) && EmpireFormationService.StyledAsSubject(empire.CoreKingdom))
             return LM.Get("subject_ruler_title");
-        // 子天下的君主称王(见 SubTianxia)
-        if (data != null && !IsRepublic(empire) && SubTianxia.StyledAsKing(empire.CoreKingdom))
-            return LM.Get("sub_tianxia_king_title");
+        // 藩国的君主称王，霸府里受封国公的称国公(见 VassalCourt)；战国诸侯照自己的爵位
+        if (data != null && !IsRepublic(empire) && VassalCourt.StyledAsKing(empire.CoreKingdom))
+            return HegemonCourt.RankOf(empire.CoreKingdom) == HegemonRules.StageDuke ? LM.Get("tang_peerage_guogong")
+                : ZhouEraSystem.IsDetachedVassal(empire.CoreKingdom)
+                    ? LM.Get(DynastyNaming.RankKey(EmpireCraft.Scripts.Regimes.RegimeType.ZhouFeudalism, ZhouEraSystem.PeerageOffice(empire.CoreKingdom), empire.CoreKingdom))
+                    : LM.Get("sub_tianxia_king_title");
         // 西方只领一国的封建君主称国王(见 WesternTitles)
         if (data != null && !IsRepublic(empire) && WesternTitles.StyledAsKingdom(empire))
             return LM.Get("west_king_title");

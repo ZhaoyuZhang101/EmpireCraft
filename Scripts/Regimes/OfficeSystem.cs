@@ -209,7 +209,7 @@ public class OfficeObject
     {
         string officePrefix = pre ?? "";
         bool flag = officePrefix.Contains("_all");
-        string preX = string.IsNullOrEmpty(officePrefix) ? "" : LM.Get(officePrefix);
+        string preX = string.IsNullOrEmpty(officePrefix) ? "" : LM.Get(EmpireCraft.Scripts.GeneralSystems.DynastyNaming.OfficeKey(officePrefix, pNano ?? meta_object));
         if (pNano is Army army && army._city?.data != null)
         {
             string cityName = army._city.GetCityName();
@@ -318,7 +318,7 @@ public class OfficeObject
         var flag = officePrefix.Contains("full")||officePrefix.Contains("all");
         var preX = LM.Get(EmpireCraft.Scripts.GeneralSystems.DynastyNaming.RankKey(regimeType, officeType,
             pNano ?? meta_object));
-        if (flag) preX = LM.Get(officePrefix);
+        if (flag) preX = LM.Get(EmpireCraft.Scripts.GeneralSystems.DynastyNaming.OfficeKey(officePrefix, pNano ?? meta_object));
         switch (pNano?.meta_type)
         {
             case MetaType.Kingdom:

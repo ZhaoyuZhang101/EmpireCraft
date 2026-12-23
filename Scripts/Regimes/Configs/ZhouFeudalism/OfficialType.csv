@@ -39,3 +39,60 @@ ZhouFeudalism_empire_subtianxia,国,Kingdom,國,Reino,국
 ZhouFeudalism_officiallevel_0_subtianxia,国王,King,國王,Rey,국왕
 ZhouFeudalism_empire_ryukyu,国,Kingdom,國,Reino,국
 ZhouFeudalism_officiallevel_0_ryukyu,国王,King,國王,Rey,국왕
+ZhouFeudalism_officiallevel_1_spring,正卿,Chief Minister,正卿,Primer Ministro,정경
+ZhouFeudalism_officiallevel_2_spring,亚卿,Deputy Minister,亞卿,Viceministro,아경
+ZhouFeudalism_officiallevel_3_spring,太史,Grand Scribe,太史,Gran Escriba,태사
+ZhouFeudalism_officiallevel_9_spring,邑大夫,Town Grandee,邑大夫,Magnate de Villa,읍대부
+situ_all_spring,司徒,Minister of the Multitude,司徒,Ministro del Pueblo,사도
+sima_all_spring,司马,Minister of War,司馬,Ministro de Guerra,사마
+sikou_all_spring,司寇,Minister of Justice,司寇,Ministro de Justicia,사구
+sishi_all_spring,司士,Minister of Personnel,司士,Ministro de Personal,사사
+zongbo_all_spring,宗人,Master of Rites,宗人,Maestro de Ritos,종인
+ZhouFeudalism_officiallevel_1_warring,相邦,Chancellor of State,相邦,Canciller de Estado,상방
+ZhouFeudalism_officiallevel_2_warring,上将军,Supreme General,上將軍,General Supremo,상장군
+ZhouFeudalism_officiallevel_3_warring,御史,Royal Scribe,御史,Escriba Real,어사
+ZhouFeudalism_officiallevel_9_warring,县令,County Magistrate,縣令,Magistrado de Condado,현령
+situ_all_warring,内史,Royal Treasurer,內史,Tesorero Real,내사
+sima_all_warring,国尉,Commandant of State,國尉,Comandante de Estado,국위
+sikou_all_warring,司寇,Minister of Justice,司寇,Ministro de Justicia,사구
+sishi_all_warring,主书,Chief Secretary,主書,Secretario Jefe,주서
+zongbo_all_warring,太祝,Grand Invocator,太祝,Gran Invocador,태축
+ZhouFeudalism_officiallevel_1_chu,令尹,Prime Minister,令尹,Primer Ministro,영윤
+ZhouFeudalism_officiallevel_2_chu_spring,左尹,Minister of the Left,左尹,Ministro de la Izquierda,좌윤
+ZhouFeudalism_officiallevel_3_chu_spring,莫敖,Hereditary Marshal,莫敖,Mariscal Hereditario,막오
+ZhouFeudalism_officiallevel_2_chu_warring,上柱国,Pillar of State,上柱國,Pilar del Estado,상주국
+ZhouFeudalism_officiallevel_3_chu_warring,左徒,Royal Counselor,左徒,Consejero Real,좌도
+ZhouFeudalism_officiallevel_9_chu,县公,County Lord,縣公,Señor de Condado,현공
+situ_all_chu,太府,Grand Treasury,太府,Gran Tesorería,태부
+sima_all_chu,大司马,Grand Marshal,大司馬,Gran Mariscal,대사마
+sikou_all_chu,司败,Minister of Punishments,司敗,Ministro de Castigos,사패
+sishi_all_chu,箴尹,Minister of Remonstrance,箴尹,Ministro de Amonestación,잠윤
+zongbo_all_chu,卜尹,Master of Divination,卜尹,Maestro de Adivinación,복윤
+ZhouFeudalism_officiallevel_1_qin_spring,大庶长,Grand Chief of the Host,大庶長,Gran Jefe de la Hueste,대서장
+ZhouFeudalism_officiallevel_2_qin_spring,左庶长,Left Chief of the Host,左庶長,Jefe Izquierdo de la Hueste,좌서장
+ZhouFeudalism_officiallevel_2_qin_warring,大良造,Grand Architect of Merit,大良造,Gran Artífice del Mérito,대량조
+ZhouFeudalism_officiallevel_3_qin_warring,御史大夫,Grand Scribe of the Court,御史大夫,Gran Escriba de la Corte,어사대부
+sikou_all_qin_warring,廷尉,Commandant of Justice,廷尉,Comandante de Justicia,정위
+ZhouFeudalism_officiallevel_1_qi_spring,国相,Chancellor of the Realm,國相,Canciller del Reino,국상
+ZhouFeudalism_officiallevel_2_qi_spring,上卿,Senior Minister,上卿,Ministro Mayor,상경
+ZhouFeudalism_officiallevel_1_qi_warring,相国,Chancellor,相國,Canciller,상국
+ZhouFeudalism_officiallevel_9_qi,都大夫,Grandee of the City,都大夫,Magnate de la Ciudad,도대부
+situ_all_qi,大司田,Minister of Fields,大司田,Ministro de Campos,대사전
+sima_all_qi,大司马,Grand Marshal,大司馬,Gran Mariscal,대사마
+sikou_all_qi,大司理,Chief Judge,大司理,Juez Supremo,대사리
+sishi_all_qi,大谏,Chief Remonstrator,大諫,Amonestador Jefe,대간
+zongbo_all_qi,大行,Master of Envoys,大行,Maestro de Embajadores,대행
+ZhouFeudalism_officiallevel_1_jin_spring,中军将,General of the Center Army,中軍將,General del Ejército Central,중군장
+ZhouFeudalism_officiallevel_2_jin_spring,中军佐,Deputy of the Center Army,中軍佐,Segundo del Ejército Central,중군좌
+ZhouFeudalism_officiallevel_3_jin_spring,太傅,Grand Tutor,太傅,Gran Tutor,태부
+ZhouFeudalism_officiallevel_9_jin_spring,县大夫,County Grandee,縣大夫,Magnate de Condado,현대부
+ZhouFeudalism_officiallevel_1_song_spring,右师,Preceptor of the Right,右師,Preceptor de la Derecha,우사
+ZhouFeudalism_officiallevel_2_song_spring,左师,Preceptor of the Left,左師,Preceptor de la Izquierda,좌사
+situ_all_song,大司徒,Grand Minister of the Multitude,大司徒,Gran Ministro del Pueblo,대사도
+sima_all_song,大司马,Grand Marshal,大司馬,Gran Mariscal,대사마
+sikou_all_song,大司寇,Grand Minister of Justice,大司寇,Gran Ministro de Justicia,대사구
+ZhouFeudalism_officiallevel_1_zheng_spring,当国,Regent of the State,當國,Regente del Estado,당국
+ZhouFeudalism_officiallevel_2_zheng_spring,为政,Head of Government,為政,Jefe de Gobierno,위정
+ZhouFeudalism_officiallevel_9_lu,邑宰,Town Steward,邑宰,Administrador de Villa,읍재
+ZhouFeudalism_officiallevel_1_wu,太宰,Grand Steward,太宰,Gran Administrador,태재
+ZhouFeudalism_officiallevel_2_wu_spring,行人,Master of Envoys,行人,Maestro de Embajadores,행인

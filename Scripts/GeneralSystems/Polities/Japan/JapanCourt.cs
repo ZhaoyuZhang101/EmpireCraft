@@ -73,7 +73,7 @@ public static class JapanCourt
     // 可以受华夏册封朝贡；子天下(朝鲜、越南)的朝廷向主天下称藩也走这里(见 SubTianxia)
     public static bool MaySubmit(Kingdom court, Empire suzerain) =>
         suzerain?.data != null && suzerain.CoreKingdom != court && IsCourt(court) && RealmNamingSystem.IsHuaxia(suzerain) ||
-        SubTianxia.MaySubmit(court, suzerain);
+        SubTianxia.MaySubmit(court, suzerain) || VassalCourt.MaySubmit(court, suzerain);
 
     // 自愿来朝：连诸藩在内国力远不如宗主
     public static bool WillingToSubmit(Kingdom court, Empire suzerain) =>

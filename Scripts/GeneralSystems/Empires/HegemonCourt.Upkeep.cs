@@ -38,7 +38,7 @@ public static partial class HegemonCourt
     {
         if (!Alive(lord) || !Alive(toward)) return 0f;
         if (lord == toward) return 100f;
-        Empire empire = toward.GetEmpire();
+        Empire empire = CourtOf(toward);
         bool court = empire != null && empire.CoreKingdom == toward, holder = IsHolder(toward);
         // 对朝廷不算恩怨：原版里成员对中央的好感跟着正统走，时局里早跌到底了
         float ties = 0f;

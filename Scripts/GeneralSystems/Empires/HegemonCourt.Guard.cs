@@ -84,10 +84,10 @@ public static partial class HegemonCourt
         bool era = false;
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)
         {
-            if (!Active(empire) || empire == kingdom.GetEmpire() || !SameWorld(empire, kingdom)) continue;
+            if (!Active(empire) || empire == CourtOf(kingdom) || !SameWorld(empire, kingdom)) continue;
             era = true;
-            foreach (Kingdom lord in empire.kingdoms_list)
-                if (lord != kingdom && IsLord(lord)) power += lord.GetNationalPower();
+            foreach (Kingdom lord in Realm(empire))
+                if (lord != kingdom && IsLord(lord)) power += PowerOf(lord);
         }
         if (!era && !kingdom.GetOrCreate().hegemon_exile) return 0d;
         foreach (Kingdom lord in World.world.kingdoms)

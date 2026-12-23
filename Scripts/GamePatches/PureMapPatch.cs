@@ -442,6 +442,8 @@ public partial class PureMapPatch : GamePatch
         bool ring = bold || court != null;
         Empire empire = bold ? sphere : court != null ? court : PureMapMode.Enabled && kingdomLayer ? EmpireMembershipService.MapEmpire(kingdom) : null;
         if (empire == null) return;
+        // 藩国的朝堂描赤铜(见 VassalCourt)
+        bool copper = SmoothBorders.VassalEdge(empire);
         bool up = pUp && Outside(pZone.zone_up, empire), down = pDown && Outside(pZone.zone_down, empire);
         bool left = pLeft && Outside(pZone.zone_left, empire), right = pRight && Outside(pZone.zone_right, empire);
         if (!up && !down && !left && !right) return;
@@ -455,7 +457,7 @@ public partial class PureMapPatch : GamePatch
             bool onUp = up && border.border_up, onDown = down && border.border_down;
             bool onLeft = left && border.border_left, onRight = right && border.border_right;
             if (!onUp && !onDown && !onLeft && !onRight) continue;
-            pixels[tile.data.tile_id] = EmpireGold;
+            pixels[tile.data.tile_id] = !ring && copper ? MapTone.Copper : EmpireGold;
             if (!ring) continue;
             // 加粗：往里再涂一格
             Paint(pixels, onUp ? tile.tile_down : null, pZone);

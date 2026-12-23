@@ -431,8 +431,6 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         {
             return null;
         }
-        // 子天下之国是藩国，不立帝国(见 SubTianxia)
-        if (replacingEmpire == null && EmpireCraft.Scripts.GeneralSystems.SubTianxia.BarsEmpire(pKingdom)) return null;
         string culture = CultureService.GetRealmCulture(pKingdom);
         if (!CultureService.IsValidCulture(culture) ||
             (!allowCultureRival && CultureService.HasActiveEmpireForCulture(culture, replacingEmpire)))
@@ -482,7 +480,11 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         JapanCourt.OnFounded(empire, lord, freshLord);
         // 草原称汗开国不再自动把开国大汗记为雄主：同日先记(用户 2026-10-21 选"游牧雄主死后真分裂")，玩家随即反馈"帝国容易突然碎一地"，
         // 用户选回调——每个汗国的开国之君身后都必乱，太频。袭掠成名、发动统一的雄主照旧记(见 NomadCycleSystem.RememberHero)
-        if (!suppressFoundingLog && JapanCourt.IsCourt(empire))
+        // 藩国设朝堂(见 VassalCourt)：不称帝，提示写"立朝廷"
+        if (!suppressFoundingLog && EmpireCraft.Scripts.GeneralSystems.VassalCourt.IsCourt(empire))
+            TranslateHelper.LogEventMessage(string.Format(NeoModLoader.General.LM.Get("vassal_court_founded"),
+                empire.EmperorPerson.Name, pKingdom.capital?.GetCityName() ?? "", empire.GetEmpireName()), pKingdom);
+        else if (!suppressFoundingLog && JapanCourt.IsCourt(empire))
             TranslateHelper.LogEventMessage(string.Format(NeoModLoader.General.LM.Get("history_new_empire_tenno"),
                 empire.EmperorPerson.Name, pKingdom.capital?.GetCityName() ?? "", empire.GetEmpireName()), pKingdom);
         else if (!suppressFoundingLog && empire.data.has_year_name)

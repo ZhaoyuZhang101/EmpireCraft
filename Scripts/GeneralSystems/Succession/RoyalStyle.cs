@@ -11,6 +11,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 以前只有继承顺序，界面上一律写"储君"，皇子、公主看不出来。名分照父(母)君现在的地位现算，不另存：
 //   · 皇帝：册立过的储君是太子，其余是第几皇子、公主。没册立的不叫太子；秘密立储的不露名；
 //   · 帝国里的封国：受朝廷册封的嗣子是世子(见 FiefHeirSystem)，其余是第几王子、郡主；周制诸侯的是公子、女公子；
+//   · 藩国的朝堂(见 VassalCourt)：对外称王，照独立王国；有宗主的要受过册封才是世子；
 //   · 独立王国：继承人是世子，其余是第几王子、公主。
 // 叫法按文化换(见 CultureDoctrines.Key)。行政区主官、共和国、推举君主的国没有这些名分。
 // 公主到了年纪另有封号(PersonalClanIdentity.princess_place，见 PrinceLineage.GrantPrincesses)，父亲不在位了也留着
@@ -67,6 +68,8 @@ public static class RoyalStyle
         if (imperial)
         {
             if (RepublicSystem.IsRepublic(empire) || !Hereditary(realm) && !ConstitutionalSuccessionSystem.ThroneBound(empire)) return "";
+            // 藩国的朝堂称王不称帝：没有太子、皇子(用户 2026-12-23 "朝鲜子天下不是藩王规则吗")
+            if (VassalCourt.StyledAsKing(realm)) imperial = false;
         }
         else if (!fief && (empire?.data != null && !empire.isRekt() && !empire.IsArchived() || !Hereditary(realm))) return "";
 
@@ -93,6 +96,8 @@ public static class RoyalStyle
     private static bool Proclaimed(Kingdom realm, Empire empire, PersonalClanIdentity person, bool imperial, bool fief)
     {
         if (imperial) return realm.IsDesignatedHeir(person) && !LateImperialSystem.SecretSuccession(realm);
+        if (!fief && VassalCourt.LordOf(realm) is Empire lord)
+            return !FiefHeirSystem.NeedsPatent(lord, realm) || FiefHeirSystem.Invested(realm, person);
         return !fief || !FiefHeirSystem.NeedsPatent(empire, realm) || FiefHeirSystem.Invested(realm, person);
     }
 

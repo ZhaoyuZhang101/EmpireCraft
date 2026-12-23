@@ -72,7 +72,8 @@ public static class HeirNamingSystem
     }
 
     private static bool Applies(Empire empire, Kingdom core) =>
-        MayName(core) && !TerminalHost.HoldsAffair(empire) && !AiRulerBook.Settled(core, "heir");
+        // 藩国的世子要向所奉的朝廷请封(见 FiefHeirSystem)，不自己册立
+        MayName(core) && !VassalCourt.Petitions(VassalCourt.LordOf(core), core) && !TerminalHost.HoldsAffair(empire) && !AiRulerBook.Settled(core, "heir");
 
     // 这一国的储君能不能由国君册立：世袭的；秘密立储、选帝、强者继承的不行
     public static bool MayName(Kingdom core)

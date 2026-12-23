@@ -7,5 +7,15 @@
   "rally_max": 5,
   "rally_power": 0.8,
   "rally_retry_years": 5,
-  "rally_years": 20
+  "rally_years": 20,
+  "state_offices": {
+    "chu": ["楚", "Chu"],
+    "qin": ["秦", "Qin"],
+    "qi": ["齐", "齊", "Qi"],
+    "jin": ["晋", "晉", "Jin"],
+    "song": ["宋", "Song"],
+    "zheng": ["郑", "鄭", "Zheng"],
+    "lu": ["鲁", "魯", "Lu"],
+    "wu": ["吴", "吳", "Wu", "越", "Yue"]
+  }
 }

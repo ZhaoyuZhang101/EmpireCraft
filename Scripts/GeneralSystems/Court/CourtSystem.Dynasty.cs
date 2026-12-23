@@ -43,7 +43,16 @@ public static partial class CourtSystem
 
     public static string StageKey(Empire empire, int step) => StageKeySets[(int)Stage(empire)][step];
 
+    // 藩国的朝堂照所奉朝廷的制度(见 VassalCourt.Model)：中央改制，它跟着换
     public static HuaxiaCourtStage Stage(Empire empire)
+    {
+        HuaxiaCourtStage own = OwnStage(empire);
+        if (own is HuaxiaCourtStage.None or HuaxiaCourtStage.Zhou || VassalCourt.Model(empire) is not Empire lord) return own;
+        HuaxiaCourtStage model = OwnStage(lord);
+        return model is HuaxiaCourtStage.None or HuaxiaCourtStage.Zhou ? own : model;
+    }
+
+    private static HuaxiaCourtStage OwnStage(Empire empire)
     {
         RegimeType? type = empire?.CoreKingdom?.GetRegime()?.type;
         if (type == RegimeType.ZhouFeudalism) return HuaxiaCourtStage.Zhou;

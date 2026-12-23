@@ -508,7 +508,7 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
         if (bestowed.Length > 0)
         {
             alias = true;
-            kingdomFront = bestowed;
+            kingdomFront = VassalCourt.FormalName(pKingdom, bestowed);
         }
         // 华夏朝代演进下京畿与行政区改称(司州/京畿道/直隶省，州/道/省，见 DynastyNaming)
         var kingdomBack = aliasBack ?? LM.Get(DynastyNaming.KingdomTypeKey(pKingdom, newkingdomType));

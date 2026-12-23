@@ -8,6 +8,8 @@ public static class MapTone
 {
     // 墨线、帝国外界的铜线；战线两侧：亮的一侧朱红与暗红相间，另一侧暗红
     public static readonly Color32 Ink = new(26, 22, 17, 255), Paper = new(230, 224, 208, 255), Brass = new(196, 162, 92, 255),
+        // 藩国朝堂的国界(用户 2026-12-23 "用亮赤铜"，比帝国的金边低一级，见 VassalCourt)
+        Copper = new(198, 110, 58, 255),
         Front = new(214, 98, 78, 255), FrontDark = new(110, 34, 25, 255);
     // 垫在地形与色块之间的墨色(见 MapInkWash)：国色半透明，底下的地形太亮会把它冲淡
     public static readonly Color32 Wash = new(26, 34, 34, 168);

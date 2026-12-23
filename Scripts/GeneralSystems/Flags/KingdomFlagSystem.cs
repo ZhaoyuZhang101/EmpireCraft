@@ -89,6 +89,8 @@ public static partial class KingdomFlagSystem
     private static Kingdom FlagRealm(Kingdom kingdom)
     {
         Kingdom core = kingdom?.GetEmpire()?.CoreKingdom;
+        // 立了自己朝堂的国公照样挂所奉朝廷的旗(见 HegemonCourt.CourtOf)
+        if (core == kingdom && HegemonCourt.ServedBy(kingdom) is Empire served) return served.CoreKingdom;
         if (core == null || core == kingdom) return kingdom;
         // 霸府时局里各镇名义上都奉天子(用户 2026-12-18 "名义上尊唐朝天子的话，铭牌上面依旧要挂唐的国旗")：封了王、改军为国的也挂朝廷的；
         // 等他脱离朝廷或自己称帝，才换自己的

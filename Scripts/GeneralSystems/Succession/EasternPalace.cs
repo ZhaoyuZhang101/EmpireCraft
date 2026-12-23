@@ -77,7 +77,9 @@ public static class EasternPalace
     private static bool Applies(Empire empire)
     {
         if (empire?.data == null || empire.isRekt() || empire.IsArchived() || empire.CoreKingdom?.data == null || empire.CoreKingdom.isRekt() ||
-            RepublicSystem.IsRepublic(empire) || ZhouSuccession.Applies(empire.CoreKingdom)) return false;
+            RepublicSystem.IsRepublic(empire) || ZhouSuccession.Applies(empire.CoreKingdom) ||
+            // 藩国没有太子，不设东宫(见 VassalCourt)
+            VassalCourt.StyledAsKing(empire.CoreKingdom)) return false;
         string culture = CultureDoctrines.CultureOf(empire);
         return !string.IsNullOrEmpty(culture) && CultureDoctrines.IsHuaxia(culture);
     }

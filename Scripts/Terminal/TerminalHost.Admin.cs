@@ -231,7 +231,7 @@ public static partial class TerminalHost
             else if (empire.EmperorPerson.Alive)
             {
                 // 通用纪年在停用年号时会拼上君主姓名，数值卡要把在位年数单独标出来。
-                if (empire.IsAllowToMakeYearName() && !string.IsNullOrWhiteSpace(empire.data.year_name))
+                if (empire.IsAllowToMakeYearName() && !string.IsNullOrWhiteSpace(empire.data.year_name) || VassalCourt.YearText(empire.CoreKingdom).Length > 0)
                     rows.Add(new JArray(LM.Get("year_name"), TerminalIntel.Strip(empire.GetYearNameWithTime()), "k_years"));
                 else
                     rows.Add(new JArray(LM.Get("empire_reign_duration"), string.Format(LM.Get("mod_settings_unit_years"), empire.GetEmperorYear()), "k_years"));

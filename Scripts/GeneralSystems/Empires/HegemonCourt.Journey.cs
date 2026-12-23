@@ -52,7 +52,7 @@ public static partial class HegemonCourt
     // 户籍跟着走。那座城已不在本朝手里的，先记在要去的城，免得随城归了敌国
     private static void Register(Empire empire, City place, City seat)
     {
-        City at = place.kingdom?.GetEmpire() == empire ? place : seat;
+        City at = CourtOf(place.kingdom) == empire ? place : seat;
         PersonView emperor = empire.EmperorPerson;
         if (emperor.City != at) emperor.MoveTo(at);
     }
@@ -62,7 +62,7 @@ public static partial class HegemonCourt
     {
         if (!Active(empire) || empire.data.hegemon_host_id < 0 || empire.data.hegemon_kingdom_id >= 0) return null;
         Kingdom host = World.world?.kingdoms?.get(empire.data.hegemon_host_id);
-        return IsLord(host) && host.GetEmpire() == empire && host.HasRulerPerson() ? host : null;
+        return IsLord(host) && CourtOf(host) == empire && host.HasRulerPerson() ? host : null;
     }
 
     #endregion
@@ -147,7 +147,7 @@ public static partial class HegemonCourt
     {
         if (EmperorTourSystem.OnRoad(empire)) return;
         City place = World.world.cities.get(empire.data.hegemon_seat_city);
-        if (!Usable(place) || !IsLord(place.kingdom) || place.kingdom.GetEmpire() != empire || place == SeatOf(empire)) return;
+        if (!Usable(place) || !IsLord(place.kingdom) || CourtOf(place.kingdom) != empire || place == SeatOf(empire)) return;
         Kingdom owner = Bloc(empire, place.kingdom)[0];
         if (holder != null && Bloc(empire, holder).Contains(owner) || !owner.HasRulerPerson()) return;
         PersonView ruler = owner.RulerPerson();
@@ -160,7 +160,7 @@ public static partial class HegemonCourt
     {
         List<Kingdom> bloc = Bloc(empire, victor);
         if (CourtCity(empire)?.kingdom is Kingdom keeper && bloc.Contains(keeper)) return true;
-        IEnumerable<Kingdom> open = Alive(loser) && loser.GetEmpire() == empire ? bloc.Concat(Bloc(empire, loser)) : bloc;
+        IEnumerable<Kingdom> open = Alive(loser) && CourtOf(loser) == empire ? bloc.Concat(Bloc(empire, loser)) : bloc;
         return MonthsTo(empire, victor, open) <= Rules.escort_months;
     }
 
@@ -201,7 +201,7 @@ public static partial class HegemonCourt
     {
         if (!Active(empire) || !empire.HasEmperorPerson()) return false;
         City here = zone?.city;
-        if (Usable(here) && here.kingdom?.GetEmpire() == empire && here.data.id != empire.data.hegemon_seat_city)
+        if (Usable(here) && CourtOf(here.kingdom) == empire && here.data.id != empire.data.hegemon_seat_city)
         {
             empire.data.hegemon_seat_city = here.data.id;
             Register(empire, here, here);
@@ -280,7 +280,7 @@ public static partial class HegemonCourt
     private static bool Open(Empire empire, TileZone zone)
     {
         Kingdom owner = FrontSystem.Controller(zone);
-        return Ownerless(owner) || owner.GetEmpire() == empire;
+        return Ownerless(owner) || CourtOf(owner) == empire;
     }
 
     private static bool Ownerless(Kingdom owner) => owner?.data == null || owner.wild || owner.isNeutral();
@@ -302,7 +302,7 @@ public static partial class HegemonCourt
         Kingdom keeper = HolderOf(empire) ?? HostOf(empire) ?? empire.CoreKingdom;
         var ours = new HashSet<Kingdom>(IsLord(keeper) ? Bloc(empire, keeper) : new List<Kingdom>()) { empire.CoreKingdom };
         return ZoneSurvey.Of(from, keeper, zone => FrontSystem.Controller(zone) is var owner && (Ownerless(owner) || ours.Contains(owner)) ? 1f
-            : owner.GetEmpire() == empire ? OthersToll : ForeignToll, float.PositiveInfinity, Rules.RoughZone, to).Path(to) ?? CorpsSystem.PathFor(from, to);
+            : CourtOf(owner) == empire ? OthersToll : ForeignToll, float.PositiveInfinity, Rules.RoughZone, to).Path(to) ?? CorpsSystem.PathFor(from, to);
     }
 
     #endregion

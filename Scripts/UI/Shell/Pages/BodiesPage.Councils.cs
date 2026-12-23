@@ -26,7 +26,7 @@ public sealed partial class BodiesPage
         var body = new Body
         {
             Title = LM.Get("cabinet_title"), Header = string.Format(LM.Get("cabinet_header"), members.Count, size), Icon = "minister", RowsTitle = LM.Get("cabinet_composition"), RowsIcon = "people",
-            People = { Of(members.FirstOrDefault(), LM.Get("cabinet_leader"), Skill(members.FirstOrDefault())) }, Officers = new List<Figure>()
+            People = { Of(members.FirstOrDefault(), LM.Get(DynastyNaming.OfficeKey("cabinet_leader", _core)), Skill(members.FirstOrDefault())) }, Officers = new List<Figure>()
         };
         for (int i = 1; i < size; i++)
         {
@@ -35,7 +35,7 @@ public sealed partial class BodiesPage
         }
         float efficiency = CourtSystem.CabinetEfficiency(_empire), average = members.Count == 0 ? 0f : members.Average(person => CourtSystem.Competence(person));
         string corruption = (efficiency > 0f ? "-" : "+") + Mathf.Abs(efficiency * 2f).ToString("0.0") + "%";
-        body.Facts.Add(("brush", LM.Get("bodies_drafting"), LM.Get("cabinet_leader"), ShellColors.Gold, LM.Get("cabinet_drafting_body")));
+        body.Facts.Add(("brush", LM.Get("bodies_drafting"), LM.Get(DynastyNaming.OfficeKey("cabinet_leader", _core)), ShellColors.Gold, LM.Get("cabinet_drafting_body")));
         body.Facts.Add(("sentencing", LM.Get("law_discovery_corruption"), corruption, efficiency >= 0f ? ShellColors.Green : ShellColors.Orange,
             string.Format(LM.Get("cabinet_efficiency"), average.ToString("0"), corruption)));
         AddStrategy(body);
