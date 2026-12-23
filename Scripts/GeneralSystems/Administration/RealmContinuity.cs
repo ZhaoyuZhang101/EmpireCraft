@@ -24,6 +24,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 隔着别国才算隔断。
 // 霸府时局里各镇、奉义帝的各国各算各的，借道别家不算连着。隔海的归年度审计；打着仗时有港口没被封锁的当滩头，守 port_months 个月。
 // 开局就隔断着的(剧本照史实摆的，如法兰西的波尔多)不归这里管，易主以前照旧只归年度审计。
+// 没有城易主、版图却换了算法的(成了霸府时局的镇、奉了义帝、换了宗主)，每月比一遍各国归哪家算，变了就查；
+// 各算各的那些不进年度审计，每年在这里轮一遍。
 // 年度审计先走一遍这里，旧存档里已有的飞地一年内收拾完。等着的几片不存档，读档后重新数月份
 public static class RealmContinuity
 {
@@ -35,6 +37,8 @@ public static class RealmContinuity
     private const double Opening = 10d;
     // 新开的世界里还没记过开局飞地的各国
     private static readonly HashSet<long> OpeningRealms = new();
+    // 各国上个月归哪家算(连片单位、宗主一家)
+    private static readonly Dictionary<long, (long unit, long head)> Ties = new();
     private static object _world;
     private static double _lastMonth = -1d;
 
@@ -53,6 +57,7 @@ public static class RealmContinuity
         Queued.Clear();
         Since.Clear();
         OpeningRealms.Clear();
+        Ties.Clear();
         _world = null;
         _lastMonth = -1d;
     }
@@ -109,12 +114,34 @@ public static class RealmContinuity
             foreach (long id in Since.Keys.ToList())
                 if (world.cities.get(id) is { } city && Alive(city) && Alive(city.kingdom) && Unit(city.kingdom).id == Since[id].realm) Note(city.kingdom);
                 else Since.Remove(id);
+            Retie(world);
         }
         // 和约割的城还没交割完，中途的版图不作数
         if (Pending.Count == 0 || WarGoalSystem.Ceding || !SimulationFrameBudget.HasTime) return;
         long next = Pending.Dequeue();
         Queued.Remove(next);
         Settle(world.kingdoms.get(next));
+    }
+
+    // 盛唐局淮南的寿州：唐朝合起来算时连着，霸府时局一来各镇各算各的就断了，可没有城易主，挂了两年没人查
+    private static void Retie(MapBox world)
+    {
+        bool first = Ties.Count == 0;
+        int month = Date.getCurrentMonth() % 12;
+        foreach (Kingdom kingdom in world.kingdoms.list)
+        {
+            if (!Alive(kingdom)) continue;
+            (long unit, long head) now = (Unit(kingdom)?.id ?? -1L, EnclosedSubjects.Head(kingdom)?.id ?? -1L);
+            bool changed = Ties.TryGetValue(kingdom.id, out (long unit, long head) was) && was != now;
+            Ties[kingdom.id] = now;
+            if (changed || Separate(kingdom) && (first || kingdom.id % 12 == month)) Note(kingdom);
+            if (!changed) continue;
+            // 原来那一家也可能因此断开
+            Note(world.kingdoms.get(was.unit));
+            Note(world.kingdoms.get(was.head));
+        }
+        if (Ties.Count > world.kingdoms.list.Count * 2)
+            foreach (long id in Ties.Keys.Where(id => !Alive(world.kingdoms.get(id))).ToList()) Ties.Remove(id);
     }
 
     public static void Settle(Kingdom realm)
