@@ -46,6 +46,9 @@ public sealed class BorderPostRules
     public int Sent(int corps, float alarm) =>
         alarm < alarm_from || corps < 2 ? 0 : Math.Min(Math.Min(alarm_most, corps - 1), Math.Max(1, (int)(corps * alarm_send)));
 
+    // 镇城在都城哪一方：dx 向东、dy 向北差几块
+    public static string Side(int dx, int dy) => Math.Abs(dy) >= Math.Abs(dx) ? dy >= 0 ? "north" : "south" : dx >= 0 ? "east" : "west";
+
     // 屯田垦成几成
     public float Farm(float years) => Clamp(years / Math.Max(0.1f, farm_years));
 

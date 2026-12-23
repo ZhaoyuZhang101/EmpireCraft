@@ -102,4 +102,7 @@ public sealed class CorpsData
     public double border_calm = -1d;
     public float border_clout;
     public long border_dismissed = -1L;
+    // 边镇的军号(本地化键，"镇北军"之类，立镇时定)；空 = 不是边镇
+    public string border_name;
+    public bool ShouldSerializeborder_name() => !string.IsNullOrEmpty(border_name);
 }

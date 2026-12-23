@@ -342,6 +342,8 @@ public sealed partial class MilitaryPage
         card.Text(CorpsArmSystem.Name(CorpsArmSystem.Of(corps)) + (def == null ? "" : " · " + FormationSystem.DisplayName(def)), left + 27f, 65f, room - 27f, 22f,
             ShellColors.Text, 14f);
         card.Hit(left, 62f, room, 28f, null, CorpsSystem.Name(corps), FormationTip(kingdom, corps));
+        // 编在大军里的：悬停看主将(见 HostCommand)
+        if (HostCommand.Line(corps) is { } marshal) card.Hit(left, 24f, room, 20f, null, LM.Get("corps_tip_marshal"), marshal);
 
         float at = 98f;
         card.Meter(0f, at, card.W, "helmet", LM.Get("corps_col_strength"), corps.full <= 0f ? 0f : corps.strength / corps.full, ShellArt.Nation(kingdom),

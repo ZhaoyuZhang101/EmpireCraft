@@ -138,11 +138,15 @@ public static class WarCommandSystem
         if (kingdom?.data == null || kingdom.isRekt() || Realm(kingdom) != kingdom) return;
         var data = kingdom.GetOrCreate();
         bool war = kingdom.hasEnemies() || CityPopulationSystem.IsMobilizing(kingdom);
+        // 收了场的仗，这个月论功(见 WarHonors)
+        WarHonors.MonthTick(kingdom);
         if (!war)
         {
+            HostCommand.MonthTick(kingdom, false);
             if (data.war_commander_id >= 0 || data.war_quartermaster_id >= 0) Dismiss(kingdom);
             return;
         }
+        HostCommand.MonthTick(kingdom, kingdom.hasEnemies());
         PersonView commander = CommanderPerson(kingdom);
         // 有都督诸军的，挂帅的就是他(见 CommandAreaSystem)
         PersonView supreme = CommandAreaSystem.SupremeHolder(kingdom);
@@ -239,7 +243,7 @@ public static class WarCommandSystem
         foreach (Actor actor in kingdom.units)
         {
             if (actor?.data == null || actor.isRekt() || !actor.isAlive() || !actor.isAdult() || actor.IsRulerPerson() ||
-                actor.id == exclude || actor.asset == null || !actor.asset.civ || CityPopulationSystem.IsVehicle(actor)) continue;
+                actor.id == exclude || CorpsSystem.OutOfCommand(PersonView.Of(actor)) || actor.asset == null || !actor.asset.civ || CityPopulationSystem.IsVehicle(actor)) continue;
             float score = skill(actor) + (actor.IsOnOffice() ? 3f : 0f) + (EmpireCaftActorJudgeClass.IsNoble(actor) ? 2f : 0f);
             if (score <= best) continue;
             best = score;
@@ -252,7 +256,7 @@ public static class WarCommandSystem
         {
             // 有实体的上面已比过
             if (person.Body != null || !person.Alive || person.Id <= 0 || person.Id == exclude || !seen.Add(person.Id)) return;
-            if (!person.Adult || person.IsKing || person.Kingdom != kingdom) return;
+            if (!person.Adult || person.IsKing || person.Kingdom != kingdom || CorpsSystem.OutOfCommand(person)) return;
             float score = person.Stat(stat) + (person.InOffice ? 3f : 0f) + (royal ? 2f : 0f);
             if (score <= best) return;
             best = score;
@@ -330,69 +334,19 @@ public static class WarCommandSystem
         return goal == WarGoal.吞并 ? "annex" : "attack";
     }
 
-    // 凯旋受赏(群友 2026-11-22 "集结规模十万及以上主将为大元帅，获胜赐爵，可册封名将")：一场仗打赢了(议和不算)，
-    // 胜方主战之国的统帅——
-    //   · 记一笔军功名望(TriumphRenown，按军中兵数加到三倍)；
-    //   · 十万之师(WarMuster.GrandHost)的统帅：朝廷有空着的虚封爵位就赐一个(武爵在前)；这一国的名将不满 TriumphFamousCap 位、
-    //     他自己还不是名将的，册为名将(FamousTalentSystem.Bestow)。
-    // 君主亲征的不自封；已经有爵的不再赐。
-    private const float TriumphRenown = 30f;
-    private const int TriumphFamousCap = 3;
+    // 仗收了场：论功行赏、败将问责(见 WarHonors)。统帅与十万之师的封赏也在那里
+    public static void OnWarEnded(War war, WarWinner winner) => WarHonors.OnWarEnded(war, winner);
 
-    public static void OnWarEnded(War war, WarWinner winner)
-    {
-        if (!CorpsSystem.Enabled || war?.data == null) return;
-        Kingdom main = winner == WarWinner.Attackers ? war.main_attacker : winner == WarWinner.Defenders ? war.main_defender : null;
-        if (main?.data == null || main.isRekt()) return;
-        try
-        {
-            Kingdom realm = Realm(main) ?? main;
-            // 统帅按人认(纯净地图下多半没有实体，见 Best)
-            PersonView person = CommanderPerson(realm);
-            if (!person.Alive || KingdomRulers.IsRulerOf(person, realm)) return;
-            Actor commander = person.Body;
-            float host = Host(realm);
-            float renown = TriumphRenown * Mathf.Clamp(host / 20000f, 0.5f, 3f);
-            Kingdom foe = winner == WarWinner.Attackers ? war.main_defender : war.main_attacker;
-            string title = TitleOf(realm), foeName = foe?.GetKingdomName() ?? "";
-            if (commander == null && host < WarMuster.GrandHost)
-            {
-                // 没有实体的统帅：军功名望、生平按人记，不为这个落成
-                person.AddRenown(Mathf.RoundToInt(renown));
-                person.Note(string.Format(LM.Get("personal_history_triumph"), title, foeName));
-                return;
-            }
-            // 十万之师的统帅要赐爵、册名将(爵位还按实体记)：没有实体的这时才落成
-            if (commander == null && person.Identity != null) commander = PersonRef.Take(person.Identity, null, out _);
-            if (commander == null) return;
-            RenownSystem.OnBattle(commander, renown);
-            if (host < WarMuster.GrandHost)
-            {
-                commander.RecordPersonalHistory(string.Format(LM.Get("personal_history_triumph"), title, foeName));
-                return;
-            }
-            string text = string.Format(LM.Get("war_triumph_history"), realm.GetKingdomName(), title, commander.getName(), foeName);
-            Empire empire = realm.GetEmpire();
-            if (empire != null && !empire.isRekt() && !commander.HasHonoraryPeerage())
-                foreach (string key in (realm.GetRegime()?.virtual_honorary_peerages ?? new List<string>())
-                         .OrderBy(key => key.Contains("wujun") || key.Contains("zhongyong") ? 0 : 1))
-                    if (!empire.IsHonoraryPeerageReserved(key) && commander.GrantHonoraryPeerage(empire, key)) break;
-            long empireId = empire?.id ?? -1L;
-            if (!FamousTalentSystem.IsFamous(commander) &&
-                FamousTalentSystem.Alive().Count(record => record.kind == TalentKind.General &&
-                                                           (empireId >= 0L ? record.empire_id == empireId : record.kingdom_id == realm.id)) < TriumphFamousCap)
-                FamousTalentSystem.Bestow(commander, TalentKind.General);
-            commander.RecordPersonalHistory(string.Format(LM.Get("personal_history_triumph"), title, foeName));
-            EventRecorder.Record(realm, text, commander);
-        }
-        catch (global::System.Exception exception)
-        {
-            NeoModLoader.services.LogService.LogWarning($"[EmpireCraft][凯旋受赏] 结算失败: {exception.Message}");
-        }
-    }
+    // 大军主将的官名(见 HostCommand)
+    internal static string MarshalTitle(Kingdom kingdom, bool rebellion) =>
+        Resolve(kingdom, "war_marshal", ModernStability.IsModern(kingdom) ? new[] { "modern" } : rebellion ? new[] { "rebellion", "attack" } : new[] { "attack" }) ??
+        "war_marshal_generic_attack";
+
+    // 朝中兵略最好的人(各军都没有统领时拜主将用)
+    internal static PersonView BestGeneral(Kingdom kingdom) => Best(kingdom, "warfare", actor => actor.warfare, -1L);
 
     // 本国(帝国中央连同各成员国)军中的兵
-    private static float Host(Kingdom kingdom)
+    internal static float Host(Kingdom kingdom)
     {
         Empire empire = kingdom.GetEmpire();
         IEnumerable<Kingdom> sides = empire?.CoreKingdom == kingdom && empire.kingdoms_list != null

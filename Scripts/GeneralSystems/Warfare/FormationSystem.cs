@@ -293,6 +293,8 @@ public static class FormationSystem
             return parent == null ? null
                 : string.Format(LM.Get(corps.vanguard ? "corps_name_vanguard" : "corps_name_detachment"), CorpsSystem.Name(parent));
         }
+        // 边镇自有军号，撤了镇才改回建制番号(见 BorderPostSystem)
+        if (BorderPostSystem.ArmyName(corps) is { } border) return border;
         FormationDef def = Def(corps.formation);
         if (def == null || corps.formation_serial <= 0) return null;
         Kingdom kingdom = World.world?.kingdoms?.get(corps.kingdom_id);

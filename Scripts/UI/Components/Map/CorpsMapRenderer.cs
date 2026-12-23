@@ -1758,6 +1758,9 @@ public static partial class CorpsMapRenderer
                     Mathf.RoundToInt(loyalty), Mathf.RoundToInt(palace.Average(corps => corps.phantom) * 100f)),
                 loyalty < 40f ? "#E8584F" : loyalty < 70f ? "#E8C35A" : "#9BD27A", pPercent: false, pLocalize: false);
         }
+        // 编在大军里的写主将(见 HostCommand)
+        if (list.Select(HostCommand.Line).FirstOrDefault(line => line != null) is { } marshal)
+            tooltip.addLineText(LM.Get("corps_tip_marshal"), marshal, "#E8C35A", pPercent: false, pLocalize: false, pLimitValue: 40);
         // 边镇(见 BorderPostSystem)：几支叠在一块的写统领最跋扈的那支
         CorpsData border = list.Where(BorderPostSystem.Posted).OrderByDescending(corps => corps.border_clout).FirstOrDefault();
         if (border != null)

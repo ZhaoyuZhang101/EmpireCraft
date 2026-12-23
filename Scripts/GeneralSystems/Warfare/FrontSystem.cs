@@ -2089,6 +2089,8 @@ public static partial class FrontSystem
             foreach (var entry in attackers) EngagedNow.Add(entry.corps.id);
             if (Engagements.TryGetValue(city.id, out Engagement done)) Close(done);
             WarMerit.OnCityTaken(city, city.kingdom, owner);
+            // 开门献城：围城的各将有功(见 WarHonors)
+            WarHonors.OnBattle(attacker, owner, attackers, holders, 1, 1f, 1f, true);
             return;
         }
         // 攻方各军(连同友邦的)：要推进的地、关城守御、隔城墙都看它们挨着的地
@@ -2337,6 +2339,8 @@ public static partial class FrontSystem
             view.shut_men = shutMen;
             view.relief = relief;
         }
+        // 各将领的功过，战后论功行赏、问责(见 WarHonors)；要在统领阵亡、被俘之前记
+        if (verdict != 0) WarHonors.OnBattle(attacker, owner, attackers, holders, verdict, attackStrength, holdStrength + militia, city.kingdom != owner);
         // 大败、溃散一方的统领：阵亡、被俘、突围(见 BattleDrama)
         BattleDrama.AfterBattle(city, attackers, holders, outcome);
         // 名将名臣：赢的一方的军团统领、战争统帅记战功(见 FamousTalentSystem)

@@ -483,7 +483,12 @@ public static partial class CorpsSystem
         record != null && record.command_barred_until >= 0d && World.world != null &&
         World.world.getCurWorldTime() < record.command_barred_until;
 
-    private static bool Barred(PersonView person) => person.Id > 0 && Barred(FamousTalentSystem.OfActorId(person.Id));
+    // 败将夺职的记在族谱上(见 WarHonors)
+    private static bool Barred(PersonView person) => person.Id > 0 && Barred(FamousTalentSystem.OfActorId(person.Id)) ||
+        person.Identity is { command_barred_until: >= 0d } identity && World.world != null && World.world.getCurWorldTime() < identity.command_barred_until;
+
+    // 不许再掌兵的：下狱的、夺职还没满年限的
+    public static bool OutOfCommand(PersonView person) => EmpireLawSystem.IsImprisoned(person.Identity) || Barred(person);
 
     // 本人或祖上在本国、本帝国被禁锢(不得出仕，见 OfficeBans)
     private static bool Banned(Kingdom kingdom, PersonView person)

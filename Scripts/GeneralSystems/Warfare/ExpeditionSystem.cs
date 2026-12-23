@@ -406,6 +406,8 @@ public static class ExpeditionSystem
             }
         army.marching = true;
         army.marched_at = now;
+        // 会合齐了，拜一位主将统这一路(见 HostCommand)
+        HostCommand.Form(realm.Core, army.army.Select(id => standing[id].corps), World.world.cities.get(army.target), false);
         string name = World.world.cities.get(army.target)?.GetCityName() ?? "";
         if (army.army.Count > 1) FrontSystem.Log(realm.Core, string.Format(LM.Get("corps_log_expedition_march"), Mathf.RoundToInt(arrived), name));
         LogService.LogInfo($"{Tag} {realm.Core.GetKingdomName()} 远征军开拔赴 {name}：{army.army.Count}支{(army.army.Count > 1 ? arrived : total):0}人，会合{months}个月");

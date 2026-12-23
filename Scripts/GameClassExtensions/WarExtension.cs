@@ -39,6 +39,8 @@ public static class WarExtension
         public Dictionary<long, float> merit_kills;
         public Dictionary<long, int> merit_battles;
         public List<EmpireCraft.Scripts.Data.MeritCity> merit_cities;
+        // 各将领的功与过(见 WarHonors)
+        public List<EmpireCraft.Scripts.Data.WarHonor> war_honors;
         public MetaType metaType = MetaType.None;
         public long metaID = -1L;
         public FixedFaction belongingFaction = null;

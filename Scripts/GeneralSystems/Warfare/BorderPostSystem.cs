@@ -19,6 +19,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 立镇：在边患重的边城各定一支军常驻，记在军上(border_city_id)。大营怎么排都不挪它(见 FrontSystem.Stations)，
 //     军数压下来也先并别的军(见 CorpsSystem.AutoMerge)；边患平了、城丢了才撤。打着仗只动闲着的军、只防草原——
 //     寒冬里年年有劫掠，等太平再立就永远立不起来(2026-12-22 核心实测：唐十三年里只立得起零座)；跟别国打仗而草原还吃紧的，边镇的军不抽走(见 Stays)；
+//   · 军号：立镇就给这支军一个号(用户 2026-12-23 "也不存在什么镇北军之类的边军机制"——立了镇名字还是"某某第几军"，看不出来)：
+//     华夏一线按镇城在都城哪一方叫镇北军、安北军、靖北军、宁北军；别的文化用镇城的名字。撤镇改回原番号；
 //   · 屯田：在镇年久，军饷、口粮逐年自给(见 PayFactor、RationFactor)；
 //   · 坐大：统领久镇一方，跋扈逐年涨，君上压得住就涨不起来。跋扈的截下屯田所出，再深就不奉调；朝廷要调离，
 //     肯听的走，不肯的据镇起兵；跋扈到顶、朝廷兵少，自己也会反。
@@ -49,6 +51,28 @@ public static class BorderPostSystem
     // 镇着哪座城；不是边镇的军、城没了为空
     public static City PostOf(CorpsData corps) =>
         Posted(corps) && World.world?.cities?.get(corps.border_city_id) is City city && city.data != null && !city.isRekt() ? city : null;
+
+    // 边镇的军号；不是边镇、还没定号为空
+    public static string ArmyName(CorpsData corps) =>
+        !Posted(corps) || string.IsNullOrEmpty(corps.border_name) ? null : string.Format(LM.Get(corps.border_name), PostOf(corps)?.GetCityName() ?? "");
+
+    // 镇城在都城哪一方，同一方已经用掉的号往下排；四个号都用了、不是华夏一线的用镇城的名字
+    private static void NameArmy(Kingdom kingdom, CorpsData corps, City post, List<CorpsData> all)
+    {
+        corps.border_name = "border_army_generic";
+        if (!RealmNamingSystem.IsHuaxia(kingdom)) return;
+        // 帝国的成员国从朝廷的都城看方位
+        TileZone seat = (FrontSystem.Realm(kingdom) ?? kingdom).capital?.getTile()?.zone, at = post?.getTile()?.zone;
+        if (seat == null || at == null) return;
+        string side = BorderPostRules.Side(at.x - seat.x, at.y - seat.y);
+        for (int i = 0; i < 4; i++)
+        {
+            string key = $"border_army_{side}_{i}";
+            if (all.Any(other => other != corps && Posted(other) && other.border_name == key)) continue;
+            corps.border_name = key;
+            return;
+        }
+    }
 
     // 在镇几年
     public static float YearsAt(CorpsData corps) =>
@@ -230,6 +254,8 @@ public static class BorderPostSystem
             else if (held.ContainsKey(post)) Lift(kingdom, corps, "一城两军");
             else
             {
+                // 旧档里立着的镇补上军号
+                if (string.IsNullOrEmpty(corps.border_name)) NameArmy(kingdom, corps, post, all);
                 NoteCommander(corps);
                 held[post] = corps;
             }
@@ -271,7 +297,14 @@ public static class BorderPostSystem
             NoteCommander(pick);
             free.Remove(pick);
             held[site] = pick;
-            LogService.LogInfo($"{Tag} {kingdom.GetKingdomName()} 立镇{site.GetCityName()}：{CorpsSystem.Name(pick)} {pick.strength:0}人(边患{threats[site]:0.0})");
+            string former = CorpsSystem.Name(pick);
+            NameArmy(kingdom, pick, site, all);
+            PersonView general = CorpsSystem.GeneralView(pick);
+            string text = general.Alive
+                ? string.Format(LM.Get("border_post_raised_history"), kingdom.GetKingdomName(), site.GetCityName(), CorpsSystem.Name(pick), general.Name)
+                : string.Format(LM.Get("border_post_raised_vacant_history"), kingdom.GetKingdomName(), site.GetCityName(), CorpsSystem.Name(pick));
+            Report(kingdom, text, general);
+            LogService.LogInfo($"{Tag} {kingdom.GetKingdomName()} 立镇{site.GetCityName()}：{former}改号{CorpsSystem.Name(pick)} {pick.strength:0}人(边患{threats[site]:0.0})");
         }
     }
 
@@ -289,6 +322,7 @@ public static class BorderPostSystem
         if (!Posted(corps)) return;
         LogService.LogInfo($"{Tag} {kingdom.GetKingdomName()} 撤镇{PostOf(corps)?.GetCityName()}：{CorpsSystem.Name(corps)}，{why}，驻{YearsAt(corps):0.0}年");
         corps.border_city_id = -1L;
+        corps.border_name = null;
         corps.border_since = corps.border_calm = -1d;
     }
 

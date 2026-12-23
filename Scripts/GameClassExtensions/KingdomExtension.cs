@@ -513,6 +513,9 @@ public static class KingdomExtension
         public List<long> expedition_wars;
         // 从远处点来、合成一股的各支远征军(只记在帝国核心国上，见 ExpeditionSystem)
         public List<EmpireCraft.Scripts.Data.ExpeditionArmy> expeditions;
+        // 集结成一路、拜了主将的各支大军(见 HostCommand)；收了场还没论功的仗(见 WarHonors)。都只记在帝国核心国上
+        public List<EmpireCraft.Scripts.Data.HostArmy> war_hosts;
+        public List<EmpireCraft.Scripts.Data.WarHonorCase> war_honor_cases;
         // 出师先集结(见 WarMuster)：朝议定下要打的国、哪天定的、仗的名目与目标(开战时照此定)、集结的兵不够看已扩大范围
         public long muster_target_id = -1L;
         public double muster_since = -1d;

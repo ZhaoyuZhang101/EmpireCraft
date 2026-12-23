@@ -344,6 +344,11 @@ public static class WarMuster
         if (host >= GrandHost)
             TranslateHelper.LogEventMessage(string.Format(LM.Get("war_muster_grand"), name, Mathf.RoundToInt(host / 10000f), targetName), kingdom);
         War war = Start(kingdom, target, type, goal, data.muster_goal_locked, data.muster_announce, after, custom);
+        // 边境集结的各军拜一位主将(见 HostCommand)：范围里开到了前头的
+        if (war != null)
+            HostCommand.Form(FrontSystem.Realm(kingdom) ?? kingdom, new[] { kingdom }.Concat(followers).Distinct().SelectMany(CorpsSystem.Of).Where(corps =>
+                corps.order_id < 0 && corps.parent_id < 0 && !BorderPostSystem.Posted(corps) && !FormationSystem.LocalCommand(corps) && WarScopeSystem.InScope(CorpsSystem.Home(corps))),
+                target.capital, false);
         LogService.LogInfo($"[EmpireCraft][集结] {name} 向 {targetName} {(war == null ? "开战被拦下" : "开战")}：集结 {host:0} 对 {theirs:0}，等了 {months} 月{(ready ? "" : "(仓促)")}{(custom && after == null ? "(读档后善后已失)" : "")}");
     }
 

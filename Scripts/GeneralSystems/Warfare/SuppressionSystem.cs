@@ -431,6 +431,8 @@ public static class SuppressionSystem
         float arrived = state.army.Select(id => standing[id].Corps).Where(corps => CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), rally) <= rules.muster_zones).Sum(corps => corps.strength);
         if (rally != null && !rules.Departs(state.army.Count, arrived, state.army.Sum(id => standing[id].Corps.strength), Date.getMonthsSince(state.rally_since))) return;
         state.marching = true;
+        // 中央大军拜一位主将(见 HostCommand)
+        HostCommand.Form(loyal, state.army.Select(id => standing[id].Corps), CorpsSystem.ZoneById(standing[state.army[0]].Goal?.id ?? -1)?.city, true);
         FrontSystem.Log(loyal, string.Format(LM.Get("corps_log_suppress_march"), Mathf.RoundToInt(have), name));
         LogService.LogInfo($"{Tag} {loyal.GetKingdomName()} 大军开拔讨 {name}：{state.army.Count}支{have:0}人，已到{arrived:0}人，集结{Date.getMonthsSince(state.rally_since)}个月");
     }

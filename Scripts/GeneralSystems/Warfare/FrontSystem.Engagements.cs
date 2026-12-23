@@ -416,6 +416,7 @@ public static partial class FrontSystem
     private static float GeneralFactor(CorpsData corps)
     {
         PersonView general = CorpsSystem.GeneralView(corps);
-        return general.Alive ? BattleRules.Config.General(general.Stat("warfare")) : 1f;
+        // 编在大军里的另乘主将的加成(见 HostCommand)
+        return (general.Alive ? BattleRules.Config.General(general.Stat("warfare")) : 1f) * HostCommand.Factor(corps);
     }
 }

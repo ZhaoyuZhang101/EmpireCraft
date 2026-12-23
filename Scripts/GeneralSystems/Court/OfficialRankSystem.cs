@@ -376,6 +376,27 @@ public static class OfficialRankSystem
         if (!string.IsNullOrEmpty(rank.Key)) person.honoraryOfficial = rank.Key;
     }
 
+    // 论功升几级、问罪降几级(steps 为负，见 WarHonors)。没有官身的按武职新立一份；律令制的品级随政绩走，政绩一并加减(一级约两百)
+    public static bool Shift(PersonView person, int steps)
+    {
+        if (!person.Alive || steps == 0 || person.Id <= 0) return false;
+        OfficeIdentity identity = person.GetIdentity();
+        if (identity == null)
+        {
+            if (steps < 0) return false;
+            ActorExtension.ActorExtraData extra = person.Body != null ? person.Body.GetOrCreate() : PersonExtras.GetOrCreate(person.Id);
+            if (person.Identity != null && extra.personal_identity <= 0) extra.personal_identity = person.Identity.id;
+            identity = extra.officeIdentity ??= new OfficeIdentity
+            {
+                actor_id = person.Id, honoraryOfficial = OfficialRankRules.Bottom, meritLevel = 10, peerageType = PeerageType.Military
+            };
+        }
+        int before = OfficialRankRules.Clamp(identity.honoraryOfficial);
+        identity.honoraryOfficial = OfficialRankRules.Clamp(before - steps);
+        identity.TotalPerformance = Math.Max(0d, identity.TotalPerformance + steps * 200d);
+        return identity.honoraryOfficial != before;
+    }
+
     // 换岗时身份重建：律令制以外不掉级
     public static void CarryOver(OfficeIdentity previous, OfficeIdentity next, Actor actor)
     {

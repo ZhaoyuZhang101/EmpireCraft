@@ -1690,6 +1690,11 @@ public class PersonalClanIdentity
     public int law_secessions;
     public bool ShouldSerializelaw_rebellions() => law_rebellions > 0;
     public bool ShouldSerializelaw_secessions() => law_secessions > 0;
+    // 败将问责(见 WarHonors)：夺职后到这个世界时间之前不再起用为统领、主将，-1 = 没有；准他戴罪立功时记着的过
+    public double command_barred_until = -1d;
+    public float war_guilt;
+    public bool ShouldSerializecommand_barred_until() => command_barred_until >= 0d;
+    public bool ShouldSerializewar_guilt() => war_guilt > 0f;
     // 宗人府议处(见 EmpireLawSystem.ApplyRoyalCourt)：废储(不再入继承人之列)；废为庶人(不再算宗室)
     public bool disinherited;
     public bool stripped_royal;

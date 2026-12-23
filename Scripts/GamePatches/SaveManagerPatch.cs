@@ -261,6 +261,7 @@ public class SaveManagerPatch : GamePatch
         EmpireCraft.Scripts.GeneralSystems.BorderPostSystem.Reset();
         EmpireCraft.Scripts.GeneralSystems.SuppressionSystem.Reset();
         EmpireCraft.Scripts.GeneralSystems.ExpeditionSystem.Reset();
+        EmpireCraft.Scripts.GeneralSystems.HostCommand.Reset();
         // 商品市场同理(市场图层、外交界面的市场页按国家编号取市场)
         EmpireCraft.Scripts.GeneralSystems.CommodityMarketSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.CultureRadiation.ResetWorldState();
