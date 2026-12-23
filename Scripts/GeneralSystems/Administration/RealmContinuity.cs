@@ -38,6 +38,9 @@ public static class RealmContinuity
     private static object _world;
     private static double _lastMonth = -1d;
 
+    // 一座城断开的一截不到这么多块地的算碎地(同 CityFragmentSystem)
+    internal const int Fragment = 4;
+
     private sealed class Piece
     {
         public readonly List<City> cities = new();
@@ -154,7 +157,7 @@ public static class RealmContinuity
         (realm.IsEmpire() ? StateSettlementSystem.ExpansionCities(realm).Where(city => !Separate(city.kingdom)) : realm.cities)
         .Where(Alive).Distinct().ToList();
 
-    // 整城归到城心所在的那一片；只有零碎地块、没有城心的片不算(归 CityFragmentSystem)
+    // 整城归到地最多的那一片；只有零碎地块的片不算(归 CityFragmentSystem)
     private static List<Piece> Pieces(Kingdom realm)
     {
         List<City> cities = Cities(realm);
@@ -181,14 +184,25 @@ public static class RealmContinuity
                 at[zone] = piece;
             }
         }
+        // 一座城的地断成几截、每截都够大的，几截算连着：城是一个整体。以前只看城心，都城的地断成 5 块和 25 块、城心在小的那截，
+        // 紧挨着大的那截的邻城就被当成飞地(盛唐开局的北欧两城小国)。每截不到 Fragment 块的是碎地，不拿来连
+        var owners = new Dictionary<City, Piece>();
         foreach (City city in cities)
         {
-            TileZone center = city.getTile()?.zone;
-            if (center == null || !at.TryGetValue(center, out Piece piece))
-                piece = (city.zones ?? new List<TileZone>()).Where(zone => zone != null && at.ContainsKey(zone)).GroupBy(zone => at[zone])
-                    .OrderByDescending(group => group.Count()).FirstOrDefault()?.Key;
-            piece?.cities.Add(city);
+            var parts = (city.zones ?? new List<TileZone>()).Where(zone => zone != null && at.ContainsKey(zone)).GroupBy(zone => at[zone])
+                .OrderByDescending(group => group.Count()).Select(group => (piece: group.Key, count: group.Count())).ToList();
+            if (parts.Count == 0) continue;
+            Piece main = parts[0].piece;
+            owners[city] = main;
+            foreach ((Piece other, int count) in parts.Skip(1))
+            {
+                if (count < Fragment) continue;
+                main.zones.UnionWith(other.zones);
+                foreach (TileZone zone in other.zones) at[zone] = main;
+                foreach (City moved in owners.Where(pair => pair.Value == other).Select(pair => pair.Key).ToList()) owners[moved] = main;
+            }
         }
+        foreach (var pair in owners) pair.Value.cities.Add(pair.Key);
         return at.Values.Distinct().Where(piece => piece.cities.Count > 0).ToList();
     }
 

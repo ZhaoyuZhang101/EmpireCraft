@@ -226,13 +226,17 @@ public static class ExclaveMaintenanceSystem
     private static List<City> Movable(Audit work, List<TileZone> part)
     {
         var zones = new HashSet<TileZone>(part);
-        var cities = part.Select(zone => zone.city).Where(city => city != null).Distinct().ToList();
+        // 别处的城落在这片里的零碎地块不算
+        var cities = part.Where(zone => zone.city != null).GroupBy(zone => zone.city)
+            .Where(group => group.Count() >= RealmContinuity.Fragment || group.Count() * 2 > group.Key.zones.Count(zone => zone.tiles_with_ground > 0))
+            .Select(group => group.Key).ToList();
         if (cities.Count == 0) return null;
-        // 神力拉入未满期的成员不走(见 MembershipCooldown)；挨着敌国(前线上)、被占领的今年不动；城的地跨了几片的不动。
+        // 神力拉入未满期的成员不走(见 MembershipCooldown)；挨着敌国(前线上)、被占领的今年不动；城的地跨了几片的不动，
+        // 只在外头零星几块的照动(以前城外有一块碎地就年年不动，盛唐开局的飞地留了十几年)。
         // 以前只要在打仗就不动，帝国常年有仗，远方的飞地就年年留着(用户 2026-10-27 截图拜占庭远在东方的行省)
         if (cities.Any(city => !Valid(city, work.realm) || city == work.realm.capital || Front(city, work.realm) ||
                                city.GetOrCreate().OccupiedStatus.Count > 0 || MembershipCooldown.ManualJoinActive(city.kingdom) ||
-                               city.zones.Any(zone => zone.tiles_with_ground > 0 && !zones.Contains(zone)))) return null;
+                               city.zones.Count(zone => zone.tiles_with_ground > 0 && !zones.Contains(zone)) >= RealmContinuity.Fragment)) return null;
         return cities;
     }
 
