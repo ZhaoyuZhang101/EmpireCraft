@@ -1132,6 +1132,78 @@ def c_flag(d):
     d.rectangle([76, 56, 86, 200], fill=255); d.polygon([(86, 62), (186, 72), (170, 104), (188, 136), (86, 128)], fill=255)
 
 
+def c_bow(d):
+    """女真：满开的角弓搭箭。"""
+    d.arc([36, 58, 168, 198], -72, 72, fill=255, width=15)
+    d.line([(122, 62), (82, 128), (122, 194)], fill=255, width=5)
+    d.rectangle([82, 123, 190, 133], fill=255); d.polygon([(184, 108), (208, 128), (184, 148)], fill=255)
+
+
+def c_hoplite(d):
+    """希腊：科林斯盔，横鬃高耸。"""
+    d.pieslice([64, 44, 192, 164], 180, 360, fill=255); d.pieslice([80, 62, 176, 158], 180, 360, fill=0)
+    d.pieslice([86, 68, 170, 156], 180, 360, fill=255); d.polygon([(86, 110), (170, 110), (164, 168), (140, 200), (116, 200), (92, 168)], fill=255)
+    d.polygon([(94, 120), (120, 126), (120, 138), (98, 136)], fill=0); d.polygon([(162, 120), (136, 126), (136, 138), (158, 136)], fill=0)
+    d.rectangle([123, 150, 133, 202], fill=0)
+
+
+def c_gat(d):
+    """朝鲜：黑笠，宽檐高顶，两条系带。"""
+    d.polygon([(104, 66), (152, 66), (160, 118), (96, 118)], fill=255); d.ellipse([54, 106, 202, 138], fill=255)
+    d.line([(92, 134), (122, 190)], fill=255, width=6); d.line([(164, 134), (134, 190)], fill=255, width=6); d.ellipse([118, 180, 138, 200], fill=255)
+
+
+def c_tomoe(d):
+    """琉球：左三巴纹，三枚勾玉互不相连。"""
+    for k in range(3):
+        base = math.pi * 2 * k / 3 - math.pi / 2
+        for n in range(40):
+            t = n / 39; a = base + t * 1.75; r = 40 + 26 * min(1, t * 1.5); w = 21 * (1 - t) ** 0.9 + 3
+            x, y = 128 + math.cos(a) * r, 124 + math.sin(a) * r
+            d.ellipse([x - w, y - w, x + w, y + w], fill=255)
+
+
+def c_bronze_drum(d):
+    """越南：铜鼓鼓面，芒星外绕一圈晕纹。"""
+    d.ellipse([60, 58, 196, 194], fill=255); d.ellipse([74, 72, 182, 180], fill=0)
+    d.polygon([(128 + math.cos(k * math.pi / 8 - math.pi / 2) * (48 if k % 2 == 0 else 19), 126 + math.sin(k * math.pi / 8 - math.pi / 2) * (48 if k % 2 == 0 else 19)) for k in range(16)], fill=255)
+
+
+def c_chorten(d):
+    """青藏：白塔，阶座、圆覆钵、相轮、日月顶。"""
+    d.rectangle([72, 182, 184, 198], fill=255); d.rectangle([90, 164, 166, 176], fill=255)
+    d.ellipse([78, 98, 178, 172], fill=255); d.rectangle([70, 160, 90, 178], fill=0); d.rectangle([166, 160, 186, 178], fill=0)
+    d.rectangle([108, 88, 148, 100], fill=255); d.polygon([(114, 84), (142, 84), (133, 62), (123, 62)], fill=255); d.ellipse([117, 44, 139, 64], fill=255)
+
+
+def c_gear_star(d):
+    """澳洲人：齿轮托一颗星。"""
+    for k in range(8):
+        a = k * math.pi / 4 + math.pi / 8; x, y = 128 + math.cos(a) * 62, 126 + math.sin(a) * 62
+        d.ellipse([x - 13, y - 13, x + 13, y + 13], fill=255)
+    d.ellipse([68, 66, 188, 186], fill=255); d.ellipse([84, 82, 172, 170], fill=0)
+    d.polygon([(128 + math.cos(k * math.pi / 5 - math.pi / 2) * (40 if k % 2 == 0 else 17), 128 + math.sin(k * math.pi / 5 - math.pi / 2) * (40 if k % 2 == 0 else 17)) for k in range(10)], fill=255)
+
+
+def c_djembe(d):
+    """班图：高脚木鼓，鼓面与鼓身之间一道绷圈。"""
+    d.rounded_rectangle([68, 58, 188, 80], 8, fill=255); d.polygon([(76, 90), (180, 90), (146, 150), (110, 150)], fill=255)
+    d.polygon([(114, 148), (142, 148), (166, 200), (90, 200)], fill=255)
+
+
+def c_dhow(d):
+    """斯瓦希里：三角帆船。"""
+    d.polygon([(74, 142), (178, 50), (170, 142)], fill=255); d.polygon([(52, 152), (206, 144), (178, 186), (82, 186)], fill=255)
+
+
+def c_zulu_shield(d):
+    """祖鲁：牛皮长盾，正中一根盾杆，盾后交叉短矛。"""
+    for a, b in ((70, 190), (186, 66)):
+        d.line([(a, 76), (b, 180)], fill=255, width=9); d.polygon([(a - 14, 88), (a, 52), (a + 14, 88)], fill=255)
+    d.ellipse([82, 46, 174, 208], fill=0); d.ellipse([90, 54, 166, 200], fill=255)
+    d.rectangle([123, 54, 133, 200], fill=0); d.rectangle([90, 120, 166, 130], fill=0)
+
+
 CULTURES = {
     "Default": (c_flag, STEEL, BONE), "Huaxia": (c_ding, RED, BRASS), "China": (c_wall, RED, BRASS),
     "Japan": (c_torii, BONE, RED), "Shanhai": (c_mountain, JADE, BRASS), "Youmu": (c_yurt, WOOD, BONE),
@@ -1141,6 +1213,10 @@ CULTURES = {
     "Viking": (c_ship, LACQ, BONE), "India": (c_lotus, RED, BONE), "Persepolis": (c_column, PARCH, LACQ),
     "Kosher": (c_menorah, LACQ, BRASS), "Corporate": (c_tower_block, STEEL, LACQ),
     "Emperor": (lambda d: c_eagle(d, double=True), LACQ, BRASS), "ElfFancy": (c_leaf, JADE, BONE),
+    "Manzhou": (c_bow, WOOD, BRASS), "Hellenic": (c_hoplite, STEEL, BRASS), "Korea": (c_gat, BONE, LACQ),
+    "Ryukyu": (c_tomoe, RED, BONE), "Viet": (c_bronze_drum, JADE, BRASS), "Xizang": (c_chorten, RED, BONE),
+    "Aosong": (c_gear_star, STEEL, RED), "Bantu": (c_djembe, PARCH, RED), "Swahili": (c_dhow, JADE, BONE),
+    "Zulu": (c_zulu_shield, WOOD, BONE),
 }
 
 

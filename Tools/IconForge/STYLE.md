@@ -114,7 +114,7 @@ English version:
 | `GameResources/TabColor.png` | 颜色与旗帜：木调色板、朱漆毛笔 |
 | `GameResources/ui/icons/actor_traits/iconFounderRuler.png` | 开国雄主：金冠压剑 |
 | `GameResources/ui/icons/actor_traits/iconRestorerRuler.png` | 中兴之主：旭日出云 |
-| `GameResources/ui/icons/cultures/<文化>.png` | 文化图标(21 个文化 + `Default` 素白旗)；文化文件夹里放 `icon.png` 可覆盖 |
+| `GameResources/ui/icons/cultures/<文化>.png` | 文化图标(31 个文化 + `Default` 素白旗)；文化文件夹里放 `icon.png` 可覆盖 |
 | `GameResources/ui/icons/plots/plot_<谋划id>.png` | 模组谋划(42 个)：主体 + 右下角圆形角标，见下 |
 
 ## 谋划图标
