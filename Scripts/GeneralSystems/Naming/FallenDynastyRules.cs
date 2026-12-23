@@ -16,6 +16,8 @@ public sealed class FallenDynastyRules
 {
     // 受禅：封了旧君之后隔几个月定下场(至少、至多)
     public int fate_min_months = 6, fate_max_months = 30;
+    // 受禅的新朝开局，王朝积弊至多多少(用户 2026-12-24 "压到40吧"，见 DynasticCycleSystem.OnDynastyChanged)
+    public float abdication_strain_max = 40f;
     // 弑旧君的底数；弑了再连诛宗室的底数
     public float regicide_base = 0.45f, purge_base = 0.25f;
     // 新君资质：明君、暴君乘的倍数
@@ -40,6 +42,9 @@ public sealed class FallenDynastyRules
         int low = Math.Max(1, fate_min_months), high = Math.Max(low, fate_max_months);
         return Math.Min(high, low + (int)Math.Floor(Math.Max(0f, roll) * (high - low + 1)));
     }
+
+    // 受禅承接的王朝积弊：高过上限的压到上限，低的不动
+    public float AbdicationStrain(float strain) => Math.Min(strain, Math.Max(0f, abdication_strain_max));
 
     // 新君性情：身上各项特质加起来
     public float Temper(IEnumerable<string> held)

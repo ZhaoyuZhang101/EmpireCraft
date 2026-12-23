@@ -402,7 +402,7 @@ public static partial class TerminalHost
         return rebel;
     }
 
-    // 受禅：旧君离位，自己坐上；成了照篡位算(积弊不清、国号照篡位者定，见 Empire.NewEmperor)。败了下狱论死是律法的事，这里丢官、散党、结仇
+    // 受禅：旧君离位，自己坐上；成了照篡位算(积弊承接旧朝、至多 40，国号照篡位者定，见 Empire.NewEmperor)。败了下狱论死是律法的事，这里丢官、散党、结仇
     private static string LifeUsurp(LifeScene scene, float odds)
     {
         Empire empire = scene.Empire;
@@ -416,7 +416,8 @@ public static partial class TerminalHost
         {
             PrinceStruggleSystem.Note(core, me.Body, PrinceStruggleSystem.NoteUsurp);
             KingdomRulers.Vacate(core);
-            DynasticCycleSystem.Expect(empire, DynasticCycleSystem.Transition.Keep, () => KingdomRulers.Appoint(core, me));
+            DynasticCycleSystem.Expect(empire, DynasticCycleSystem.Transition.Keep,
+                () => FallenDynastySystem.Expect(empire, FallenDynastySystem.Mode.Abdication, () => KingdomRulers.Appoint(core, me)));
             seated = KingdomRulers.IsRulerOf(LifeOf(me.Identity.id), core);
             // 没坐上：请旧君复位
             if (!seated && !core.HasRulerPerson()) KingdomRulers.Appoint(core, LifeOf(former.Identity?.id ?? -1L));

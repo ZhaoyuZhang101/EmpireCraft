@@ -1,6 +1,7 @@
 {
   "fate_min_months": 6,
   "fate_max_months": 30,
+  "abdication_strain_max": 40,
   "regicide_base": 0.45,
   "purge_base": 0.25,
   "wise_factor": 0.4,

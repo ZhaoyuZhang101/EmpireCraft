@@ -17,6 +17,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     原有城数——律令制群雄割据的入口(见 ProvincialCollapseSystem)；
 //   · 例外只有一条：割据之世，统一战争的胜仗能消(用户 2026-12-24，见 UnifyMerit)；
 //   · 改朝换代三档(用户 2026-10-26)：清空(外姓打进京城、外藩入继)、减半(兵变禅让、宗室另立或复国)、保留(权臣外戚代立)；
+//     受禅的(权臣加九锡、霸府、兵变禅位)承接下来至多 40(用户 2026-12-24，见 FallenDynastyRules.abdication_strain_max)；
 //   · 积弊入危机线的老王朝不能和平转现代(用户 2026-11-05，见 TooDecayedToReform)：立宪、和平改制、退位都不行，只剩革命或先改朝换代。
 public static class DynasticCycleSystem
 {
@@ -363,6 +364,16 @@ public static class DynasticCycleSystem
             state.recent_successions?.Clear();
         }
         if (usurped) state.dynastic_strain = DynasticCycleRules.Advance(state.dynastic_strain, DynasticCycleRules.UsurpationStrain);
+        // 受禅的新朝不背满额的积弊开局：压到上限。王朝年岁接着算的，补底线跟着让，不再每年补回去
+        if (usurped && FallenDynastySystem.AcceptingThrone(empire))
+        {
+            float capped = FallenDynastyRules.Config.AbdicationStrain(state.dynastic_strain);
+            if (capped < state.dynastic_strain)
+            {
+                state.dynastic_strain = capped;
+                state.dynastic_floor_relief = Math.Max(state.dynastic_floor_relief, DynasticCycleRules.AgeFloor(GetAge(empire)) - capped);
+            }
+        }
         AfterCarry(empire, state, previousBurden, now);
         LogService.LogInfo($"[EmpireCraft][王朝积弊] {empire.GetEmpireName()} 改朝换代({transition}{(usurped ? "，篡位" : "")})，" +
                            $"积弊{state.dynastic_strain:0.0}，王朝{GetAge(empire)}年");

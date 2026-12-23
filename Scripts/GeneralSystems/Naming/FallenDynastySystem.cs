@@ -76,6 +76,10 @@ public static class FallenDynastySystem
     private static Mode Declared(Empire empire) =>
         empire != null && _expectedEmpire >= 0L && _expectedEmpire == empire.id ? _expected : Mode.Abdication;
 
+    // 调用方明说了是受禅(没声明的不算：废立、外戚代立、打进京城也走即位登记)
+    public static bool AcceptingThrone(Empire empire) =>
+        empire != null && _expectedEmpire >= 0L && _expectedEmpire == empire.id && _expected == Mode.Abdication;
+
     #endregion
 
     #region 入口
