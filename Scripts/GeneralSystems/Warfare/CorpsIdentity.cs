@@ -22,7 +22,7 @@ public static class CorpsIdentity
     public static Crest Of(Kingdom kingdom, CorpsData corps)
     {
         if (kingdom?.data == null || corps == null || corps.militia) return Crest.None;
-        if (corps.order_id >= 0) return Crest.Order;
+        if (corps.order_id >= 0) return corps.company_id >= 0 ? Crest.None : Crest.Order;
         Crest crest = OfRealm(kingdom);
         return crest != Crest.None && FormationSystem.LocalCommand(corps) ? Crest.None : crest;
     }

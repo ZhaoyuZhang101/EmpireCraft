@@ -66,6 +66,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
     private AudiencePage _audience;
     private ThronePage _throne;
     private EstatesPage _estates;
+    private TownsPage _towns;
     private ClassBoard _classes;
 
     public Kingdom ShellRealm => Alive(_kingdom) ? _kingdom : null;
@@ -146,6 +147,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         _audience = new AudiencePage(() => OpenPage(AudiencePage.Id));
         _throne = new ThronePage(() => OpenPage(ThronePage.Id));
         _estates = new EstatesPage(() => OpenPage(EstatesPage.Id));
+        _towns = new TownsPage(() => OpenPage(TownsPage.Id));
     }
 
     private sealed class BackState
@@ -190,6 +192,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         _audience.Reset();
         _throne.Reset();
         _estates.Reset();
+        _towns.Reset();
         OpenPage(page);
     }
 
@@ -250,7 +253,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         Kingdom kingdom = _kingdom;
         ScrollWindow window = GetComponent<ScrollWindow>();
         if (window?.titleText != null) window.titleText.text = kingdom.GetKingdomFullName();
-        _page = page is Court or Affairs or Schemes or Scales or Law or Military or Claims or Annals or AiRule or AudiencePage.Id or ThronePage.Id or EstatesPage.Id ? page : Summary;
+        _page = page is Court or Affairs or Schemes or Scales or Law or Military or Claims or Annals or AiRule or AudiencePage.Id or ThronePage.Id or EstatesPage.Id or TownsPage.Id ? page : Summary;
         _wars = kingdom.getWars().Where(war => war != null && !war.isRekt() && !war.hasEnded())
             .OrderByDescending(war => war.main_attacker == kingdom || war.main_defender == kingdom).ThenByDescending(war => war.getAge()).ToList();
         // 竖屏的页签、底栏占多高由目录定，所以先画目录再画页
@@ -280,6 +283,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
                 case AudiencePage.Id: _audience.Draw(_shell, kingdom); break;
                 case ThronePage.Id: _throne.Draw(_shell, kingdom); break;
                 case EstatesPage.Id: _estates.Draw(_shell, kingdom); break;
+                case TownsPage.Id: _towns.Draw(_shell, kingdom); break;
                 case Scales: _scales.Draw(_shell, kingdom); break;
                 case Law: _law.Draw(_shell, kingdom); break;
                 case Military:
@@ -363,6 +367,12 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
             item.Visible = EstatesPage.Shown(kingdom);
             return item;
         }
+        RailNavItem Towns()
+        {
+            RailNavItem item = PageBits.Alarmed(Page(TownsPage.Id, "money_bag"), TownsPage.Alarm(kingdom));
+            item.Visible = TownsPage.Shown(kingdom);
+            return item;
+        }
         Empire empire = kingdom.GetEmpire();
         bool inEmpire = empire?.CoreKingdom != null && !empire.isRekt() && !empire.IsArchived();
         return new[]
@@ -375,6 +385,8 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
             Throne(),
             // 国王与等级会议(见 EstatesSystem)：正开着会、联盟快起兵的标红
             Estates(),
+            // 市镇、商盟、佣兵(见 Merchants)：有市求特许状、欠着佣兵的饷的标红
+            Towns(),
             Page(Affairs, "governance"),
             Page(Schemes, "brush"),
             Page(Scales, "sentencing"),

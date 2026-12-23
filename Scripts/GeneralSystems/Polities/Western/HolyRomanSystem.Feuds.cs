@@ -44,7 +44,7 @@ public static partial class HolyRomanSystem
         DeclaringFeud || DeclaringContest || SchismSystem.Declaring || NomadRaidSystem.Declaring || SteppeOrderSystem.Declaring ||
         SouthernGarrisonSystem.Declaring || FiefFeud.Declaring || InnerWar.Declaring ||
         war?.data != null && war.GetEmpireWarType() is EmpireWarType.私战 or EmpireWarType.对立国王 or EmpireWarType.劫掠 or
-            EmpireWarType.草场之争 or EmpireWarType.王位之争 or EmpireWarType.贵族起兵;
+            EmpireWarType.草场之争 or EmpireWarType.王位之争 or EmpireWarType.贵族起兵 or EmpireWarType.市镇自立;
 
     public static int ActiveFeuds(HolyRomanState state) => state?.private_wars?.Count(record => record.ended_at < 0d) ?? 0;
 

@@ -422,7 +422,7 @@ public static class PirateSystem
         City from = Main(bases);
         var data = from.GetOrCreate();
         if (data.pirate_ships <= 0 || data.pirate_men <= 0f) return;
-        List<City> targets = Near(from).Where(city => !IsBase(city))
+        List<City> targets = Near(from).Where(city => !IsBase(city) && TradeLeagueSystem.Of(city) == null)
             .OrderByDescending(city => city.GetMoney() + CityPopulationSystem.GetBackgroundTotal(city) * 0.1f).Take(3).ToList();
         if (targets.Count == 0) return;
         City target = targets[UnityEngine.Random.Range(0, targets.Count)];

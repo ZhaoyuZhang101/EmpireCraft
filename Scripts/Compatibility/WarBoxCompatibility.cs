@@ -130,7 +130,7 @@ public static partial class WarBoxCompatibility
         or EmpireWarType.派系叛乱 or EmpireWarType.地方叛乱 or EmpireWarType.民族叛乱 or EmpireWarType.宗教叛乱
         or EmpireWarType.藩王索取皇位 or EmpireWarType.帝国正统 or EmpireWarType.去帝号 or EmpireWarType.清君侧
         or EmpireWarType.不奉诏 or EmpireWarType.附庸独立 or EmpireWarType.获取帝国 or EmpireWarType.统一
-        or EmpireWarType.对立国王 or EmpireWarType.王位之争 or EmpireWarType.贵族起兵;
+        or EmpireWarType.对立国王 or EmpireWarType.王位之争 or EmpireWarType.贵族起兵 or EmpireWarType.市镇自立;
 
     private static EmpireWarType TypeOf(War war)
     {

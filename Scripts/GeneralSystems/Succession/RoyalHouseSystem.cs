@@ -506,6 +506,8 @@ public static class RoyalHouseSystem
             EstatesSystem.Monthly();
             // 圣战打下的地分完了，骑士团立国(见 PapacySystem.OrderCharter)
             PapacySystem.StepCharters();
+            // 西方的市镇、商盟、佣兵(见 Merchants)
+            Merchants.Monthly();
             WarlordEraSystem.FounderCapitulation();
             if (++_months % 12 != 0) return;
             Yearly.StartStages(YearStages);

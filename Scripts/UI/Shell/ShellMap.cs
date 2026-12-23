@@ -157,10 +157,10 @@ public static class ShellMap
         });
 
     // 各城分着色的图(厂区、信众、文化、封地、宣称……)：color 给空的按底色压暗；border 说哪些城算一片(空 = 按国)，只在片与片之间画界；
-    // mark 给要插的小图标(空 = 不插)；点一城 pick
+    // mark 给要插的小图标(空 = 不插)；点一城 pick；over 在界线上再画一层(航路)，给各城的重心
     public static void Cities(Pane pane, float x, float y, float width, float height, string key, IEnumerable<Kingdom> focus, string legend,
         Func<City, Color32?> color, Func<City, object> border = null, Func<City, bool> ringed = null, Func<City, Sprite> mark = null,
-        Func<City, string> tell = null, Action<City> pick = null)
+        Func<City, string> tell = null, Action<City> pick = null, Action<RealmMiniMap.MapData, Color32[], Dictionary<City, Vector2>> over = null)
     {
         border ??= city => city.kingdom;
         Place(pane, x, y, width, height, key, focus, legend, (map, say) =>
@@ -204,6 +204,8 @@ public static class ShellMap
                 size[city]++;
             }
             RealmMiniMap.Outline(map, pixels, cell, part => part >= 0 && ring[part], ShellColors.Gold);
+            if (over != null)
+                over(map, pixels, Enumerable.Range(0, count).Where(i => size[i] > 0).ToDictionary(i => map.Cities[i], i => new Vector2(sumX[i] / size[i], sumY[i] / size[i])));
             City At(int px, int py)
             {
                 int city = px < 0 ? -1 : map.City[py * map.Width + px];

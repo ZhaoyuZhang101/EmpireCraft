@@ -49,6 +49,8 @@ public sealed class CorpsData
     public int arm = -1;
     // 骑士团的军(见 PapacySystem.Orders)：骑士团自己出钱养、自己补员，不随本国动员与复员；-1 = 不是
     public long order_id = -1L;
+    // 雇来的佣兵团(见 CorpsSystem.Companies)：团号，order_id 也记成它，各处照骑士团的军跳过；-1 = 不是
+    public long company_id = -1L;
     // 后勤(见 LogisticsSystem)：补给程度 0~1、上月口粮够了几成
     public float supply = 1f;
     // 本月陆上走过的地块数(月底按路程收行军费，见 CorpsSystem.PayUpkeep)

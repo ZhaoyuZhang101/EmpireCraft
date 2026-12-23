@@ -290,6 +290,7 @@ public class SaveManagerPatch : GamePatch
         // 在办的决议随模组存档(见 DecisionSystem)
         EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.PrivyPurse.ResetWorldState();
+        EmpireCraft.Scripts.GeneralSystems.Merchants.ResetWorldState();
         EmpireCraft.Scripts.Terminal.PrinceBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.GentryBook.ResetWorldState();
         EmpireCraft.Scripts.Terminal.OfficialBook.ResetWorldState();

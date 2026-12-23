@@ -48,7 +48,7 @@
 | `WarGoals` | 开战理由、目标、战局、议和、战后、存亡关头的死战与请降(规则在根目录 `SurrenderRules.json`) |
 | `Warfare` | 军团、战线、都督区与附编、边镇(规则在根目录 `BorderPostRules.json`)、胜算拆账(`BattleAccount`、`FrontSystem.Account`，只给界面看)、接战正面、兵种地形、追击、守援分开与城墙器械(`FrontSystem.Garrison`，规则在根目录 `BattleRules.json`、`SiegeRules.json`)、平叛分级调兵(`Suppression*`，规则在根目录 `SuppressionRules.json`)、就近出兵与远征会合(`Expedition*`，规则在根目录 `ExpeditionRules.json`)、后勤、海军、空袭、屠戮；地方募兵与督抚坐大(`ProvincialLevy`，八旗勇营也继承它)、官军扰民(`TroopConduct`)，规则在根目录 `LateDynastyRules.json` |
 | `Rebellion` | 叛乱、自立、革命、复辟、军阀；流寇(`RovingBands`)与招抚复叛(`Pacification`)；海寇据点、海禁与招抚(`PirateSystem`) |
-| `Polities` | 各文明特有体制：`Western` `Huaxia` `Nomads` `Banners` `Japan` `Arab` `Aosong` `Tribal`；西方王国的等级会议与贵族联盟在 `Western`(`Estates*`，规则在根目录 `EstatesRules.json`，页面在 `UI/Shell/Pages/EstatesPage`) |
+| `Polities` | 各文明特有体制：`Western` `Huaxia` `Nomads` `Banners` `Japan` `Arab` `Aosong` `Tribal`；西方王国的等级会议与贵族联盟在 `Western`(`Estates*`，规则在根目录 `EstatesRules.json`，页面在 `UI/Shell/Pages/EstatesPage`)；市镇特许、商盟钱庄、佣兵团也在 `Western`(`Merchants` 总管，`TownCharterSystem` `TradeLeagueSystem` `MercenarySystem`，规则 `MerchantRules.json`，页面 `UI/Shell/Pages/TownsPage*`) |
 | `Finance` | 国库、预算、税、国债、钱包；矿监税使(`MiningCommissioners`)、私盐与盐枭(`SaltSmuggling`) |
 | `Trade` | 商品、市场、商路、船队、经济圈 |
 | `Companies` | 公司与财团 |

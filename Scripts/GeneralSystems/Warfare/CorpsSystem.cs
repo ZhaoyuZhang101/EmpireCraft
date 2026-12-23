@@ -2518,6 +2518,8 @@ public static partial class CorpsSystem
     public static void CaptureCorps(Kingdom from, CorpsData corps, Kingdom captor)
     {
         if (corps == null || from == null || captor?.data == null) return;
+        // 佣兵被俘就换主顾(见 MercenarySystem)
+        if (corps.company_id >= 0L && MercenarySystem.Captured(from, corps, captor)) return;
         RemoveGeneral(corps);
         ReleaseNamed(corps);
         corps.full = corps.strength;

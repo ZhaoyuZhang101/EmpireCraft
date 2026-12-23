@@ -110,6 +110,8 @@ public static class CityExtension
         // 城主在等级会议里算哪一级(0 贵族、1 教士、2 市民；-1 = 没有，见 EstatesSystem.Classify)；国王拉拢过、到何时为止不入贵族联盟
         public int estate = -1;
         public double estate_courted = -1d;
+        // 西方市镇的特许状与自立之势(见 TownCharterSystem)；空 = 没求过
+        public EmpireCraft.Scripts.Data.TownState town;
         // 封地沿革(新的在前，至多 WesternTitles.MaxFiefHistory 条)
         public List<EmpireCraft.Scripts.GeneralSystems.FiefEvent> county_history;
         // 以这座城为食邑的爵位(见 CityPeerageSystem)；没有为空

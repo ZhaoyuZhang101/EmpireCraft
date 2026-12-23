@@ -35,7 +35,9 @@ public enum TreasuryCategory
     // 交子会子的钞引之利(见 SongStatecraft)
     PaperMoney,
     // 等级会议批给国王的款；国王不经会议强征的款(退还时也记它)(见 EstatesSystem)
-    EstatesGrant, ForcedLevy
+    EstatesGrant, ForcedLevy,
+    // 市镇买特许状的钱与每年的定额；向商盟钱庄借的与还的；雇佣兵的钱(见 TownCharterSystem、TradeLeagueSystem、MercenarySystem)
+    TownCharter, CityLoan, Mercenary
 }
 
 public sealed class TreasuryReport
@@ -227,7 +229,7 @@ public static class TreasuryRules
                 pair.Key != nameof(TreasuryCategory.RecoveredFunds) &&
                 pair.Key != nameof(TreasuryCategory.Diplomacy) && pair.Key != nameof(TreasuryCategory.Policy) && !repayment &&
                 // 借款本金和还本是资金往来，不是经常收支(利息才是)
-                pair.Key != nameof(TreasuryCategory.Borrowing) && pair.Key != nameof(TreasuryCategory.DebtPrincipal) &&
+                pair.Key != nameof(TreasuryCategory.Borrowing) && pair.Key != nameof(TreasuryCategory.DebtPrincipal) && pair.Key != nameof(TreasuryCategory.CityLoan) &&
                 pair.Key != nameof(TreasuryCategory.Scrip) && pair.Key != nameof(TreasuryCategory.Seigniorage) &&
                 pair.Key != nameof(TreasuryCategory.Debasement) && pair.Key != nameof(TreasuryCategory.Lending))
                 report.operating_balance += expense ? -value : value;

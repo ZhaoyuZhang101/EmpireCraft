@@ -64,6 +64,7 @@ namespace EmpireCraft.Scripts.Enums
         逼冕, // 西方帝国兴兵逼教宗加冕、授普世之名(见 RealmNamingSystem.Universal)；追加在末尾，旧值不变
         革命战争, // 革命国家以解放为名讨伐君主国，打下的本土割地立同理念的傀儡共和国(见 RevolutionExportSystem)；追加在末尾，旧值不变
         王位之争, // 西方王国绝嗣或幼主即位，血亲起兵争位(见 ThroneWarSystem)；追加在末尾，旧值不变
-        贵族起兵 // 西方王国强征、违约，贵族联盟起兵逼国王立约(见 EstatesSystem)；追加在末尾，旧值不变
+        贵族起兵, // 西方王国强征、违约，贵族联盟起兵逼国王立约(见 EstatesSystem)；追加在末尾，旧值不变
+        市镇自立 // 西方富市屡次求特许状被拒，雇兵闭城自立(见 TownCharterSystem)；追加在末尾，旧值不变
     }
 }

@@ -121,12 +121,14 @@ public static partial class EstatesSystem
     // 国王开口要多少：几个月的岁入，至少够把国库垫到安全线(岁入刚断的国不至于只要几个钱)
     private static long Asking(Kingdom kingdom) => Math.Max(MonthlyIncome(kingdom) * Rules.ask_months, TreasurySystem.SafetyReserve(kingdom));
 
-    // 批款、强征本身不算岁入，免得越要越多
+    // 批款、强征、卖特许状、借来的钱不算岁入，免得越要越多
     private static long Extra(TreasuryReport report)
     {
         report.income_sources.TryGetValue(nameof(TreasuryCategory.EstatesGrant), out long granted);
         report.income_sources.TryGetValue(nameof(TreasuryCategory.ForcedLevy), out long forced);
-        return granted + forced;
+        report.income_sources.TryGetValue(nameof(TreasuryCategory.TownCharter), out long towns);
+        report.income_sources.TryGetValue(nameof(TreasuryCategory.CityLoan), out long loans);
+        return granted + forced + towns + loans;
     }
 
     public static bool Fighting(Kingdom kingdom) => kingdom.getWars().Any(war => war?.data != null && !war.hasEnded());
@@ -435,6 +437,7 @@ public static partial class EstatesSystem
         if (Clause(state, EstatesRules.Consent) is { } consent) consent.broken++;
         state.league = Math.Min(100f, state.league + anger);
         Record(kingdom, state, "estates_forced", kingdom.GetKingdomName(), MoneyDisplay.Format(sum));
+        TownCharterSystem.OnForced(kingdom);
     }
 
     public static bool Dissolve(Kingdom kingdom)

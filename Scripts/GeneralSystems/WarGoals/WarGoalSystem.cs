@@ -64,7 +64,7 @@ public static class WarGoalSystem
         EmpireWarType.附庸独立, EmpireWarType.清君侧, EmpireWarType.索取法理, EmpireWarType.去帝号,
         EmpireWarType.帝国正统, EmpireWarType.不奉诏, EmpireWarType.获取帝国, EmpireWarType.征伐不服,
         EmpireWarType.私战, EmpireWarType.对立国王, EmpireWarType.草场之争, EmpireWarType.逼冕,
-        EmpireWarType.王位之争, EmpireWarType.贵族起兵
+        EmpireWarType.王位之争, EmpireWarType.贵族起兵, EmpireWarType.市镇自立
     };
 
     private static readonly List<(long city, long to)> PendingCessions = new();

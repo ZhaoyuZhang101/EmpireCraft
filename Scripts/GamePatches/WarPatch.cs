@@ -347,6 +347,9 @@ public class WarPatch: GamePatch
             ThroneWarSystem.OnWarEnded(pWar, pWinner);
             // 贵族起兵：同上(见 EstatesSystem.League)
             EstatesSystem.OnWarEnded(pWar, pWinner);
+            // 市镇闭城自立：同上(见 TownCharterSystem)；打久了的仗散下来的兵聚成佣兵团
+            TownCharterSystem.OnWarEnded(pWar, pWinner);
+            MercenarySystem.OnWarEnded(pWar);
             // 按开战目标结算和约(赔款、割地、吞并，见 WarGoalSystem)
             EmpireCraft.Scripts.GeneralSystems.WarGoalSystem.Settle(pWar, pWinner);
             // 凯旋受赏：胜方统帅记功，十万之师的赐爵、册为名将(见 WarCommandSystem.OnWarEnded)

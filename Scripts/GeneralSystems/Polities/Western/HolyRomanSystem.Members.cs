@@ -103,6 +103,16 @@ public static partial class HolyRomanSystem
         return free;
     }
 
+    // 一座市自成一国(见 TownCharterSystem)：在帝国里的照自由城市立，不在的不入帝国，奉谁为主由调用方定
+    public static Kingdom FoundFreeCity(City city)
+    {
+        Kingdom former = city?.kingdom;
+        if (former?.data == null || city == former.capital) return null;
+        if (former.GetEmpire() is { } empire) return CharterFreeCity(empire, city);
+        PersonView leader = Burgher(city, former.RulerBody());
+        return leader.Exists ? SpinOff(null, city, leader, LeaderSelectMethod.Vote, EstateFreeCity) : null;
+    }
+
     // 市民领袖：商人优先，其次城中其他成年人，按威望；城里没有实体的(纯净地图)由本城城主出面(多是纯数据人，见 CityLeaders，
     // 按人立国不落成)，再没有：纯数据君主的世界里从本城人口记一位新人入谱(见 PersonRecruit)，别的照旧从人口里补一位
     private static PersonView Burgher(City city, Actor exclude)
@@ -128,7 +138,7 @@ public static partial class HolyRomanSystem
         return spawned == null ? default : PersonView.Of(spawned);
     }
 
-    // 一城立为帝国成员：不带法理头衔、用城名，不世袭，不给中央出兵。ruler 没有实体的按人立国(见 KingdomFounding.Found)
+    // empire 给空的不入帝国。一城立为帝国成员：不带法理头衔、用城名，不世袭，不给中央出兵。ruler 没有实体的按人立国(见 KingdomFounding.Found)
     private static Kingdom SpinOff(Empire empire, City city, PersonView ruler, LeaderSelectMethod method, int estate)
     {
         if (ruler.City != city) ruler.MoveTo(city);
@@ -154,7 +164,7 @@ public static partial class HolyRomanSystem
         realm.SetKingdomCoreName(name, name);
         realm.GetOrCreate().hre_estate = estate;
         realm.SetFiedTimestamp(World.world.getCurWorldTime());
-        empire.join(realm, true, true);
+        empire?.join(realm, true, true);
         return realm;
     }
 

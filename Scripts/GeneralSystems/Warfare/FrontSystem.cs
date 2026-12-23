@@ -2117,7 +2117,7 @@ public static partial class FrontSystem
         // 跨海登陆的头一个月攻方吃亏
         // 战时统帅按兵略给本国各军加成(见 WarCommandSystem)
         // 补给不足打折(见 LogisticsSystem)
-        // 骑士团的军是精锐(见 PapacySystem.Orders)
+        // 骑士团的军是精锐(见 PapacySystem.Orders)；佣兵能打，欠饷就出工不出力(见 MercenarySystem)
         // 开国雄主的军队锐不可当(见 RulerTraitSystem.FounderCombat)
         // 本土帝国在本族的城上抵御异族入侵，战斗欲望更强(见 NativeDefenseSystem)
         // 穿越政权的新式操典与组织(见 TransmigrantSystem.CombatFactor)
@@ -2128,7 +2128,7 @@ public static partial class FrontSystem
         // 兵种合不合地形(见 BattleRules.Match)
         float attack = attackers.Sum(entry => Effective(entry.corps) * MatchFactor(entry.corps, field) * CorpsTactics.Power(entry.corps, true) * GeneralFactor(entry.corps) * Firepower(entry.kingdom, entry.corps) *
                                               WarCommandSystem.Factor(entry.kingdom) * LogisticsSystem.AttackFactor(entry.corps) *
-                                              PapacySystem.OrderFactor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
+                                              MercenarySystem.Factor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
                                               TransmigrantSystem.CombatFactor(entry.kingdom) *
                                               BannerSystem.CombatFactor(entry.kingdom, entry.corps) *
                                               ShuiTuSystem.CombatFactor(entry.kingdom, dryGround) *
@@ -2147,7 +2147,7 @@ public static partial class FrontSystem
         float remnant = RemnantFactor(city);
         float defend = holders.Sum(entry => Effective(entry.corps) * MatchFactor(entry.corps, field) * CorpsTactics.Power(entry.corps, false) * GeneralFactor(entry.corps) * Firepower(entry.kingdom, entry.corps) *
                                             WarCommandSystem.Factor(entry.kingdom) * LogisticsSystem.AttackFactor(entry.corps) *
-                                            PapacySystem.OrderFactor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
+                                            MercenarySystem.Factor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
                                             TransmigrantSystem.CombatFactor(entry.kingdom) *
                                             BannerSystem.CombatFactor(entry.kingdom, entry.corps) *
                                             ShuiTuSystem.CombatFactor(entry.kingdom, dryGround) *

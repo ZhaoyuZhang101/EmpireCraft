@@ -264,7 +264,8 @@ public class EmpireCraftKingdomBehCheckKingdomType: GameAIKingdomBase
                     // 帝国的特殊成员，例："hre_estate:free_city"、"hre_estate:church"(见 HolyRomanSystem.Members)
                     int estate = val == "free_city" ? HolyRomanSystem.EstateFreeCity
                         : val == "church" ? HolyRomanSystem.EstateChurch : HolyRomanSystem.EstateNone;
-                    if (empire == null || HolyRomanSystem.Estate(kingdom) != estate) return false;
+                    // 自由市在帝国外也有(见 TownCharterSystem)
+                    if (empire == null && estate != HolyRomanSystem.EstateFreeCity || HolyRomanSystem.Estate(kingdom) != estate) return false;
                     break;
                 }
                 case ConditionType.holy_city:
