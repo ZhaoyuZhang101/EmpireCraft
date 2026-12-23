@@ -25,6 +25,11 @@ public static class RealmNameRules
     public static bool TakesOldName(bool fallRecorded, int yearsSinceFall, bool nameInUse) =>
         fallRecorded && !nameInUse && yearsSinceFall >= 0 && yearsSinceFall <= OldNameYears;
 
+    // 上一个大一统王朝的国号，跟它非亲非故的人称帝时减分(用户 2026-12-24 "除非是宗室复国以及条件符合, 像这种楚是候选项的,
+    // 上个朝代使用同一个朝代号码而且毫无亲疏关系是减分项")：别的都不合用才轮到它。kin 同宗或同姓
+    public static bool StaleName(string name, string lastDynasty, bool kin) =>
+        !kin && !string.IsNullOrWhiteSpace(name) && string.Equals(name, lastDynasty, StringComparison.Ordinal);
+
     // 自动加的前缀这会儿该不该收起(用户 2026-12-24 截图"大朝鲜国"："这个大的前缀加的很没有逻辑""参考历史")：
     // "大"是称帝之国的美称(大唐、大明、大清)，称王的藩国不用(朝鲜、安南称某某国)；国号换成宗主所赐的，
     // 原来那个国号的前缀(连方位、"后")都不跟着走。手选的前缀照用
