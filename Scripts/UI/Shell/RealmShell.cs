@@ -204,7 +204,7 @@ public sealed partial class RealmShell
     // rename：国号能改(改的是 title 这个国号，见 RailHead.RenameText)
     public void DrawRail(Kingdom realm, string title, string facts, string year, string current, IEnumerable<RailNavItem> items, UnityAction<string> rename = null)
     {
-        PersonView ruler = realm.RulerPerson();
+        PersonView ruler = MilitaryRegency.LeaderOf(realm);
         DrawRail(new RailHead
         {
             Open = MetaColorWindow.CanEdit(realm) ? () => MetaColorWindow.OpenKingdom(realm) : null,

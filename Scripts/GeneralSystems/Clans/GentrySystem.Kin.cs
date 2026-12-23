@@ -251,11 +251,11 @@ public static partial class GentrySystem
         if (WorldMap.WorldMapScale.ZoneKm <= 0f || ModClass.EMPIRE_MANAGER == null) return;
         double now = World.world.getCurWorldTime();
         if (now < 0d || Date.getYearsSince(0d) > SeedYears) return;
-        if (SpecificClanManager._specificClans.Any(clan => clan != null && (clan.gentry || clan.gentry_since >= 0d))) return;
+        if (SpecificClanManager._specificClans.Any(clan => clan != null && string.IsNullOrEmpty(clan.sage_school) && (clan.gentry || clan.gentry_since >= 0d))) return;
         var candidates = new List<(SpecificClan clan, City seat, Empire realm, float score, int named)>();
         foreach (SpecificClan clan in SpecificClanManager._specificClans.ToList())
         {
-            if (clan == null || Ruling.Contains(clan)) continue;
+            if (clan == null || Ruling.Contains(clan) || !string.IsNullOrEmpty(clan.sage_school)) continue;
             List<PersonalClanIdentity> living = clan.LivingPeople;
             if (living.Count == 0) continue;
             City seat = FindSeat(clan, living);

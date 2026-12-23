@@ -365,7 +365,7 @@ public static class LineageBook
             int value = Rules.ClaimLegitimacy(true, root.claim_exposed_at < 0d ? -1d : Math.Max(0, years));
             if (value != 0) items.Add((value > 0 ? "mandate_descent_claim" : "mandate_descent_exposed", value));
         }
-        if (GentrySystem.HostsSage(empire)) items.Add(("mandate_sage_house", GentryHouseRules.SageLegitimacy));
+        if (GentrySystem.HostsSage(empire)) items.Add(("mandate_sage_house", GentrySystem.SageLegitimacy(empire)));
     }
 
     private static void Record(Empire empire, string text, PersonView person = default)

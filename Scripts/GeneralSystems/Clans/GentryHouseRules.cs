@@ -93,4 +93,11 @@ public static class GentryHouseRules
     // 衍圣公(先师之后，见 GentrySystem.Sage)：门第保底；奉着衍圣公的一朝正统加多少
     public const float SageFloor = 60f;
     public const int SageLegitimacy = 3;
+    // 奉的是自己另立的那一位，只加这么多；册封衍圣公、承道统的一朝天命加多少，宗子不受封的扣多少
+    public const int PuppetLegitimacy = 1, SageInvestMandate = 5, SageRefusedMandate = -3;
+    // 异族入主时宗子不受封的机会
+    public const float SageRefuseChance = 0.5f;
+    // 祭先师：几年一祭；君主亲祭的机会与所加天命；主祭的衍圣公名望
+    public const int SageRiteYears = 5, SageRiteMandate = 2, SageRiteRenown = 5;
+    public const float SageImperialRite = 0.25f;
 }

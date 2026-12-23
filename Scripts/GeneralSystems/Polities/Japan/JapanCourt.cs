@@ -85,6 +85,16 @@ public static class JapanCourt
     {
         if (!IsCourt(court) || !MaySubmit(court, suzerain)) return;
         Empire empire = court.GetEmpire();
+        // 有将军的，受封为国王的是将军，天皇照旧在位
+        PersonView shogun = MilitaryRegency.LeadingShogun(court);
+        if (shogun.Alive)
+        {
+            Record(empire, string.Format(LM.Get("shogun_invested_history"), empire.GetEmpireFullName(), suzerain.GetEmpireFullName(),
+                LM.Get("bakufu_shogun_title"), shogun.Name, empire.GetEmpireName()));
+            shogun.Note(string.Format(LM.Get("personal_history_shogun_invested"), suzerain.GetEmpireFullName(), empire.GetEmpireName()),
+                relatedActorId: suzerain.EmperorPerson.Id);
+            return;
+        }
         Record(empire, string.Format(LM.Get("tenno_invested_history"), empire.GetEmpireFullName(), suzerain.GetEmpireFullName(), empire.GetEmpireName()));
     }
 

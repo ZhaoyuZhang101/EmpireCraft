@@ -77,6 +77,8 @@ public sealed class CultureInstitutionState
     public double hundred_schools_since = -1d;
     public string orthodox_school = "";
     public double orthodox_since = -1d;
+    // 剧本开局就有的正统，早已根深蒂固(见 AncientSchoolsSystem.OpenOrthodox)
+    public bool orthodox_rooted;
     public List<string> schools_seen = new();
     public bool schools_initialized;
 }

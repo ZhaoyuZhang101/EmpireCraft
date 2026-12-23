@@ -92,7 +92,7 @@ public abstract class RealmListPage
     protected float Identity(Pane card, Kingdom kingdom, string line, Color32 lineColor)
     {
         card.Flag(kingdom, 0f, 2f, 94f, () => KingdomOverviewWindow.Open(kingdom));
-        PersonView ruler = kingdom.RulerPerson();
+        PersonView ruler = MilitaryRegency.LeaderOf(kingdom);
         float x = 106f, width = card.W - x - 68f;
         string peerage = ruler.Alive ? ShellPeople.Peerage(ruler) : "";
         card.Text(ruler.Alive ? ruler.Name : "—", x, 8f, width, 24f, ruler.Alive ? ShellColors.Gold : ShellColors.Orange, 17f);

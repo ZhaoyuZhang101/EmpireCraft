@@ -124,7 +124,7 @@ public static class AncientSchoolsSystem
         // 治世的共主与乱世的别家来回"百家复起""定于一尊"，史册刷屏
         if (!LeadsCulture(empire, culture)) return;
         bool chaos = TianxiaSystem.PhaseOf(empire.CoreKingdom) == TianxiaSystem.Chaos;
-        if (!string.IsNullOrEmpty(state.orthodox_school) && chaos && UnityEngine.Random.value < LapseChance)
+        if (!string.IsNullOrEmpty(state.orthodox_school) && chaos && !Rooted(state) && UnityEngine.Random.value < LapseChance)
         {
             string name = Enum.TryParse(state.orthodox_school, out PartyIdeology lapsed) ? PartySystem.GetIdeologyName(lapsed) : state.orthodox_school;
             state.orthodox_school = "";
@@ -138,6 +138,25 @@ public static class AncientSchoolsSystem
     }
 
     private const float LapseChance = 0.2f;
+    // 立了这么多年的正统根深蒂固，乱世里也不废弛，只有朝廷改尊(独尊官学)才换
+    private const int RootedYears = 100;
+
+    private static bool Rooted(CultureInstitutionState state) =>
+        state.orthodox_rooted || state.orthodox_since >= 0d && Date.getYearsSince(state.orthodox_since) >= RootedYears;
+
+    // 剧本开局(见 WorldMapScenario.SetupCultures)：已施行"定于一尊"的文化，正统早就立着，不再从百家争鸣起步——
+    // 以前开局没有正统，宋朝第一年"诸子蜂起"，以后按官员信者最多的定，尊过兵家、法家、农家(用户 2026-12-24)
+    public static void OpenOrthodox(string culture, string school)
+    {
+        CultureInstitutionState state = State(culture);
+        if (state == null || !InstitutionSystem.IsEnacted(culture, OrthodoxyNode) ||
+            !Enum.TryParse(school, out PartyIdeology ideology) || !IdeologyFamilies.IsSchool(ideology)) return;
+        state.orthodox_school = ideology.ToString();
+        state.orthodox_since = 0d;
+        state.orthodox_rooted = true;
+        state.hundred_schools_since = -1d;
+        LogService.LogInfo($"[EmpireCraft][百家] 剧本开局 {culture} 以{ideology}为正统");
+    }
 
     private static int CityCount(Empire empire) =>
         empire?.kingdoms_list?.Where(kingdom => kingdom != null && !kingdom.isRekt()).Sum(kingdom => kingdom.cities?.Count ?? 0) ?? 0;
@@ -162,6 +181,7 @@ public static class AncientSchoolsSystem
         CultureInstitutionState state = State(culture);
         if (state == null || !IdeologyFamilies.IsSchool(school) || state.orthodox_school == school.ToString()) return false;
         state.orthodox_school = school.ToString();
+        state.orthodox_rooted = false;
         state.orthodox_since = World.world.getCurWorldTime();
         state.hundred_schools_since = -1d;
         foreach (FixedFaction clique in empire.CoreKingdom.GetRegime()?.GetPlayerFactions()

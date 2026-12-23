@@ -136,6 +136,8 @@ public static partial class GentrySystem
     private static void MoveHouse(SpecificClan from, SpecificClan to)
     {
         if (from?.house == null) return;
+        // 两宗各有衍圣公的，各管各的(见 GentrySystem.Sage)
+        if (IsSageHouse(from) && IsSageHouse(to)) return;
         MovePast(from, to);
         if (to.house == null) to.house = from.house;
         else if (from.house.peerage != null && (!HoldsPeerage(to) || IsSageHouse(from) && !IsSageHouse(to))) to.house.peerage = from.house.peerage;

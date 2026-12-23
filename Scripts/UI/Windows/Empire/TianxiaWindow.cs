@@ -200,7 +200,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 return;
             }
             Empire empire = _holder.GetEmpire();
-            PersonView ruler = _holder.RulerPerson();
+            PersonView ruler = MilitaryRegency.LeaderOf(_holder);
             card.Avatar(ruler.Alive ? ruler : default, x, 0f, 48f, null, ruler.Alive ? () => ShellPeople.Open(ruler) : null);
             card.Text(_holder.GetKingdomName(), x + 56f, 0f, width - 56f, 26f, ShellColors.Gold, 20f);
             card.Text(ruler.Alive ? ruler.Name : LM.Get("office_vacant"), x + 56f, 26f, width - 56f, 20f, ShellColors.Muted, 14f);
@@ -262,7 +262,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             for (int i = 0; i < houses.Count; i++)
             {
                 Kingdom kingdom = houses[i].Key;
-                PersonView ruler = kingdom.RulerPerson();
+                PersonView ruler = MilitaryRegency.LeaderOf(kingdom);
                 Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
                 Pane cell = card.Cell(i % 3 * (width + 6f), i / 3 * (tall + 6f), width, tall, kingdom == _holder);
                 cell.Flag(kingdom, 8f, (tall - 40f) / 2f, 56f);
@@ -370,7 +370,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             for (int i = 0; i < tributaries.Count; i++)
             {
                 Kingdom kingdom = tributaries[i];
-                PersonView ruler = kingdom.RulerPerson();
+                PersonView ruler = MilitaryRegency.LeaderOf(kingdom);
                 Pane cell = list.Cell(i % 3 * (width + 6f), i / 3 * 82f, width, 76f);
                 cell.Flag(kingdom, 8f, 18f, 56f);
                 cell.Avatar(ruler.Alive ? ruler : default, 72f, 14f, 48f);

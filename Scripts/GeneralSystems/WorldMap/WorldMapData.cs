@@ -473,6 +473,15 @@ public sealed class WorldMapCounty
     public string Name => WorldMapData.Pick(zh, tw, en, es, ko);
 }
 
+// 先师之后的一家：姓、郡望称呼、先师与当代宗子的名(简体|英文|繁体|西语|韩语)，祖庭经纬度，宗子的年纪与世代；puppet 为异族之朝所另立
+public sealed class WorldMapSageHouse
+{
+    public string surname = "", name = "", sage = "", head = "";
+    public float x, y;
+    public int age = 40, generation = 1;
+    public bool puppet;
+}
+
 public sealed class WorldMapEra
 {
     // 自定剧本(剧本编辑器，见 Docs/plan-scenario-editor.md、WorldMapData.LoadCustom)：作者；另带的整套城表(架空地图，
@@ -564,6 +573,10 @@ public sealed class WorldMapEra
     public Dictionary<string, List<string>> techSkip = new();
     // 文化 → 开局直接施行的制度节点(连同前置)
     public Dictionary<string, List<string>> inst = new();
+    // 开局已施行"定于一尊"的华夏文化尊哪一家(见 AncientSchoolsSystem.OpenOrthodox)；汉以后都尊儒，不写就是儒家
+    public string orthodox = "Confucianism";
+    // 开局就有的先师之后，世袭衍圣公(曲阜孔氏，见 GentrySystem.OpenSage)；宋金并立时南北两宗各一
+    public List<WorldMapSageHouse> sages = new();
     // 地区 → 本时代的文化(覆盖地区默认文化)
     public Dictionary<string, string> culture = new();
     public List<WorldMapCore> cores = new();

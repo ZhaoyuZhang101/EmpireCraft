@@ -1,5 +1,6 @@
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.GeneralSystems.Succession;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.System;
@@ -31,7 +32,7 @@ public static class RoyalStyle
     public static string PrincessTitle(PersonalClanIdentity person) => string.IsNullOrWhiteSpace(person?.princess_place)
         ? "" : string.Format(LM.Get("royal_style_princess_titled"), person.princess_place);
 
-    // 官职栏里没做过皇帝的人写什么：故人的谥号、太子世子、王号、公主封号、官职、皇子公主，都没有写"白身"
+    // 官职栏里没做过皇帝的人写什么：故人的谥号、太子世子、王号、公主封号、官职、皇子公主、所持的爵、世家豪族的出身，都没有写"白身"
     public static string PostOf(PersonalClanIdentity person)
     {
         if (person == null) return LM.Get("clan_no_post");
@@ -42,7 +43,13 @@ public static class RoyalStyle
         string princess = PrincessTitle(person);
         if (princess.Length > 0) return princess;
         if (!string.IsNullOrWhiteSpace(person.officeName)) return person.officeName;
-        return style.Length > 0 ? style : LM.Get("clan_no_post");
+        if (style.Length > 0) return style;
+        // 有爵无官的写爵(衍圣公、世家的世爵、食邑)
+        string held = person.is_alive ? HeldPeerages.NameOf(person) : GentrySystem.RecordedPeerage(person);
+        if (!string.IsNullOrWhiteSpace(held)) return held;
+        // 无官无爵的世家、豪族写出身
+        string birth = GentrySystem.BirthOf(person);
+        return birth.Length > 0 ? birth : LM.Get("clan_no_post");
     }
 
     // 帝国里世袭的封国(行政区、羁縻之地不算)

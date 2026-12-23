@@ -332,6 +332,8 @@ public static class EmpireCraftTooltipLibrary
 		{
 			pValue = ruler.Name;
 		}
+		PersonView shogun = MilitaryRegency.LeadingShogun(kingdom);
+		if (shogun.Alive) pTooltip.addLineText("bakufu_shogun_title", shogun.Name, color_text);
 		pTooltip.addLineText("village_statistics_king", pValue, color_text);
 		Kingdom feudalLord = FeudalVassalService.GetOverlord(kingdom);
 		if (feudalLord != null)
@@ -519,6 +521,10 @@ public static class EmpireCraftTooltipLibrary
             pValue = emperor.Name;
         }
         bool republic = RepublicSystem.IsRepublic(pEmpire);
+        // 将军、关白握实权，排在天皇前面
+        PersonView regent = !republic && MilitaryRegency.UnderTenno(pEmpire) ? pEmpire.GetPowerfulMinisterPerson() : default;
+        if (regent.Alive)
+            pTooltip.addLineText(MilitaryRegency.TitleKey(pEmpire), regent.Name, "#FE9900", false, true, 21);
         if (republic)
             pTooltip.addLineText(RepublicSystem.GetHeadOfStateTitle(pEmpire), pValue, "#FE9900", false, false, 21);
         else

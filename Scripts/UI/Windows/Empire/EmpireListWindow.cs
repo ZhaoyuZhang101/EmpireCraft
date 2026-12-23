@@ -197,11 +197,12 @@ namespace EmpireCraft.Scripts.UI.Windows
             cell.Flag(empire.CoreKingdom, 9f, 9f, 80f);
             // 战国周室：城与人口按"天下"(连同离开帝国的诸侯)算，悬停注明诸侯数
             int detached = ZhouEraSystem.DetachedVassals(empire).Count;
-            PersonView head = empire.EmperorPerson;
+            PersonView shogun = MilitaryRegency.LeadingShogun(empire.CoreKingdom), head = shogun.Alive ? shogun : empire.EmperorPerson;
             bool republic = RepublicSystem.IsRepublic(empire);
-            string ruler = republic ? RepublicSystem.GetHeadOfStateTitle(empire) : LM.Get(DynastyNaming.Term(empire, "emperor"));
-            string reign = !head.Alive ? "" : string.Format(LM.Get("empire_list_reign"), empire.GetEmperorYear());
-            if (head.Alive && !republic && !string.IsNullOrWhiteSpace(empire.data.year_name)) reign = empire.data.year_name + " · " + reign;
+            string ruler = republic ? RepublicSystem.GetHeadOfStateTitle(empire) : MilitaryRegency.LeaderTitle(empire.CoreKingdom, LM.Get(DynastyNaming.Term(empire, "emperor")));
+            // 在位年数、年号是天皇的，将军不写
+            string reign = !head.Alive || shogun.Alive ? "" : string.Format(LM.Get("empire_list_reign"), empire.GetEmperorYear());
+            if (head.Alive && !shogun.Alive && !republic && !string.IsNullOrWhiteSpace(empire.data.year_name)) reign = empire.data.year_name + " · " + reign;
             cell.Text(empire.GetEmpireFullName(), 100f, 8f, cell.W - 172f, 24f, ShellColors.Text, 18f);
             // 政制一个金签(参考稿 gf4)，取不到政制的照旧写君主制/共和制
             string form = GovernmentForm.Name(empire);

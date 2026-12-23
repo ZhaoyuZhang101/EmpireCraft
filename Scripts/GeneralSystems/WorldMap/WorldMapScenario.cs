@@ -438,6 +438,7 @@ public static class WorldMapScenario
                     TechnologySystem.ForceResearch(culture, tech.id);
                 foreach (string id in _era.ExtraTechs(culture)) TechnologySystem.ForceResearch(culture, id);
                 foreach (string node in _era.Institutions(culture)) InstitutionSystem.ForceEnactNode(culture, node);
+                AncientSchoolsSystem.OpenOrthodox(culture, _era.orthodox);
             }
             catch (Exception exception)
             {
@@ -3644,6 +3645,17 @@ public static class WorldMapScenario
     // 剧本 era 文件写明的行政区 → 所属国家 id(进世界后设行政区时 _polities 已清空，排队时先记下，见 DivisionParts)
     private static readonly Dictionary<WorldMapDivision, string> _scriptedDivisions = new();
 
+    // 祖庭四度以内最近的城(小地图上城少，衢州要算到临安)；图上没有这一带的为空
+    private const float SageSeatReach = 4f;
+
+    private static City SageSeat(WorldMapSageHouse sage)
+    {
+        float Away(PlannedCity city) => Mathf.Abs(city.data.lon - sage.x) + Mathf.Abs(city.data.lat - sage.y);
+        PlannedCity near = _cities.Where(city => city.data != null && city.city?.data != null && !city.city.isRekt() && !city.random)
+            .OrderBy(Away).FirstOrDefault();
+        return near == null || Away(near) > SageSeatReach ? null : near.city;
+    }
+
     private static void QueueAfterLoad()
     {
         _afterLoad.Clear();
@@ -3728,6 +3740,13 @@ public static class WorldMapScenario
             if (site != null) _afterLoad.Add(("穿越者降临", () => LandTransmigrants(site)));
         }
         _afterLoad.Add(("帝国归属核对", () => VerifyEmpires("进世界")));
+        // 先师之后(曲阜孔氏)：祖庭落在最近的那座城
+        foreach (WorldMapSageHouse sage in _era?.sages ?? new List<WorldMapSageHouse>())
+        {
+            City seat = SageSeat(sage);
+            string school = _era.orthodox;
+            if (seat != null) _afterLoad.Add(("先师之后", () => GentrySystem.OpenSage(sage, school, seat)));
+        }
         // 名将名臣：在开局兵力之后(统兵要有军可统)
         _famousCities.Clear();
         foreach (PlannedPolity polity in _polities.Where(polity => polity.famous.Count > 0 && polity.kingdom != null))

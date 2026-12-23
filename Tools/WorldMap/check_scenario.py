@@ -8,7 +8,7 @@ import json
 import os
 import sys
 
-TOP = {"id", "year", "focus", "order", "zh", "en", "tw", "es", "ko", "dzh", "den", "dtw", "des", "dko", "author", "tech", "techExtra", "techSkip", "inst",
+TOP = {"id", "year", "focus", "order", "zh", "en", "tw", "es", "ko", "dzh", "den", "dtw", "des", "dko", "author", "tech", "techExtra", "techSkip", "inst", "orthodox", "sages",
        "culture", "ranks", "transmigrant", "relations", "walls", "passes", "wilderness", "silk", "events", "cores", "titles", "polities",
        "regions", "cities", "tianxia", "map", "paint", "terrain", "tribes", "frame", "wilderness_regions",
        "exact", "own_wilderness", "paint_base", "base_stale", "size", "own_cities", "independent", "develop", "base", "species",

@@ -97,6 +97,20 @@ public static class MilitaryRegency
         _ => "sultanate_regent_title"
     };
 
+    // 对外的领导人：幕府在时是将军(天皇是世袭的尊位，皇位、皇室、继承都不归这里管)，其余就是国君
+    public static PersonView LeaderOf(Kingdom kingdom) => LeadingShogun(kingdom) is { Alive: true } shogun ? shogun : kingdom.RulerPerson();
+
+    // 对外领导人的称呼：将军当家写将军，其余照给的写
+    public static string LeaderTitle(Kingdom kingdom, string otherwise) =>
+        LeadingShogun(kingdom).Alive ? LM.Get("bakufu_shogun_title") : otherwise;
+
+    // 奉天皇的朝廷所在国、有将军当家的，返回将军；别的返回空
+    public static PersonView LeadingShogun(Kingdom kingdom)
+    {
+        Empire empire = kingdom?.data == null || !kingdom.IsEmpire() ? null : kingdom.GetEmpire();
+        return empire != null && empire.CoreKingdom == kingdom && KindOf(empire) == Shogun ? empire.GetPowerfulMinisterPerson() : default;
+    }
+
     // 立即检查一次(开幕、施行苏丹官僚时)
     public static void Refresh(Empire empire)
     {

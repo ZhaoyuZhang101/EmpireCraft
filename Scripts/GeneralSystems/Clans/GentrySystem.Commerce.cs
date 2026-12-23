@@ -244,7 +244,8 @@ public static partial class GentrySystem
                 Jolt(clan, "gentry_cause_seat_fell", -GentryRules.SeatFall, city.GetCityName(), conqueror.GetKingdomName());
                 int grade = Grade(clan.gentry_pedigree);
                 // 举族南渡的是世家，地方豪族留在本地
-                if (!clan.gentry || !foreign || refuge == null || UnityEngine.Random.value >= GentryRules.ExileChance(grade)) continue;
+                // 衍圣公一家去留另有章程(见 GentrySystem.Sage)
+                if (!clan.gentry || !foreign || refuge == null || IsSageHouse(clan) || UnityEngine.Random.value >= GentryRules.ExileChance(grade)) continue;
                 brought += TakeWealth(clan, GentryRules.ExileShare(grade));
                 clan.gentry_exile_city_id = refuge.data.id;
                 clan.gentry_exile_at = World.world.getCurWorldTime();

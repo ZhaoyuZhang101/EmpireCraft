@@ -1314,8 +1314,8 @@ namespace EmpireCraft.Scripts.HelperFunc
                 color_special1 = empire.CoreKingdom.getColor()._color_text,
                 color_special2 = kingdom.getColor()._color_text,
                 color_special3 = title.getColor()._color_text
-            }.RecordNationalHistoryIntoEmpire(empire, kingdom.RulerPerson(), kingdom);
-            kingdom.RulerPerson().Note(string.Format(LM.Get("personal_history_tributary_title_granted"),
+            }.RecordNationalHistoryIntoEmpire(empire, MilitaryRegency.LeaderOf(kingdom), kingdom);
+            MilitaryRegency.LeaderOf(kingdom).Note(string.Format(LM.Get("personal_history_tributary_title_granted"),
                 empire.GetEmpireFullName(), title.data.name), relatedActorId: empire.EmperorPerson.Id);
         }
 

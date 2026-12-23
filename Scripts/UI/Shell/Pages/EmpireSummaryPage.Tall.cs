@@ -26,14 +26,15 @@ public sealed partial class EmpireSummaryPage
         // 正统、民族情绪之外再看一条：王朝积弊、独裁度，都没有的看苛政
         var readings = Readings();
         TallBits.Reading Of(int i) => new(readings[i].label, readings[i].value, readings[i].risk);
-        stack.RulerCard(_empire.EmperorPerson, HeadTitle(_empire, _realm), year, new[] { Of(0), Of(1), Of(MonarchyLegitimacy.Applies(_empire) || Republic ? 3 : 2) },
+        PersonView shogun = MilitaryRegency.LeadingShogun(_realm), leader = shogun.Alive ? shogun : _empire.EmperorPerson;
+        stack.RulerCard(leader, MilitaryRegency.LeaderTitle(_realm, HeadTitle(_empire, _realm)), year, new[] { Of(0), Of(1), Of(MonarchyLegitimacy.Applies(_empire) || Republic ? 3 : 2) },
             () => Turn(Detail));
         stack.Figures(Figures(Members()), _open);
         stack.Add(40f, (pane, y, width, height) => DrawCapitalBar(pane, 0f, y, width, height));
         stack.UrgentCard(Urgent(wars).ToList());
         TallFactions(stack);
         stack.PeopleCard(KeyPeople().Where(item => item.person.Alive || item.icon == "phoenix")
-            .Where(item => !item.person.Alive || item.person.Id != _empire.EmperorPerson.Id)
+            .Where(item => !item.person.Alive || item.person.Id != leader.Id)
             .Select(item => (item.person, item.role, string.IsNullOrWhiteSpace(item.status) ? TallBits.AgeNote(item.person) : item.status, ShellArt.Icon(item.icon))).ToList());
         stack.Draw(page, 0f, top, page.W, page.H - top, "empire_summary_tall:" + _empire.id, false);
     }

@@ -130,10 +130,10 @@ public static class NationPlate
         float right = body.W - pad - face;
         body.Flag(realm, pad, 4f, 84f);
         body.Text(empire ? _empire.GetEmpireName() : realm.GetKingdomFullName(), 108f, 2f, right - 116f, 32f, ShellColors.Text, 22f);
-        PersonView ruler = empire ? _empire.EmperorPerson : realm.RulerPerson();
+        PersonView ruler = empire && !MilitaryRegency.LeadingShogun(realm).Alive ? _empire.EmperorPerson : MilitaryRegency.LeaderOf(realm);
         if (ruler.Alive)
         {
-            string title = empire ? EmpireSummaryPage.HeadTitle(_empire, realm) : LM.Get("village_statistics_king");
+            string title = empire ? MilitaryRegency.LeaderTitle(realm, EmpireSummaryPage.HeadTitle(_empire, realm)) : LM.Get("village_statistics_king");
             float at = 108f, width = Mathf.Min(Pane.TextWidth(title) + 2f, 110f), name = Mathf.Min(Pane.TextWidth(ruler.Name) + 2f, right - 8f - at - width - 8f);
             body.Text(title, at, 36f, width, 26f, ShellColors.Gold);
             body.Text(ruler.Name, at += width + 8f, 36f, name, 26f);

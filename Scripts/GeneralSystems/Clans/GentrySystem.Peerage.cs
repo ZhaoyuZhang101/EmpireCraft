@@ -36,8 +36,31 @@ public static partial class GentrySystem
         ? peerage.sage ? LM.Get("gentry_peerage_sage_title")
         : ActorExtension.JoinRealmRank(peerage.place, TranslateHelper.PeerageName(LineOf(clan) + "_" + LevelOf(peerage.step))) : "";
 
+    // 本朝封着的世爵(官署「品爵」页)：衍圣公在前，其余按等第；宗子之位空着的持爵人为空
+    public static List<(SpecificClan clan, PersonalClanIdentity holder)> PeeragesIn(Empire empire) =>
+        empire?.data == null ? new List<(SpecificClan, PersonalClanIdentity)>() : SpecificClanManager._specificClans
+            .Where(clan => HoldsPeerage(clan) && clan.house.peerage.empire_id == empire.data.id)
+            .OrderByDescending(clan => clan.house.peerage.sage).ThenBy(clan => clan.house.peerage.step).ThenBy(clan => clan.id)
+            .Select(clan => (clan, SpecificClanManager.getPerson(HeadOf(clan)?.identity ?? -1L) is { is_alive: true } head ? head : null)).ToList();
+
     // 这个人持的世爵；没有返回空
     public static string PeerageOf(PersonalClanIdentity person) => PeeredHouse(person) is { } clan ? PeerageName(clan) : "";
+
+    // 同上；已故的宗子写谱上记的那一爵
+    public static string RecordedPeerage(PersonalClanIdentity person) => person == null ? ""
+        : person.is_alive ? PeerageOf(person)
+        : person._specificClan?.house?.heads.LastOrDefault(head => head.identity == person.id)?.peerage ?? "";
+
+    // 世家、豪族的人没有官爵时写出身：宗子、子弟、之女、娶进来的眷属(用户 2026-12-24 "世家也不要写白身")；没有门第的为空
+    public static string BirthOf(PersonalClanIdentity person)
+    {
+        SpecificClan clan = person?._specificClan;
+        SpecificClan house = GreatHouse(clan) ?? (IsLanded(clan) ? clan : null);
+        if (house == null) return "";
+        string key = clan.house?.heads.Any(head => head.identity == person.id) == true ? "head"
+            : !person.is_main ? "spouse" : person.sex == ActorSex.Male ? "son" : "daughter";
+        return string.Format(Term("gentry_birth_" + key, house), JunWang(house));
+    }
 
     // 这个人以宗子持着世爵的那一家
     private static SpecificClan PeeredHouse(PersonalClanIdentity person)

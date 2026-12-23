@@ -333,7 +333,7 @@ public partial class SpecificClanWindow
         const float left = 64f, wide = NodeW - left - 4f;
         string post = Post(person);
         cell.Text(person.name, left, 4f, wide, 20f, alive ? ShellColors.Text : ShellColors.Muted, 15f);
-        cell.Text(post, left, 24f, wide, 18f, OnOffice(person) || !alive && HasPost(person) ? ShellColors.Gold : ShellColors.Muted, 13f);
+        cell.Text(post, left, 24f, wide, 18f, OnOffice(person) || !alive && HasPost(person) || GentrySystem.RecordedPeerage(person).Length > 0 ? ShellColors.Gold : ShellColors.Muted, 13f);
         cell.Text(Span(person), left, 43f, wide, 18f, ShellColors.Muted, 13f);
         // 先铺点击区再摆头像：头像框自己也接点击
         cell.Hit(0f, 0f, NodeW, NodeH, () => PickKin(person), person.name, post + "\n" + Life(person));

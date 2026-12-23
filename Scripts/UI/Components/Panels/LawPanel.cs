@@ -267,7 +267,7 @@ public static class LawPanel
                 : !string.IsNullOrWhiteSpace(identity.officeName) ? LM.Get("law_scale_role_official")
                 : EmpireLawSystem.VirtualPeerage(identity) != PeeragesLevel.peerages_6 || EmpireLawSystem.VirtualHasTitle(identity)
                     ? LM.Get("law_scale_role_noble")
-                : LM.Get(imprisoned ? "law_person_imprisoned_tag" : "clan_no_post");
+                : imprisoned ? LM.Get("law_person_imprisoned_tag") : RoyalStyle.PostOf(identity);
             result.Add((person, role, EmpireLawSystem.GetScale(person, kingdom)));
         }
     }

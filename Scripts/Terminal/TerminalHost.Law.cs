@@ -442,7 +442,7 @@ public static partial class TerminalHost
                 : !string.IsNullOrWhiteSpace(identity.officeName) ? (LM.Get("law_scale_role_official"), "official")
                 : EmpireLawSystem.VirtualPeerage(identity) != PeeragesLevel.peerages_6 || EmpireLawSystem.VirtualHasTitle(identity)
                     ? (LM.Get("law_scale_role_noble"), "noble")
-                : imprisoned ? (LM.Get("law_person_imprisoned_tag"), "prison") : (LM.Get("clan_no_post"), "other");
+                : imprisoned ? (LM.Get("law_person_imprisoned_tag"), "prison") : (RoyalStyle.PostOf(identity), "other");
             result.Add((person, role, kind, EmpireLawSystem.GetScale(person, kingdom)));
         }
         return result.OrderByDescending(item => item.info.MercyWeight / Mathf.Max(0.01f, item.info.GuiltWeight))

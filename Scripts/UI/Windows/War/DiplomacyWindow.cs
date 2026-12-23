@@ -317,7 +317,7 @@ public partial class DiplomacyWindow : ShellWindow<DiplomacyWindow>, IShellRealm
         card.Hit(side, 0f, middle, 66f, null, TextOf("diplomacy_opinion_title", _focus.GetKingdomName()), OpinionTip());
         card.Text(_focus.GetKingdomName(), 0f, 70f, flag + 12f, 20f, ShellColors.Gold, 14f, TextAnchor.MiddleCenter);
         card.Text(_other.GetKingdomName(), right - 12f, 70f, flag + 12f, 20f, ShellColors.Gold, 14f, TextAnchor.MiddleCenter);
-        PersonView ours = _focus.RulerPerson(), theirs = _other.RulerPerson();
+        PersonView ours = MilitaryRegency.LeaderOf(_focus), theirs = MilitaryRegency.LeaderOf(_other);
         card.Avatar(ours, 21f, 92f, 54f, null, ours.Exists ? () => ShellPeople.Open(ours) : null, _focus);
         card.Avatar(theirs, card.W - 75f, 92f, 54f, null, theirs.Exists ? () => ShellPeople.Open(theirs) : null, _other);
         for (int i = 0; i < Mathf.Min(3, ties.Count); i++)

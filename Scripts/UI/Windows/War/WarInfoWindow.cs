@@ -215,7 +215,7 @@ public partial class WarInfoWindow : ShellWindow<WarInfoWindow>, IShellRealm
             return;
         }
         Kingdom realm = FrontSystem.Realm(main) ?? main;
-        PersonView ruler = main.RulerPerson(), commander = WarCommandSystem.CommanderPerson(realm);
+        PersonView ruler = MilitaryRegency.LeaderOf(main), commander = WarCommandSystem.CommanderPerson(realm);
         card.Flag(main, X(0f, flag), 20f, flag, () => OpenKingdom(main));
         card.Avatar(ruler, X(flag + 12f, face), 19f, face, null, ruler.Exists ? () => ShellPeople.Open(ruler) : null, main);
         float at = flag + face + 24f, wide = width - at;

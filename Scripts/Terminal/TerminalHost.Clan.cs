@@ -28,7 +28,7 @@ public static partial class TerminalHost
     private static readonly HashSet<string> ClanMajorEvents = new()
     {
         "personal_history_became_emperor", "personal_history_peerage_granted", "personal_history_peerage_inherited",
-        "personal_history_joined_cabinet", "personal_history_became_cabinet_leader", "personal_history_tributary_title_granted",
+        "personal_history_joined_cabinet", "personal_history_became_cabinet_leader", "personal_history_tributary_title_granted", "personal_history_shogun_invested",
         "personal_history_powerful_minister_usurpation", "personal_history_powerful_minister_nine_bestowments",
         "personal_history_powerful_minister_duke", "personal_history_powerful_minister_controls_court",
         "personal_history_king_of_romans", "personal_history_installed_by_empress_dowager", "personal_history_imperial_ban",

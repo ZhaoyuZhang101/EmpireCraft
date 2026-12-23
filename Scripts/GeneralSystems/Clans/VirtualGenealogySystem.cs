@@ -1507,6 +1507,38 @@ public static partial class VirtualGenealogySystem
         return kinsman;
     }
 
+    // 照给定的年纪、世代记一位没有实体的族人(剧本里的旧族，见 GentrySystem.OpenSage)；name 空着的按本族起名
+    public static PersonalClanIdentity RecordPerson(SpecificClan clan, City city, string culture, int years, int generation,
+        PersonalClanIdentity father = null, string name = null)
+    {
+        if (clan == null || city?.data == null || World.world == null) return null;
+        EnsureIndex();
+        double now = World.world.getCurWorldTime(), born = BornAgo(now, years, UnityEngine.Random.Range(0, 12) * 5d);
+        var person = new PersonalClanIdentity
+        {
+            id = OverallHelperFunc.IdGenerator.NextId(), specific_clan_id = clan.id, actor_id = -1L, is_alive = true, is_virtual = true,
+            virtual_since = now, virtual_city_id = city.data.id, sex = ActorSex.Male, species = father?.species ?? city.getSpecies(),
+            culture = culture, generation = generation, is_main = true, recordedAge = years, birthday = Date.getDate(born), birth_time = born,
+            surname = clan.name
+        };
+        if (father != null)
+        {
+            person.father = father.id;
+            father.children.Add(person.id);
+        }
+        if (string.IsNullOrWhiteSpace(name)) person.name = ChildName(clan, person, father ?? person);
+        else
+        {
+            person.given_name = name;
+            person.name = OverallHelperFunc.JoinNameParts(clan.name, name);
+        }
+        clan.Upsert(person);
+        SpecificClanManager._globalPersonLookup[person.id] = person;
+        FamilyRoots.Link(clan, person);
+        VirtualIds.Add(person.id);
+        return person;
+    }
+
     // 宗室添丁(无小人、纯净地图模式，见 RoyalHouseSystem)：在位君主、储君的子女直接记入族谱为虚拟子嗣，不生出实体；
     // 继位、分封等需要时再落成(见 RealizeHeir、EmpireCraftKingdomBehCheckHeir)。不受宗族在世人数上限限制
     public static bool AddRoyalChild(Actor royal, Actor consort)

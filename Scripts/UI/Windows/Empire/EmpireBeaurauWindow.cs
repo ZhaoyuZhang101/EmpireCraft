@@ -63,7 +63,7 @@ public class EmpireBeaurauWindow : ShellWindow<EmpireBeaurauWindow>, IShellRealm
                core.GetRegime()?.type == RegimeType.HuaxiaOrigin && TribalCouncilSystem.Active(empire);
     }
 
-    // 有爵的人与虚悬的爵位(官署「品爵」页)：法理封地、荣衔、以城为食邑的侯王
+    // 有爵的人与虚悬的爵位(官署「品爵」页)：法理封地、荣衔、以城为食邑的侯王、世家的世爵(衍圣公在内，排在最前)
     public readonly struct PeerageEntry
     {
         public readonly string Key, Title;
@@ -117,6 +117,13 @@ public class EmpireBeaurauWindow : ShellWindow<EmpireBeaurauWindow>, IShellRealm
             var peerage = CityPeerageSystem.Of(city);
             result.Add(new PeerageEntry("c" + city.id, CityPeerageSystem.Name(peerage, city),
                 PersonView.Of(SpecificClanManager.getPerson(peerage.holder))));
+        }
+        int front = 0;
+        foreach ((SpecificClan clan, PersonalClanIdentity holder) in GentrySystem.PeeragesIn(empire))
+        {
+            var entry = new PeerageEntry("g" + clan.id, GentrySystem.PeerageName(clan), holder == null ? default : PersonView.Of(holder));
+            if (GentrySystem.IsSageHouse(clan)) result.Insert(front++, entry);
+            else result.Add(entry);
         }
         return result;
     }
