@@ -54,7 +54,8 @@ public class EmpireCraftEmpireBehCheckMandate : GameAIEmpireBase
         }
         // 开国之君、旁支入继之君追尊没做过皇帝的父祖
         PosthumousCourt.HonorAncestors(empire);
-        if (empire.HasEmperorPerson() && empire.IsNeedToIncreaseMandate())
+        // 义帝的朝廷不收各国的法理(见 RighteousEmperor)
+        if (!RighteousEmperor.Active(empire) && empire.HasEmperorPerson() && empire.IsNeedToIncreaseMandate())
         {
             empire.AddMandate(1);
             empire.data.last_increase_mandate_timestamp = world.getCurWorldTime();

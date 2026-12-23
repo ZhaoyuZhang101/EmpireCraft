@@ -93,7 +93,7 @@ public static class EmpirePartitionSystem
         if (UnificationSystem.InGrace(core)) return false;
         if (Twin(empire) != null) return false;
         // 霸府时局里另立宗室由 HegemonCourt 定
-        if (HegemonCourt.Active(empire)) return false;
+        if (HegemonCourt.Figurehead(empire)) return false;
         double since = empire.data.partition_time;
         return since < 0d || Date.getYearsSince(since) >= CooldownYears;
     }
@@ -415,6 +415,7 @@ public static class EmpirePartitionSystem
         // 征服王朝分出来的新朝照旧是征服王朝(以前只抄两个文化，新朝融合阶段为"无"，复合帝国的一切都不生效)
         twin.data.conquest_founder_culture = source.data.conquest_founder_culture;
         twin.data.external_identity_culture = source.data.external_identity_culture;
+        DynastyOrigin.Copy(source, twin);
         twin.data.military_tradition = source.data.military_tradition;
         twin.data.composite_integration = source.data.composite_integration;
         twin.data.composite_integration_stage = source.data.composite_integration_stage;

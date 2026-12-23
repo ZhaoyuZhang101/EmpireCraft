@@ -516,6 +516,7 @@ public static class EmpireFormationService
         if (!RulesAtHome(kingdom)) return LM.Get("empire_why_ruler_abroad");
         if (Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(kingdom)) return LM.Get("empire_why_ancient_warfare");
         if (ZhouEraSystem.IsDetachedVassal(kingdom)) return LM.Get("empire_why_warring_vassal");
+        if (RighteousEmperor.Nameless(kingdom)) return LM.Get("empire_why_nameless");
         if (TribalFissionService.IsTribal(kingdom)) return LM.Get("empire_why_tribal");
         if (EmpireCraftWorldLawLibrary.empirecraft_law_ban_empire.isEnabled()) return LM.Get("empire_why_law_ban");
         if (!HasImperialRule(kingdom))
@@ -574,6 +575,8 @@ public static class EmpireFormationService
         if (Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(kingdom)) return false;
         // 战国的周诸侯只称王，不另行称帝(统一后才各自独立)
         if (ZhouEraSystem.IsDetachedVassal(kingdom)) return false;
+        // 异族王朝解体出来的各国没有名分，先不称帝(见 RighteousEmperor.Nameless)
+        if (RighteousEmperor.Nameless(kingdom)) return false;
         // 原始政体的部落不走称帝的路(用户 2026-10-26 选"部落不再是帝国")：只能打赢、收了共事的部落结成部落联盟
         // (见 TribalFissionService.Incorporate)。以前每个部落本来就是帝国，碰不到这里；如今是一城的国，
         // 本文化百年无帝国时(见下 overdue)一城的部落也够得上称帝

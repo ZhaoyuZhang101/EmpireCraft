@@ -89,6 +89,14 @@ public class SpecificClan
     public double virtual_since { get; set; } = -1d;
     // 本宗族作为皇族统治的帝国灭亡的时间(-1 表示没有记录)，用于判定"宗室复国"的时效。
     public double empire_fall_timestamp { get; set; } = -1d;
+    // 建过的那一朝是异族入主(见 DynastyOrigin)
+    public bool foreign_house { get; set; }
+    public bool ShouldSerializeforeign_house() => foreign_house;
+    // 逊位后还在世的第一位义帝、他那一朝：死后补谥(见 RighteousEmperor.Mourn)
+    public long righteous_identity { get; set; } = -1L;
+    public long righteous_empire { get; set; } = -1L;
+    public bool ShouldSerializerighteous_identity() => righteous_identity > 0;
+    public bool ShouldSerializerighteous_empire() => righteous_identity > 0;
     // 当过统治家族(始祖宗族上记：统治过某个王国或帝国，见 VirtualGenealogySystem.IsRulingLineage)。亡国以后也不整族销户
     // (用户 2026-12-11 问"亡国皇族要不要保留"答"当然要"：宋亡赵氏、明亡朱氏都还在，复国、拥立前朝宗室才有人)
     public bool royal_lineage { get; set; }

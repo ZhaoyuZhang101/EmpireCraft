@@ -20,9 +20,12 @@ public static partial class HegemonCourt
     // 朝廷一座城都没有、寄在诸镇里。读档途中也问，只看城数与文化，不取政体
     public static bool Lodged(Empire empire)
     {
-        if (!Active(empire)) return false;
+        // 义帝的朝廷一直寄居盟主那里(见 RighteousEmperor)
+        bool righteous = RighteousEmperor.Active(empire);
+        if (!righteous && !Active(empire)) return false;
         Kingdom core = empire.CoreKingdom;
         if (!Alive(core) || core.cities?.Count > 0) return false;
+        if (righteous) return RighteousEmperor.Hosted(empire);
         foreach (Kingdom member in empire.kingdoms_list)
             if (member != core && Hosts(empire, member)) return true;
         return false;
@@ -44,6 +47,7 @@ public static partial class HegemonCourt
     // 眼下人在哪见 CourtCity
     public static City SeatOf(Empire empire)
     {
+        if (RighteousEmperor.Active(empire)) return RighteousEmperor.SeatOf(empire);
         Kingdom core = empire?.CoreKingdom;
         City own = Usable(core?.capital) && core.capital.kingdom == core ? core.capital : null;
         if (!Active(empire)) return own ?? core?.capital;

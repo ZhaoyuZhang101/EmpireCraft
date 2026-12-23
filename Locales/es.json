@@ -23992,5 +23992,19 @@
   "court_succession_decided_eunuch_other": "Respaldado por la guardia de palacio, {0} decide la sucesión e instala a {1}",
   "bio_martyr": "Cuando cayó {0}, se negó a sobrevivir y murió por la dinastía.",
   "martyr_history": "Cuando cayó {0}, {2} funcionarios murieron por ella, entre ellos {1}.",
-  "loyalist_land_loyalty": "Tierra de la antigua dinastía"
+  "loyalist_land_loyalty": "Tierra de la antigua dinastía",
+  "foreign_shatter_history": "{0} gobernó como conquistador extranjero y nunca se ganó al pueblo. Llegada la ruptura, {1} fundan cada uno su propio Estado; la corte se repliega a {2} y el título imperial caduca.",
+  "righteous_raise_history": "{0} encuentra a {2}, de la casa real de {1}, y le proclama emperador, restaurando el nombre de {1} con la corte alojada en {3}. {4} se suman a la lealtad.",
+  "righteous_successor_history": "{0} lleva al trono a {2}, también de la casa real de {1}.",
+  "righteous_exposed_history": "Se descubre que {1}, a quien encumbró {0}, no es de la casa real de {2}; los Estados aliados se dispersan.",
+  "righteous_end_history": "No queda nadie que herede el trono de {0}, y sus Estados siguen cada uno su camino.",
+  "righteous_slay_history": "{0} asesina a {2}, emperador de {1}, y toma el poder, para indignación de los demás Estados.",
+  "righteous_abdicate_history": "{0} acepta la abdicación de {2}, emperador de {1}.",
+  "righteous_mourn_history": "{0} guardan luto por {1} y se alzan en armas contra {2}.",
+  "righteous_name_history": "{0} recibe el nombre póstumo de Justo y se le recuerda como {1}.",
+  "posthumous_reason_righteous": "encumbrado por los señores de la guerra para continuar la antigua dinastía",
+  "righteous_army_name": "Ejército para restaurar {0}",
+  "righteous_enlist_history": "{0} se une a {1} bajo el estandarte de la restauración de {2}.",
+  "righteous_follow_history": "{0} reconoce al emperador de {1}.",
+  "empire_why_nameless": "La dinastía extranjera acaba de desmoronarse: aún sin legitimidad para reclamar el título imperial"
 }

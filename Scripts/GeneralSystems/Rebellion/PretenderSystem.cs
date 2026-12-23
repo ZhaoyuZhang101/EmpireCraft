@@ -129,6 +129,7 @@ public static class PretenderSystem
             var data = rebel.GetOrCreate();
             data.rebel_banner_name = dynasty;
             data.rebel_banner_core_id = core.id;
+            data.rebel_banner_clan_id = clan.id;
             rebel.data.name = string.Format(LM.Get("rebel_banner_army"), dynasty).UseLocalizedNameSeparator();
         }
         LogService.LogInfo($"[EmpireCraft][复国] {empire.data.name} {site.GetCityName()} 起事复{dynasty}({(real ? "真宗室" : "冒名")})");

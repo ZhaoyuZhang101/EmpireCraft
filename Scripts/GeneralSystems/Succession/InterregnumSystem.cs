@@ -29,6 +29,8 @@ public static class InterregnumSystem
     private static bool Applies(Empire empire)
     {
         Kingdom core = empire?.CoreKingdom;
+        // 义帝绝嗣由盟主另迎宗室，迎不到各自散去(见 RighteousEmperor.Succeed)
+        if (RighteousEmperor.Active(empire)) return false;
         if (core == null || core.isRekt() || RepublicSystem.IsRepublic(empire) || ShanrangSystem.Elective(empire)) return false;
         RegimeType? type = core.GetRegime()?.type;
         if (type == null || type == RegimeType.ZhouFeudalism || RegimeManager.IsPrimitive(type) || !RegimeManager.IsMonarchy(type))

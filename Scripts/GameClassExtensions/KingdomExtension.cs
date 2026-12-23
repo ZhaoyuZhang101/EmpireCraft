@@ -848,6 +848,12 @@ public static class KingdomExtension
         // 起义军打的前朝旗号("复某军")：前朝号与那一朝的帝国法理，称帝时用(见 RealmNamingSystem.Founding)
         public string rebel_banner_name = "";
         public long rebel_banner_core_id = -1L;
+        // 旗号所奉的前朝宗族；异族王朝解体时自立的(见 ForeignCollapse)：自立的时候(-1 不是)、原来的朝廷
+        public long rebel_banner_clan_id = -1L;
+        public double shattered_at = -1d;
+        public long shattered_realm = -1L;
+        // 这一局里共立了的义帝(见 RighteousEmperor)：奉不奉他，他在一天都没有名分称帝
+        public long shattered_righteous = -1L;
         // 流寇(见 RovingBands)：起流的时候(-1 不是)、据城坐定的时候(-1 还没坐定)、突围过几回、打下的大城
         public double roving_since = -1d;
         public double roving_settled = -1d;

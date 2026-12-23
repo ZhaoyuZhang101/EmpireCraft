@@ -802,6 +802,8 @@ public static class DataManager
         data.legal_peerage_kingdoms ??= new Dictionary<long, long>();
         data.conquest_founder_culture ??= "";
         data.ruling_culture ??= "";
+        data.dynasty_origin_culture ??= "";
+        DynastyOrigin.Infer(data);
         data.institutional_culture ??= "";
         data.external_identity_culture ??= "";
         data.military_tradition ??= "";

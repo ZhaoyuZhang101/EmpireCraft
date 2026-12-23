@@ -85,6 +85,8 @@ public static class EmpireCraftStrategicScheduler
         FrameJobs.Run("天下大势", FrameJobs.Priority.Normal, UnificationSystem.Tick);
         // 本土帝国抵御异族入侵：号召同族来援(每月，见 NativeDefenseSystem)
         FrameJobs.Run("御侮", FrameJobs.Priority.Normal, NativeDefenseSystem.Tick);
+        // 异族王朝解体后共立前朝宗室、义帝的收场(每月，见 RighteousEmperor)
+        FrameJobs.Run("义帝", FrameJobs.Priority.Normal, RighteousEmperor.Tick);
         // 傀儡随主国参战、流亡政府换东道国与还都(每月，见 PuppetStateSystem、ExileGovernmentSystem)；
         // 近代占领他国：军管满一年的交给这一片的傀儡、议和割给傀儡的城(见 OccupationPuppetSystem)
         FrameJobs.Run("傀儡与流亡政府", FrameJobs.Priority.Normal, () =>

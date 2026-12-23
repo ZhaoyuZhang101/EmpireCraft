@@ -299,7 +299,9 @@ public static class ProvincialCollapseSystem
         Wait,
         Failed,
         // 各省改世袭军府、名义仍奉天子，不各自立国(见 HegemonCourt)
-        Held
+        Held,
+        // 异族王朝当场解体，帝国已经没了(见 ForeignCollapse)
+        Shattered
     }
 
     // 分裂进程破局：割据之省里离心最重的一省首义(原 Yearly 的首义)，两年响应期从这时算起
@@ -311,6 +313,7 @@ public static class ProvincialCollapseSystem
         if (state == null || !RebellionSystem.CanAttempt(empire.CoreKingdom)) return RisingStart.Failed;
         bool modern = RegimeFactor(empire) >= 1f && Modern(empire);
         if (modern && RepublicSystem.HasActiveRevolutionWar(empire)) return RisingStart.Wait;
+        if (!modern && ForeignCollapse.TryShatter(empire)) return RisingStart.Shattered;
         if (!modern && HegemonCourt.TryBegin(empire, "土崩瓦解")) return RisingStart.Held;
         PartyIdeology ideology = RepublicSystem.ReformIdeology(empire);
         var provinces = new HashSet<Kingdom>(Provinces(empire));

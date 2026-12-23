@@ -147,7 +147,7 @@ public static class EmperorTourSystem
     public static City Home(Empire empire)
     {
         // 霸府时局里天子驻在哪座城(见 HegemonCourt.CourtCity)
-        if (HegemonCourt.Active(empire)) return HegemonCourt.CourtCity(empire);
+        if (HegemonCourt.Figurehead(empire)) return HegemonCourt.CourtCity(empire);
         City seat = empire == null ? null : empire.EmperorPerson.City;
         // 住的那座城已经丢给别朝的，回本朝都城
         return seat?.data != null && !seat.isRekt() && seat.kingdom?.GetEmpire() == empire ? seat : empire?.CoreKingdom?.capital;

@@ -23992,5 +23992,19 @@
   "court_succession_decided_eunuch_other": "Backed by the palace guard, {0} decides the succession and installs {1}",
   "bio_martyr": "When {0} fell, refused to live on and died for the dynasty.",
   "martyr_history": "When {0} fell, {2} officials died for it, including {1}.",
-  "loyalist_land_loyalty": "Old dynasty's land"
+  "loyalist_land_loyalty": "Old dynasty's land",
+  "foreign_shatter_history": "{0} ruled as foreign conquerors and never won the people over. When the break comes, {1} each found their own states; the court falls back on {2} and the imperial title lapses.",
+  "righteous_raise_history": "{0} finds {2}, of the royal house of {1}, and raises them as emperor, reviving the name {1} with a court lodged at {3}. {4} join in allegiance.",
+  "righteous_successor_history": "{0} brings another of the royal house of {1}, {2}, to the throne.",
+  "righteous_exposed_history": "{1}, raised by {0}, is exposed as no kin of the house of {2}; the allied states go their own ways.",
+  "righteous_end_history": "No one is left to carry on the throne of {0}, and its states go their own ways.",
+  "righteous_slay_history": "{0} murders {2}, emperor of {1}, and takes power, to the outrage of the other states.",
+  "righteous_abdicate_history": "{0} accepts the abdication of {2}, emperor of {1}.",
+  "righteous_mourn_history": "{0} mourn {1} and take up arms against {2}.",
+  "righteous_name_history": "{0} is given the posthumous name Righteous, and is remembered as {1}.",
+  "posthumous_reason_righteous": "raised by the warlords to carry on the former dynasty",
+  "righteous_army_name": "Army to Restore {0}",
+  "righteous_enlist_history": "{0} joins {1} under the banner of restoring {2}.",
+  "righteous_follow_history": "{0} acknowledges the emperor of {1}.",
+  "empire_why_nameless": "The foreign dynasty has only just broken up: no standing yet to claim the imperial title"
 }

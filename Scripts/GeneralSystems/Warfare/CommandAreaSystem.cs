@@ -247,7 +247,7 @@ public static partial class CommandAreaSystem
                 TitleOf(empire, area)), ruler, seat);
             holder = ruler;
         }
-        if (HegemonCourt.Active(empire)) return;
+        if (HegemonCourt.Figurehead(empire)) return;
         List<Kingdom> members = MembersOf(empire, area);
         float own = Troops(members), centre = Troops(new[] { empire.CoreKingdom });
         float all = Troops(empire.kingdoms_list.Where(Alive));
@@ -278,7 +278,7 @@ public static partial class CommandAreaSystem
     private static void TryGrant(Empire empire)
     {
         CommandRules rules = CommandRules.Config;
-        if (HegemonCourt.Active(empire)) return;
+        if (HegemonCourt.Figurehead(empire)) return;
         List<Kingdom> free = Free(empire);
         if (free.Count < rules.area_min_members ||
             empire.data.command_areas.Count(area => !area.supreme) >= rules.AreaLimit(empire.kingdoms_list.Count) ||

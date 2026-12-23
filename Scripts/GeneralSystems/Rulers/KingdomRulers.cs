@@ -294,6 +294,12 @@ public static class KingdomRulers
     public static void FoldIdle(Kingdom kingdom)
     {
         if (!DataMode(kingdom) || kingdom.king != null) return;
+        // 义帝寄居盟主都城
+        if (kingdom.IsEmpire() && RighteousEmperor.Active(kingdom.GetEmpire()))
+        {
+            RighteousEmperor.Attend(kingdom.GetEmpire());
+            return;
+        }
         // 霸府时局里天子驻在哪、怎么去，由那边管(见 HegemonCourt.Attend)；时局散了、还走在回京路上的，走到了再说
         if (kingdom.IsEmpire() && kingdom.GetEmpire() is Empire court && (HegemonCourt.Active(court) || EmperorTourSystem.OnRoad(court)))
         {

@@ -117,6 +117,12 @@ public class EmpireData : MetaObjectData
     // 霸府时局(见 HegemonCourt)：哪年成局(-1 没有)；挟制天子的那一镇、它的君主(族谱编号)与名字、从哪天起、上次看到他在位；
     // 争奉天子的那场仗；上次推时局的时间
     public double warlord_era_at = -1d;
+    // 义帝(见 RighteousEmperor)：共立的时候(-1 不是)、盟主、是不是冒名、败露了没有、上回年结、皇位从几时空着；第一位义帝(谥"义"的那位)
+    public double righteous_at = -1d;
+    public long righteous_patron_id = -1L;
+    public bool righteous_fake, righteous_exposed;
+    public double righteous_year_at = -1d, righteous_vacant_at = -1d;
+    public long righteous_first_identity = -1L, righteous_first_actor = -1L;
     public long hegemon_kingdom_id = -1L;
     public long hegemon_ruler_id = -1L;
     public string hegemon_name = "";
@@ -464,6 +470,9 @@ public class EmpireData : MetaObjectData
     public double last_auto_enfeoff_check_timestamp { get; set; } = -1L;
     public string conquest_founder_culture { get; set; } = "";
     public string ruling_culture { get; set; } = "";
+    // 王朝出身(见 DynastyOrigin)：立国那一家的文化，同化了也不改；旧档已融合完、认不出原来哪一族的只记是异族
+    public string dynasty_origin_culture { get; set; } = "";
+    public bool dynasty_origin_foreign { get; set; }
     public string institutional_culture { get; set; } = "";
     public string external_identity_culture { get; set; } = "";
     public string military_tradition { get; set; } = "";

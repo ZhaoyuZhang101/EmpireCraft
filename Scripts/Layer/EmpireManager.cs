@@ -270,6 +270,7 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
             // 末代君主的在位记录收进史书(移除后只剩 ALL_HISTORY_DATA 里的史书可查)；趁核心国还在记进已亡名录
             pEmpire.CloseCurrentReignRecord(fallen: !continued);
             if (!continued) FallenEmpireRecords.Record(pEmpire);
+            if (!continued) DynastyOrigin.Remember(pEmpire, pEmpire.EmpireSpecificClan);
         }
         EmpireCore falseCore = EmpireCoreManager.Get(pEmpire);
         bool destroyFalseCore = falseCore?.false_core_against_empire_id > 0 &&

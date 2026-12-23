@@ -23986,5 +23986,19 @@
   "court_succession_decided_eunuch_other": "{0}倚仗禁軍定下繼承，擁立{1}",
   "bio_martyr": "{0}亡，不肯偷生，殉國而死。",
   "martyr_history": "{0}亡，{1}等{2}人殉國。",
-  "loyalist_land_loyalty": "前朝故地"
+  "loyalist_land_loyalty": "前朝故地",
+  "foreign_shatter_history": "{0}以異族入主，人心終究未附，一朝有變，{1}各自立國。朝廷退守{2}，帝國名號就此作廢。",
+  "righteous_raise_history": "{0}訪得{1}宗室{2}，奉為天子，復國號{1}，寄居{3}。{4}同奉之。",
+  "righteous_successor_history": "{0}再迎{1}宗室{2}即位。",
+  "righteous_exposed_history": "{0}所立的{1}並非{2}宗室，事情敗露，諸國散去。",
+  "righteous_end_history": "{0}帝統無人可繼，諸國各自為政。",
+  "righteous_slay_history": "{0}弒{1}天子{2}自立，諸國譁然。",
+  "righteous_abdicate_history": "{0}受{1}天子{2}之禪。",
+  "righteous_mourn_history": "{0}為{1}發喪，起兵討{2}。",
+  "righteous_name_history": "{0}諡曰義，史稱{1}。",
+  "posthumous_reason_righteous": "群雄共奉，以續前朝",
+  "righteous_army_name": "復{0}義軍",
+  "righteous_enlist_history": "{0}投{1}，同舉復{2}義旗。",
+  "righteous_follow_history": "{0}奉{1}天子。",
+  "empire_why_nameless": "異族王朝解體不久，尚無名分稱帝"
 }

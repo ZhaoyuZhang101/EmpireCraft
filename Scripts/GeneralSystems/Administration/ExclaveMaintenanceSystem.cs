@@ -89,7 +89,8 @@ public static class ExclaveMaintenanceSystem
 
     private static void Run(Kingdom realm)
     {
-        if (realm?.data == null || realm.isRekt() || Realm(realm) != realm || !Valid(realm.capital, realm)) return;
+        // 奉义帝的各国不是朝廷的飞地(见 RighteousEmperor)
+        if (realm?.data == null || realm.isRekt() || RighteousEmperor.Active(realm.GetEmpire()) || Realm(realm) != realm || !Valid(realm.capital, realm)) return;
         Finish(new Audit
         {
             realm = realm, capital = realm.capital,

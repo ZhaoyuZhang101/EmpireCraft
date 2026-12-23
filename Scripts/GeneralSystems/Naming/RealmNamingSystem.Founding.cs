@@ -345,7 +345,15 @@ public static partial class RealmNamingSystem
     }
 
     // 这个名字眼下有现存帝国在用(不论前缀)
+    // 这一回立国不许用的国号：盟主弑义帝、受禅自立，不能再号前朝(见 RighteousEmperor.Seize)
+    internal static string BarredName;
+
     private static bool NameInUse(string name, Empire except) =>
+        Barred(name) || NameHeld(name, except);
+
+    private static bool Barred(string name) => !string.IsNullOrWhiteSpace(BarredName) && string.Equals(name, BarredName, StringComparison.Ordinal);
+
+    private static bool NameHeld(string name, Empire except) =>
         !string.IsNullOrWhiteSpace(name) && ModClass.EMPIRE_MANAGER?.Any(other => other?.data != null && other != except &&
                                                                                !other.isRekt() && !other.IsArchived() &&
                                                                                other.CoreKingdom != null &&
@@ -367,7 +375,7 @@ public static partial class RealmNamingSystem
         {
             string name = EmpireCoreManager.NormalizeCoreName(title?.data?.name);
             if (string.IsNullOrWhiteSpace(name)) continue;
-            if (!PlaceTitle(title) && !FractureRegionName(name)) return name;
+            if (!PlaceTitle(title) && !FractureRegionName(name) && !Barred(name)) return name;
             place ??= name;
         }
         return "";
@@ -568,23 +576,35 @@ public static partial class RealmNamingSystem
     public static void TryRaiseBanner(Kingdom rebels, Empire origin)
     {
         if (!Enabled || rebels?.data == null || rebels.HasMainTitle() || !IsHuaxia(rebels) || rebels.capital == null) return;
-        if (UnityEngine.Random.value >= RebelBannerChance) return;
+        if (UnityEngine.Random.value < RebelBannerChance) RaiseBanner(rebels, origin, claim: true);
+    }
+
+    // 打前朝旗号。claim：为首的或自称前朝之后；异族王朝解体时自立的各国不自称，留着共立宗室(见 RighteousEmperor)
+    internal static void RaiseBanner(Kingdom rebels, Empire origin, bool claim)
+    {
+        if (!Enabled || rebels?.data == null || !IsHuaxia(rebels) || rebels.capital == null) return;
         (string name, long coreId, SpecificClan clan) = FormerDynasty(TianxiaSystem.LeadOf(rebels.capital), origin, rebels.capital);
         if (string.IsNullOrWhiteSpace(name)) return;
         var extra = rebels.GetOrCreate();
         extra.rebel_banner_name = name;
         extra.rebel_banner_core_id = coreId;
-        rebels.data.name = string.Format(LM.Get("rebel_banner_army"), name).UseLocalizedNameSeparator();
+        extra.rebel_banner_clan_id = clan?.id ?? -1L;
+        // 有自己封国名的不改名
+        if (!rebels.HasMainTitle()) rebels.data.name = string.Format(LM.Get("rebel_banner_army"), name).UseLocalizedNameSeparator();
         LogService.LogInfo($"[EmpireCraft][起义旗号] {rebels.capital.GetCityName()} 起事，号 {rebels.data.name}");
         // 为首的或自称前朝之后(见 PretenderSystem)
-        PretenderSystem.OnBanner(rebels, origin, clan);
+        if (claim) PretenderSystem.OnBanner(rebels, origin, clan);
     }
+
+    internal static bool InUse(string name) => NameInUse(name, null);
 
     // 前朝：本天下当前在位王朝之前、已亡的那一朝(最近亡的)，名字与在位王朝不同、眼下没人在用
     private static (string name, long coreId, SpecificClan clan) FormerDynasty(EmpireCore lead, Empire reigning, City place)
     {
         if (lead == null || ModClass.EMPIRE_MANAGER == null) return ("", -1L, null);
         string current = reigning?.GetEmpireName() ?? "";
+        // 反异族王朝的，不会去复另一个异族王朝
+        bool native = DynastyOrigin.Foreign(reigning);
         SpecificClan best = null;
         EmpireCore bestCore = null;
         SpecificClan[] clans;
@@ -600,6 +620,7 @@ public static partial class RealmNamingSystem
         {
             if (clan == null || !clan.HasHistoryEmpire() || clan.empire_fall_timestamp < 0d) continue;
             if (best != null && clan.empire_fall_timestamp <= best.empire_fall_timestamp) continue;
+            if (native && clan.foreign_house) continue;
             string name = EmpireCoreManager.NormalizeCoreName(clan.empire_name);
             if (string.IsNullOrWhiteSpace(name) || string.Equals(name, current, StringComparison.Ordinal) || NameInUse(name, null)) continue;
             EmpireCore core = AncestralCore(clan);

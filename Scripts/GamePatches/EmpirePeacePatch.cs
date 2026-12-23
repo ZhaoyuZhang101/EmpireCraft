@@ -85,6 +85,8 @@ public class EmpirePeacePatch : GamePatch
         if (member?.data == null || member.isRekt() || member == empire.CoreKingdom || member.GetEmpire() != empire ||
             member.IsFactionRebelling() || member.IsLocalRebelling()) return false;
         if (EmpireCraft.Scripts.GeneralSystems.SchismSystem.IsBreakaway(member)) return false;
+        // 奉义帝的各国只奉名号
+        if (EmpireCraft.Scripts.GeneralSystems.RighteousEmperor.IsLord(member)) return false;
         Regime regime = member.GetRegime();
         if (regime == null) return false;
         // 选帝制下皇帝家族领地薄弱：比皇帝自家领国城多的诸侯不听调遣

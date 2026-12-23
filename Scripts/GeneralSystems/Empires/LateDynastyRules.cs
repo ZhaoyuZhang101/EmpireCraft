@@ -15,6 +15,7 @@ public sealed class LateDynastyRules
     public MutinyRules mutiny = new();
     public ProphecyRules prophecy = new();
     public PretenderRules pretender = new();
+    public RighteousRules righteous = new();
     public PacifyRules pacify = new();
     public LevyRules levy = new();
     public ConductRules conduct = new();
@@ -211,6 +212,42 @@ public sealed class LateDynastyRules
             years < years_min || years > years_max ? 0f : chance * (foreign ? 2f : 1f) * (crisis ? 2f : 1f);
 
         public float ExposeChance(bool heirAlive) => Clamp01(expose * (heirAlive ? 2f : 1f));
+    }
+
+    // 异族王朝解体(见 ForeignCollapse)、共立前朝宗室(见 RighteousEmperor)
+    public sealed class RighteousRules
+    {
+        public bool shatter = true, enabled = true;
+        // 解体时自立的各国打前朝旗号的机会
+        public float banner_share = 0.5f;
+        // 解体几个月后开始寻访宗室、几年以内、每月的机会、同一旗号至少几国
+        public int delay_months = 6, window_years = 12, min_banners = 1;
+        public float chance = 0.08f;
+        // 找不到真宗室时立冒名的机会；冒名的一年败露的机会
+        public float fake = 0.5f, expose = 0.08f;
+        // 没打旗号的各国每月投义军的机会，再乘下面奉不奉的机会
+        public float enlist = 0.15f;
+        // 没打旗号的各国奉不奉：照例的机会，与盟主交好加、交恶减多少
+        public float follow = 0.55f, follow_opinion = 0.25f;
+        // 盟主自立：几年以内不动，之后每年的机会；国力占各国合计 strong_share 以上乘 strong_factor，不到的乘 weak_factor
+        public int grace_years = 3;
+        public float seize = 0.15f, strong_share = 0.45f, strong_factor = 2f, weak_factor = 0.4f;
+        // 弑君(不然受禅)的机会，暴君加、明君减多少
+        public float slay = 0.5f, slay_temper = 0.35f;
+        // 各国不服的机会：弑君、受禅；与盟主交好减、交恶加多少
+        public float defy_slay = 0.65f, defy_abdicate = 0.3f, defy_opinion = 0.2f;
+        // 皇位空几个月没人接，盟主另迎宗室
+        public int vacancy_months = 2;
+
+        public float FollowChance(bool friendly) => Clamp01(follow + (friendly ? follow_opinion : -follow_opinion));
+
+        public float SeizeChance(int years, float share) =>
+            years < grace_years ? 0f : Clamp01(seize * (share >= strong_share ? strong_factor : weak_factor));
+
+        public float SlayChance(bool wise, bool tyrant) => Clamp01(slay + (tyrant ? slay_temper : wise ? -slay_temper : 0f));
+
+        public float DefyChance(bool slain, bool friendly) =>
+            Clamp01((slain ? defy_slay : defy_abdicate) + (friendly ? -defy_opinion : defy_opinion));
     }
 
     // 招抚流寇、受抚复叛(见 Pacification)
@@ -498,6 +535,7 @@ public sealed class LateDynastyRules
             _config.mutiny ??= new MutinyRules();
             _config.prophecy ??= new ProphecyRules();
             _config.pretender ??= new PretenderRules();
+            _config.righteous ??= new RighteousRules();
             _config.pacify ??= new PacifyRules();
             _config.levy ??= new LevyRules();
             _config.conduct ??= new ConductRules();

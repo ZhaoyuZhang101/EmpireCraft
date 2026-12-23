@@ -22,6 +22,8 @@ public class EmpireCraftEmpireBehCheckCabinet : GameAIEmpireBase
         pKingdom.CheckEmpire();
         if (!pKingdom.IsEmpire()) return BehResult.Continue;
         Empire empire = pKingdom.GetEmpire();
+        // 义帝的朝廷没有朝堂派系、内阁(见 RighteousEmperor)
+        if (EmpireCraft.Scripts.GeneralSystems.RighteousEmperor.Active(empire)) return BehResult.Continue;
         Regime regime = empire?.CoreKingdom?.GetRegime();
         if (regime == null) return BehResult.Continue;
         List<FixedFaction> factions = regime.GetPlayerFactions();

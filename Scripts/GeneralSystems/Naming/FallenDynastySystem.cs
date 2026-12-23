@@ -108,6 +108,8 @@ public static class FallenDynastySystem
     // 帝国解散：旧都落在别国手里的算打下来的，由那一国(在帝国里的看帝国核心)处置；自己散了的不处置
     public static void OnDissolving(Empire empire)
     {
+        // 义帝怎么收场由那边管(见 RighteousEmperor)
+        if (RighteousEmperor.Active(empire)) return;
         SpecificClan fallen = empire?.EmpireSpecificClan;
         if (fallen == null || World.world == null) return;
         Kingdom conqueror = Conqueror(empire, fallen);

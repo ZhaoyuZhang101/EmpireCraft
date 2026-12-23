@@ -42,7 +42,9 @@ namespace EmpireCraft.Scripts.HelperFunc
             ["怀"] = "huai", ["炀"] = "yang", ["幽"] = "you", ["灵"] = "ling", ["厉"] = "li", ["荒"] = "huang",
             ["戾"] = "li2", ["章"] = "zhang", ["和"] = "he", ["平"] = "ping", ["襄"] = "xiang", ["定"] = "ding",
             ["贞"] = "zhen", ["敬"] = "jing2", ["德"] = "de", ["显"] = "xian2", ["元"] = "yuan", ["肃"] = "su",
-            ["宁"] = "ning", ["僖"] = "xi", ["高"] = "gao", ["圣"] = "sheng", ["神"] = "shen"
+            ["宁"] = "ning", ["僖"] = "xi", ["高"] = "gao", ["圣"] = "sheng", ["神"] = "shen",
+            // 只给第一位义帝用(见 RighteousEmperor)，不进各类候选
+            ["义"] = "yi2"
         };
 
         // 递补用字：某一类的候选在本朝都用过了，就从同一基调里挑本朝没用过的字(一朝之内庙号、谥号尽量不重复)
@@ -153,6 +155,8 @@ namespace EmpireCraft.Scripts.HelperFunc
         // lean：谥议时的偏向(见 PosthumousCourt)，0 为按功过直书
         public static Result Decide(Empire empire, EmpireCraftHistory reign, int lean = 0)
         {
+            // 第一位义帝谥"义"，不论功过(见 RighteousEmperor)
+            if (GeneralSystems.RighteousEmperor.IsFirst(empire, reign)) return GeneralSystems.RighteousEmperor.Verdict();
             // 国号没变只换了姓的前朝也要避开，不然一国会有两个"武帝"
             List<EmpireCraftHistory> namesakes = (empire?.data?.history ?? new List<EmpireCraftHistory>())
                 .Where(other => other != null && other != reign && !SamePerson(other, reign) && SameRealm(other, reign)).ToList();

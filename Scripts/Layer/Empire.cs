@@ -882,6 +882,8 @@ public class Empire : MetaObject<EmpireData>
                 LogService.LogInfo($"合法继承人: {EmpireSpecificClan?.all_valid_members.Count??0}");
                 // 被篡也算前朝亡了：同一个帝国换了姓，不走解散，亡国时间要在这里记，宗室才打得了旧号(见 RealmNamingSystem.OldDynastyHeir)
                 if (previousRoyalClan != null) previousRoyalClan.empire_fall_timestamp = World.world.getCurWorldTime();
+                // 换了一家，王朝出身重记
+                DynastyOrigin.OnUsurped(this, previousRoyalClan, actor);
                 // 忠臣殉国、前朝故地不仕新朝(见 LoyalistSystem)；改国号之前办，史书写的是旧号
                 if (previousRoyalClan != null) LoyalistSystem.OnFall(this, previousRoyalClan, actor);
                 // 先朝宗室可能在离篡位者都城最远的那一半另立朝廷(看原来的法统，下个月起事，见 EmpirePartitionSystem)
@@ -1574,6 +1576,7 @@ public class Empire : MetaObject<EmpireData>
             data.ruling_culture = founderCulture;
             data.external_identity_culture = founderCulture;
         }
+        DynastyOrigin.OnFounded(this, founderCulture, continuing);
         kingdom.GetOrCreate().isEmpire = true;
         data.history_emperrors = new List<string>();
         data.heir_type = EmpireHeirLawType.eldest_child;
@@ -2494,6 +2497,8 @@ public class Empire : MetaObject<EmpireData>
             AdministrationReorganizationSystem.Resume(this);
             RepairUnregisteredEmperor();
         }
+        // 义帝的朝廷寄居盟主那里，没有实事可管：年结、积弊、权臣、封授都不走(每月另结，见 RighteousEmperor)
+        if (RighteousEmperor.Active(this)) return;
         Regime regime = coreKingdom.GetRegime();
         using (FrameProfiler.Measure("帝国·复合帝国"))
         {

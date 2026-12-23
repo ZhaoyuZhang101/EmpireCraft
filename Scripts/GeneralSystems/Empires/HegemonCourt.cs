@@ -75,13 +75,14 @@ public static partial class HegemonCourt
 
     // 同奉一位天子的这一圈(地图描金)：朝廷、诸镇都算；不在时局里为空
     public static Empire SphereOf(Kingdom kingdom) =>
-        kingdom != null && kingdom.IsInEmpire() && kingdom.GetEmpire() is Empire empire && Active(empire) ? empire : null;
+        kingdom != null && kingdom.IsInEmpire() && kingdom.GetEmpire() is Empire empire && (Active(empire) || RighteousEmperor.Active(empire)) ? empire : null;
 
     // 铭牌国名上方的小字：诸镇奉哪个朝廷的正朔，只写国号，朝廷带方位的一并写上(用户 2026-12-18
     // "把唐这个字放在铭牌上方, 就单字一个唐, 有方位就加方位")
     public static string PlateTag(Kingdom kingdom)
     {
-        if (!IsLord(kingdom)) return null;
+        // 奉义帝的各国同样标出所奉的国号(见 RighteousEmperor)
+        if (!IsLord(kingdom) && !RighteousEmperor.IsLord(kingdom)) return null;
         Empire empire = kingdom.GetEmpire();
         return OverallHelperFunc.JoinNameParts(OverallHelperFunc.LocalizeDirectPrefix(empire.data), empire.GetEmpireName());
     }
@@ -184,9 +185,13 @@ public static partial class HegemonCourt
                !ConstitutionSystem.HasConstitution(empire) && !StateModernization.IsModernPower(core);
     }
 
+    // 天子只剩名号的两种朝廷：霸府时局、义帝(见 RighteousEmperor)。分治、破产、迁都、加授统帅都不问它们
+    public static bool Figurehead(Empire empire) => Active(empire) || RighteousEmperor.Active(empire);
+
     // 藩镇割据只出在天下共主的王朝(用户 2026-12-20 "另外藩镇割据只有天下共主才能触发")：朝廷眼下受着天下的天命。
     // 割据的天下一方、偏安的小朝廷崩了照旧各自立国。只管成局，已成的局不因天命后来失了就散
-    private static bool Reigns(Empire empire) => TianxiaSystem.MandateOf(empire?.CoreKingdom) != null;
+    // 异族入主的王朝没有这个底子，同化了也一样，垮了直接解体(见 DynastyOrigin、ForeignCollapse)
+    private static bool Reigns(Empire empire) => TianxiaSystem.MandateOf(empire?.CoreKingdom) != null && !DynastyOrigin.Foreign(empire);
 
     // 能改军府的成员(同 SouthernGarrisonSystem.Enfeoff)
     private static List<Kingdom> Candidates(Empire empire) => empire.kingdoms_list.Where(member =>

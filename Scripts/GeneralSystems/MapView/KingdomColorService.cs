@@ -17,7 +17,8 @@ public static class KingdomColorService
         Kingdom core = empire?.CoreKingdom;
         if (core == null || core == member) return false;
         // 南明诸镇各用各的颜色(同一色系，见 SouthernGarrisonSystem)
-        return core.GetRegime()?.type == Regimes.RegimeType.ZhouFeudalism || SouthernGarrisonSystem.IsGarrison(member);
+        return core.GetRegime()?.type == Regimes.RegimeType.ZhouFeudalism || SouthernGarrisonSystem.IsGarrison(member) ||
+               RighteousEmperor.IsLord(member);
     }
 
     public static void EnsureDistinctInZhou(Kingdom member)

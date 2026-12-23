@@ -20,6 +20,8 @@ public class EmpireCraftEmpireBehCheckInnerOffice: GameAIEmpireBase
         if (!pKingdom.IsEmpire()) return BehResult.Continue;
         Empire empire = pKingdom.GetEmpire();
         if (empire == null || empire.isRekt() || empire.IsArchived()) return BehResult.Continue;
+        // 义帝的朝廷不设百官(见 RighteousEmperor)
+        if (EmpireCraft.Scripts.GeneralSystems.RighteousEmperor.Active(empire)) return BehResult.Continue;
         if (empire.data.centerOffice == null)
         {
             var core = empire.CoreKingdom;
