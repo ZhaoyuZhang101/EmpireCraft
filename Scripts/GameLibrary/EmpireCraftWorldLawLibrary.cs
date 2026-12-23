@@ -115,7 +115,7 @@ public static class EmpireCraftWorldLawLibrary
             id = "empirecraft_law_simplify_nameplates",
             group_id = "EmpireCraftCommonSetting",
             icon_path = "ui/icons/iconSimplifyNamePlate",
-            default_state = false
+            default_state = true
         });
         //阻止建筑毁灭
         AssetManager.world_laws_library.add(empirecraft_law_prevent_building_destroy= new WorldLawAsset()

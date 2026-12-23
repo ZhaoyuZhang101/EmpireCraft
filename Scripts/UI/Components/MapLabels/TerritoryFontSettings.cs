@@ -8,7 +8,7 @@ using UnityEngine;
 namespace EmpireCraft.Scripts.UI.Components;
 
 // 领土铭牌(简化铭牌)的字体。包含随模组分发的篆书和本机字体，提供三种选择：
-//   · auto(默认)：按隶书 → 篆书(内置与本机) → 草书 → 行书 → 魏碑 → 楷书 → 宋/明体挑字体，
+//   · auto(默认)：按隶书 → 魏碑 → 楷书 → 宋/明体挑字体(篆书、草书、行书认不出，不自动选)，
 //     一个都没有就用游戏字体；含英文字母的名字仍用西文衬线字体；
 //   · game：一律用游戏自带字体，所有电脑显示一致；
 //   · 其他：指定某个已安装字体的名字(选了不存在的字体按游戏字体显示)。
@@ -107,13 +107,13 @@ public static class TerritoryFontSettings
 
     // 华夏国号用篆书：开启后华夏文化(非现代政体)的国号铭牌一律用内置篆书，独立国家的国号不带后缀(帝国里的行政区、
     // 封国仍带后缀)，不受上面的字体选择影响。
-    // 默认开启；存在模组目录外，模组更新不会清掉
+    // 默认关闭(篆书多数人看不懂)；存在模组目录外，模组更新不会清掉
     public static bool SealHuaxiaNames
     {
         get
         {
             if (_sealHuaxia.HasValue) return _sealHuaxia.Value;
-            _sealHuaxia = true;
+            _sealHuaxia = false;
             try
             {
                 if (File.Exists(SealHuaxiaPath)) _sealHuaxia = File.ReadAllText(SealHuaxiaPath).Trim() != "0";
@@ -218,7 +218,7 @@ public static class TerritoryFontSettings
     public static (string key, int rank)? StyleOf(string fontName)
     {
         if (string.IsNullOrEmpty(fontName)) return null;
-        // 内置篆书排在隶书后面：自动模式默认用隶书
+        // 内置字体在字体列表里排在隶书后面
         BundledFont bundled = BundledTerritoryFonts.Find(fontName);
         if (bundled != null) return (bundled.StyleKey, 1);
         foreach ((string key, int rank, string[] keywords) in Styles)
@@ -242,13 +242,20 @@ public static class TerritoryFontSettings
     public static bool IsInstalled(string fontName) =>
         InstalledFonts().Any(name => string.Equals(name, fontName, StringComparison.OrdinalIgnoreCase));
 
+    // 自动模式只挑一眼能认的书体
+    private static readonly HashSet<string> AutoStyles = new()
+    {
+        "font_style_clerical", "font_style_weibei", "font_style_regular", "font_style_song"
+    };
+
     // 汉字名实际要用的字体名；null 表示用游戏字体
     public static string ResolveFontName()
     {
         if (_resolvedValid) return _resolved;
         string choice = Choice;
         _resolved = choice == Game ? null
-            : choice == Auto ? TraditionalFonts().Select(item => item.name).FirstOrDefault()
+            : choice == Auto ? TraditionalFonts().Where(item => AutoStyles.Contains(item.styleKey))
+                .Select(item => item.name).FirstOrDefault()
             : IsInstalled(choice) ? choice : null;
         _resolvedValid = true;
         return _resolved;
