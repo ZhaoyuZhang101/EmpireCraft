@@ -189,9 +189,10 @@ public static class ImperialSealSystem
             item.addMod("eternal");
             item.setName(name);
         }
+        // 旧档里可能佩在身上、城库名单里也还记着，先划掉
+        Unstore(item);
         if (item.getActor() == actor) return item;
         item.getActor()?.equipment?.getSlot(EquipmentType.Amulet)?.takeAwayItem();
-        if (item.getCity() != null) item.clearCity();
         actor.equipment.setItem(item, actor);
         return item;
     }
@@ -230,6 +231,18 @@ public static class ImperialSealSystem
     {
         if (item == null || item.shouldbe_removed) return;
         item.getActor()?.equipment?.getSlot(EquipmentType.Amulet)?.takeAwayItem();
+        Unstore(item);
+    }
+
+    // 从城库里取出来：名单里也要划掉，不然城库会把同一件再发给别人(原版存档自查报 Item in city and in unit)。
+    // 名单各城都查，佩着的那件城库里可能还留着旧记号
+    private static void Unstore(Item item)
+    {
+#if !EC_SERVER
+        long id = item.getID();
+        foreach (City city in World.world.cities)
+            if (city?.data?.equipment?.getEquipmentList(EquipmentType.Amulet)?.RemoveAll(entry => entry == id) > 0) city._storage_version++;
+#endif
         if (item.getCity() != null) item.clearCity();
     }
 

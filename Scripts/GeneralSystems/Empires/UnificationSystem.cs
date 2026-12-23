@@ -639,6 +639,33 @@ public static partial class UnificationSystem
         public readonly Dictionary<Kingdom, int> vassalHeld = new();
         public readonly HashSet<City> cities = new();
         public readonly HashSet<Kingdom> members = new();
+
+        // 年结分到多帧，清点之后亡了的国、没了的城剔掉：照旧问它们会空引用，后面几步整年都结不成。
+        // 没了的对象算不出原来的散列，不逐个删，挑出还在的重装
+        public void DropDead()
+        {
+            Keep(held);
+            Keep(vassalHeld);
+            List<Kingdom> alive = members.Where(Alive).ToList();
+            if (alive.Count < members.Count)
+            {
+                members.Clear();
+                members.UnionWith(alive);
+            }
+            List<City> standing = cities.Where(city => city?.data != null && !city.isRekt()).ToList();
+            if (standing.Count == cities.Count) return;
+            cities.Clear();
+            cities.UnionWith(standing);
+        }
+
+        private static void Keep(Dictionary<Kingdom, int> table)
+        {
+            List<KeyValuePair<Kingdom, int>> alive = table.Where(entry => Alive(entry.Key)).ToList();
+            if (alive.Count == table.Count) return;
+            table.Clear();
+            foreach (KeyValuePair<Kingdom, int> entry in alive) table[entry.Key] = entry.Value;
+        }
+
         // 存档里记统一战争争的是哪个天下
         public string Key => lead != null ? $"core:{lead.id}" : $"line:{line}";
         public bool IsHome(Kingdom kingdom) => kingdom.capital != null && cities.Contains(kingdom.capital);
@@ -1044,7 +1071,9 @@ public static partial class UnificationSystem
                 using (FrameProfiler.Measure("天下大势·统一结算"))
                     while (_yearRealm < _yearRealms.Count)
                     {
-                        SettleRealm(_yearRealms[_yearRealm++]);
+                        Realm realm = _yearRealms[_yearRealm++];
+                        realm.DropDead();
+                        SettleRealm(realm);
                         if (YearlySlices.StepDue()) return true;
                     }
                 _yearStep++;
@@ -1206,6 +1235,7 @@ public static partial class UnificationSystem
     private static void YearEnd()
     {
         List<Realm> realms = _yearRealms;
+        foreach (Realm realm in realms) realm.DropDead();
         // 收拾残局：受了天命的共主平定天下里剩下的接壤独立之国(见 Pacify；这里只记下、掷骰，挑目标、开战在后面几段)
         using (FrameProfiler.Measure("天下大势·收拾残局"))
             foreach (Realm realm in realms)
