@@ -93,7 +93,7 @@
     {"id": "zimbabwe", "zh": "津巴布韦", "en": "Zimbabwe", "c": "Bantu", "tw": "津巴布韋", "es": "Zimbabue", "ko": "짐바브웨", "t": "莫诺莫塔帕|Monomotapa|莫諾莫塔帕|Monomotapa|모노모타파"},
     {"id": "nguni", "zh": "纳塔尔", "en": "Natal", "c": "Zulu", "tw": "納塔爾", "es": "Natal", "ko": "나탈", "t": "祖鲁|Zulu|祖魯|Zulú|줄루"},
     {"id": "italy_n", "zh": "北意大利", "en": "Northern Italy", "c": "Roma", "tw": "北意大利", "es": "Italia del Norte", "ko": "북부 이탈리아", "t": "伦巴第|Lombardy|倫巴第|Lombardía|롬바르디아", "alt": ["568|内高卢|Cisalpine Gaul|內高盧|Galia Cisalpina|갈리아 키살피나"]},
-    {"id": "italy_c", "zh": "中意大利", "en": "Central Italy", "c": "Roma", "tw": "中意大利", "es": "Italia Central", "ko": "중부 이탈리아", "t": "拉丁|Latium|拉丁|Lacio|라티움"},
+    {"id": "italy_c", "zh": "中意大利", "en": "Central Italy", "c": "Roma", "tw": "中意大利", "es": "Italia Central", "ko": "중부 이탈리아", "t": "拉丁|Latium|拉丁|Lacio|라티움", "alt": ["780|拉丁|Latium|拉丁|Lacio|라티움", "1860|托斯卡纳|Tuscany|托斯卡納|Toscana|토스카나"]},
     {"id": "italy_s", "zh": "南意大利", "en": "Southern Italy", "c": "Roma", "tw": "南意大利", "es": "Italia del Sur", "ko": "남부 이탈리아", "t": "那不勒斯|Naples|那不勒斯|Nápoles|나폴리", "alt": ["600|大希腊|Magna Graecia|大希臘|Magna Grecia|마그나 그라이키아"]},
     {"id": "sicily", "zh": "西西里", "en": "Sicily", "c": "Roma", "tw": "西西里", "es": "Sicilia", "ko": "시칠리아", "t": "西西里|Sicily|西西里|Sicilia|시칠리아"},
     {"id": "sardinia", "zh": "撒丁", "en": "Sardinia", "c": "Roma", "tw": "撒丁", "es": "Cerdeña", "ko": "사르데냐", "t": "撒丁|Sardinia|撒丁|Cerdeña|사르데냐"},
