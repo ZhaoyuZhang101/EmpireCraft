@@ -67,6 +67,16 @@ public static class RealmStrain
         return at < 0d || at > Now ? Now : at;
     }
 
+    // 统一战争的胜仗消积弊(见 UnifyMerit)；还没结算过的不动
+    public static void Relieve(Kingdom kingdom, float amount)
+    {
+        if (amount <= 0f || !Applies(kingdom)) return;
+        var data = kingdom.GetOrCreate();
+        if (data.realm_strain <= 0f) return;
+        data.realm_strain = DynasticCycleRules.Advance(data.realm_strain, -amount);
+        if (data.realm_strain < DynasticCycleRules.SaturatedPressure) data.realm_strain_full_at = -1d;
+    }
+
     // 每年一次(HarshRuleSystem.UpdateKingdom)；burden 是不含积弊本身的苛政
     public static void Update(Kingdom kingdom, float burden)
     {

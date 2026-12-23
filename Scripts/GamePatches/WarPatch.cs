@@ -370,6 +370,8 @@ public class WarPatch: GamePatch
             // 借了游牧兵的内战收场：记下借兵一方输赢，下个月结账(见 NomadHire)
             EmpireCraft.Scripts.GeneralSystems.NomadHire.OnWarEnded(pWar, pWinner);
             ReignRecordSystem.OnWarEnded(pWar, pWinner);
+            // 统一战争的胜仗：积弊消、正统长(见 UnifyMerit)
+            UnifyMerit.OnWarEnded(pWar, pWinner);
             // 战后：败方的代价、复员、战债、重建(见 PostwarSystem)
             PostwarSystem.OnWarEnded(pWar, pWinner);
             WorldWarSystem.Resolve(pWar, pWinner);

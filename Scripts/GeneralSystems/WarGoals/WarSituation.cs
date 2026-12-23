@@ -85,6 +85,17 @@ public static class WarSituation
         return before - SideCities(core);
     }
 
+    // 开战时(参战时)两边各有多少城：一边是 attackers 那边。已亡之国认不出是哪一边的，算对面的
+    public static (int own, int enemy) InitialCities(War war, bool attackers)
+    {
+        Dictionary<long, int> initial = war?.GetOrCreate().initial_cities;
+        if (initial == null) return (0, 0);
+        var ours = new HashSet<long>((attackers ? war._list_attackers : war._list_defenders)
+            .Where(kingdom => kingdom?.data != null && !kingdom.isRekt()).Select(SideKey));
+        return (initial.Where(pair => ours.Contains(pair.Key)).Sum(pair => pair.Value),
+            initial.Where(pair => !ours.Contains(pair.Key)).Sum(pair => pair.Value));
+    }
+
     // 兵力对比：敌方 / 我方(我方没兵时视为极大)
     public static float StrengthRatio(Kingdom core, Kingdom enemy)
     {

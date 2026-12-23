@@ -681,6 +681,8 @@ public class CityPatch : GamePatch
             __instance.removeSoldiers();
             AdministrativeControlSystem.MarkConquered(__instance, joinAfterCapture);
             WarChronicle.CityTaken(__instance, oldKingdom, joinAfterCapture);
+            // 统一战争里破城：积弊消、正统长(调用时城还在原主手里，见 UnifyMerit)
+            UnifyMerit.OnCityTaken(joinAfterCapture, oldKingdom, oldKingdom?.capital == __instance);
             __instance.joinAnotherKingdom(joinAfterCapture, true);
         }
 

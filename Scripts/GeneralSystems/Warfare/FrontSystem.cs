@@ -2303,6 +2303,8 @@ public static partial class FrontSystem
             float chased = Settle(battle, city, verdict > 0 ? attacker : owner, verdict > 0 ? owner : attacker, verdict > 0 ? holders : attackers, verdict > 0 ? attackers : holders, account, verdict > 0, storm, field);
             month = verdict > 0 ? new BattleMonth(month.Attack, month.Defend + chased, ratio) : new BattleMonth(month.Attack + chased, month.Defend, ratio);
             standing = verdict < 0;
+            // 统一战争里会战得胜：积弊消、正统长(见 UnifyMerit)
+            UnifyMerit.OnBattle(verdict > 0 ? attacker : owner, verdict > 0 ? owner : attacker);
         }
         // 记功、统领下场按结果算：相持的月份不算谁得胜
         float outcome = battle == null ? ratio : verdict > 0 ? Mathf.Max(ratio, 0.55f) : verdict < 0 ? Mathf.Min(ratio, 0.4f) : 0.5f;

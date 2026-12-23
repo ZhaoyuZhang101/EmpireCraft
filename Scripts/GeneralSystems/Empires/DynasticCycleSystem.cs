@@ -15,6 +15,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 加速：庸昏暴之君、六弊、派系失衡、连年饥荒；君主早逝一次 +2.5、近 20 年换了 3 位以上君主每年 +0.3、禅让篡位一次 +5；
 //   · 满额(≥99.5)：记下满额起始时间(SaturatedYears)，每年必有民变(见 HarshRuleSystem.TryUprising)，满额后第一场民变记下时间与
 //     原有城数——律令制群雄割据的入口(见 ProvincialCollapseSystem)；
+//   · 例外只有一条：割据之世，统一战争的胜仗能消(用户 2026-12-24，见 UnifyMerit)；
 //   · 改朝换代三档(用户 2026-10-26)：清空(外姓打进京城、外藩入继)、减半(兵变禅让、宗室另立或复国)、保留(权臣外戚代立)；
 //   · 积弊入危机线的老王朝不能和平转现代(用户 2026-11-05，见 TooDecayedToReform)：立宪、和平改制、退位都不行，只剩革命或先改朝换代。
 public static class DynasticCycleSystem
@@ -200,6 +201,17 @@ public static class DynasticCycleSystem
         AfterCarry(empire, state, previousBurden, now);
         LogService.LogInfo($"[EmpireCraft][王朝积弊] {empire.GetEmpireName()} 积弊直接定为{state.dynastic_strain:0.0}，" +
                            $"王朝{GetAge(empire)}年，补底让出{state.dynastic_floor_relief:0.0}");
+    }
+
+    // 统一战争的胜仗消积弊(见 UnifyMerit)：消到同岁数补底线以下的，补底线跟着让，不再每年补回去
+    public static void Relieve(Empire empire, float amount)
+    {
+        if (amount <= 0f || empire?.data?.constitutional_economy is not ConstitutionalEconomyState state || World.world == null || !Applies(empire) ||
+            state.dynastic_strain <= 0f) return;
+        int previousBurden = DynasticCycleRules.HarshBurden(state.dynastic_strain);
+        state.dynastic_strain = DynasticCycleRules.Advance(state.dynastic_strain, -amount);
+        state.dynastic_floor_relief = Math.Max(state.dynastic_floor_relief, DynasticCycleRules.AgeFloor(GetAge(empire)) - state.dynastic_strain);
+        AfterCarry(empire, state, previousBurden, World.world.getCurWorldTime());
     }
 
     #region 换君：早逝、更替频繁

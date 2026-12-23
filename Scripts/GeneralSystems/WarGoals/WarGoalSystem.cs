@@ -839,7 +839,7 @@ public static class WarGoalSystem
     }
 
     // 各路叛乱、闹独立；清君侧、争位这类冲着朝廷本身来的不在内
-    private static bool IsRevolt(War war) =>
+    internal static bool IsRevolt(War war) =>
         war.getAsset() == WarTypeLibrary.rebellion || war.GetEmpireWarType() is EmpireWarType.派系叛乱 or EmpireWarType.地方叛乱 or
             EmpireWarType.民族叛乱 or EmpireWarType.宗教叛乱 or EmpireWarType.地方独立 or EmpireWarType.附庸独立;
 

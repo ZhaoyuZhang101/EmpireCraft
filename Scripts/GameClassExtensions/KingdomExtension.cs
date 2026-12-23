@@ -696,6 +696,9 @@ public static class KingdomExtension
         // 天下大势(见 UnificationSystem)：开始统一战争的时间、统一完成的时间(-1 没有)
         public double unify_since = -1d;
         public double unified_at = -1d;
+        // 统一战争的胜仗今年记了多少(见 UnifyMerit)；没打过为空
+        public EmpireCraft.Scripts.Data.UnifyMeritState unify_merit;
+        public bool ShouldSerializeunify_merit() => unify_merit != null;
         // 争的是哪个天下、统一的是哪个天下(空：旧档，见 UnificationSystem.AdoptRealms)；占比上回有进展时是多少、哪一年
         public string unify_realm = "";
         public string unified_realm = "";

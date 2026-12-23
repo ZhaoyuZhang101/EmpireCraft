@@ -348,7 +348,7 @@ public static partial class UnificationSystem
             else bigWars++;
         }
         bool mayBig = Sway.MayOpen(false, bigWars, smallWars, share), maySmall = Sway.MayOpen(true, bigWars, smallWars, share);
-        if (!mayBig && !maySmall || CorpsSystem.Unpaid(hegemon) || CorpsSystem.CannotFundWar(hegemon) || WarSituation.Overstretched(hegemon) ||
+        if (!mayBig && !maySmall || CorpsSystem.Unpaid(hegemon) || CorpsSystem.CannotFundWar(hegemon) && !UnifyMerit.Pressed(hegemon) || WarSituation.Overstretched(hegemon) ||
             WarGoalSystem.FightingForSurvival(hegemon, seriousOnly: true) || WarMuster.Mustering(hegemon)) return;
         int ours = WarSituation.SideCities(hegemon), engaged = EngagedCities(hegemon, ours),
             engagedByUs = EngagedCities(hegemon, ours, ownOnly: true);

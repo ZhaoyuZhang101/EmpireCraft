@@ -258,7 +258,9 @@ public static partial class UnificationSystem
         return Contends(attacker, defender) || Contends(defender, attacker) ||
                war.GetEmpireWarType() == EmpireWarType.统一 && Pacifies(attacker, defender) ||
                // 区域霸主的兼并之战(见 UnificationSystem.Hegemony)
-               IsSwayWar(war, attacker);
+               IsSwayWar(war, attacker) ||
+               // 积弊深、正统低的国转移矛盾开的(见 UnificationSystem.Diversion)
+               IsDivertWar(war, attacker, defender);
     }
 
     // holder 是天下共主，它收拾残局的天下里有 rival 这一家(年度结算记下，见 Pacify；失了天命、天下散了就不算，
@@ -1091,6 +1093,18 @@ public static partial class UnificationSystem
                 }
                 _yearStep++;
                 return true;
+            case 6:
+                if (YearDivert.Count > 0)
+                {
+                    using (FrameProfiler.Measure("天下大势·转移矛盾"))
+                    {
+                        (Realm realm, Kingdom kingdom) = YearDivert.Dequeue();
+                        Divert(realm, kingdom);
+                    }
+                    return true;
+                }
+                _yearStep++;
+                return true;
             default:
                 // 称帝、开战卡在哪一关(诊断，只记日志，自己再分帧)
                 FormationDiagnostics.Yearly();
@@ -1242,6 +1256,8 @@ public static partial class UnificationSystem
                 Pacify(realm);
         // 区域霸业：各天下清点霸主(见 UnificationSystem.Hegemony)
         Hegemony(realms);
+        // 积弊深、正统低的国转移矛盾：先排队，下一步逐家开战(见 UnificationSystem.Diversion)
+        QueueDiversions(realms);
         // 对手表、收拾残局表排完了：别处起照今年的问
         Dictionary<long, List<Kingdom>> lastRivals = _lastRivals ?? new Dictionary<long, List<Kingdom>>();
         _lastRivals = null;
@@ -1917,7 +1933,7 @@ public static partial class UnificationSystem
         int wars = ongoing.Count(war => UnificationRules.HoldsSlot(IdleMonths(war), StallMonths(unifier, war)));
         string held = wars >= MaxWarsOf(unifier) ? "场数满"
             : CorpsSystem.Unpaid(unifier) ? "欠饷"
-            : CorpsSystem.CannotFundWar(unifier) ? "国库空"
+            : CorpsSystem.CannotFundWar(unifier) && !UnifyMerit.Pressed(unifier) ? "国库空"
             : WarGoalSystem.FightingForSurvival(unifier, seriousOnly: true) ? "死战"
             : WarMuster.Mustering(unifier) ? "集结中" : null;
         if (held != null)

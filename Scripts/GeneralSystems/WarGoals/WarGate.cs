@@ -16,9 +16,10 @@ public static class WarGate
 {
     // raid：劫掠只抢不占，不看国力与宣称(征服战要压过对方整个帝国，草原诸部对大国永远开不了战)，
     // 强弱由劫掠自己按全盟的兵力比(见 NomadRaidSystem.RankTargets)；
-    // powerChecked：调用方已按自己的规矩比过兵力(雄主南下只比肯来救的兵力，见 NomadSouth.SouthTarget)，同样只看名分
+    // powerChecked：调用方已按自己的规矩比过兵力(雄主南下只比肯来救的兵力，见 NomadSouth.SouthTarget)，同样只看名分；
+    // ignoreTruce：停战未满也打(内里压不住、转移矛盾的，见 UnificationSystem.Diversion)
     public static bool CanDeclare(Kingdom attacker, Kingdom target, bool ownTributary = false, bool raid = false,
-        bool powerChecked = false)
+        bool powerChecked = false, bool ignoreTruce = false)
     {
         if (attacker?.data == null || target?.data == null || attacker == target || attacker.isRekt() || !target.isAlive())
             return false;
@@ -43,7 +44,7 @@ public static class WarGate
         // 中原王朝不征服子天下、有驻官的藩国不得自行开战(见 SubTianxia.Bars)
         if (SubTianxia.Bars(attacker, target)) return false;
         double lastWarEnded = World.world?.diplomacy?.getRelation(attacker, target)?.data?.timestamp_last_war_ended ?? -1d;
-        if (lastWarEnded >= 0d && Date.getYearsSince(lastWarEnded) < SimGlobals.m.minimum_years_between_wars) return false;
+        if (!ignoreTruce && lastWarEnded >= 0d && Date.getYearsSince(lastWarEnded) < SimGlobals.m.minimum_years_between_wars) return false;
         if (raid || powerChecked) return !FeudalVassalService.BarredFromWar(attacker, target);
         return FeudalVassalService.CanDeclareExternalWar(attacker, target, includeImperialMembers: attacker.IsEmpire());
     }

@@ -1,0 +1,19 @@
+{
+  "battle_strain": 0.3,
+  "battle_mandate": 0.3,
+  "city_strain": 0.6,
+  "city_mandate": 0.6,
+  "capital_factor": 4,
+  "year_strain": 4,
+  "year_mandate": 5,
+  "war_strain": 1,
+  "war_strain_scale": 11,
+  "war_mandate": 1,
+  "war_mandate_scale": 9,
+  "divert": true,
+  "divert_strain": 60,
+  "divert_legit": 30,
+  "divert_power": 0.8,
+  "divert_years": 5,
+  "divert_cities": 3
+}
