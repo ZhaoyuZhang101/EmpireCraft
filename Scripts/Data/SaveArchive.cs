@@ -14,6 +14,9 @@ public static class SaveArchive
 #else
     public static bool Compress = true;
 #endif
+    // 重复的栏省不省(见 CarryListConverter、People.Save)：同压缩一道开关，旧版核心读不懂省过的族谱
+    public static bool Compact => Compress;
+
     // gzip 最短的一份：头 10 字节、尾 8 字节
     private const int GzipOverhead = 18;
 

@@ -151,6 +151,7 @@ public class SpecificClan
     public int gentry_noted_grade { get; set; }
     public bool ShouldSerializegentry_noted_grade() => gentry_noted_grade > 0;
     // 宗族一级的大事(列为世家、门第升降一等、家道中落)，族人生平里查不到；年年的门第流水也在内(major 为假)，各有上限(见 GentrySystem.Bonds)
+    [JsonConverter(typeof(PersonalHistoryListConverter))]
     public List<PersonalHistoryRecord> clan_history { get; set; }
     public bool ShouldSerializeclan_history() => clan_history != null && clan_history.Count > 0;
     // 门第分项(官爵、先世、田产、名望、族大、年深、联姻、家资，见 GentrySystem.Part*)：上一年评的，界面画官·田·商三足，年年比较记兴衰缘由
@@ -338,6 +339,7 @@ public class SpecificClan
         .Select(i=>i._actor).Where(actor => actor != null).ToList();
     [JsonIgnore]
     private readonly object _cacheLock = new();
+    [JsonConverter(typeof(ClanPeopleConverter))]
     public Dictionary<long, PersonalClanIdentity> _cache = new();
     private Dictionary<long, PersonalClanIdentity> _peopleSource;
     private PersonalClanIdentity[] _livingSnapshot;
@@ -1716,6 +1718,7 @@ public class PersonalClanIdentity
     public LawBail law_bail;
     public bool ShouldSerializelaw_custom_weights() => law_custom_weights != null && law_custom_weights.Count > 0;
     public bool ShouldSerializelaw_bail() => law_bail != null;
+    [JsonConverter(typeof(PersonalHistoryListConverter))]
     public List<PersonalHistoryRecord> personal_history = new List<PersonalHistoryRecord>();
     // 个人恩怨(恩主、门生、宿敌，至多三条，见 PersonalTieSystem)
     public List<PersonalTie> ties { get; set; }

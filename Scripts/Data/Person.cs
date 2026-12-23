@@ -25,6 +25,8 @@ public class Person
     // 族谱身份(PersonalClanIdentity.id)与宗族(SpecificClan.id)
     public long identity = -1L;
     public long clan = -1L;
+    // 存档用：名字、性别、种族、宗族同族谱上的一样，没写，读时照族谱补(见 People.Save、People.Load)
+    public bool by_kin;
     // 所在城、所属国(独立仓库的 City、Throne/Realm)
     public long city = -1L, kingdom = -1L;
     // 做过君主(画头像时戴冠；本人在位时看实体)、任过官(死后留在表里)
@@ -58,14 +60,18 @@ public class Person
     [JsonIgnore] public long Seed => seed > 0 ? seed : id;
 
     public bool ShouldSerializeseed() => seed > 0 && seed != id;
-    public bool ShouldSerializegiven() => !string.IsNullOrEmpty(given);
+    public bool ShouldSerializeby_kin() => by_kin;
+    public bool ShouldSerializename() => !by_kin;
+    public bool ShouldSerializesex() => !by_kin;
+    public bool ShouldSerializespecies() => !by_kin;
+    public bool ShouldSerializegiven() => !by_kin && !string.IsNullOrEmpty(given);
     public bool ShouldSerializebirth() => birth >= 0d;
     public bool ShouldSerializedeath() => death >= 0d;
     public bool ShouldSerializefather() => father > 0;
     public bool ShouldSerializemother() => mother > 0;
     public bool ShouldSerializespouse() => spouse > 0;
     public bool ShouldSerializeidentity() => identity > 0;
-    public bool ShouldSerializeclan() => clan > 0;
+    public bool ShouldSerializeclan() => !by_kin && clan > 0;
     public bool ShouldSerializecity() => city > 0;
     public bool ShouldSerializekingdom() => kingdom > 0;
     public bool ShouldSerializeruled() => ruled;

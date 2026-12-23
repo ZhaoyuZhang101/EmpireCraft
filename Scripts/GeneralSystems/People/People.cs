@@ -63,7 +63,35 @@ public static class People
         EmpireCraft.Scripts.HelperFunc.OfficeCandidateRoster.ResetData();
     }
 
-    public static List<Person> Save() => new(ById.Values);
+    public static List<Person> Save()
+    {
+        var people = new List<Person>(ById.Values);
+        foreach (Person person in people) person.by_kin = SaveArchive.Compact && SameAsKin(person);
+        return people;
+    }
+
+    private static bool SameAsKin(Person person)
+    {
+        PersonalClanIdentity kin = person.identity > 0 ? SpecificClanManager.getPerson(person.identity) : null;
+        return kin != null && person.clan > 0 && person.clan == kin.specific_clan_id && person.sex == kin.sex && person.name == kin.name &&
+               person.given == kin.given_name && person.species == kin.species &&
+               // 族谱上确实有他(随族谱一起存出去)，不是只剩索引里的一条
+               ReferenceEquals(kin._specificClan?.GetPerson(kin.id), kin);
+    }
+
+    // 族谱要先读好
+    private static void FillFromKin(Person person)
+    {
+        if (!person.by_kin) return;
+        person.by_kin = false;
+        PersonalClanIdentity kin = SpecificClanManager.getPerson(person.identity);
+        if (kin == null) return;
+        person.name = kin.name ?? "";
+        person.given = kin.given_name ?? "";
+        person.sex = kin.sex;
+        person.species = kin.species;
+        person.clan = kin.specific_clan_id;
+    }
 
     public static void Load(List<Person> people)
     {
@@ -72,6 +100,7 @@ public static class People
         foreach (Person person in people)
         {
             if (person == null || person.id <= 0 || ById.ContainsKey(person.id)) continue;
+            FillFromKin(person);
             // 存档里种子等于编号的不写：读回来补上，以后改了编号脸也不变
             if (person.seed <= 0) person.seed = person.id;
             Put(person);

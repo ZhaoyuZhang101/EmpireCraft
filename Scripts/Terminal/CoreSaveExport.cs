@@ -55,7 +55,9 @@ public static partial class CoreSaveExport
             Directory.CreateDirectory(stateFolder);
             if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
             Directory.CreateDirectory(fresh);
-            // 核心那边的版本可能旧，认不得压缩的：这一份写明文
+            // 核心那边的版本可能旧，认不得压缩的、省过重复栏的：这一份照老样子写明文。
+            // 自动存档可能还在后台按新写法写，先等它写完再改开关
+            BackgroundSave.Finish();
             bool compress = SaveArchive.Compress;
             SaveArchive.Compress = false;
             try
