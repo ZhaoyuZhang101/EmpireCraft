@@ -118,6 +118,7 @@ public static class MonarchyLegitimacy
         if (retreat > 0) items.Add(("mandate_southern_retreat", retreat));
         // 自称前代之后、被揭穿，奉衍圣公(见 LineageBook)
         LineageBook.LegitimacyItems(empire, items);
+        LegitimacyEdit.AddItem(empire, items);
         return items;
     }
 }

@@ -123,6 +123,7 @@ public static class ModernLegitimacy
         // 原始事件值，与前现代治理正统分开，避免两套来源模型互相调用。
         int mandate = Mathf.RoundToInt((empire.data.Mandate - 50) * MandateWeight);
         if (mandate != 0) items.Add(("legitimacy_mandate", mandate));
+        LegitimacyEdit.AddItem(empire, items);
         return items;
     }
 }

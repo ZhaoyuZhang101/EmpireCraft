@@ -1632,6 +1632,9 @@ public class PersonalClanIdentity
     public string posthumous_name = "";
     // 受封过的王号(藩王，如"湘王")：人没了、转为虚拟族人后也留着，宗室入继按它找藩王一系(见 PrinceLineage)
     public string prince_title = "";
+    // 直接封给本人的虚封爵号("冠军侯"、"赵王")与等级，见 DirectPeerage；不传子孙
+    public string granted_title = "";
+    public int granted_level = -1;
     // 公主封号用的地名("某某公主"里的某某，见 PrinceLineage.GrantPrincesses)：出嫁、父亲身故后也留着
     public string princess_place = "";
     public string clanName = "";
@@ -1794,6 +1797,8 @@ public class PersonalClanIdentity
     public bool ShouldSerializefullOfficeName() => Set(fullOfficeName);
     public bool ShouldSerializeposthumous_name() => Set(posthumous_name);
     public bool ShouldSerializeprince_title() => Set(prince_title);
+    public bool ShouldSerializegranted_title() => Set(granted_title);
+    public bool ShouldSerializegranted_level() => granted_level >= 0;
     public bool ShouldSerializeprincess_place() => Set(princess_place);
     public bool ShouldSerializeclanName() => Set(clanName);
     public bool ShouldSerializefamilyName() => Set(familyName);

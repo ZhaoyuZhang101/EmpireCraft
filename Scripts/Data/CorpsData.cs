@@ -40,6 +40,14 @@ public sealed class CorpsData
     public bool manual;
     // 军事页手改的番号(空 = 照建制、序号拼，见 CorpsSystem.Name)
     public string custom_name;
+    // 直接改过兵数、凭空增派的(见 CorpsSystem.Free)：满编定死，不随兵额与人口增减；held_legions 是改之前占着的军镇兵额
+    public bool fixed_size;
+    public int held_legions;
+    // 战力增益(成数，0.5 = 战力加五成)
+    public float might;
+    public bool ShouldSerializefixed_size() => fixed_size;
+    public bool ShouldSerializeheld_legions() => held_legions != 0;
+    public bool ShouldSerializemight() => might != 0f;
     public bool ShouldSerializecustom_name() => !string.IsNullOrEmpty(custom_name);
     // 兵员来源：退伍时按来源还回人口，阵亡按比例扣减
     public List<LegionPopulationContribution> population = new();

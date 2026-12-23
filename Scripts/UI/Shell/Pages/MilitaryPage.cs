@@ -24,7 +24,7 @@ namespace EmpireCraft.Scripts.UI.Shell.Pages;
 public sealed partial class MilitaryPage
 {
     private enum Tab { Corps, Fronts, Command, Navy, Log }
-    private enum Side { Corps, General, Raise }
+    private enum Side { Corps, General, Raise, Send }
 
     private const int Columns = 3, PerPage = 6, Seats = 5, MostCandidates = 40;
     // 调兵时布防图横着看多少格地：城的图标与名字都摆得开
@@ -195,6 +195,7 @@ public sealed partial class MilitaryPage
         DrawDeployment(page.Card(0f, top, left, upper, LM.Get("mil_deployment"), "title", all.Count.ToString()), all, battles);
         float x = left + 8f, width = page.W - x;
         if (_side == Side.Raise) DrawRaise(page, x, top, width, upper);
+        else if (_side == Side.Send) DrawSend(page, x, top, width, upper);
         else if (chosen.corps == null) page.Card(x, top, width, upper, LM.Get("corps_kpi_count"), "military").Empty("military", LM.Get("mil_none"));
         else if (_side == Side.General) DrawCandidates(page, x, top, width, upper, chosen.kingdom, chosen.corps);
         else DrawChosen(page, x, top, width, upper, chosen.kingdom, chosen.corps);
@@ -203,7 +204,7 @@ public sealed partial class MilitaryPage
         Pane card = page.Card(0f, y, page.W, page.H - y, LM.Get("corps_kpi_count"), "military");
         int pages = Mathf.Max(1, Mathf.CeilToInt(all.Count / (float)PerPage));
         _page = Mathf.Clamp(_page, 0, pages - 1);
-        // 标题行右边：组建新军、翻页
+        // 标题行右边：组建新军(花钱征兵)、增派军队(当场成军)、翻页
         float right = page.W - 11f;
         right -= page.Pager(right, y + 7f, _page, pages, turn =>
         {
@@ -211,10 +212,13 @@ public sealed partial class MilitaryPage
             _redraw();
         });
         if (pages > 1) right -= 10f;
-        string raise = "+ " + LM.Get("corps_manual_title");
-        float wide = Pane.TextWidth(raise, 15f) + 26f;
+        const float wide = 52f;
         if (_realms.Any(kingdom => CorpsSystem.ManualSeats(kingdom, 1).Count > 0))
-            page.Button(raise, right - wide, y + 7f, wide, 26f, () => Turn(Side.Raise), quiet: _side != Side.Raise, size: 15f);
+        {
+            page.IconButton("seal", right - wide, y + 5f, wide, 30f, () => Turn(Side.Send), LM.Get("mil_send_title"), LM.Get("mil_send_open_tip"), "+", lit: _side == Side.Send);
+            page.IconButton("banners", right - 2f * wide - 6f, y + 5f, wide, 30f, () => Turn(Side.Raise), LM.Get("corps_manual_title"), LM.Get("mil_raise_open_tip"), "+",
+                lit: _side == Side.Raise);
+        }
         if (all.Count == 0)
         {
             card.Empty("military", LM.Get("mil_none"));
@@ -345,15 +349,10 @@ public sealed partial class MilitaryPage
         // 编在大军里的：悬停看主将(见 HostCommand)
         if (HostCommand.Line(corps) is { } marshal) card.Hit(left, 24f, room, 20f, null, LM.Get("corps_tip_marshal"), marshal);
 
-        float at = 98f;
-        card.Meter(0f, at, card.W, "helmet", LM.Get("corps_col_strength"), corps.full <= 0f ? 0f : corps.strength / corps.full, ShellArt.Nation(kingdom),
-            CorpsSystem.ShortStrength(corps.strength), 62f, 62f, CorpsSystem.ShortStrength(corps.strength) + " / " + CorpsSystem.ShortStrength(corps.full));
-        card.Meter(0f, at += 30f, card.W, "sun", LM.Get("corps_col_org"), corps.org / 100f, OrgColor(corps.org), Mathf.RoundToInt(corps.org).ToString(), 62f, 62f);
-        card.Meter(0f, at += 30f, card.W, "swords", LM.Get("corps_tip_veterancy"), corps.veterancy / 100f, ShellColors.Purple, CorpsVeterancy.TierName(corps), 62f, 62f,
-            TextOf("corps_tip_veterancy_format", CorpsVeterancy.TierName(corps), Mathf.RoundToInt((CorpsVeterancy.CombatFactor(corps) - 1f) * 100f)));
-        card.Meter(0f, at += 30f, card.W, "wheat", LM.Get("corps_tip_supply"), corps.supply, corps.supply < 0.5f ? ShellColors.Red : ShellColors.Gold,
-            Mathf.RoundToInt(corps.supply * 100f) + "%", 62f, 62f, LM.Get("corps_tip_rations") + " " + Mathf.RoundToInt(corps.rations * 100f) + "%");
-        at += 36f;
+        const float step = 28f;
+        DrawReadings(card, 98f, step, kingdom, corps);
+        DrawFills(card, 98f + 4f * step, kingdom, corps);
+        float at = 98f + 4f * step + 35f;
         City home = CorpsSystem.Home(corps);
         card.IconText("city", home?.GetCityName() ?? LM.Get("label_none"), 0f, at, ShellColors.Text, 15f, 120f);
         card.Hit(0f, at, 156f, 28f, home == null ? null : () => OpenCity(home), LM.Get("corps_col_home"));
@@ -379,12 +378,12 @@ public sealed partial class MilitaryPage
         // 底下两排：换将、调兵、换装、定位 / 合并、解散、整编、撤令
         const float tall = 34f, gap = 6f;
         float third = (card.W - 3f * gap) / 4f, low = card.H - tall * 2f - gap;
-        void Put(int slot, string text, UnityAction action, bool enabled, string body, bool lit = false) =>
-            card.Button(text, slot % 4 * (third + gap), low + slot / 4 * (tall + gap), third, tall, action, !lit, enabled, text, body, 15f);
-        Put(0, LM.Get("mil_change_general"), () => Turn(Side.General), true, LM.Get("mil_change_general_tip"), !_dispatch);
+        void Put(int slot, string icon, string text, UnityAction action, bool enabled, string body, bool lit = false) =>
+            card.IconButton(icon, slot % 4 * (third + gap), low + slot / 4 * (tall + gap), third, tall, action, text, body, enabled: enabled, lit: lit);
+        Put(0, "minister", LM.Get("mil_change_general"), () => Turn(Side.General), true, LM.Get("mil_change_general_tip"));
         // 调兵：先点这里，再在布防图上点一座城；海上的、分遣出去的不接令
         bool movable = !corps.embarked && corps.parent_id < 0 && corps.strength >= 1f;
-        Put(1, LM.Get("mil_dispatch"), () =>
+        Put(1, "flag", LM.Get("mil_dispatch"), () =>
         {
             _dispatch = !_dispatch;
             // 每回调兵都从这支军四周看起；点城之前自己拖开、缩放的不动
@@ -392,18 +391,18 @@ public sealed partial class MilitaryPage
             _redraw();
         }, movable, LM.Get(movable ? "mil_dispatch_tip" : "mil_dispatch_unavailable"), _dispatch);
         bool refit = CorpsArmSystem.CanRefit(corps);
-        Put(2, LM.Get("corps_refit"), () =>
+        Put(2, "sword", LM.Get("corps_refit"), () =>
         {
             if (CorpsArmSystem.Refit(kingdom, corps)) _redraw();
             else Say("mil_failed");
         }, refit, refit ? TextOf("corps_refit_tip", CorpsArmSystem.Name(CorpsArmSystem.UpgradeOf(corps)), MoneyDisplay.Format(CorpsArmSystem.RefitCost(corps)),
             MoneyDisplay.Format(kingdom.GetMoney())) : LM.Get("mil_refit_none"));
-        Put(3, LM.Get("corps_locate"), () =>
+        Put(3, "globe", LM.Get("corps_locate"), () =>
         {
             if (!CorpsMapRenderer.Locate(corps)) Say("corps_locate_unavailable");
         }, true, LM.Get("corps_locate_description"));
         CorpsData into = CorpsSystem.MergeTarget(kingdom, corps);
-        Put(4, LM.Get("corps_merge"), () =>
+        Put(4, "chain", LM.Get("corps_merge"), () =>
         {
             CorpsData merged = CorpsSystem.MergeManual(kingdom, corps);
             if (merged == null)
@@ -416,20 +415,20 @@ public sealed partial class MilitaryPage
             _redraw();
         }, into != null, into == null ? LM.Get("corps_merge_unavailable") : TextOf("corps_merge_tip", CorpsSystem.Name(into)));
         bool idle = corps.manual && corps.task is not ("attack" or "defend");
-        Put(5, LM.Get("corps_manual_disband"), () =>
+        Put(5, "whiteflag", LM.Get("corps_manual_disband"), () =>
         {
             if (CorpsSystem.DisbandManual(kingdom, corps)) _redraw();
             else Say("mil_failed");
         }, idle, LM.Get(!corps.manual ? "mil_disband_standing" : idle ? "mil_disband_tip" : "mil_disband_fighting"));
         bool reorganize = FormationSystem.ReorganizeCandidates(kingdom).Contains(corps);
-        Put(6, LM.Get("corps_reorganize_title"), () =>
+        Put(6, "banners", LM.Get("corps_reorganize_title"), () =>
         {
             if (FormationSystem.Reorganize(kingdom, corps, FormationSystem.Fubo)) _redraw();
             else Say("mil_failed");
         }, reorganize, reorganize
             ? TextOf("corps_reorganize_button", CorpsSystem.Name(corps), FormationSystem.DisplayName(FormationSystem.Def(FormationSystem.Fubo))) + "\n" + LM.Get("corps_reorganize_tip")
             : LM.Get("mil_reorganize_none"));
-        Put(7, LM.Get("mil_recall"), () =>
+        Put(7, "edict", LM.Get("mil_recall"), () =>
         {
             CorpsDirectOrders.Clear(corps);
             _dispatch = false;

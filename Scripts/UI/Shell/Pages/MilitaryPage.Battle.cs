@@ -23,6 +23,7 @@ public sealed partial class MilitaryPage
         BattleAccount.Factor.Men => "helmet",
         BattleAccount.Factor.Org => "banners",
         BattleAccount.Factor.Veteran => "tablet",
+        BattleAccount.Factor.Might => "flag",
         BattleAccount.Factor.Arm => "sword",
         BattleAccount.Factor.General => "sun",
         BattleAccount.Factor.Supply => "wheat",

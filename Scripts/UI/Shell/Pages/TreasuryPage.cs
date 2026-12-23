@@ -28,6 +28,8 @@ public sealed partial class TreasuryPage
     private Kingdom _core;
     private Empire _empire;
     private int _tab, _bondPage;
+    // 页首国库数字旁的笔点开了
+    private bool _edit;
 
     public TreasuryPage(Action redraw, Action<string> open)
     {
@@ -39,6 +41,7 @@ public sealed partial class TreasuryPage
     {
         _tab = Flow;
         _bondPage = 0;
+        _edit = false;
     }
 
     private void Turn(int tab)
@@ -71,11 +74,23 @@ public sealed partial class TreasuryPage
         if (HasMarket) tabs.Add((LM.Get("treasury_tab_market"), _tab == Market, () => Turn(Market)));
         if (HasMarket) tabs.Add((LM.Get("treasury_tab_currency"), _tab == Currency, () => Turn(Currency)));
         if (HasBudget) tabs.Add((LM.Get("treasury_tab_budget"), _tab == Budget, () => Turn(Budget)));
+        // 国库数字后面留出一支笔的地方
+        string held = MoneyDisplay.Format(_core.GetTreasuryBalance()), purse = ruler.Alive ? MoneyDisplay.Format(ruler.Money) : "—";
+        float pen = page.W - (31f + Pane.TextWidth(purse) + 2f) - 12f - 22f;
+        string gap = " ";
+        while (Pane.TextWidth(held + gap) < Pane.TextWidth(held) + 24f && gap.Length < 12) gap += " ";
         float top = RealmShell.Head(page, tabs.ToArray(),
-            ("cash_coins", MoneyDisplay.Format(_core.GetTreasuryBalance()), ShellColors.Gold, $"{LM.Get("label_national_treasury")}\n" +
+            ("cash_coins", held + gap, ShellColors.Gold, $"{LM.Get("label_national_treasury")}\n" +
                 $"{LM.Get("fiscal_available")} {MoneyDisplay.Format(StateSettlementSystem.DiscretionaryBalance(_core))}\n" +
                 $"{LM.Get("fiscal_safety_reserve")} {MoneyDisplay.Format(TreasurySystem.SafetyReserve(_core))}"),
-            ("money_bag", ruler.Alive ? MoneyDisplay.Format(ruler.Money) : "—", ShellColors.Text, LM.Get("purse_title")));
+            ("money_bag", purse, ShellColors.Text, LM.Get("purse_title")));
+        page.Icon("brush", pen, 4f, 22f);
+        page.Hit(pen - 4f - Pane.TextWidth(held), 0f, Pane.TextWidth(held) + 28f, 30f, () =>
+        {
+            _edit = !_edit;
+            _redraw();
+        }, LM.Get("treasury_edit"), LM.Get("treasury_edit_tip"));
+        if (_edit) top = DrawEdit(page, top);
         if (_tab == Tax) DrawTax(page, top);
         else if (_tab == Debt) DrawDebt(page, top);
         else if (_tab == Trade) DrawTrade(page, top);
@@ -83,6 +98,41 @@ public sealed partial class TreasuryPage
         else if (_tab == Currency) DrawCurrency(page, top);
         else if (_tab == Budget) DrawBudget(page, top);
         else DrawFlow(page, top);
+    }
+
+    // 直接改国库：加减、照数填(认 万、亿、K、M)；不进收支账
+    private float DrawEdit(Pane page, float top)
+    {
+        const float height = 54f;
+        Pane card = page.Card(0f, top, page.W, height, on: true);
+        double balance = _core.GetTreasuryBalance(), step = AmountInput.Step(balance, 100d);
+        void Set(double value)
+        {
+            TreasurySystem.SetBalance(_core, value);
+            _redraw();
+        }
+        card.Icon("cash_coins", 0f, 4f);
+        card.NumberField(40f, 1f, 270f, balance.ToString("0"), () => Set(balance - step), () => Set(balance + step), Set);
+        card.Text(LM.Get("treasury_edit_hint"), 322f, 0f, 250f, 36f, ShellColors.Muted, 14f);
+        TreasuryReport report = TreasurySystem.Report(_core);
+        float right = card.W - 34f;
+        page.Square(page.W - 37f, top + 14f, "×", () =>
+        {
+            _edit = false;
+            _redraw();
+        });
+        void Fact(string icon, long value, string sign, Color32 color, string key)
+        {
+            string text = sign + MoneyDisplay.Format(value);
+            float width = 31f + Pane.TextWidth(text) + 2f;
+            right -= width;
+            card.IconText(icon, text, right, 4f, color);
+            card.Hit(right, 4f, width, 28f, null, LM.Get(key));
+            right -= 14f;
+        }
+        Fact("helmet", report.expense, "−", ShellColors.Red, "fiscal_expense_breakdown");
+        Fact("ingots", report.income, "+", ShellColors.Green, "fiscal_income_breakdown");
+        return top + height + 8f;
     }
 
     // ───────── 收支 ─────────

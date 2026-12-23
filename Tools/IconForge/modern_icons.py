@@ -53,6 +53,18 @@ def veto(d):
     d.ellipse([3,3,24,24],fill=(170,44,34)); d.ellipse([7,7,20,20],fill=(46,30,26)); d.polygon([(6,8),(9,5),(22,19),(19,22)],fill=(170,44,34))
 
 
+def baby(d):
+    """襁褓里的婴儿(人物档案：诞下子嗣)"""
+    d.ellipse([7,11,20,25],fill=(160,48,36)); d.ellipse([8,12,13,22],fill=(200,78,56)); d.rectangle([8,18,19,19],fill=(222,178,84)); d.ellipse([8,2,19,13],fill=(232,188,148))
+    d.rectangle([12,2,15,4],fill=(44,34,28)); d.rectangle([11,7,11,8],fill=(44,34,28)); d.rectangle([16,7,16,8],fill=(44,34,28)); d.rectangle([13,10,14,10],fill=(160,48,36))
+
+
+def bride(d):
+    """盖头掀起的新娘(人物档案：纳后宫)"""
+    d.ellipse([5,3,22,20],fill=(160,48,36)); d.rectangle([5,12,22,24],fill=(160,48,36)); d.rectangle([5,12,7,24],fill=(200,78,56)); d.ellipse([9,8,18,19],fill=(232,188,148)); d.rectangle([10,8,17,10],fill=(44,34,28))
+    d.rectangle([11,13,12,13],fill=(44,34,28)); d.rectangle([15,13,16,13],fill=(44,34,28)); d.rectangle([13,17,14,17],fill=(160,48,36)); d.rectangle([5,23,22,24],fill=(222,178,84)); d.rectangle([11,2,16,4],fill=(222,178,84))
+
+
 def make(paint):
     art = Image.new('RGBA', (28, 28))
     paint(ImageDraw.Draw(art))
@@ -63,7 +75,7 @@ def make(paint):
 
 
 ICONS = dict(rocket=rocket, plane=plane, atom=atom, globe=globe, tank=tank, phone=phone, eye=eye, base=base, embassy=embassy,
-             hands=hands, fire=fire, veto=veto)
+             hands=hands, fire=fire, veto=veto, baby=baby, bride=bride)
 
 
 def export(folder):

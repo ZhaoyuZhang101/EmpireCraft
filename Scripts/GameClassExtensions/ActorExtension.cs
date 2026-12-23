@@ -1952,6 +1952,9 @@ public static class ActorExtension
         string realmRank = HereditaryRealmRank(a);
         if (!string.IsNullOrWhiteSpace(realmRank)) return realmRank;
 
+        // 直接封给本人的爵号(见 DirectPeerage)
+        if (a.GetPersonalIdentity()?.granted_title is { Length: > 0 } granted) return granted;
+
         bool honorary = a.HasHonoraryPeerage();
         // 封了王却没有实封法理的皇子(见 PrinceLineage.GrantPrinces)：爵位就是族谱记的王号
         if (!honorary && !a.HasVirtualEnfeoff() && data.peeragesLevel == PeeragesLevel.peerages_2 &&

@@ -198,6 +198,8 @@ public static class CityPeerageSystem
     // 论罪削爵的，食邑一并夺去(见 EmpireLawSystem.FinishCase)
     public static void OnSentenced(LawEnforcementContext context)
     {
-        if (context.AppliedPunishments.Contains(PunishmentLevel.剥夺爵位) && SeatOf(context.Identity) is { } city) End(city, "crime");
+        if (!context.AppliedPunishments.Contains(PunishmentLevel.剥夺爵位)) return;
+        DirectPeerage.Strip(context.Identity);
+        if (SeatOf(context.Identity) is { } city) End(city, "crime");
     }
 }

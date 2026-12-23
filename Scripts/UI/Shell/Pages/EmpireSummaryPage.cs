@@ -346,6 +346,29 @@ public sealed partial class EmpireSummaryPage
         return rows;
     }
 
+    // 正统(现代是宪政合法性)：滑条拖到几就是几，两头加减一点，点数字直接填；悬停看各项来源(见 LegitimacyEdit)
+    private void DrawLegitimacy(Pane card, float y, string icon, string label)
+    {
+        int now = _empire.Legitimacy;
+        List<(string key, int value)> sources = ModernLegitimacy.Applies(_empire) ? ModernLegitimacy.Breakdown(_empire)
+            : MonarchyLegitimacy.Applies(_empire) ? MonarchyLegitimacy.Breakdown(_empire) : new List<(string key, int value)>();
+        string tip = string.Join("\n", sources.Select(item => LM.Get(item.key) + " " + (item.value > 0 ? "+" : "") + item.value));
+        void Set(double value)
+        {
+            LegitimacyEdit.Set(_empire, Mathf.RoundToInt(Mathf.Clamp((float)value, 0f, 100f)));
+            _redraw();
+        }
+        const float value = 56f;
+        card.Icon(icon, 0f, y);
+        card.Hit(0f, y, 30f, 28f, null, label, tip);
+        card.Square(34f, y + 1f, "−", now > 0 ? () => Set(now - 1) : null);
+        float left = 66f, right = card.W - value - 32f;
+        PixelLabel shown = card.Text(now.ToString(), card.W - value, y, value - 24f, 28f, ShellColors.Gold, 16f, TextAnchor.MiddleRight);
+        Components.DragBar.Place(card, left, y + 1f, right - left - 6f, now / 100f, at => shown.Text = Mathf.RoundToInt(at * 100f).ToString(), at => Set(at * 100f));
+        card.Square(right, y + 1f, "+", now < 100 ? () => Set(now + 1) : null);
+        card.NumberPen(card.W - value, y, value, 28f, now.ToString(), Set, label, tip);
+    }
+
     private void DrawState(Pane page, float x, float y, float width, float height)
     {
         Pane card = page.Card(x, y, width, height, LM.Get("empire_rail_state"), "tablet", null);
@@ -354,6 +377,11 @@ public sealed partial class EmpireSummaryPage
         for (int i = 0; i < rows.Count; i++)
         {
             var row = rows[i];
+            if (i == 0)
+            {
+                DrawLegitimacy(card, (step - 28f) / 2f, row.icon, row.label);
+                continue;
+            }
             float worry = row.risk ? row.value : 100f - row.value;
             card.Meter(0f, i * step + (step - 28f) / 2f, card.W, row.icon, row.label, row.value / 100f,
                 row.shown != null ? ShellColors.Gold : PageBits.WorryBar(worry), row.shown ?? $"{row.value:0}", 64f, 50f);

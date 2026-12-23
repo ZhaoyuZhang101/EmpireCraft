@@ -123,6 +123,20 @@ public static class TreasurySystem
     public static bool Enabled(City city) => city?.data != null && !city.isRekt() &&
         !AncientWarfareCompatibility.OwnsObject(city) && Enabled(city.kingdom);
 
+    // 直接改国库(国库页的笔)：不算收入也不算开支，收支账与预算不受影响
+    private const double MostBalance = 1e15;
+
+    public static void SetBalance(Kingdom kingdom, double value)
+    {
+        if (!Enabled(kingdom)) return;
+        kingdom.GetOrCreate().Money = (long)Math.Max(-MostBalance, Math.Min(MostBalance, Math.Round(value)));
+        if (kingdom.GetEmpire() is { } empire && empire.CoreKingdom == kingdom)
+        {
+            MonarchyLegitimacy.Invalidate(empire);
+            ModernLegitimacy.Invalidate(empire);
+        }
+    }
+
     public static void Record(Kingdom kingdom, long change, TreasuryCategory category)
     {
         if (!Enabled(kingdom) || change == 0) return;

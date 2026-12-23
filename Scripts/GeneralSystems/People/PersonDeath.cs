@@ -66,6 +66,33 @@ public static class PersonDeath
         _heldWorld = null;
     }
 
+    #region 赐死
+
+    private static long _condemned = -1L;
+
+    // 正被赐死的人：元老、剧本人物的保命规矩不挡(见 TransmigrantSystem.Shield、ScenarioEventSystem.Shield)
+    public static bool Condemned(Actor actor) => _condemned > 0 && actor?.data?.id == _condemned;
+
+    // 赐死(人物档案)：谁都死得了，当场生效。返回死了没有
+    public static bool OrderDeath(PersonView person)
+    {
+        if (!person.Alive) return false;
+        PersonalClanIdentity self = person.Identity;
+        Actor body = person.Body;
+        _condemned = body?.data?.id ?? -1L;
+        try
+        {
+            FactionPeople.Execute(person, LM.Get("death_cause_ordered"));
+        }
+        finally
+        {
+            _condemned = -1L;
+        }
+        return body != null ? body.data == null || body.isRekt() || !body.isAlive() : self?.is_alive == false;
+    }
+
+    #endregion
+
     #region 并回人口
 
     // 并回人口(CityPopulationSystem 调 actor.die 移除实体)前后：Die 认这个记号只走"并回"一支。返回记下的编号(EndFold 用)

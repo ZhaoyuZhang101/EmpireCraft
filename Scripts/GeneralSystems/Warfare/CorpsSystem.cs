@@ -764,7 +764,8 @@ public static partial class CorpsSystem
             int men = Mathf.RoundToInt(corps.strength);
             CaptureCorps(kingdom, corps, enemy);
             // 退回对方都城整编，照对方的兵额养(不当手动组建的军)，不留在敌后
-            corps.manual = false;
+            corps.manual = corps.fixed_size = false;
+            corps.held_legions = 0;
             if (enemy.capital?.getTile()?.zone is TileZone seat)
             {
                 corps.zone_id = seat.id;
@@ -1220,6 +1221,7 @@ public static partial class CorpsSystem
             foreach (City city in posts.Keys.ToList()) posts[city] = 0;
         }
         FoldPosts(list, posts);
+        DeductHeld(list, posts);
         // 各军镇的军、各军分出去的渡海先遣军兵力先按驻地、原军归好(以前每座军镇、每支军都把全国的军筛一遍)。
         // 下面只对各军镇自己的正规军补员、退伍、新编，不动先遣军，也不改驻地，归好的不会变
         var byHome = new Dictionary<long, List<CorpsData>>();
@@ -1227,7 +1229,7 @@ public static partial class CorpsSystem
         float levied = 0f, heldFull = 0f;
         foreach (CorpsData corps in list)
         {
-            if (!corps.militia && corps.order_id < 0) levied += Mathf.Max(0f, corps.strength);
+            if (!corps.militia && corps.order_id < 0) levied += FromPeople(corps);
             if (corps.parent_id >= 0)
             {
                 awayByParent.TryGetValue(corps.parent_id, out float away);
@@ -1387,7 +1389,7 @@ public static partial class CorpsSystem
     }
 
     // 澳宋伏波军另有定额，不按本地人口限
-    private static bool CapsManual(CorpsData corps) => corps.manual && corps.formation != FormationSystem.Fubo;
+    private static bool CapsManual(CorpsData corps) => corps.manual && !corps.fixed_size && corps.formation != FormationSystem.Fubo;
 
     // 手动组建的各军照满编的几成养(见 ManualCorpsRules)；extra：打算再编多少人
     private static float ManualScale(Kingdom kingdom, float people, float levyShare, float extra = 0f) =>
@@ -1397,7 +1399,7 @@ public static partial class CorpsSystem
     // 人口连在军中的(义军、骑士团不算)
     private static float PeopleUnderArms(Kingdom kingdom) =>
         CityPopulationSystem.KingdomLevyBackground(kingdom) +
-        Of(kingdom).Where(corps => !corps.militia && corps.order_id < 0).Sum(corps => Mathf.Max(0f, corps.strength));
+        Of(kingdom).Where(corps => !corps.militia && corps.order_id < 0).Sum(FromPeople);
 
     // 这支手动组建的军还能补多少人
     private static float ManualRoom(Kingdom kingdom, CorpsData corps, float scale) =>
@@ -1438,7 +1440,7 @@ public static partial class CorpsSystem
 
     public static int ManualLimit(Kingdom kingdom) => 1 + (kingdom?.cities?.Count ?? 0) / 4;
 
-    public static int ManualCount(Kingdom kingdom) => Of(kingdom).Count(corps => corps.manual);
+    public static int ManualCount(Kingdom kingdom) => Of(kingdom).Count(corps => corps.manual && !corps.fixed_size);
 
     public static float ManualSize(Kingdom kingdom, City home)
     {
@@ -1658,6 +1660,17 @@ public static partial class CorpsSystem
     private static CorpsData Raise(Kingdom kingdom, City home, int legions, float people, double now, bool militia = false,
         bool manual = false, string formation = null, long orderId = -1L)
     {
+        CorpsData corps = Assemble(kingdom, home, legions, people, now, militia, manual, formation, orderId);
+        Reinforce(kingdom, corps, people, militia ? home : null);
+        if (corps.strength < 1f) return null;
+        Enroll(kingdom, corps);
+        return corps;
+    }
+
+    // 只定下番号、驻地、建制，还没有兵
+    private static CorpsData Assemble(Kingdom kingdom, City home, int legions, float people, double now, bool militia = false,
+        bool manual = false, string formation = null, long orderId = -1L)
+    {
         var corps = new CorpsData
         {
             id = HelperFunc.OverallHelperFunc.IdGenerator.NextId(), serial = militia ? 0 : NextSerial(kingdom),
@@ -1667,11 +1680,13 @@ public static partial class CorpsSystem
         };
         // 建制先定，兵源资格要看它；番号等成了军再编，成不了军不占号
         corps.formation = formation ?? FormationSystem.Resolve(kingdom, corps);
-        Reinforce(kingdom, corps, people, militia ? home : null);
-        if (corps.strength < 1f) return null;
+        return corps;
+    }
+
+    private static void Enroll(Kingdom kingdom, CorpsData corps)
+    {
         Of(kingdom).Add(corps);
         FormationSystem.Ensure(kingdom, corps);
-        return corps;
     }
 
     // 骑士团的军：在驻地城组建、补员、解散(见 PapacySystem.Orders)
@@ -1846,7 +1861,7 @@ public static partial class CorpsSystem
             full = amount, strength = amount, org = parent.org, task = parent.task, sector_city_id = parent.sector_city_id,
             zone_id = parent.zone_id, target_zone_id = parent.target_zone_id, raised_at = World.world.getCurWorldTime(),
             arm = parent.arm, supply = parent.supply, rations = parent.rations, phantom = parent.phantom, loyalty = parent.loyalty,
-            veterancy = parent.veterancy, parent_id = parent.id
+            veterancy = parent.veterancy, might = parent.might, parent_id = parent.id
         };
         foreach (LegionPopulationContribution origin in parent.population)
         {
@@ -1868,6 +1883,7 @@ public static partial class CorpsSystem
     // 先遣军并回原军：兵员来源并回去，组织度按兵力加权
     private static void Rejoin(Kingdom kingdom, CorpsData parent, CorpsData part)
     {
+        BlendFree(parent, part);
         float total = parent.strength + part.strength;
         if (total > 0f)
         {
@@ -1920,7 +1936,7 @@ public static partial class CorpsSystem
     private const float SmallCorpsMen = 500f, TinyCorpsMen = 50f;
 
     private static bool MergeFree(CorpsData corps, Dictionary<long, float> awayByParent) =>
-        corps != null && corps.order_id < 0 && corps.parent_id < 0 && !corps.vanguard && !corps.embarked &&
+        corps != null && corps.order_id < 0 && corps.parent_id < 0 && !corps.vanguard && !corps.embarked && !corps.fixed_size &&
         corps.pocket_months <= 0 && corps.strength >= 1f && !awayByParent.ContainsKey(corps.id);
 
     private static bool Idle(CorpsData corps) => corps.task is not ("attack" or "defend");

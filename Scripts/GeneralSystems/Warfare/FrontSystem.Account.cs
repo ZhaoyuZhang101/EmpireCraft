@@ -38,6 +38,7 @@ public static partial class FrontSystem
         account.Note(BattleAccount.Factor.Men, Men(attackers), Men(holders) + militia);
         Both(BattleAccount.Factor.Org, entry => 0.25f + 0.75f * Mathf.Clamp01(entry.corps.org / 100f));
         Both(BattleAccount.Factor.Veteran, entry => CorpsVeterancy.CombatFactor(entry.corps));
+        Both(BattleAccount.Factor.Might, entry => CorpsSystem.MightFactor(entry.corps));
         Both(BattleAccount.Factor.Arm, entry => Firepower(entry.kingdom, entry.corps));
         Both(BattleAccount.Factor.General, entry => GeneralFactor(entry.corps));
         Both(BattleAccount.Factor.Supply, entry => LogisticsSystem.AttackFactor(entry.corps));

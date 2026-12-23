@@ -279,7 +279,7 @@ public static class ScenarioEventSystem
     // 戏份没演完的人：刀兵、老病、政争都不死，血补满。事件安排的身故放行；过了预定年份太久也放手(见 ScenarioPlotRules)
     public static bool Shield(Actor actor, bool countDeath)
     {
-        if (!countDeath || _scriptedDeath || _state == null || !IsProtected(actor)) return false;
+        if (!countDeath || _scriptedDeath || _state == null || PersonDeath.Condemned(actor) || !IsProtected(actor)) return false;
         actor.data.health = actor.getMaxHealth();
         return true;
     }

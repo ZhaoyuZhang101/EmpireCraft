@@ -643,7 +643,7 @@ public static partial class TransmigrantSystem
     // 挡下这次死亡：寿终、化回人口(不计死亡)不挡；其余只有 KillChance 的机会真死
     public static bool Shield(Actor actor, AttackType type, bool countDeath)
     {
-        if (!countDeath || type == AttackType.Age || !IsSenator(actor)) return false;
+        if (!countDeath || type == AttackType.Age || PersonDeath.Condemned(actor) || !IsSenator(actor)) return false;
         if (_doomed == actor.id)
         {
             _doomed = -1L;

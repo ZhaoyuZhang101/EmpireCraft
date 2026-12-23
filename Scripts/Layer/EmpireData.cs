@@ -25,6 +25,9 @@ public class EmpireData : MetaObjectData
     public float TaxRate = 0.2f;
     public int banner_icon_id { get; set; }
     public int Mandate { get; set; } = 100; // 原始事件法统；综合正统由 MonarchyLegitimacy 计算
+    // 直接改正统记下的偏移(见 LegitimacyEdit)：在各项来源之外单列一项
+    public int mandate_edit { get; set; }
+    public bool ShouldSerializemandate_edit() => mandate_edit != 0;
     public List<long> CabinetMembers { get; set; } = new List<long>();
     // 华夏部落联盟的诸部议事会(见 TribalCouncilSystem)：议事的人
     public List<long> tribal_council { get; set; }
