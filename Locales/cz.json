@@ -1065,6 +1065,8 @@
   "city_marker_toggle Description": "缩小后用小城标：地图拉远后，每座城换成一枚小城标，样式随文明与规模，首都、首府各有独立图标，只有点在图标上才选中；关隘也有图标。关掉后仍显示城区色块。",
   "City_Marker_Size_Text": "城市图标大小",
   "City_Marker_Size_Text Description": "地图拉远后城市、关隘图标画多大，100% 是原来的大小。图标越大，点选的范围越大，挤在一起时显示的也越少。要先打开「城市显示」。",
+  "Corps_Plate_Size_Text": "兵牌大小",
+  "Corps_Plate_Size_Text Description": "地图上兵牌画多大，舰队牌、交战铭牌一起缩放，100% 是原来的大小。兵牌越大，点选的范围越大，挨着的军也更早并成一块。",
   "battle_factor_men": "兵力",
   "battle_factor_org": "组织度",
   "battle_factor_veteran": "老兵",

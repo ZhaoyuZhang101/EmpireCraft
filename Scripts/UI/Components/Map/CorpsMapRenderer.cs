@@ -796,6 +796,20 @@ public static partial class CorpsMapRenderer
         return Mathf.Abs(moved.x) > ArrangeShift || Mathf.Abs(moved.y) > ArrangeShift;
     }
 
+    // 设置「兵牌大小」：百分比。兵牌、舰队牌、交战铭牌、军情短签一起缩放，点选范围跟着走；行军路径的粗细不变
+    public const int SizeLeast = 50, SizeMost = 200;
+    private static float _resize = 1f;
+    // 牌子的中心出了屏幕这么远(像素)就不画：放大了的牌子要多留一截，免得在边上一下子没了
+    private static float Edge => 80f * Mathf.Max(1f, _resize) + ArrangeShift;
+
+    public static void Resize(int percent)
+    {
+        _resize = Mathf.Clamp(percent, SizeLeast, SizeMost) / 100f;
+        // 当作镜头缩放过：下一帧重排，该并该分的不拖着
+        _arrangedAt = float.NegativeInfinity;
+        _arrangedSize = float.NaN;
+    }
+
     private static void ShiftRoot(Vector2 shift)
     {
         if (_shift == shift) return;
@@ -998,7 +1012,7 @@ public static partial class CorpsMapRenderer
         }
 
         // 以屏幕像素定大小：抵消画布缩放，镜头拉远时最多缩到八成五、拉近时最多放大一成五
-        float zoom = Mathf.Clamp(40f / Mathf.Max(1f, camera.orthographicSize), 0.85f, 1.15f);
+        float plain = Mathf.Clamp(40f / Mathf.Max(1f, camera.orthographicSize), 0.85f, 1.15f), zoom = plain * _resize;
         Vector3 pixelScale = _pixelScale = Vector3.one * (zoom / scale);
 
         // 兵牌：同一地块同一国、已经到位的军合并成一块，不同国并排；行军途中的按画的位置滑过去。
@@ -1006,21 +1020,21 @@ public static partial class CorpsMapRenderer
         float glideDelta = WorldDelta();
         float zonePixels = Mathf.Abs(camera.WorldToScreenPoint(new Vector3(Config.CITY_ZONE_SIZE, 0f)).x -
                                      camera.WorldToScreenPoint(Vector3.zero).x);
-        bool split = zonePixels >= SplitPixels * zoom;
+        bool split = zonePixels >= SplitPixels * plain * Mathf.Max(1f, _resize);
         float stepWorld = StackStep * zoom * Config.CITY_ZONE_SIZE / Mathf.Max(1f, zonePixels);
         var stacked = new Dictionary<(int, long), int>();
         Groups.Clear();
         Movers.Clear();
         _nextCorpsGliders.Clear();
         // 镜头外一大圈(远景折叠范围加兵牌的大小)以外的军不归组：折叠时本来就丢掉，几百支军时归组、并牌占了大半
-        Rect sight = ViewRect(camera, 120f + ArrangeShift);
+        Rect sight = ViewRect(camera, Edge + 40f);
         // 粗筛：所在地块离镜头还有这么远的，兵牌(跟着统领至多偏 FollowReleaseZones 块、行军至多偏一两块)不可能进镜头，
         // 不必算统领、行军插值的位置(用户 2026-12-18 大图打仗时每次重排都把全世界几千支军算一遍)
         float reach = (FollowReleaseZones + 2f) * Config.CITY_ZONE_SIZE;
         Rect coarse = new Rect(sight.xMin - reach, sight.yMin - reach, sight.width + reach * 2f, sight.height + reach * 2f);
         // 原版「战争标记」关着时打仗的路径、进攻线也不画
         bool marks = PlayerConfig.optionBoolEnabled("marks_wars");
-        _arrows.Begin(zoom);
+        _arrows.Begin(plain);
         Fronts.Clear();
         Pressed.Clear();
         var groupTiming = FrameProfiler.Measure("军团牌子·归组");
@@ -1130,7 +1144,8 @@ public static partial class CorpsMapRenderer
         // 再远，互不交战的各国并成一块(兵力最大那国的颜色)，敌对的始终分开；船上的(运兵船)不与岸上的并
         float far = FarFactor(camera);
         bool foldMovers = far >= FoldMoversFar, mixRealms = far >= MixRealmsFar;
-        Vector2 fold = Vector2.Lerp(FoldNear, FoldFar, far) * zoom;
+        // 近处的范围跟着牌子大小走；远处的牌子调小了也不收窄，免得又摊成满屏
+        Vector2 fold = Vector2.Lerp(FoldNear * zoom, FoldFar * (plain * Mathf.Max(1f, _resize)), far);
         float foldX = fold.x, foldY = fold.y;
         RectTransform locatedRoot = null;
         using (FrameProfiler.Measure("军团牌子·兵牌"))
@@ -1221,7 +1236,7 @@ public static partial class CorpsMapRenderer
                 TileZone zone = CorpsSystem.ZoneById(battle.zone_id);
                 if (zone?.centerTile == null) continue;
                 Vector3 screen = camera.WorldToScreenPoint(zone.centerTile.posV);
-                if (!OnScreen(screen, 80f + ArrangeShift)) continue;
+                if (!OnScreen(screen, Edge)) continue;
                 City seat = World.world.cities.get(battle.city_id);
                 bool pressed = Pressed.Contains(battle.city_id);
                 if (FrontSystem.BattleOver(seat, battle, pressed)) continue;
@@ -1290,7 +1305,7 @@ public static partial class CorpsMapRenderer
             foreach (FleetGroup group in FleetGroups)
             {
                 group.Screen = camera.WorldToScreenPoint(group.World);
-                if (!OnScreen(group.Screen, 80f + ArrangeShift)) continue;
+                if (!OnScreen(group.Screen, Edge)) continue;
                 group.X = group.Screen.x;
                 group.Y = group.Screen.y;
                 group.Moving = group.Sailing;
@@ -1346,7 +1361,7 @@ public static partial class CorpsMapRenderer
                 TileZone zone = CorpsSystem.ZoneById(battle.zone_id);
                 if (zone?.centerTile == null) continue;
                 Vector3 screen = camera.WorldToScreenPoint(zone.centerTile.posV);
-                if (!OnScreen(screen, 80f + ArrangeShift)) continue;
+                if (!OnScreen(screen, Edge)) continue;
                 Marker marker = GetMarker(markerCount++);
                 marker.Root.gameObject.SetActive(true);
                 marker.Root.localScale = pixelScale;
@@ -1391,7 +1406,7 @@ public static partial class CorpsMapRenderer
     private static void Ready(Camera camera, CounterGroup group)
     {
         group.Screen = camera.WorldToScreenPoint(group.World);
-        if (!OnScreen(group.Screen, 80f + ArrangeShift)) return;
+        if (!OnScreen(group.Screen, Edge)) return;
         group.X = group.Screen.x;
         group.Y = group.Screen.y;
         group.Realms.Clear();

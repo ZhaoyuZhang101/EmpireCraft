@@ -1062,6 +1062,8 @@
   "city_marker_toggle Description": "Usa iconos pequeños al alejar el mapa: cada ciudad pasa a ser un icono según su cultura y tamaño, con iconos propios para la capital y las capitales regionales. Solo se selecciona al pulsar el icono. Los pasos fortificados también tienen icono. Si se desactiva, se sigue dibujando el casco urbano.",
   "City_Marker_Size_Text": "Tamaño de los iconos de ciudad",
   "City_Marker_Size_Text Description": "Tamaño de los iconos de ciudades y pasos fortificados al alejar el mapa; 100% es el tamaño original. Los iconos grandes son más fáciles de pulsar, pero caben menos donde las ciudades están muy juntas. Requiere activar Vista de ciudades.",
+  "Corps_Plate_Size_Text": "Tamaño de los contadores de ejército",
+  "Corps_Plate_Size_Text Description": "Tamaño de los contadores de ejército en el mapa; los contadores de flota y las placas de batalla cambian con ellos. 100% es el tamaño original. Los contadores grandes son más fáciles de pulsar y los ejércitos cercanos se agrupan antes en uno solo.",
   "battle_factor_men": "Efectivos",
   "battle_factor_org": "Organización",
   "battle_factor_veteran": "Veteranos",
