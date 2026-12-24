@@ -24,11 +24,12 @@ public static class LandMap
     private const float CaptionHeight = 24f;
 
     public static void Place(Pane pane, float x, float y, float width, float height, string key, IEnumerable<TileZone> zones, string legend,
-        Func<RealmMiniMap.MapData, Action<string>, ClaimTargetMap.Frame> paint)
+        Func<RealmMiniMap.MapData, Action<string>, ClaimTargetMap.Frame> paint, bool bare = false)
     {
-        float tall = height - CaptionHeight;
+        // bare：图占满，「对准」「全图」放到图上头那一行的右端，底下不写字
+        float tall = bare ? height : height - CaptionHeight;
         Pane holder = pane.Sub(x, y, width, tall, "Map");
-        PixelLabel caption = pane.Text(legend, x, y + tall + 2f, width, CaptionHeight - 2f, ShellColors.Muted, 14f);
+        PixelLabel caption = bare ? null : pane.Text(legend, x, y + tall + 2f, width, CaptionHeight - 2f, ShellColors.Muted, 14f);
         void Say(string text)
         {
             if (caption != null) caption.Text = string.IsNullOrEmpty(text) ? legend : text;
@@ -47,11 +48,11 @@ public static class LandMap
         var view = (RectTransform)map.transform.parent;
         view.anchorMin = view.anchorMax = view.pivot = new Vector2(0f, 1f);
         view.anchoredPosition = Vector2.zero;
-        Pane tools = pane.Sub(x, y, width, 34f, "MapTools");
-        tools.Outline(0f, 0f, width, tall, ShellColors.Edge);
+        Pane tools = pane.Sub(x, bare ? y - 34f : y, width, 34f, "MapTools");
+        tools.Outline(0f, bare ? 34f : 0f, width, tall, ShellColors.Edge);
         string near = LM.Get("mini_map_home"), whole = LM.Get("mini_map_whole");
-        float right = width - Pane.TextWidth(near, 15f) - Pane.TextWidth(whole, 15f) - 52f - 5f - 6f;
-        tools.Chips(right, 6f, (near, false, map.Home), (whole, false, map.Whole));
+        float right = width - Pane.TextWidth(near, 15f) - Pane.TextWidth(whole, 15f) - 52f - 5f - (bare ? 0f : 6f);
+        tools.Chips(right, bare ? 0f : 6f, (near, false, map.Home), (whole, false, map.Whole));
     }
 
     // 这些地块外接的方框，四边各留一点，撑成 aspect 的宽高比

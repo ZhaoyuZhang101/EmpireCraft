@@ -21,7 +21,7 @@ public static partial class GentrySystem
     // 等次变了、每年查承袭时调：封号跟爵级对上。返回 true = 换了封号
     private static bool FitPlace(SpecificClan clan, CompanyRealm realm)
     {
-        if (clan?.house?.peerage is not { sage: false } peerage) return false;
+        if (clan?.house?.peerage is not { sage: false, king: false } peerage || !string.IsNullOrEmpty(peerage.style)) return false;
         bool duke = LevelOf(peerage.step) == PeeragesLevel.peerages_3 && LineOf(clan) == "Huaxia";
         if (duke == !string.IsNullOrEmpty(peerage.county)) return false;
         if (!duke)
@@ -44,6 +44,9 @@ public static partial class GentrySystem
         var taken = new HashSet<string>(StringComparer.Ordinal);
         foreach (SpecificClan other in SpecificClanManager._specificClans)
             if (other != clan && HoldsPeerage(other) && !string.IsNullOrEmpty(other.house.peerage.county)) taken.Add(other.house.peerage.place);
+        // 特旨封出去的法理
+        foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER)
+            if (title?.data != null && realm.Empire != null && DirectPeerage.Claimant(realm.Empire, title) != null) taken.Add(title.data.name ?? "");
         foreach (Kingdom kingdom in World.world.kingdoms.list)
             if (kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild) taken.Add(kingdom.GetKingdomName() ?? "");
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)

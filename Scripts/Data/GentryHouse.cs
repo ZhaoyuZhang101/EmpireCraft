@@ -31,6 +31,10 @@ public sealed class HousePeerage : HeldPeerage
     public int first_step = 6;
     // 独立王国所封的(empire_id 为 -1)；那一国称了帝就转记到帝国名下
     public long kingdom_id = -1L;
+    // 王爵：在公之上，承袭不降等(step 记 1，降一等就是公)
+    public bool king;
+    // 特旨封的(见 GentrySystem.Decree)：封号、爵级、法理以这份为准，有没有地都一样
+    public bool decreed;
     // 国公的封号用国名，原来的地名记在这里，降到侯伯换回去；空 = 封号就是地名(见 GentrySystem.FitPlace)
     public string county = "";
     // 世袭罔替：承袭不降等

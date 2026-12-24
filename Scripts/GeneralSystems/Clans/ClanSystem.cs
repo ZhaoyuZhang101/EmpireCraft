@@ -1632,9 +1632,13 @@ public class PersonalClanIdentity
     public string posthumous_name = "";
     // 受封过的王号(藩王，如"湘王")：人没了、转为虚拟族人后也留着，宗室入继按它找藩王一系(见 PrinceLineage)
     public string prince_title = "";
-    // 直接封给本人的虚封爵号("冠军侯"、"赵王")与等级，见 DirectPeerage；不传子孙
+    // 直接封给本人的虚封爵号("冠军侯"、"赵王")与等级，见 DirectPeerage：一家的宗子封在世爵上(GentrySystem.Decree)，其余的记在这里
     public string granted_title = "";
     public int granted_level = -1;
+    // 封号认的王国法理、封他的帝国；身后已经传下去(或无人可传)的记 granted_passed
+    public long granted_title_id = -1L;
+    public long granted_empire_id = -1L;
+    public bool granted_passed;
     // 公主封号用的地名("某某公主"里的某某，见 PrinceLineage.GrantPrincesses)：出嫁、父亲身故后也留着
     public string princess_place = "";
     public string clanName = "";
@@ -1799,6 +1803,9 @@ public class PersonalClanIdentity
     public bool ShouldSerializeprince_title() => Set(prince_title);
     public bool ShouldSerializegranted_title() => Set(granted_title);
     public bool ShouldSerializegranted_level() => granted_level >= 0;
+    public bool ShouldSerializegranted_title_id() => granted_title_id >= 0;
+    public bool ShouldSerializegranted_empire_id() => granted_empire_id >= 0;
+    public bool ShouldSerializegranted_passed() => granted_passed;
     public bool ShouldSerializeprincess_place() => Set(princess_place);
     public bool ShouldSerializeclanName() => Set(clanName);
     public bool ShouldSerializefamilyName() => Set(familyName);

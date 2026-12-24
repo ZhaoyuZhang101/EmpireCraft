@@ -5,6 +5,7 @@ using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GameLibrary;
 using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.GeneralSystems.Succession;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
@@ -94,6 +95,13 @@ public class EmpireBeaurauWindow : ShellWindow<EmpireBeaurauWindow>, IShellRealm
                     : landed != null ? KingdomRulers.RulerPerson(landed) : default;
                 // 省、道这类派官治理的，法理在长官任上代管，没有人受封
                 if (landed.IsOfficialSeat() && holder.GetPeeragesLevel() != EmpireCraft.Scripts.Enums.PeeragesLevel.peerages_2) holder = default;
+                // 名号封给了谁写谁；地在他手里、名号却是别处的，这一行空着
+                if (DirectPeerage.Claimant(empire, title) is { } claimant)
+                {
+                    result.Add(new PeerageEntry("t" + title.id, HeldPeerages.NameOf(claimant) is { Length: > 0 } styled ? styled : title.data.name, PersonView.Of(claimant)));
+                    continue;
+                }
+                if (HeldPeerages.DecreedOf(holder.Identity).Length > 0) holder = default;
                 SpecificClan clan = holder.Identity?._specificClan;
                 bool royal = clan != null && SpecificClanManager.SameLineage(clan, empire.EmpireSpecificClan) ||
                              landed?.GetTakenAllianceEmpire() == empire;
@@ -111,17 +119,23 @@ public class EmpireBeaurauWindow : ShellWindow<EmpireBeaurauWindow>, IShellRealm
                     body != null ? PersonView.Of(body) : HonoraryDataHolder(empire, peerage)));
             }
         }
+        bool Listed(PersonalClanIdentity person) => person != null && result.Any(listed => listed.Holder.Exists && listed.Holder.Identity == person);
+        foreach (PersonalClanIdentity person in DirectPeerage.GranteesIn(empire))
+            if (!Listed(person)) result.Add(new PeerageEntry("p" + person.id, person.granted_title, PersonView.Of(person)));
         foreach (City city in CityPeerageSystem.SeatsIn(empire)
                      .OrderByDescending(city => CityPeerageSystem.Of(city).level).ThenBy(city => city.id))
         {
             var peerage = CityPeerageSystem.Of(city);
+            if (peerage.title_id >= 0 && Listed(SpecificClanManager.getPerson(peerage.holder))) continue;
             result.Add(new PeerageEntry("c" + city.id, CityPeerageSystem.Name(peerage, city),
                 PersonView.Of(SpecificClanManager.getPerson(peerage.holder))));
         }
         int front = 0;
         foreach ((SpecificClan clan, PersonalClanIdentity holder) in GentrySystem.PeeragesIn(empire))
         {
-            var entry = new PeerageEntry("g" + clan.id, GentrySystem.PeerageName(clan), holder == null ? default : PersonView.Of(holder));
+            // 持爵人的王爵、封国上面已经列了，不再另列公侯
+            if ((GentrySystem.OverPeerage(clan).Length > 0 || GentrySystem.HoldsDecreed(holder)) && Listed(holder)) continue;
+            var entry = new PeerageEntry("g" + clan.id, GentrySystem.StandingPeerage(clan), holder == null ? default : PersonView.Of(holder));
             if (GentrySystem.IsSageHouse(clan)) result.Insert(front++, entry);
             else result.Add(entry);
         }

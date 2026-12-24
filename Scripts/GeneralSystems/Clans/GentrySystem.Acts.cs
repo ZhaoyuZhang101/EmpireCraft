@@ -100,7 +100,8 @@ public static partial class GentrySystem
         protected override string Refuse(SpecificClan clan, CompanyRealm realm) =>
             !GrantsPeerage(realm) ? "gentry_act_no_peerage"
             : Held(clan, realm) && clan.house.peerage.step <= TopRank(realm) ? "gentry_act_top_peerage"
-            : Holder(clan) == null ? "gentry_act_no_candidate" : null;
+            : Holder(clan) == null ? "gentry_act_no_candidate"
+            : Succession.HeldPeerages.OverHouse(Holder(clan)).Length > 0 ? "gentry_act_top_peerage" : null;
 
         protected override string Perform(SpecificClan clan, CompanyRealm realm)
         {

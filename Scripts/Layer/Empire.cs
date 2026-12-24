@@ -4138,7 +4138,9 @@ public class Empire : MetaObject<EmpireData>
         SpecificClan lordClan = ruler != null ? ruler.GetSpecificClan() : lord.Identity?._specificClan;
         bool isImperialClan = lordClan != null && SpecificClanManager.SameLineage(lordClan, EmpireSpecificClan);
         bool isPetitionedTributaryTitle = kingdom.GetTakenAllianceEmpire() == this;
-        bool receivesKingPeerage = isImperialClan || isPetitionedTributaryTitle;
+        // 直接封的照封的那一等(见 DirectPeerage)
+        PeeragesLevel decreed = EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.DecreedLevel(lord.Identity);
+        bool receivesKingPeerage = decreed != PeeragesLevel.peerages_6 ? decreed >= PeeragesLevel.peerages_2 : isImperialClan || isPetitionedTributaryTitle;
         string peerageKey = DeJureTitleBindingRules.GetLandedPeerageKey(receivesKingPeerage);
         PeeragesLevel peerageLevel = receivesKingPeerage
             ? PeeragesLevel.peerages_2
@@ -5193,7 +5195,7 @@ public class Empire : MetaObject<EmpireData>
                 holder.GetOrCreate().virtual_enfeoff_title_id == titleId ? holder : null;
         }
         var titles = GetLegalPeerageTitles()
-            .Where(title => GetLandedLegalTitleKingdom(title) == null)
+            .Where(title => GetLandedLegalTitleKingdom(title) == null && DirectPeerage.Claimant(this, title) == null)
             .Select(title => new
         {
             Title = title,
@@ -5480,6 +5482,8 @@ public class Empire : MetaObject<EmpireData>
         predecessor = null;
         bool IsAvailable(Actor actor) => actor != null && !actor.isRekt() && !actor.IsRulerPerson() &&
             !actor.HasVirtualEnfeoff(this) && actor.kingdom?.GetEmpire() == this &&
+            // 直接封过爵的不另封
+            EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.DecreedLevel(actor.GetPersonalIdentity()) == PeeragesLevel.peerages_6 &&
             actor.id != (CoreKingdom?.GetHeir()?.id ?? -1L);
         bool IsDynasticHeir(PersonalClanIdentity identity, PersonalClanIdentity source) =>
             identity?._specificClan != null && SpecificClanManager.SameLineage(identity._specificClan, EmpireSpecificClan) &&
@@ -5513,6 +5517,8 @@ public class Empire : MetaObject<EmpireData>
         fresh = false;
         bool IsAvailable(Actor actor) => actor != null && !actor.isRekt() && !actor.IsRulerPerson() &&
             !actor.HasVirtualEnfeoff(this) && actor.kingdom?.GetEmpire() == this &&
+            // 直接封过爵的不另封
+            EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.DecreedLevel(actor.GetPersonalIdentity()) == PeeragesLevel.peerages_6 &&
             actor.id != (CoreKingdom?.GetHeir()?.id ?? -1L) && actor.id != excludeId;
         bool IsDynasticHeir(PersonalClanIdentity identity, PersonalClanIdentity source) =>
             identity?._specificClan != null && SpecificClanManager.SameLineage(identity._specificClan, EmpireSpecificClan) &&
@@ -5572,7 +5578,7 @@ public class Empire : MetaObject<EmpireData>
         PeeragesLevel peeragesLevel, int mandateChange, bool relocate = true)
     {
         if (actor == null || title == null || GetLandedLegalTitleKingdom(title) != null ||
-            GetLivingLegalPeerageHolder(title.id) != null) return false;
+            GetLivingLegalPeerageHolder(title.id) != null || DirectPeerage.Claimant(this, title) != null) return false;
         actor.CheckSpecificClan(false);
         var actorData = actor.GetOrCreate();
         actorData.virtual_enfeoff = true;
@@ -5636,7 +5642,7 @@ public class Empire : MetaObject<EmpireData>
                     ? Emperor != null && title.owner == Emperor && Emperor.GetOwnedTitle()?.Contains(title.id) == true
                     : TitleHolders.Owns(EmperorPerson, title)) continue;
             if (GetLandedLegalTitleKingdom(title) != null) continue;
-            if (GetLivingLegalPeerageHolder(title.id) != null) continue;
+            if (GetLivingLegalPeerageHolder(title.id) != null || DirectPeerage.Claimant(this, title) != null) continue;
             // New legal titles have no saved holder/type yet. They are royal peerages by default;
             // non-royal dukedoms keep their separate powerful-minister succession rules.
             if (data.legal_peerage_types.TryGetValue(title.id, out string peerageType) &&

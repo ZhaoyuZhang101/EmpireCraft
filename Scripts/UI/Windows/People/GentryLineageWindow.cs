@@ -68,7 +68,8 @@ public class GentryLineageWindow : LineageChartWindow<GentryLineageWindow>
             entries.Add(new Entry
             {
                 person = person, name = head.name,
-                title = head.peerage.Length > 0 ? head.peerage : string.Format(LM.Get("lineage_reign_n"), entries.Count + 1),
+                title = head == GentrySystem.HeadOf(_clan) && GentrySystem.HoldsPeerage(_clan) ? GentrySystem.StandingPeerage(_clan)
+                    : head.peerage.Length > 0 ? head.peerage : string.Format(LM.Get("lineage_reign_n"), entries.Count + 1),
                 subtitle = person?.officeName, relation = Relation(entries.LastOrDefault()?.person, person, head.way),
                 flagged = head.way is not (HeirWay.Founder or HeirWay.Direct)
             });

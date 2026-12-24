@@ -34,13 +34,32 @@ public static partial class GentrySystem
     // "清河侯"
     public static string PeerageName(SpecificClan clan) => clan?.house?.peerage is { } peerage
         ? peerage.sage ? LM.Get("gentry_peerage_sage_title")
-        : ActorExtension.JoinRealmRank(peerage.place, TranslateHelper.PeerageName(LineOf(clan) + "_" + LevelOf(peerage.step))) : "";
+        : peerage.style is { Length: > 0 } style ? style
+        : ActorExtension.JoinRealmRank(peerage.place, TranslateHelper.PeerageName(LineOf(clan) + "_" + LevelOf(peerage))) : "";
+
+    // 界面上写的世爵：宗子本人另有更高名分的(晋王)写那一个，见 HeldPeerages.OverHouse；衍圣公不受影响
+    public static string StandingPeerage(SpecificClan clan) => OverPeerage(clan) is { Length: > 0 } over ? over : PeerageName(clan);
+
+    // 带代数的一行；写的是宗子本人之爵时不带代数
+    public static string PeerageLine(SpecificClan clan) => OverPeerage(clan) is { Length: > 0 } over ? over
+        : string.Format(LM.Get(clan.house.peerage.perpetual ? "clan_pedigree_peerage_perpetual" : "clan_pedigree_peerage_value"),
+            PeerageName(clan), clan.house.peerage.generation);
+
+    // 悬停：被压过的世爵是哪一个、传了几代；没有被压过为空
+    public static string PeerageBelow(SpecificClan clan) => OverPeerage(clan).Length == 0 ? null
+        : string.Format(LM.Get("clan_pedigree_peerage_below"), OverPeerage(clan), PeerageName(clan), clan.house.peerage.generation);
+
+    public static string OverPeerage(SpecificClan clan) => !HoldsPeerage(clan) || clan.house.peerage.sage || HeadOf(clan) is not { } head
+        ? "" : HeldPeerages.OverHouse(SpecificClanManager.getPerson(head.identity));
+
+    // 这个人是不是衍圣公
+    public static bool HoldsSage(PersonalClanIdentity person) => PeeredHouse(person)?.house.peerage.sage == true;
 
     // 本朝封着的世爵(官署「品爵」页)：衍圣公在前，其余按等第；宗子之位空着的持爵人为空
     public static List<(SpecificClan clan, PersonalClanIdentity holder)> PeeragesIn(Empire empire) =>
         empire?.data == null ? new List<(SpecificClan, PersonalClanIdentity)>() : SpecificClanManager._specificClans
             .Where(clan => HoldsPeerage(clan) && clan.house.peerage.empire_id == empire.data.id)
-            .OrderByDescending(clan => clan.house.peerage.sage).ThenBy(clan => clan.house.peerage.step).ThenBy(clan => clan.id)
+            .OrderByDescending(clan => clan.house.peerage.sage).ThenByDescending(clan => clan.house.peerage.king).ThenBy(clan => clan.house.peerage.step).ThenBy(clan => clan.id)
             .Select(clan => (clan, SpecificClanManager.getPerson(HeadOf(clan)?.identity ?? -1L) is { is_alive: true } head ? head : null)).ToList();
 
     // 这个人持的世爵；没有返回空
@@ -73,7 +92,7 @@ public static partial class GentrySystem
 
     // 这个人持的世爵的等级；没有为无爵
     public static PeeragesLevel PeerageLevelOf(PersonalClanIdentity person) =>
-        PeeredHouse(person) is { } clan ? LevelOf(clan.house.peerage.step) : PeeragesLevel.peerages_6;
+        PeeredHouse(person) is { } clan ? LevelOf(clan.house.peerage) : PeeragesLevel.peerages_6;
 
     private static Empire PeerageEmpire(SpecificClan clan) => ModClass.EMPIRE_MANAGER?.get(clan.house.peerage.empire_id);
 
@@ -87,6 +106,8 @@ public static partial class GentrySystem
     // 这个世爵是不是这一朝封的
     private static bool GrantedBy(HousePeerage peerage, CompanyRealm realm) =>
         realm.IsEmpire ? peerage.empire_id == realm.Empire.data.id : peerage.empire_id < 0 && peerage.kingdom_id == realm.Kingdom.data.id;
+
+    private static PeeragesLevel LevelOf(HousePeerage peerage) => peerage.king ? PeeragesLevel.peerages_2 : LevelOf(peerage.step);
 
     private static PeeragesLevel LevelOf(int step) =>
         step <= 2 ? PeeragesLevel.peerages_3 : step <= 4 ? PeeragesLevel.peerages_4 : PeeragesLevel.peerages_5;
@@ -137,10 +158,12 @@ public static partial class GentrySystem
         City seat = Seat(clan);
         CompanyRealm realm = RealmOf(clan);
         if (realm == null || !GrantsPeerage(realm) || IsRoyal(clan, realm) || Foreign(realm, seat)) return false;
-        int step = GentryHouseRules.Regrant(peerage.step);
+        // 王降为公，其余降一等
+        int step = peerage.king ? 1 : GentryHouseRules.Regrant(peerage.step);
         if (step > GentryHouseRules.StepLow) return false;
         string before = PeerageName(clan);
-        PeeragesLevel former = LevelOf(peerage.step);
+        PeeragesLevel former = LevelOf(peerage);
+        peerage.king = false;
         peerage.step = peerage.first_step = step;
         peerage.perpetual = false;
         peerage.empire_id = realm.Empire?.data.id ?? -1L;
@@ -161,6 +184,12 @@ public static partial class GentrySystem
     private static void PassPeerage(SpecificClan clan, HeirWay way)
     {
         HousePeerage peerage = clan.house.peerage;
+        // 王爵承袭不降等
+        if (peerage.king)
+        {
+            peerage.generation++;
+            return;
+        }
         int court = Picture(PeerageRealm(clan)).byClan.TryGetValue(clan.id, out var seats) ? seats.Count : 0;
         bool merit = court > 0 || clan.LivingPeople.Any(person => FamousTalentSystem.IsFamous(PersonView.Of(person)));
         int step = GentryHouseRules.Inherit(peerage.step, peerage.first_step, way, merit, court >= 2, peerage.perpetual);
@@ -180,7 +209,7 @@ public static partial class GentrySystem
         string text = string.Format(LM.Get("gentry_peerage_end_" + reason), JunWang(clan), PeerageName(clan));
         // 前朝之爵作废，宗子身上的等级一并收回
         if (reason == "dynasty" && SpecificClanManager.getPerson(HeadOf(clan)?.identity ?? -1L) is { is_alive: true } person)
-            SetLevel(person, PeeragesLevel.peerages_6, level => level == LevelOf(peerage.step));
+            SetLevel(person, PeeragesLevel.peerages_6, level => level == LevelOf(peerage));
         peerage.ended_at = World.world.getCurWorldTime();
         peerage.ended_reason = reason;
         if (reason == "crime") Mark(clan, PeerageRealm(clan), "stripped");
@@ -188,8 +217,8 @@ public static partial class GentrySystem
     }
 
     // 世爵的等级记到人身上：名望年入、身份判定照常认。已有更高爵位的不动
-    private static void Ennoble(PersonalClanIdentity person, int step) =>
-        SetLevel(person, LevelOf(step), current => current < LevelOf(step));
+    private static void Ennoble(PersonalClanIdentity person, HousePeerage peerage) =>
+        SetLevel(person, LevelOf(peerage), current => current < LevelOf(peerage));
 
     internal static void SetLevel(PersonalClanIdentity person, PeeragesLevel level, global::System.Func<PeeragesLevel, bool> when)
     {
@@ -235,6 +264,8 @@ public static partial class GentrySystem
         if (UnityEngine.Random.value >= (founding ? FoundingGrantChance : GrantChance)) return;
         CourtPicture picture = Picture(empire);
         SpecificClan clan = Of(empire).Where(candidate => candidate.house != null && !HoldsPeerage(candidate) && picture.byClan.ContainsKey(candidate.id) &&
+                                                          // 宗子已另有王爵、封国的不再封公侯
+                                                          HeldPeerages.OverHouse(SpecificClanManager.getPerson(HeadOf(candidate)?.identity ?? -1L)).Length == 0 &&
                                                           // 犯罪夺爵的，一代人之内不再封
                                                           (candidate.house.peerage?.ended_reason != "crime" ||
                                                            Due(candidate.house.peerage.ended_at, GentryHouseRules.IdleGrace)))
@@ -261,7 +292,7 @@ public static partial class GentrySystem
         if (HeadOf(clan) is { } head && head.identity == holder.id)
         {
             head.peerage = PeerageName(clan);
-            Ennoble(holder, step);
+            Ennoble(holder, clan.house.peerage);
         }
         else AddHead(clan, holder, HeirWay.Ennobled);
         PersonView.Of(holder).Note(string.Format(LM.Get("personal_history_peerage_granted"), realm.Name, PeerageName(clan)),
@@ -279,7 +310,7 @@ public static partial class GentrySystem
         peerage.step = UnityEngine.Mathf.Max(1, peerage.step - GentryHouseRules.StepsPerRank);
         peerage.first_step = UnityEngine.Mathf.Min(peerage.first_step, peerage.step);
         FitPlace(clan, realm);
-        Ennoble(holder, peerage.step);
+        Ennoble(holder, peerage);
         if (HeadOf(clan) is { } head) head.peerage = PeerageName(clan);
         if (Mark(clan, realm, "peerage") is { } bond) bond.peerage = PeerageName(clan);
         Announce(clan, string.Format(LM.Get("gentry_peerage_promoted"), realm.Name, JunWang(clan), before, PeerageName(clan)), herald: true);
@@ -290,7 +321,7 @@ public static partial class GentrySystem
     {
         bool Lapsed(SpecificClan candidate) =>
             candidate?.house?.peerage is { } peerage && peerage.ended_at >= 0d && peerage.ended_reason == "extinct" &&
-            peerage.empire_id == empire.data.id && peerage.step + GentryHouseRules.StepsPerRank <= GentryHouseRules.StepLow &&
+            peerage.empire_id == empire.data.id && (peerage.king || peerage.step + GentryHouseRules.StepsPerRank <= GentryHouseRules.StepLow) &&
             !Ruling.Contains(candidate) && Date.getYearsSince(peerage.ended_at) <= RestoreWithin && EmpireOf(Seat(candidate)) == empire;
 
         SpecificClan clan = SpecificClanManager._specificClans.Where(Lapsed).OrderBy(candidate => candidate.house.peerage.step).FirstOrDefault();
@@ -299,7 +330,7 @@ public static partial class GentrySystem
                                     (CityPopulationSystem.AbstractPopulationEnabled ? VirtualGenealogySystem.RecordKinsman(clan, Seat(clan)) : null);
         if (heir == null) return false;
         clan.extinct_since = -1d;
-        Invest(CompanyRealm.Of(empire), clan, heir, clan.house.peerage.step + GentryHouseRules.StepsPerRank, false, "gentry_peerage_restore",
+        Invest(CompanyRealm.Of(empire), clan, heir, clan.house.peerage.king ? 1 : clan.house.peerage.step + GentryHouseRules.StepsPerRank, false, "gentry_peerage_restore",
             string.IsNullOrEmpty(clan.house.peerage.county) ? clan.house.peerage.place : clan.house.peerage.county);
         return true;
     }
@@ -317,12 +348,14 @@ public static partial class GentrySystem
         HousePeerage peerage = clan.house.peerage;
         // 获罪的不再世袭罔替
         peerage.perpetual = false;
-        if (grave || peerage.step + GentryHouseRules.StepsPerRank > GentryHouseRules.StepLow)
+        if (grave || !peerage.king && peerage.step + GentryHouseRules.StepsPerRank > GentryHouseRules.StepLow)
         {
             EndPeerage(clan, "crime");
             return;
         }
-        peerage.step += GentryHouseRules.StepsPerRank;
+        // 王降为公
+        if (peerage.king) peerage.king = false;
+        else peerage.step += GentryHouseRules.StepsPerRank;
         FitPlace(clan, PeerageRealm(clan));
         NoteClan(clan, "clan_history_gentry_peerage",
             string.Format(LM.Get("gentry_peerage_demoted"), JunWang(clan), person.name, PeerageName(clan)));

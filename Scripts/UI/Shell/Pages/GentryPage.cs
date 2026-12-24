@@ -320,12 +320,12 @@ public sealed class GentryPage
             var held = house.Clan.house.peerage;
             Pane row = nobles.Cell(0f, i * 49f, nobles.W, 44f, house == current);
             row.Avatar(house.Head, 6f, 5f, 34f);
-            row.Text(GentrySystem.PeerageName(house.Clan), 48f, 2f, row.W - 130f, 22f, held.step <= 4 ? ShellColors.Orange : ShellColors.Gold, 15f);
+            row.Text(GentrySystem.StandingPeerage(house.Clan), 48f, 2f, row.W - 130f, 22f, held.step <= 4 ? ShellColors.Orange : ShellColors.Gold, 15f);
             row.Text($"{house.Name} · {GentrySystem.HeadOf(house.Clan)?.name}", 48f, 22f, row.W - 130f, 20f, ShellColors.Muted, 13f);
             row.Text(string.Format(LM.Get("gentry_generation"), held.generation), row.W - 80f, 0f, 44f, 44f, ShellColors.Text, 14f, TextAnchor.MiddleRight);
             if (held.perpetual) row.Icon("seal", row.W - 32f, 9f, 26f);
             row.Hit(0f, 0f, row.W, 44f, () => GentryLineageWindow.Open(house.Clan), house.Name,
-                string.Format(LM.Get(held.perpetual ? "gentry_peerage_row_perpetual" : "gentry_peerage_row"), GentrySystem.PeerageName(house.Clan), GentrySystem.HeadOf(house.Clan)?.name, held.generation));
+                GentrySystem.PeerageBelow(house.Clan) ?? string.Format(LM.Get(held.perpetual ? "gentry_peerage_row_perpetual" : "gentry_peerage_row"), GentrySystem.PeerageName(house.Clan), GentrySystem.HeadOf(house.Clan)?.name, held.generation));
         }
 
         // 近年兴衰：各家大事记里的缘由(门第分项涨落、分家、抄没、中第、南渡、从龙……)按时间排
@@ -343,7 +343,7 @@ public sealed class GentryPage
         bool known = house.Head.Exists;
         card.Avatar(house.Head, 0f, 0f, 84f, null, known ? () => ShellPeople.Open(house.Head) : () => SpecificClanWindow.ShowClan(clan));
         card.Text(GentrySystem.HeadOf(clan)?.name ?? "—", 96f, 6f, card.W - 96f, 24f, ShellColors.Gold, 17f);
-        card.Text(GentrySystem.HoldsPeerage(clan) ? GentrySystem.PeerageName(clan) : GentrySystem.Standing(clan), 96f, 32f, card.W - 96f, 22f, ShellColors.Muted, 14f);
+        card.Text(GentrySystem.HoldsPeerage(clan) ? GentrySystem.StandingPeerage(clan) : GentrySystem.Standing(clan), 96f, 32f, card.W - 96f, 22f, ShellColors.Muted, 14f);
         card.Text($"{stance} {PageBits.Signed(Mathf.Round(house.Regard))}", 96f, 54f, card.W - 96f, 22f, tone, 15f);
         card.Hit(92f, 50f, card.W - 92f, 28f, null, stance, Marks(GentrySystem.LiveMarks(GentrySystem.BondWith(clan, CompanyRealm.Of(_empire)))));
         float half = (card.W - 6f) / 2f;

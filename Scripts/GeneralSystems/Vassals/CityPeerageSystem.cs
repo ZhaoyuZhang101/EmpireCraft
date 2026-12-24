@@ -29,12 +29,13 @@ public static class CityPeerageSystem
     {
         Seats.Clear();
         _indexed = false;
+        DirectPeerage.ResetWorldState();
     }
 
     public static CityPeerage Of(City city) => city?.data == null || city.isRekt() ? null : city.GetOrCreate().peerage;
 
     // "临淄侯"
-    public static string Name(CityPeerage peerage, City city) => peerage == null ? "" : ActorExtension.JoinRealmRank(peerage.place,
+    public static string Name(CityPeerage peerage, City city) => peerage == null ? "" : peerage.style is { Length: > 0 } style ? style : ActorExtension.JoinRealmRank(peerage.place,
         TranslateHelper.PeerageName(GentrySystem.LineOf(city) + "_" + peerage.level));
 
     public static bool Holds(PersonalClanIdentity person) => SeatOf(person) != null;
@@ -63,7 +64,8 @@ public static class CityPeerageSystem
     }
 
     // 封爵。返回封号。grantor：生平里写"受谁册封"，不给写帝国国号(受禅封旧君时国号还没改，写新君，见 FallenDynastySystem)
-    public static string Grant(Empire empire, City city, PersonView holder, PeeragesLevel level, string place, string grantor = null)
+    public static string Grant(Empire empire, City city, PersonView holder, PeeragesLevel level, string place, string grantor = null,
+        string style = "", long titleId = -1L)
     {
         // 食邑的人不治民：原是城主的空出来，免得设郡时又挑他做郡守
         CityLeaders.CityOf(holder)?.removeLeader();
@@ -71,7 +73,7 @@ public static class CityPeerageSystem
         if (Of(city) != null) End(city, "regranted");
         var peerage = new CityPeerage
         {
-            level = level, place = place, empire_id = empire.data.id, granted_at = World.world.getCurWorldTime()
+            level = level, place = place, style = style ?? "", title_id = titleId, empire_id = empire.data.id, granted_at = World.world.getCurWorldTime()
         };
         city.GetOrCreate().peerage = peerage;
         SetHolder(city, holder.Identity);
@@ -79,6 +81,21 @@ public static class CityPeerageSystem
         holder.Note(string.Format(LM.Get("personal_history_peerage_granted"), grantor ?? empire.GetEmpireFullName(), name),
             "personal_history_peerage_granted", major: true);
         return name;
+    }
+
+    // 食邑照旧，只换封号、爵级(封号与地各管各的，见 DirectPeerage)
+    internal static void Restyle(City city, PeeragesLevel level, string place, string style, long titleId)
+    {
+        if (Of(city) is not { } peerage) return;
+        (peerage.level, peerage.place, peerage.style, peerage.title_id) = (level, place, style ?? "", titleId);
+    }
+
+    // 改封别处：原来的食邑交回，不算除爵
+    internal static void Vacate(City city)
+    {
+        if (Of(city) is not { } peerage) return;
+        Seats.Remove(peerage.holder);
+        city.GetOrCreate().peerage = null;
     }
 
     private static void SetHolder(City city, PersonalClanIdentity person)
@@ -111,6 +128,7 @@ public static class CityPeerageSystem
         try
         {
             Index();
+            DirectPeerage.Yearly();
             foreach (City city in World.world.cities.list.ToList())
                 if (Of(city) != null) Tend(city);
             foreach (Empire empire in ModClass.EMPIRE_MANAGER.ToList()) Purge(empire);
@@ -140,7 +158,9 @@ public static class CityPeerageSystem
             if (KingdomRulers.RealmOf(PersonView.Of(holder)) is { } realm && !realm.IsAdministrativeKingdomType()) End(city, "crowned");
             return;
         }
-        PersonalClanIdentity heir = holder?._specificClan == null ? null : new FiefLine(empire, holder).FindHeir(holder, out _);
+        PersonalClanIdentity heir = holder?._specificClan == null ? null
+            // 与世爵是同一个爵的，跟着宗子走
+            : GentrySystem.DecreedSuccessor(holder) is { } led && !Holds(led) && !KingdomRulers.IsRuler(PersonView.Of(led)) ? led : new FiefLine(empire, holder).FindHeir(holder, out _);
         if (heir == null)
         {
             // 子孙眼下不在本国也算有后，爵位先空着

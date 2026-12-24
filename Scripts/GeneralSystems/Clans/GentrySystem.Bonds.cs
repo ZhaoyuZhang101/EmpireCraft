@@ -114,7 +114,7 @@ public static partial class GentrySystem
         foreach ((PersonView person, string _) in SeatsOf(realm, clan))
             if (person.Identity is { } identity && bond.court.Count < GentryBondRules.CourtCap && !bond.court.Contains(identity.id))
                 bond.court.Add(identity.id);
-        if (HoldsPeerage(clan) && GrantedBy(clan.house.peerage, realm)) bond.peerage = PeerageName(clan);
+        if (HoldsPeerage(clan) && GrantedBy(clan.house.peerage, realm)) bond.peerage = StandingPeerage(clan);
     }
 
     // 异族入主：这一朝的文化与郡望之城不是同一文化圈

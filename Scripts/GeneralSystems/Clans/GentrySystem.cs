@@ -1048,8 +1048,8 @@ public static partial class GentrySystem
             SpecificClan spouse = person.lover.identity > 0 ? SpecificClanManager.getPerson(person.lover.identity)?._specificClan : null;
             if (spouse != null && spouse != clan && (spouse.gentry || Ruling.Contains(spouse))) marriage += 2f;
         }
-        // 世爵(见 GentrySystem.Peerage)：公 12 ~ 伯 2
-        if (HoldsPeerage(clan)) office += 2f * (GentryHouseRules.StepLow + 1 - clan.house.peerage.step);
+        // 世爵(见 GentrySystem.Peerage)：王 14、公 12 ~ 伯 2
+        if (HoldsPeerage(clan)) office += 2f * (GentryHouseRules.StepLow + (clan.house.peerage.king ? 2 : 1) - clan.house.peerage.step);
         parts[PartOffice] = Mathf.Min(GentryHouseRules.OfficeCap, office);
         // 几代无人出仕：先世官爵、族大两项逐年减(见 GentrySystem.Grades)
         float fade = GentryHouseRules.Fade(IdleYears(clan));

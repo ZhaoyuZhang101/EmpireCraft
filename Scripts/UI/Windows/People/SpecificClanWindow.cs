@@ -217,7 +217,8 @@ public partial class SpecificClanWindow : ShellWindow<SpecificClanWindow>, IShel
         bool headed = GentrySystem.HeadOf(house) != null;
         var facts = new List<string> { _sc.GetDisplayName(), string.Format(LM.Get("clan_rail_summary"), Year(_sc.established_timestamp), Generations()) };
         if (landed && GentrySystem.HoldsPeerage(_sc))
-            facts.Add(string.Format(LM.Get("clan_rail_peerage"), GentrySystem.PeerageName(_sc), _sc.house.peerage.generation));
+            facts.Add(GentrySystem.OverPeerage(_sc) is { Length: > 0 } over ? over
+                : string.Format(LM.Get("clan_rail_peerage"), GentrySystem.PeerageName(_sc), _sc.house.peerage.generation));
         var foot = new List<(Sprite, string, global::UnityEngine.Events.UnityAction, string)>
         {
             (ShellArt.Icon("minister"), _identity.name, () => Go(Page.Profile), Post(_identity))

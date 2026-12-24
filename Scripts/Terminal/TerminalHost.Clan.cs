@@ -252,8 +252,7 @@ public static partial class TerminalHost
             pedigree.Add(ClanRow(LM.Get("clan_pedigree_seat"), GentrySystem.JunWang(clan), "y"));
             pedigree.Add(ClanRow(LM.Get("clan_pedigree_score"), Mathf.RoundToInt(GentrySystem.Pedigree(clan)).ToString(), "y"));
             if (GentrySystem.HoldsPeerage(clan))
-                pedigree.Add(ClanRow(LM.Get("clan_pedigree_peerage"), string.Format(LM.Get(clan.house.peerage.perpetual
-                    ? "clan_pedigree_peerage_perpetual" : "clan_pedigree_peerage_value"), GentrySystem.PeerageName(clan), clan.house.peerage.generation), "y"));
+                pedigree.Add(ClanRow(LM.Get("clan_pedigree_peerage"), GentrySystem.PeerageLine(clan), "y"));
             if (GentrySystem.HeadOf(clan) is { } head)
                 pedigree.Add(ClanRow(LM.Get("clan_pedigree_head"), string.Format(LM.Get("clan_pedigree_head_value"), head.name, clan.house.heads.Count), "y"));
             if (GentrySystem.IsLanded(clan))

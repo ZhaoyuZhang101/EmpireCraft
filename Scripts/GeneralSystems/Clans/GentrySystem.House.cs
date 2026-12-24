@@ -54,10 +54,18 @@ public static partial class GentrySystem
         PersonalClanIdentity holder = SpecificClanManager.getPerson(last.identity);
         if (holder != null && holder.is_alive)
         {
-            if (HoldsPeerage(clan)) Ennoble(holder, clan.house.peerage.step);
+            if (HoldsPeerage(clan))
+            {
+                Ennoble(holder, clan.house.peerage);
+                // 世系表、身后追记照他实际的爵写
+                last.peerage = StandingPeerage(clan);
+            }
             return;
         }
-        PersonalClanIdentity heir = new GentryHeadLine(clan, Kin(clan).ToList()).FindHeir(holder, out HeirWay way);
+        HeirWay way = HeirWay.Direct;
+        // 特旨封的爵连着封国的：谁继了封国谁承爵
+        PersonalClanIdentity heir = HoldsPeerage(clan) && clan.house.peerage.decreed ? DirectPeerage.LandedHeir(PeerageEmpire(clan), holder) : null;
+        heir ??= new GentryHeadLine(clan, Kin(clan).ToList()).FindHeir(holder, out way);
         // 衍圣公宗子无后：访求远支续封(见 GentrySystem.Sage)
         if (heir == null && SageKinsman(clan) is { } kinsman)
         {
@@ -97,7 +105,7 @@ public static partial class GentrySystem
             peerage = peer ? PeerageName(clan) : ""
         });
         Heads[person.id] = clan.id;
-        if (peer) Ennoble(person, clan.house.peerage.step);
+        if (peer) Ennoble(person, clan.house.peerage);
     }
 
     private static void RecordAncestors(SpecificClan clan)

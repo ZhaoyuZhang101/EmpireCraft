@@ -39,7 +39,8 @@ public static class RoyalStyle
         if (!person.is_alive && !string.IsNullOrWhiteSpace(person.posthumous_name)) return person.posthumous_name;
         string style = Resolve(person, out bool heir);
         if (heir) return style;
-        if (!string.IsNullOrWhiteSpace(person.prince_title)) return person.prince_title;
+        if (person.is_alive && HeldPeerages.DecreedOf(person) is { Length: > 0 } decreed) return decreed;
+        if (HeldPeerages.PrinceTitle(person) is { Length: > 0 } prince) return prince;
         string princess = PrincessTitle(person);
         if (princess.Length > 0) return princess;
         if (!string.IsNullOrWhiteSpace(person.officeName)) return person.officeName;

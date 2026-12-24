@@ -1952,14 +1952,14 @@ public static class ActorExtension
             return a.GetTitle() + emperorSuffix;
         }
 
+        // 直接封的爵(见 DirectPeerage)：封号与封地各管各的，封晋给赵地的是晋王
+        if (EmpireCraft.Scripts.GeneralSystems.Succession.HeldPeerages.DecreedOf(a.GetPersonalIdentity()) is { Length: > 0 } decreed) return decreed;
+
         // 世袭封国的国君：爵位就是封国的等级，以政体给这类封国定的官称为准(周制按宗室与规模定公侯伯子)，
         // 不再另按功勋等级或虚封爵名(唐制国公)显示，避免"官称湘侯、爵位湘国公"。
         // 受托管理的道、军等行政区长官没有封国，爵位仍按个人功勋/虚封
         string realmRank = HereditaryRealmRank(a);
         if (!string.IsNullOrWhiteSpace(realmRank)) return realmRank;
-
-        // 直接封给本人的爵号(见 DirectPeerage)
-        if (a.GetPersonalIdentity()?.granted_title is { Length: > 0 } granted) return granted;
 
         // 虚封法理在恩赏的公侯之上，两样都有的写法理那一个
         bool honorary = a.HasHonoraryPeerage() && !a.HasVirtualEnfeoff();

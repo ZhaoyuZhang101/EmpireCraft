@@ -170,13 +170,12 @@ public partial class SpecificClanWindow
             Row("city", "clan_pedigree_seat", GentrySystem.JunWang(_sc), ShellColors.Gold);
             // 同源各支挂世家之名的是哪一支
             if (house != _sc) Row("houses", "clan_pedigree_house", GentrySystem.JunWang(house), ShellColors.Gold, () => ShowBranch(house));
-            if (_sc.house?.peerage is { } peerage)
+            if (_sc.house?.peerage != null)
             {
                 bool held = GentrySystem.HoldsPeerage(_sc);
                 string title = GentrySystem.PeerageName(_sc);
-                Row("crown", "clan_pedigree_peerage", held
-                    ? string.Format(LM.Get(peerage.perpetual ? "clan_pedigree_peerage_perpetual" : "clan_pedigree_peerage_value"), title, peerage.generation)
-                    : string.Format(LM.Get("clan_pedigree_peerage_ended"), title), held ? ShellColors.Purple : ShellColors.Muted);
+                Row("crown", "clan_pedigree_peerage", held ? GentrySystem.PeerageLine(_sc)
+                    : string.Format(LM.Get("clan_pedigree_peerage_ended"), title), held ? ShellColors.Purple : ShellColors.Muted, null, held ? GentrySystem.PeerageBelow(_sc) : null);
             }
             if (GentrySystem.IsLanded(_sc)) ReachRows(Row);
         }

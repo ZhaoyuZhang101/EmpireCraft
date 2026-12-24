@@ -118,7 +118,7 @@ public static class PrinceLineage
         // 储君按人认(立储不落成，没有实体的也是储君)，不封王
         long heir = core.GetHeirPerson().Identity?.id ?? -1L;
         List<PersonalClanIdentity> sons = SpecificClanManager.getChildren(father).Select(pair => pair.Item2)
-            .Where(son => son != null && son.is_alive && son.is_main && son.sex == ActorSex.Male && son.id != heir && !IsPrince(son) &&
+            .Where(son => son != null && son.is_alive && son.is_main && son.sex == ActorSex.Male && son.id != heir && !IsPrince(son) && string.IsNullOrEmpty(son.granted_title) &&
                           son._actor?.IsRulerPerson() != true)
             .OrderBy(son => son.id).ToList();
         if (sons.Count == 0) return;
@@ -194,6 +194,9 @@ public static class PrinceLineage
         foreach (PersonalClanIdentity person in clan.SnapshotPeople())
             if (person != null && person.is_alive && !string.IsNullOrWhiteSpace(person.prince_title))
                 used.Add(person.prince_title.Substring(0, person.prince_title.Length - SuffixOf(person.prince_title).Length));
+        // 作封号封给别人的法理
+        foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER)
+            if (title?.data != null && DirectPeerage.Claimant(empire, title) != null) used.Add(title.data.name ?? "");
         used.Add(empire.GetEmpireName() ?? "");
         return used;
     }

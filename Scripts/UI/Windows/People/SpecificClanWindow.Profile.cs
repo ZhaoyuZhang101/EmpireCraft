@@ -51,7 +51,9 @@ public partial class SpecificClanWindow
             ("money_bag", known ? UIHelper.ShortCount(view.Money) : Dash, ShellColors.Green, LM.Get("clan_profile_kpi_money")),
             ("hu", state, tone, LM.Get("clan_profile_kpi_state")));
 
-        DrawIdentityCard(page.Card(0f, Top, 390f, 424f), person, view);
+        // 封爵的面板要放地图，占到底：仕途、近亲让开
+        bool ennoble = OpenEdict(person) == Edict.Ennoble && DirectPeerage.Blocker(view) == null;
+        DrawIdentityCard(page.Card(0f, Top, 390f, ennoble ? BodyH : 424f), person, view);
         DrawTalents(page.Card(398f, Top, 600f, 138f, LM.Get("clan_profile_card_talent"), "governance",
             view.Body != null ? LM.Get("clan_profile_source_body") : view.Record != null ? LM.Get("clan_profile_source_record") : null), view);
         // 纳后宫、封爵的面板开着时占特质、志向的位置(见 .Edicts)
@@ -61,6 +63,7 @@ public partial class SpecificClanWindow
             page.Button(LM.Get("trait_edit"), 998f - 11f - 64f, Top + 152f, 64f, 26f, () => PersonTraitWindow.Open(person), quiet: true, title: LM.Get("trait_edit"),
                 body: LM.Get("trait_edit_tip"), size: 14f);
         if (!edict) DrawAmbition(page.Card(398f, Top + 324f, 600f, 100f, LM.Get("clan_tie_ambition"), "flag"), person);
+        if (ennoble) return;
         DrawCareer(page.Card(0f, Top + 432f, 590f, 252f, LM.Get("clanw_career"), "hu", Count(person.personal_history?.Count)), person);
         DrawNearKin(page.Card(598f, Top + 432f, 400f, 252f, LM.Get("clan_profile_card_kin"), "phoenix"), person);
     }

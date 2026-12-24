@@ -63,7 +63,7 @@ public static partial class GentrySystem
     {
         double now = World.world.getCurWorldTime();
         int held = Facts.TryGetValue(clan.id, out HouseFacts facts) ? facts.title : NobilityRules.None;
-        if (HoldsPeerage(clan)) held = Mathf.Max(held, NobilityRules.OfStep(clan.house.peerage.step));
+        if (HoldsPeerage(clan)) held = Mathf.Max(held, clan.house.peerage.king ? NobilityRules.King : NobilityRules.OfStep(clan.house.peerage.step));
         if (held == NobilityRules.None && Knightly(clan, estate, facts != null && (facts.office || facts.arms))) held = NobilityRules.Knight;
         int before = clan.noble_title;
         // 旧档里按门第列的名门：没有封地的从今年起算失地贵族

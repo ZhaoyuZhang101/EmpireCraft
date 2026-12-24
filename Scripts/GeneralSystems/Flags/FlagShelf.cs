@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
+using EmpireCraft.Scripts.HelperFunc;
 using NeoModLoader.services;
 using Newtonsoft.Json;
 
@@ -24,10 +25,10 @@ public static partial class FlagShelf
         internal string Key;
     }
 
-    private static List<Entry> _all;
+    private static readonly JsonShelf<Entry> Shelf = new("旗库", () => FilePath, Clean);
 
     // 库里变过一回加一
-    public static int Version { get; private set; }
+    public static int Version => Shelf.Version;
 
     // 后存的在前
     public static IReadOnlyList<Entry> All => (IReadOnlyList<Entry>)Load() ?? Array.Empty<Entry>();
@@ -64,10 +65,7 @@ public static partial class FlagShelf
         if (Find(design) is { } same) return Rename(same, name) ? null : "flagmk_shelf_failed";
         if (all.Count >= Most) return "flagmk_shelf_full";
         Entry entry = new() { name = Named(name), culture = culture ?? "", design = design.Copy(), Key = KeyOf(design) };
-        all.Insert(0, entry);
-        if (Save()) return null;
-        all.Remove(entry);
-        return "flagmk_shelf_failed";
+        return Shelf.Add(entry) ? null : "flagmk_shelf_failed";
     }
 
     public static bool Rename(Entry entry, string name)
@@ -86,22 +84,10 @@ public static partial class FlagShelf
         return false;
     }
 
-    public static bool Drop(Entry entry)
-    {
-        int at = Load()?.IndexOf(entry) ?? -1;
-        if (at < 0) return false;
-        _all.RemoveAt(at);
-        if (Save()) return true;
-        _all.Insert(at, entry);
-        return false;
-    }
+    public static bool Drop(Entry entry) => Shelf.Drop(entry);
 
     // 下回用到时重新读文件
-    public static void Forget()
-    {
-        _all = null;
-        Version++;
-    }
+    public static void Forget() => Shelf.Forget();
 
     private static string Named(string name)
     {
@@ -109,53 +95,7 @@ public static partial class FlagShelf
         return name.Length > NameLimit ? name.Substring(0, NameLimit) : name;
     }
 
-    // 读不出来(文件被占着)答 null，下回再试，免得拿空的盖掉；内容坏了的另存一份 .bad 再从空的开始
-    private static List<Entry> Load()
-    {
-        if (_all != null) return _all;
-        string path = FilePath;
-        try
-        {
-            if (!File.Exists(path)) return _all = new List<Entry>();
-            string text = File.ReadAllText(path);
-            List<Entry> read;
-            try
-            {
-                read = JsonConvert.DeserializeObject<List<Entry>>(text) ?? new List<Entry>();
-            }
-            catch (JsonException exception)
-            {
-                File.Copy(path, path + ".bad", true);
-                LogService.LogWarning($"[EmpireCraft] 旗库文件坏了，已另存为 flags.json.bad：{exception.Message}");
-                read = new List<Entry>();
-            }
-            read.RemoveAll(entry => !Clean(entry));
-            return _all = read;
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft] 旗库读不出来：{exception.Message}");
-            return null;
-        }
-    }
+    private static List<Entry> Load() => Shelf.Load();
 
-    // 先写临时文件再换上，写到一半断了不坏原来的
-    private static bool Save()
-    {
-        string path = FilePath, fresh = path + ".tmp";
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllText(fresh, JsonConvert.SerializeObject(_all));
-            if (File.Exists(path)) File.Replace(fresh, path, null);
-            else File.Move(fresh, path);
-            Version++;
-            return true;
-        }
-        catch (Exception exception)
-        {
-            LogService.LogWarning($"[EmpireCraft] 旗库没存上：{exception.Message}");
-            return false;
-        }
-    }
+    private static bool Save() => Shelf.Save();
 }

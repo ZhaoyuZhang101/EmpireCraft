@@ -197,7 +197,7 @@ public static partial class GentrySystem
         if (HeadOf(clan) is { } last && last.identity == holder.id)
         {
             last.peerage = PeerageName(clan);
-            Ennoble(holder, 1);
+            Ennoble(holder, clan.house.peerage);
         }
         else AddHead(clan, holder, HeirWay.Ennobled);
         PersonView.Of(holder).Note(string.Format(LM.Get("personal_history_peerage_granted"), realm.Name, PeerageName(clan)),

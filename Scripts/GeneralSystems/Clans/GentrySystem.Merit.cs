@@ -1,5 +1,6 @@
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.GeneralSystems.Succession;
 using EmpireCraft.Scripts.System;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
@@ -11,6 +12,8 @@ public static partial class GentrySystem
     {
         CompanyRealm realm = CompanyRealm.Of(core);
         if (person == null || !GrantsPeerage(realm)) return false;
+        // 本人已另有王爵、封国的，不再封晋公侯
+        if (HeldPeerages.OverHouse(person).Length > 0) return false;
         if (PeeredHouse(person) is { } held)
         {
             // 衍圣公不论军功；已是上公的到顶了

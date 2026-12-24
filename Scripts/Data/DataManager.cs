@@ -486,6 +486,8 @@ public static class DataManager
         Guarded("部落帝国迁移", TribalFissionService.AfterLoad);
         // 早已脱离帝国、还顶着"某某省"名号和原帝国颜色的国，补改一次(见 LeftEmpireRepair)
         Guarded("脱离帝国的行政区", LeftEmpireRepair.AfterLoad);
+        // 以前虚封的爵只有名字，补上认的法理、并进世爵(见 DirectPeerage.Mend)
+        Guarded("虚封补正", DirectPeerage.Mend);
         Guarded("空世界补人口", () =>
         {
             int seeded = CityPopulationSystem.ReseedEmptyWorld();

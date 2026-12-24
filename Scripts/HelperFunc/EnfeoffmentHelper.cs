@@ -116,7 +116,9 @@ public static class EnfeoffmentHelper
             .ToList();
     }
 
-    public static KingdomTitle FindEnfeoffableTitle(Empire empire) => FindEnfeoffableTitles(empire).FirstOrDefault();
+    public static KingdomTitle FindEnfeoffableTitle(Empire empire) => FindEnfeoffableTitles(empire)
+        // 名号已经封给别人的不再封
+        .FirstOrDefault(title => EmpireCraft.Scripts.GeneralSystems.DirectPeerage.Claimant(empire, title) == null);
 
     // 兼容"分封"诉求等旧调用：返回下一块可封法理的法理首府
     public static City FindEnfeoffableCity(Empire empire, EmpireCore empireCore) =>
@@ -246,8 +248,9 @@ public static class EnfeoffmentHelper
     internal static bool GrantTitle(Empire empire, Actor actor, KingdomTitle fief, int mandateReward) =>
         actor != null && !actor.isRekt() && GrantTitle(empire, PersonView.Of(actor), fief, mandateReward);
 
+    // styled：封号与封地不同名时另给(晋王治赵)，见 DirectPeerage
     // 按人：受封的人没有实体的按人立国，不落成(见 KingdomFounding.Found)
-    internal static bool GrantTitle(Empire empire, PersonView prince, KingdomTitle fief, int mandateReward)
+    internal static bool GrantTitle(Empire empire, PersonView prince, KingdomTitle fief, int mandateReward, string styled = null)
     {
         if (empire == null || !prince.Exists || !prince.Alive || RegimeForbids(empire)) return false;
         Kingdom coreKingdom = empire.CoreKingdom;
@@ -293,7 +296,7 @@ public static class EnfeoffmentHelper
         kingdom.ReconcileMainTitle(title == null ? null : new[] { title });
         empire.SynchronizeLandedLegalTitles(kingdom);
         empire.AddMandate(mandateReward);
-        string peerage = (title?.data?.name ?? kingdom.data.name) + LM.Get("default_peerages_2");
+        string peerage = styled ?? (title?.data?.name ?? kingdom.data.name) + LM.Get("default_peerages_2");
         // 受封的人眼下有实体(本来在地图上，或没启用纯数据君主的世界里为立国刚落成)：照原样记；没有实体的记进族谱
         PersonView seated = kingdom.RulerPerson();
         Actor body = prince.Body ?? (seated.Body != null && seated.Identity != null && seated.Identity == prince.Identity ? seated.Body : null);
