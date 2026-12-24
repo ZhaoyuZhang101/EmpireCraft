@@ -193,6 +193,15 @@ public sealed partial class EmpireSummaryPage
             float strain = DynasticCycleSystem.GetPressure(_empire);
             Add("ding", LM.Get("label_dynastic_strain"), $"{strain:0}", DynasticCycleSystem.InCrisis(_empire) ? ShellColors.Red : ShellColors.Text, LM.Get("malady_strain_note"));
         }
+        else if (RegimeAgeingSystem.Applies(_empire))
+        {
+            if (Republic) Add("tablet", string.Format(LM.Get("regime_republic_number"), RegimeAgeingSystem.Number(_empire)), string.Format(LM.Get("regime_age_years"), RegimeAgeingSystem.Age(_empire)));
+            float ageing = RegimeAgeingSystem.Get(_empire);
+            Add("ding", LM.Get("label_regime_ageing"), $"{ageing:0}", RegimeAgeingSystem.Decrepit(_empire) ? ShellColors.Red : ShellColors.Text, LM.Get("regime_ageing_note"));
+        }
+        if (WealthGapSystem.Applies(_empire) && _empire.data.constitutional_economy is { capital_moderates: >= 0f } economy)
+            Add("scales", LM.Get("label_wealth_gap"), $"{economy.wealth_gap:0}", economy.wealth_gap_high ? ShellColors.Red : ShellColors.Text,
+                string.Format(LM.Get("wealth_gap_note"), Mathf.RoundToInt(economy.capital_moderates * 100f)));
         Add("helmet", LM.Get("empire_rail_warriors"), $"{UIHelper.ShortCount(_empire.countWarriors())}/{UIHelper.ShortCount(_empire.countWarriorsMax())}");
         if (TreasurySystem.Enabled(_realm))
         {

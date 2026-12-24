@@ -550,19 +550,29 @@ public sealed partial class IdeologyBoard
             Sprite icon = pull.Ideology.HasValue ? ShellArt.Emblem(pull.Ideology.Value, model.Culture) : ShellArt.Icon(pull.Kind switch
             {
                 IdeologyPullKind.Prosperity => "market", IdeologyPullKind.Industry => "factory", IdeologyPullKind.Landless => "farmland", IdeologyPullKind.Settled => "wheat",
+                IdeologyPullKind.Mood => MoodIcon(pull.Mood),
                 _ => IssueArt.Icon(pull.Class)
             });
             return R(icon, PullText(pull, model), Way(pull.Axis, pull.Positive, model.Survey.Ancient), pull.Kind switch
             {
                 IdeologyPullKind.School or IdeologyPullKind.Orthodox => ShellColors.Gold, IdeologyPullKind.Prosperity or IdeologyPullKind.Settled => ShellColors.Green,
-                IdeologyPullKind.Landless or IdeologyPullKind.Class => ShellColors.Orange, _ => ShellColors.Cyan
-            }, L("ideology_pull_" + pull.Kind.ToString().ToLowerInvariant() + "_tip"));
+                IdeologyPullKind.Landless or IdeologyPullKind.Class => ShellColors.Orange, IdeologyPullKind.Mood => ShellColors.Red, _ => ShellColors.Cyan
+            }, L(PullKey(pull) + "_tip"));
         }).ToList());
     }
 
+    private static string PullKey(IdeologyPull pull) => "ideology_pull_" + pull.Kind.ToString().ToLowerInvariant() + (pull.Kind == IdeologyPullKind.Mood ? "_" + pull.Mood : "");
+
+    private static string MoodIcon(string mood) => mood switch
+    {
+        IdeologyMoodSystem.War => "swords", IdeologyMoodSystem.Weary => "whiteflag", IdeologyMoodSystem.Defeat => "broken_chain", IdeologyMoodSystem.Triumph => "banners",
+        IdeologyMoodSystem.Invaded => "shield", IdeologyMoodSystem.Slump => "money_bag", IdeologyMoodSystem.Boom => "ingots", IdeologyMoodSystem.Peace => "sun",
+        IdeologyMoodSystem.Oppression => "lock", IdeologyMoodSystem.Unrest => "fire", IdeologyMoodSystem.Gap => "scales", _ => "water_wheel"
+    };
+
     private static string PullText(IdeologyPull pull, Model model, bool brief = false)
     {
-        string key = "ideology_pull_" + pull.Kind.ToString().ToLowerInvariant();
+        string key = PullKey(pull);
         return pull.Ideology.HasValue ? F(key, brief ? Short(pull.Ideology.Value, model) : Name(pull.Ideology.Value, model)) : pull.Kind == IdeologyPullKind.Class ? F(key, pull.Class.ToTranslate()) : L(key);
     }
 

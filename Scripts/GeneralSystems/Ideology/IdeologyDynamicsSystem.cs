@@ -370,7 +370,11 @@ public static class IdeologyDynamicsSystem
                 : ConstitutionIdeologyIntensity.Low;
             ConstitutionSystem.SetIdeologyIntensityByLine(empire, lower);
             PartyIdeology? moderate = ModerateNeighbour(empire, founding);
-            if (moderate.HasValue) Convert(empire, founding, moderate.Value, 0.05f);
+            if (moderate.HasValue)
+            {
+                Convert(empire, founding, moderate.Value, 0.05f);
+                FoundingIdeologySystem.OnReformLine(empire, moderate.Value);
+            }
             state.ideology_fatigue = Mathf.Max(0f, state.ideology_fatigue - 15f);
             state.speech_pressure = Mathf.Clamp(state.speech_pressure + 30f, -100f, 100f);
             // 找不到相近的温和理念时不写"部分民众转向……"

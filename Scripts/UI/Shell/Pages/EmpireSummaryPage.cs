@@ -65,7 +65,8 @@ public sealed partial class EmpireSummaryPage
             tabs.Add((LM.Get("empire_overview_tab_" + key), Tab == tab, () => Turn(tab)));
         if (zhou) tabs.Add((LM.Get("zhou_title"), Tab == Zhou, () => Turn(Zhou)));
         List<War> wars = Wars(realm);
-        int age = MonarchyLegitimacy.Applies(_empire) ? DynasticCycleSystem.GetAge(_empire) : realm.getAge();
+        // 共和国从本届共和立国算起(见 RegimeAgeingSystem)，以前算的是这个国家对象的年纪，改了几回朝也不归零
+        int age = MonarchyLegitimacy.Applies(_empire) ? DynasticCycleSystem.GetAge(_empire) : Republic ? RegimeAgeingSystem.Age(_empire) : realm.getAge();
         string ageNote = string.Format(LM.Get("empire_age_note"), age);
         if (TallLayout.On && Tab is not (Court or People or Detail or Zhou or Government or Ideology))
         {

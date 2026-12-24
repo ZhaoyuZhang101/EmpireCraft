@@ -353,6 +353,7 @@ public static class PublicOpinionSystem
             UnityEngine.Random.value < 0.25f * (level - 1))
         {
             state.last_parliament_election = -1d;
+            RegimeAgeingSystem.OnCabinetFall(empire);
             Announce(empire, string.Format(LM.Get("public_opinion_no_confidence_log"), empire.GetEmpireName()));
         }
         if (!preferred.HasValue) return;
@@ -408,6 +409,8 @@ public static class PublicOpinionSystem
             Announce(empire, string.Format(LM.Get("public_opinion_seizure_log"), empire.GetEmpireName(),
                 party.Name));
             PartyBanSystem.Close(empire, party, null, "party_ban_one_party_history");
+            RepublicSystem.SetFoundingIdeology(empire, party.Ideology);
+            RegimeAgeingSystem.Refound(empire, "regime_refound_revolution_history", false);
             return;
         }
         if (RepublicSystem.IsOneParty(empire))
@@ -415,11 +418,12 @@ public static class PublicOpinionSystem
             // 一党制垮台，恢复多党选举
             Announce(empire, string.Format(LM.Get("public_opinion_collapse_log"), empire.GetEmpireName()));
             PartyBanSystem.Open(empire, "party_ban_reopened_core_history");
+            RegimeAgeingSystem.Refound(empire, "regime_refound_revolution_history");
             return;
         }
         // 多党制：先提前大选，让选票说话；大选之后革命浪潮仍在、民意所向的政党还是没能上台，就转为现代革命
         bool preferredGoverning = PartySystem.GetGovernmentParty(empire)?.Ideology == preferred;
-        if (state.opinion_wave_elections >= 1 && !preferredGoverning &&
+        if ((state.opinion_wave_elections >= 1 || RegimeAgeingSystem.RevolutionDue(empire)) && !preferredGoverning &&
             RepublicSystem.StartModernRevolution(empire, party))
         {
             state.opinion_wave_elections = 0;

@@ -767,6 +767,7 @@ public static class ConstitutionSystem
             constitution.player_locked.Add(lockKey);
         if (before == value) return true;
         AddAmendment(constitution, row, before, value, "player");
+        RegimeAgeingSystem.OnReform(empire);
         EventRecorder.Record(empire, string.Format(LM.Get("constitution_amended_history"), empire.GetEmpireFullName(),
             constitution.name, LM.Get($"constitution_clause_{row}"), ValueText(row, before), ValueText(row, value)));
         return true;
@@ -836,6 +837,7 @@ public static class ConstitutionSystem
             default: return false;
         }
         AddAmendment(constitution, clause, before, value, $"party:{partyId}");
+        RegimeAgeingSystem.OnReform(empire);
         GovernmentForm.Invalidate(empire);
         return true;
     }

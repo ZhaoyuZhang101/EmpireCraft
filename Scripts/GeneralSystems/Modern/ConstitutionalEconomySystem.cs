@@ -268,6 +268,8 @@ public static class ConstitutionalEconomySystem
         // 市面兴衰(景气、崩盘、萧条与对策)与工会工潮：先于苛政、革命形势、民意(见 EconomicCycleSystem、LabourSystem)
         ("帝国·年结·EconomicCycle", (empire, state) => EconomicCycleSystem.Update(empire, state)),
         ("帝国·年结·Labour", (empire, state) => LabourSystem.Update(empire, state)),
+        // 贫富差距、资本家两派的角力(见 WealthGapSystem)
+        ("帝国·年结·WealthGap", (empire, state) => WealthGapSystem.Yearly(empire, state)),
         // 度支按国库调税：连年亏空加赋一档、府库充盈而苛政重减赋一档(见 FiscalAdjustment)
         ("帝国·年结·FiscalAdjustment", (empire, state) => FiscalAdjustment.Yearly(empire)),
         // 受制裁的国库损失与民怨(见 SanctionEffects)
@@ -276,11 +278,16 @@ public static class ConstitutionalEconomySystem
         ("帝国·年结·HarshRule", (empire, state) => HarshRuleSystem.Update(empire)),
         // 厌战、复员与抚恤、战债、重建：先于革命形势与民意(见 PostwarSystem)
         ("帝国·年结·Postwar", (empire, state) => PostwarSystem.Yearly(empire, state)),
+        // 体制老化：共和国、立宪君主国的周期，满额后走革命、军队夺权、各省自立(先于革命形势，见 RegimeAgeingSystem)
+        ("帝国·年结·RegimeAgeing", (empire, state) => RegimeAgeingSystem.Yearly(empire, state)),
         // 革命形势：矛盾积累、组织成长、当局应对、引爆与起事、革命之后(先于民意结算，见 RevolutionSystem)
         ("帝国·年结·Revolution", (empire, state) => RevolutionSystem.Update(empire, state)),
         ("帝国·年结·PublicOpinion", (empire, state) => PublicOpinionSystem.Update(empire, state)),
         // 国民教育：按宪法国体(立国理念)在国内扩散理念
         ("帝国·年结·IdeologyDynamics", (empire, state) => IdeologyDynamicsSystem.Update(empire, state)),
+        // 时局牵动民心、立国理念跟着执政的改
+        ("帝国·年结·IdeologyMood", (empire, state) => IdeologyMoodSystem.Yearly(empire, state)),
+        ("帝国·年结·FoundingIdeology", (empire, state) => FoundingIdeologySystem.Yearly(empire, state)),
         ("帝国·年结·Restoration", (empire, state) => RestorationSystem.Update(empire, state)),
         ("帝国·年结·IdeologyEducation", (empire, state) => IdeologyEducationSystem.Update(empire)),
         ("帝国·年结·SpeechFreedom", (empire, state) => SpeechFreedomSystem.Update(empire)),

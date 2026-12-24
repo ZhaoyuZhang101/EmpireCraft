@@ -84,6 +84,45 @@ public sealed class IdeologyAxisRule
     public List<string> unlock_techs = new();
 }
 
+// 一种时局(见 IdeologyMoodSystem)：深浅每年往眼下的国情靠 rise(涨)或 fall(退)；poles 是它把人往哪儿带，
+// 各轴 null = 这根轴不管，有几个去向的各人往离自己近的走
+public sealed class IdeologyMoodRule
+{
+    public float rise = 0.4f, fall = 0.15f;
+    public List<float?[]> poles = new();
+}
+
+public readonly struct IdeologyMoodPole
+{
+    public readonly IdeologyPoint Point;
+    public readonly int Mask;
+    // 往哪边、一步多大(默认从居中处指向去向)
+    public readonly IdeologyPoint Push;
+
+    public IdeologyMoodPole(IdeologyPoint point, int mask) : this(point, mask, point) { }
+
+    public IdeologyMoodPole(IdeologyPoint point, int mask, IdeologyPoint push)
+    {
+        Point = point;
+        Mask = mask;
+        Push = push;
+    }
+}
+
+public sealed class IdeologyMood
+{
+    public readonly string Id;
+    public readonly float Level;
+    public readonly IdeologyMoodPole[] Poles;
+
+    public IdeologyMood(string id, float level, IdeologyMoodPole[] poles)
+    {
+        Id = id;
+        Level = level;
+        Poles = poles;
+    }
+}
+
 public sealed class IdeologyRules
 {
     // 轴的顺序固定：经济、权力、传统、民族
@@ -167,6 +206,26 @@ public sealed class IdeologyRules
     public float set_jitter = 6f, inherit_jitter = 6f, background_spread = 12f;
     // 阶层亲近 = 100 - 距离 × affinity_scale
     public float affinity_scale = 0.9f;
+
+    // —— 时局(见 IdeologyMoodSystem) ——
+    // 时局最深时每年挪一步，步长 = 居中处到去向的几成；抱团松掉几成；合时局的理念更容易改信、背时局的更难(每差一百分的倍数)
+    public float mood_pull = 0.07f, mood_loosen = 0.6f, mood_jump = 1.5f;
+    // 键的顺序就是界面上列的顺序；tide(人心回摆)的去向由执政党的站位现算
+    public Dictionary<string, IdeologyMoodRule> moods = new()
+    {
+        ["war"] = new IdeologyMoodRule { rise = 0.5f, fall = 0.25f, poles = new List<float?[]> { new float?[] { null, 60f, null, 60f } } },
+        ["weary"] = new IdeologyMoodRule { rise = 0.35f, fall = 0.15f, poles = new List<float?[]> { new float?[] { -30f, -55f, -25f, -50f } } },
+        ["defeat"] = new IdeologyMoodRule { rise = 0f, fall = 0.1f, poles = new List<float?[]> { new float?[] { null, 75f, 25f, 85f }, new float?[] { -65f, 25f, -55f, -30f } } },
+        ["triumph"] = new IdeologyMoodRule { rise = 0f, fall = 0.15f, poles = new List<float?[]> { new float?[] { null, 35f, 35f, 50f } } },
+        ["invaded"] = new IdeologyMoodRule { rise = 0.5f, fall = 0.15f, poles = new List<float?[]> { new float?[] { null, 45f, null, 85f } } },
+        ["slump"] = new IdeologyMoodRule { rise = 0.5f, fall = 0.15f, poles = new List<float?[]> { new float?[] { -70f, 35f, -45f, -10f }, new float?[] { 40f, 75f, 25f, 65f } } },
+        ["boom"] = new IdeologyMoodRule { rise = 0.35f, fall = 0.2f, poles = new List<float?[]> { new float?[] { 40f, -50f, -35f, -25f } } },
+        ["peace"] = new IdeologyMoodRule { rise = 0.25f, fall = 0.3f, poles = new List<float?[]> { new float?[] { 20f, -20f, 35f, -10f } } },
+        ["oppression"] = new IdeologyMoodRule { rise = 0.3f, fall = 0.15f, poles = new List<float?[]> { new float?[] { null, -65f, -45f, null } } },
+        ["unrest"] = new IdeologyMoodRule { rise = 0.5f, fall = 0.2f, poles = new List<float?[]> { new float?[] { 25f, 70f, 35f, null }, new float?[] { -60f, -30f, -60f, null } } },
+        ["gap"] = new IdeologyMoodRule { rise = 0.3f, fall = 0.15f, poles = new List<float?[]> { new float?[] { -70f, 10f, -45f, -10f }, new float?[] { 65f, 35f, 30f, null } } },
+        ["tide"] = new IdeologyMoodRule { rise = 0.25f, fall = 0.4f }
+    };
 }
 
 public static partial class IdeologyAxes
@@ -248,6 +307,84 @@ public static partial class IdeologyAxes
     }
 
     public static bool Unlocked(int mask, int axis) => (mask & (1 << axis)) != 0;
+
+    #region 时局
+
+    public static float SettleMood(float level, float target, IdeologyMoodRule rule) =>
+        Math.Max(0f, Math.Min(1f, level + (target - level) * (target > level ? rule.rise : rule.fall)));
+
+    public static IdeologyMoodPole[] Poles(IdeologyMoodRule rule)
+    {
+        if (rule?.poles == null) return Array.Empty<IdeologyMoodPole>();
+        var poles = new List<IdeologyMoodPole>();
+        foreach (float?[] values in rule.poles)
+        {
+            if (values == null || values.Length < Count) continue;
+            IdeologyPoint point = default;
+            int mask = 0;
+            for (int axis = 0; axis < Count; axis++)
+            {
+                if (!values[axis].HasValue) continue;
+                point[axis] = values[axis].Value;
+                mask |= 1 << axis;
+            }
+            if (mask != 0) poles.Add(new IdeologyMoodPole(point.Clamped(), mask));
+        }
+        return poles.ToArray();
+    }
+
+    // 几个去向里离得最近的(按各自管的轴平均)
+    public static IdeologyMoodPole PoleFor(IdeologyPoint point, IdeologyMood mood, int mask)
+    {
+        IdeologyMoodPole best = mood.Poles[0];
+        float nearest = float.MaxValue;
+        foreach (IdeologyMoodPole pole in mood.Poles)
+        {
+            int axes = AxisCount(pole.Mask & mask);
+            if (axes == 0) continue;
+            float distance = MapDistance(point, pole.Point, pole.Mask & mask) / (float)Math.Sqrt(axes);
+            if (distance >= nearest) continue;
+            nearest = distance;
+            best = pole;
+        }
+        return best;
+    }
+
+    // 时局把人带一步：大家往同一边挪同样远，已经到了去向的不再动。不是按比例收拢——那样人人挤到一处，差别全没了
+    public static IdeologyPoint Drift(IdeologyPoint point, IdeologyMoodPole pole, float scale, int mask)
+    {
+        for (int axis = 0; axis < Count; axis++)
+        {
+            float push = pole.Push[axis] * scale;
+            if (!Unlocked(mask & pole.Mask, axis) || push == 0f) continue;
+            float left = pole.Point[axis] - point[axis];
+            if (left * push > 0f) point[axis] += Math.Abs(push) < Math.Abs(left) ? push : left;
+        }
+        return point;
+    }
+
+    public static float Deepest(IdeologyMood[] moods)
+    {
+        float level = 0f;
+        if (moods != null)
+            foreach (IdeologyMood mood in moods) level = Math.Max(level, mood.Level);
+        return level;
+    }
+
+    // 从 from 改信 to 合不合时局：改完离去向近了多少(每一百分算 1)，按深浅加起来，-1~2
+    public static float MoodAlign(IdeologyPoint point, IdeologyPoint from, IdeologyPoint to, IdeologyMood[] moods, int mask)
+    {
+        float sum = 0f;
+        if (moods == null) return sum;
+        foreach (IdeologyMood mood in moods)
+        {
+            IdeologyMoodPole pole = PoleFor(point, mood, mask);
+            sum += mood.Level * (MapDistance(from, pole.Point, pole.Mask & mask) - MapDistance(to, pole.Point, pole.Mask & mask)) / 100f;
+        }
+        return Math.Max(-1f, Math.Min(2f, sum));
+    }
+
+    #endregion
 
     public static int AxisCount(int mask)
     {

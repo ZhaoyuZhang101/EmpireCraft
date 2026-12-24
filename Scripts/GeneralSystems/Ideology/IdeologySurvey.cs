@@ -201,7 +201,7 @@ public sealed class IdeologySurvey
 }
 
 // 眼下把民心往哪边拉的几股劲
-public enum IdeologyPullKind { Prosperity, Industry, Landless, Settled, Foreign, Class, School, Orthodox, Book }
+public enum IdeologyPullKind { Prosperity, Industry, Landless, Settled, Foreign, Class, School, Orthodox, Book, Mood }
 
 public readonly struct IdeologyPull
 {
@@ -209,12 +209,14 @@ public readonly struct IdeologyPull
     // 外来、学校、独尊、著作说的是哪一种理念；阶层利益说的是哪个阶层
     public readonly PartyIdeology? Ideology;
     public readonly SocialClass Class;
+    // 时局说的是哪一种(IdeologyRules.moods 的键)
+    public readonly string Mood;
     public readonly int Axis;
     public readonly bool Positive;
     // 一年大约把全国重心往那一端挪几分
     public readonly float Strength;
 
-    public IdeologyPull(IdeologyPullKind kind, PartyIdeology? ideology, SocialClass socialClass, int axis, bool positive, float strength)
+    public IdeologyPull(IdeologyPullKind kind, PartyIdeology? ideology, SocialClass socialClass, int axis, bool positive, float strength, string mood = "")
     {
         Kind = kind;
         Ideology = ideology;
@@ -222,6 +224,7 @@ public readonly struct IdeologyPull
         Axis = axis;
         Positive = positive;
         Strength = strength;
+        Mood = mood;
     }
 }
 
@@ -234,6 +237,7 @@ public sealed class IdeologyForces
     public float ForeignPressure, External = 1f, SchoolPush, SchoolUntil;
     // 理念 → 今年藏书说服的强度(各城按人口平均)
     public readonly Dictionary<PartyIdeology, float> Books = new();
+    public IdeologyMood[] Moods = Array.Empty<IdeologyMood>();
 
     // 比这还小的不列
     private const float Least = 0.02f;
@@ -304,6 +308,17 @@ public sealed class IdeologyForces
         }
         foreach (KeyValuePair<PartyIdeology, float> book in Books)
             Add(IdeologyPullKind.Book, IdeologyAxes.Anchor(book.Key), Math.Min(1f, book.Value) * 0.5f, book.Key);
+        // 时局：分两头带的，列离全国重心近的那头
+        foreach (IdeologyMood mood in Moods)
+        {
+            IdeologyMoodPole pole = IdeologyAxes.PoleFor(survey.Mean, mood, survey.Mask);
+            IdeologyPoint step = IdeologyAxes.Drift(survey.Mean, pole, mood.Level * IdeologyAxes.Rules.mood_pull, survey.Mask) - survey.Mean;
+            int axis = 0;
+            for (int i = 1; i < IdeologyAxes.Count; i++)
+                if (Math.Abs(step[i]) > Math.Abs(step[axis])) axis = i;
+            float move = step[axis];
+            if (Math.Abs(move) >= Least) pulls.Add(new IdeologyPull(IdeologyPullKind.Mood, null, default, axis, move > 0f, Math.Abs(move), mood.Id));
+        }
         // 阶层利益只列拉得最狠的一个
         IdeologyRules rules = IdeologyAxes.Rules;
         IdeologyPull? strongest = null;

@@ -642,6 +642,7 @@ public static partial class ParliamentSystem
             primeMinister.Name, yes, total, string.Join(LM.Get("list_separator"), reasons)), primeMinister);
         primeMinister.Note(string.Format(LM.Get("parliament_no_confidence_personal_history"), country));
 
+        RegimeAgeingSystem.OnCabinetFall(empire);
         // 能凑出新的过半政府就重新组阁，否则解散议会、提前大选
         var excluded = new HashSet<string> { leaderParty.GetID() };
         GovernmentPlan alternative = FormGovernment(empire, state, blocs, total, excluded);
@@ -675,6 +676,7 @@ public static partial class ParliamentSystem
         FixedFaction leaderParty = GetGoverningFaction(empire);
         if (state == null || leaderParty == null) return false;
         state.last_no_confidence = World.world.getCurWorldTime();
+        RegimeAgeingSystem.OnCabinetFall(empire);
         var excluded = new HashSet<string> { leaderParty.GetID() };
         List<(FixedFaction faction, int seats)> blocs = Blocs(empire, state);
         GovernmentPlan alternative = FormGovernment(empire, state, blocs, state.parliament_seats.Count, excluded);

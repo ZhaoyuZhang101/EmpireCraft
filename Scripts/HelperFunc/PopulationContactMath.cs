@@ -39,6 +39,9 @@ public struct ContactSettings
     public int Mask;
     public float JumpShare, JumpReach, StepScale, MaxStep, Confidence, Cohesion, ClassPull, ClassPullGrievance,
         Noise, NoisePluralism, Spread, Margin, Fade;
+    // 时局(见 IdeologyMoodSystem)：只读，几座城共用同一份
+    public IdeologyMood[] Moods;
+    public float MoodPull, MoodLoosen, MoodJump;
 }
 
 public sealed class PopulationContactInput
@@ -128,6 +131,8 @@ public static class PopulationContactMath
         for(int i=0;i<places.Length;i++)places[i]=(PartyIdeology)input.Options[input.Available[i]].Id;
         Func<float> gaussian=()=>IdeologyAxes.Gaussian(1f-random.Value(),random.Value());
         float noise=s.Noise+s.NoisePluralism*s.Pluralism;
+        bool stirred=s.Moods is {Length:>0};
+        float cohesion=s.Cohesion*(1f-s.MoodLoosen*IdeologyAxes.Deepest(s.Moods));
         for(int i=0;i<input.Subjects.Length;i++)
         {
             ContactSubject person=input.Subjects[i];
@@ -139,6 +144,7 @@ public static class PopulationContactMath
             if(target>=0&&chance>0f)
             {
                 IdeologyPoint anchor=input.Options[target].Anchor;
+                if(stirred)chance*=Math.Max(.1f,1f+s.MoodJump*IdeologyAxes.MoodAlign(point,input.Options[Index(person.Current)].Anchor,anchor,s.Moods,s.Mask));
                 if(random.Value()<chance*s.JumpShare)point=IdeologyAxes.Toward(point,anchor,s.JumpReach,s.Mask);
                 else
                 {
@@ -147,7 +153,17 @@ public static class PopulationContactMath
                 }
             }
             int home=Index(person.Current);
-            if(home>=0)point=IdeologyAxes.Toward(point,input.Options[home].Anchor,s.Cohesion,s.Mask);
+            if(home>=0)point=IdeologyAxes.Toward(point,input.Options[home].Anchor,cohesion,s.Mask);
+            // 时局把人往它的去向带；各人听得进多少不一样
+            if(stirred)
+            {
+                float heed=.4f+1.2f*random.Value();
+                foreach(IdeologyMood mood in s.Moods)
+                {
+                    IdeologyMoodPole pole=IdeologyAxes.PoleFor(point,mood,s.Mask);
+                    point=IdeologyAxes.Drift(point,pole,s.MoodPull*mood.Level*heed,s.Mask);
+                }
+            }
             if(person.Class>=0&&person.Class<classes)
                 point=IdeologyAxes.Toward(point,input.ClassAnchors[person.Class],s.ClassPull+s.ClassPullGrievance*input.Grievances[person.Class],s.Mask);
             point=IdeologyAxes.Jitter(point,noise,gaussian,s.Mask);

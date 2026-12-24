@@ -268,6 +268,8 @@ public sealed class ModernRulesConfig
 {
     public GovernmentFormRules government_form = new();
     public JuntaRules junta = new();
+    public RegimeAgeingRules regime_ageing = new();
+    public WealthGapRules wealth_gap = new();
     public RevolutionExportRules revolution_export = new();
     public MarketRegimeRules market_regime = new();
     public SanctionRules sanctions = new();
@@ -310,6 +312,8 @@ public static class ModernRules
             _config.intel ??= new IntelRules();
             _config.government_form ??= new GovernmentFormRules();
             _config.junta ??= new JuntaRules();
+            _config.regime_ageing ??= new RegimeAgeingRules();
+            _config.wealth_gap ??= new WealthGapRules();
             _config.revolution_export ??= new RevolutionExportRules();
             _config.market_regime ??= new MarketRegimeRules();
             _config.sanctions ??= new SanctionRules();

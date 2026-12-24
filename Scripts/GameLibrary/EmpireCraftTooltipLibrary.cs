@@ -589,6 +589,9 @@ public static class EmpireCraftTooltipLibrary
         {
             pTooltip.addLineText("label_legitimacy_sources", "", "#B8C6CC");
             AddTooltipSources(pTooltip, ModernLegitimacy.Breakdown(pEmpire), "#B8C6CC", signed: true);
+            if (RegimeAgeingSystem.Applies(pEmpire))
+                AddTooltipLine(pTooltip, "label_regime_ageing", $"{RegimeAgeingSystem.Get(pEmpire):0}/100",
+                    RegimeAgeingSystem.Decrepit(pEmpire) ? "#FF6666" : "#B8C6CC");
         }
         else if (MonarchyLegitimacy.Applies(pEmpire))
         {

@@ -817,6 +817,7 @@ public static class RepublicSystem
                     empire.join(rebelKingdom, pForce: true, pLegitimacyTransfer: true);
                 Actor head = ApplyModernRevolution(empire, party, snapshot.republic_revolution_ideology, leader);
                 RevolutionSystem.OnVictory(empire, snapshot.republic_revolution_ideology, head ?? leader.Body, war);
+                RegimeAgeingSystem.Refound(empire, "regime_refound_revolution_history", false);
                 return;
             }
             if (winner == WarWinner.Defenders)
@@ -931,6 +932,7 @@ public static class RepublicSystem
         if (IsOneParty(empire)) PartyBanSystem.Open(empire, "party_ban_reopened_core_history");
         if (chief != null && !chief.isRekt() && chief.isAlive()) empire.InstallHeadOfState(chief);
         state.last_parliament_election = -1d;
+        RegimeAgeingSystem.Refound(empire, "regime_refound_revolution_history");
         Record(empire, string.Format(LM.Get("counter_revolution_won_history"), chief?.getName() ?? LM.Get("label_none"),
             empire.GetEmpireFullName()), chief);
     }

@@ -81,7 +81,12 @@ public static class ProvincialCollapseSystem
 
     // 君主制，以及古典共和施行了元首制的(用户 2026-10-20 定"罗马元首制也会分裂"：元首家传、行省派总督，与帝制无异；
     // 门槛、机会与君主制一样。以前古典共和不算君主制，元首制帝国从不瓦解)
-    private static bool Applies(Empire empire) =>
+    // 共和国体制老化到头、各省自立的那一回也走这里(见 RiseRepublic)
+    private static bool Applies(Empire empire) => TimeWorn(empire) || AppliesToMonarchy(empire);
+
+    private static bool TimeWorn(Empire empire) => RegimeAgeingSystem.Collapsing(empire) && RegimeAgeingSystem.Applies(empire);
+
+    private static bool AppliesToMonarchy(Empire empire) =>
         empire?.data != null && !empire.isRekt() && !empire.IsArchived() && empire.CoreKingdom != null &&
         !empire.CoreKingdom.isRekt() && !RepublicSystem.IsRepublic(empire) && RegimeFactor(empire) > 0f &&
         !TransmigrantSystem.Governs(empire) && !ZhouShielded(empire) && !AncientWarfareCompatibility.Owns(empire.CoreKingdom) &&
@@ -106,6 +111,7 @@ public static class ProvincialCollapseSystem
     private static float RegimeFactor(Empire empire)
     {
         RegimeType? type = empire?.CoreKingdom?.GetRegime()?.type;
+        if (TimeWorn(empire)) return 1f;
         if (RegimeManager.IsMonarchy(type) || empire.IsPrincipate()) return 1f;
         return type == RegimeType.ClassicalRepublic || RegimeManager.IsPrimitive(type) ? MinorRegimeFactor : 0f;
     }
@@ -117,7 +123,7 @@ public static class ProvincialCollapseSystem
         empire?.CoreKingdom?.GetRegime()?.type == RegimeType.Feudalism ? FeudalFallShare : FallShare;
 
     // 以前只看技术进了工业时代：制度还停在三省六部、没立宪的帝国，一次土崩瓦解就成了共和革命，全文化跟着进入现代
-    private static bool Modern(Empire empire) =>
+    private static bool Modern(Empire empire) => TimeWorn(empire) ||
         !TechnologySystem.NoNewModern && (RepublicSystem.CanAbolish(empire) ||
                                               TechnologySystem.GetEraTier(InstitutionSystem.GetPrimaryCulture(empire)) >= ModernEraTier &&
                                               InstitutionSystem.GetFeature(InstitutionSystem.GetPrimaryCulture(empire), PartySystem.FeaturePartyPolitics) > 0f);
@@ -246,7 +252,7 @@ public static class ProvincialCollapseSystem
     {
         try
         {
-            if (!Applies(empire) || Active(empire)) return;
+            if (!AppliesToMonarchy(empire) || Active(empire)) return;
             ConstitutionalEconomyState state = State(empire);
             if (state == null) return;
             double now = World.world.getCurWorldTime();
@@ -333,6 +339,17 @@ public static class ProvincialCollapseSystem
         if (Rise(empire, state, first, ideology, first: true)) return RisingStart.Started;
         End(state);
         return RisingStart.Failed;
+    }
+
+    // 共和国体制老化到头(见 RegimeAgeingSystem)：离心够重的省不少于 least 个才起得来，最重的一省首义，两年里各省陆续响应；
+    // 收场同近代的各省起义——打赢、议和的联合另立一国，打输的归复
+    public static bool RiseRepublic(Empire empire, int least)
+    {
+        if (!TimeWorn(empire) || Active(empire) || UpheavalGuard.Blocked(empire, out _)) return false;
+        PartyIdeology ideology = RepublicSystem.ReformIdeology(empire);
+        List<Kingdom> unstable = Provinces(empire)
+            .Where(province => Disaffection(empire, province, true, ideology) >= MinDisaffection).ToList();
+        return unstable.Count >= least && BeginRising(empire, unstable, out _) == RisingStart.Started;
     }
 
     // 首义以来几个月(帝国窗口用)；没在瓦解返回 -1

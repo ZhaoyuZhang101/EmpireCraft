@@ -310,7 +310,7 @@ public sealed partial class EmpireSummaryPage
                     constitution.suspended ? ShellColors.Red : ShellColors.Text, null, () => _open("empire_constitution"))
                 .WithNote(constitution.promulgated_at >= 0d ? HistoryDateFormatter.GetYear(constitution.promulgated_at) : null));
         if (state != null && state.is_republic && state.republic_since >= 0d)
-            rows.Add(R("staff", G("gov_ui_republic_since"), GF("gov_ui_years_ago", Years(state.republic_since))).WithNote(HistoryDateFormatter.GetYear(state.republic_since)));
+            rows.Add(R("staff", RegimeAgeingSystem.Number(_empire) > 1 ? GF("regime_republic_number", RegimeAgeingSystem.Number(_empire)) : G("gov_ui_republic_since"), GF("gov_ui_years_ago", Years(state.republic_since))).WithNote(HistoryDateFormatter.GetYear(state.republic_since)));
         else rows.Add(R("calendar", G("gov_ui_founded"), GF("gov_ui_years_ago", _realm.getAge())));
         if (state != null && state.last_coup_at >= 0d)
             rows.Add(R("military", G("gov_ui_last_coup"), GF("gov_ui_years_ago", Years(state.last_coup_at)), ShellColors.Orange).WithNote(HistoryDateFormatter.GetYear(state.last_coup_at)));

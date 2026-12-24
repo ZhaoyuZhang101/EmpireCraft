@@ -181,6 +181,27 @@ public sealed class ConstitutionalEconomyState
     public int flag_ideology = -1;
     public EmpireCraft.Scripts.GeneralSystems.PartyIdeology republic_ideology;
     public double republic_since = -1d;
+    // —— 体制老化(见 RegimeAgeingSystem) ——
+    // 老化 0~100；记的是哪个体制(共和起始年，立宪君主国 -2，旧档 -1 = 还没接上)与它的起点；第几共和(旧档 0)；
+    // 满额的时间、平定过几场、上回改革减老化的时间；满额后正走哪条路(RegimeFall)
+    public float regime_ageing;
+    public double regime_epoch = -1d;
+    public double regime_since = -1d;
+    public int republic_number;
+    public double regime_full_since = -1d;
+    public int regime_survivals;
+    public double regime_reform_at = -1d;
+    public int regime_fall;
+    // —— 时局与立国理念(见 IdeologyMoodSystem、FoundingIdeologySystem) ——
+    // 各种时局眼下多深(0~1)；上回改立国理念的时间
+    public Dictionary<string, float> ideology_moods = new();
+    public double founding_changed_at = -1d;
+    // —— 贫富差距(见 WealthGapSystem) ——
+    // 差距 0~100；资本家里肯让步的占几成(-1 = 还没算过)；两派上回争出结果的时间；是否已记过"悬殊"
+    public float wealth_gap;
+    public float capital_moderates = -1f;
+    public double capital_contest_at = -1d;
+    public bool wealth_gap_high;
     // 0 = legacy/unset, 1 = common era, 2 = republic era.
     public int republic_calendar_mode;
     // 0 = stable, 1 = provisional government, 2 = constitution drafting.

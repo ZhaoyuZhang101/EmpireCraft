@@ -50,6 +50,7 @@ public static partial class IdeologyPopulationSystem
         LandmarkBookSystem.ResetRuntimeState();
         IdeologySpreadSystem.ResetWorldState();
         IdeologyClimate.ResetWorldState();
+        IdeologyMoodSystem.ResetWorldState();
     }
 
     public static void SetTraitsReady()
@@ -446,7 +447,8 @@ public static partial class IdeologyPopulationSystem
             Mask=IdeologyAxes.UnlockedMask(culture),JumpShare=rules.jump_share,JumpReach=rules.jump_reach,
             StepScale=rules.step_scale,MaxStep=rules.max_step,Confidence=rules.confidence,Cohesion=rules.cohesion,
             ClassPull=rules.class_pull,ClassPullGrievance=rules.class_pull_grievance,
-            Noise=rules.noise,NoisePluralism=rules.noise_pluralism,Spread=rules.background_spread,Margin=rules.relabel_margin,Fade=rules.fade
+            Noise=rules.noise,NoisePluralism=rules.noise_pluralism,Spread=rules.background_spread,Margin=rules.relabel_margin,Fade=rules.fade,
+            Moods=IdeologyMoodSystem.Of(empire),MoodPull=rules.mood_pull,MoodLoosen=rules.mood_loosen,MoodJump=rules.mood_jump
         };
         StartParallelContact(city, localCounts, organizers, available, grievances, culture, settings, withBackground,
             immediate: !withBackground || EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(city));

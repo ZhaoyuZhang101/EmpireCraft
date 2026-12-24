@@ -5808,6 +5808,7 @@ public class Empire : MetaObject<EmpireData>
             .Select(city => city.GetTitle())
             .Where(title => title != null && !title.isRekt())
             .Distinct().OrderBy(title => title.id).ToList();
+        titles = PartitionBatch(regime, titles);
 
         // Existing grants are authoritative. Complete their de jure territory before creating anything new.
         foreach (KingdomTitle title in titles)
@@ -5877,6 +5878,21 @@ public class Empire : MetaObject<EmpireData>
         AutoEstablishUntitledExclaveDivisions(regime, createAdministration, protectedCities, atWar);
     }
 
+    // 现代国家以前从不划省(partition_conquests 关着)，旧档里中央直辖几百城、几十块法理：每月只划几块，不在一帧里全设出来。
+    // 从上回划到的那块接着往下轮，划不动的(前线、设不成)不会一直占着位子
+    private const int ModernTitlesPerPass = 4;
+    private long _partitionCursor = -1L;
+
+    private List<KingdomTitle> PartitionBatch(Regime regime, List<KingdomTitle> titles)
+    {
+        if (regime.type != RegimeType.Modern || titles.Count <= ModernTitlesPerPass) return titles;
+        data.territorial_enfeoff_pending = true;
+        List<KingdomTitle> batch = titles.Where(title => title.id > _partitionCursor)
+            .Concat(titles.Where(title => title.id <= _partitionCursor)).Take(ModernTitlesPerPass).ToList();
+        _partitionCursor = batch[batch.Count - 1].id;
+        return batch;
+    }
+
     // 一片直辖的城并进现成的省；前线的先留着，等下一趟
     private void JoinProvince(List<City> region, Kingdom host, bool atWar)
     {
@@ -5932,7 +5948,9 @@ public class Empire : MetaObject<EmpireData>
         var result = KingdomTitleRelationResolver.FindCurrentAdministrations(title)
             .Where(IsValidTerritorialPartition).ToList();
         Kingdom landed = GetLandedLegalTitleKingdom(title);
-        if (IsValidTerritorialPartition(landed) && !result.Contains(landed)) result.Add(landed);
+        // 现代国家只把城划给省、州：有自己法理的成员(自治领之类)不是行政区，不拿中央的城去补它
+        if (IsValidTerritorialPartition(landed) && !result.Contains(landed) &&
+            (CoreKingdom?.GetRegime()?.type != RegimeType.Modern || landed.IsAdministrativeKingdomType())) result.Add(landed);
         return result.OrderBy(kingdom => kingdom.id).ToList();
     }
 

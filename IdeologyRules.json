@@ -67,5 +67,22 @@
   "set_jitter": 6,
   "inherit_jitter": 6,
   "background_spread": 12,
-  "affinity_scale": 0.9
+  "affinity_scale": 0.9,
+  "mood_pull": 0.07,
+  "mood_loosen": 0.6,
+  "mood_jump": 1.5,
+  "moods": {
+    "war": { "rise": 0.5, "fall": 0.25, "poles": [[null, 60, null, 60]] },
+    "weary": { "rise": 0.35, "fall": 0.15, "poles": [[-30, -55, -25, -50]] },
+    "defeat": { "rise": 0, "fall": 0.1, "poles": [[null, 75, 25, 85], [-65, 25, -55, -30]] },
+    "triumph": { "rise": 0, "fall": 0.15, "poles": [[null, 35, 35, 50]] },
+    "invaded": { "rise": 0.5, "fall": 0.15, "poles": [[null, 45, null, 85]] },
+    "slump": { "rise": 0.5, "fall": 0.15, "poles": [[-70, 35, -45, -10], [40, 75, 25, 65]] },
+    "boom": { "rise": 0.35, "fall": 0.2, "poles": [[40, -50, -35, -25]] },
+    "peace": { "rise": 0.25, "fall": 0.3, "poles": [[20, -20, 35, -10]] },
+    "oppression": { "rise": 0.3, "fall": 0.15, "poles": [[null, -65, -45, null]] },
+    "unrest": { "rise": 0.5, "fall": 0.2, "poles": [[25, 70, 35, null], [-60, -30, -60, null]] },
+    "gap": { "rise": 0.3, "fall": 0.15, "poles": [[-70, 10, -45, -10], [65, 35, 30, null]] },
+    "tide": { "rise": 0.25, "fall": 0.4, "poles": [] }
+  }
 }

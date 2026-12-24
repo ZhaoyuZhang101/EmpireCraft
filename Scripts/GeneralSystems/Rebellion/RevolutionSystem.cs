@@ -180,6 +180,9 @@ public static class RevolutionSystem
             parts.Add(("abolition", Mathf.Clamp01(RepublicSystem.GetAbolitionPressure(empire) / 100f) * 10f));
         }
         if (state.revolution_underground) parts.Add(("underground", 5f));
+        // 体制老化过半起添矛盾，满额加到 20(见 RegimeAgeingSystem)
+        float ageing = RegimeAgeingSystem.Get(empire);
+        if (ageing > 50f) parts.Add(("ageing", (ageing - 50f) * 0.4f));
         float total = parts.Sum(part => part.value);
         // 让步之后的几年里缓和；明君在位人心稍安
         if (state.revolution_response == "concede" && state.revolution_response_at >= 0d &&
@@ -283,6 +286,16 @@ public static class RevolutionSystem
                 PartySystem.GetIdeologyName(preferred)));
     }
 
+    // 体制老化到头(见 RegimeAgeingSystem)：矛盾、组织一并催熟，紧接着的年度结算里点火
+    public static bool Ripen(Empire empire)
+    {
+        ConstitutionalEconomyState state = State(empire);
+        if (state == null || !Applies(empire)) return false;
+        state.revolution_tension = Mathf.Max(state.revolution_tension, RipeAt + FallStep + 10f);
+        state.revolution_org = Mathf.Max(state.revolution_org, OrgNeeded + OrgFall + 10f);
+        return true;
+    }
+
     // 外来的震动(战败、冷战落败，见 WorldOrderSystem)：形势陡增
     public static void Shock(Empire empire, float amount)
     {
@@ -379,6 +392,7 @@ public static class RevolutionSystem
             state.revolution_tension = Mathf.Max(0f, state.revolution_tension - 18f);
             state.revolution_org = Mathf.Max(0f, state.revolution_org - 6f);
             state.repression_years = 0;
+            RegimeAgeingSystem.OnReform(empire);
             string measure = Concession(empire, state);
             EventRecorder.Record(empire, string.Format(LM.Get("revolution_concede_history"), country, movement, measure));
         }
@@ -411,6 +425,7 @@ public static class RevolutionSystem
     private static string FindSpark(Empire empire, ConstitutionalEconomyState state)
     {
         if (state.revolution_massacre_at >= 0d && Date.getYearsSince(state.revolution_massacre_at) < 1) return "massacre";
+        if (RegimeAgeingSystem.RevolutionDue(empire)) return "ageing";
         if (state.bankrupt_since >= 0d) return "bankrupt";
         // 市面崩盘的那一年(见 EconomicCycleSystem)
         if (state.cycle_phase == EconomicCycleSystem.Panic) return "crash";
@@ -561,6 +576,7 @@ public static class RevolutionSystem
         }
         state.revolution_tension = Mathf.Max(0f, state.revolution_tension - 15f);
         state.revolution_org *= 0.5f;
+        RegimeAgeingSystem.OnSurvived(empire);
         string seat = rebel.capital?.GetCityName() ?? rebel.GetKingdomName();
         // 自立的那一块是革命政权：眼下还挂着起事的名号，停战结算完才清(见 WarPatch)，这里只记一笔——
         // 日后它组建政府时算革命建立的政府(见 ModernStateFormationSystem.FormGovernment)，还是君主政体的由近代化那边改过去
@@ -578,6 +594,7 @@ public static class RevolutionSystem
         state.revolution_org = Mathf.Max(10f, state.revolution_org * 0.4f);
         state.revolution_tension = Mathf.Max(0f, state.revolution_tension - 20f);
         state.revolution_underground = true;
+        RegimeAgeingSystem.OnSurvived(empire);
         state.revolution_ideology = (int)ideology;
         state.revolution_party_id = "";
         EventRecorder.Record(empire, string.Format(LM.Get("revolution_underground_history"), empire.GetEmpireFullName(),
@@ -652,6 +669,8 @@ public static class RevolutionSystem
         state.revolution_stage = Calm;
         state.revolution_tension = Mathf.Max(0f, state.revolution_tension - 15f);
         state.revolution_org *= 0.5f;
+        // 体制老化到头、各省自立出去的：剩下的另立一届共和
+        if (RegimeAgeingSystem.Collapsing(empire)) RegimeAgeingSystem.Refound(empire, "regime_refound_provinces_history");
     }
 
     #endregion

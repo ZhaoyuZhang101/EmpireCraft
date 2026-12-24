@@ -164,6 +164,7 @@ public static class IdeologyClimate
             forces.SchoolUntil = until;
         }
         forces.Orthodox = AncientSchoolsSystem.Orthodox(culture);
+        forces.Moods = IdeologyMoodSystem.Of(empire);
         return forces;
     }
 }

@@ -101,6 +101,18 @@ public static class JuntaSystem
         Begin(empire, state, generals, "junta_coup");
     }
 
+    // 体制老化到头，军队出面收拾残局(见 RegimeAgeingSystem)：不看合法性与寻常兵变的冷却，只要有掌兵的将领
+    public static bool Seize(Empire empire, float power)
+    {
+        ConstitutionalEconomyState state = State(empire);
+        if (!Applies(empire) || Active(empire) || !RebellionSystem.CanAttempt(empire.CoreKingdom) ||
+            RepublicSystem.IsOneParty(empire) && IdeologyFamilies.IsSocialist(WarlordEraSystem.GovernmentIdeology(empire))) return false;
+        List<(PersonView general, float share, City seat)> generals = MilitaryCoupSystem.Generals(empire);
+        if (generals.Count == 0 || generals[0].share < power) return false;
+        Begin(empire, state, generals, "junta_coup");
+        return true;
+    }
+
     // 军管开始：定集团成员、中止宪法、主席就任元首、记史；民主国家可能起制裁(见 SanctionEffects)
     private static void Begin(Empire empire, ConstitutionalEconomyState state, List<(PersonView general, float share, City seat)> generals,
         string historyKey)
@@ -241,6 +253,7 @@ public static class JuntaSystem
         End(empire, state);
         PartyBanSystem.Close(empire, party, null, "junta_dictator_history");
         RepublicSystem.UpdateHeadOfState(empire);
+        RegimeAgeingSystem.OnJuntaEnded(empire);
         return true;
     }
 
@@ -252,6 +265,7 @@ public static class JuntaSystem
         state.last_parliament_election = -1d;
         PartyPeople.Record(empire, string.Format(LM.Get(historyKey), empire.GetEmpireFullName(), chair.Exists ? chair.Name : "",
             Charter(ConstitutionSystem.Get(empire))), chair);
+        RegimeAgeingSystem.OnJuntaEnded(empire);
     }
 
     // 史书里的宪法称呼：有名字写《某某》，还没定名的写"宪法"

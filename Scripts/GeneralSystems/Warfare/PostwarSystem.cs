@@ -251,6 +251,8 @@ public static class PostwarSystem
         if (lost)
         {
             empire.AddMandate(-(5 + Mathf.RoundToInt(10f * Mathf.Min(1f, casualtyShare * 20f))));
+            RegimeAgeingSystem.OnWarLost(empire);
+            IdeologyMoodSystem.OnWarEnded(empire, false);
             RevolutionSystem.Shock(empire, 8f + Mathf.Min(12f, casualtyShare * 400f));
             ClaimPolicySystem.AddGrievance(empire, SocialClass.Army, 8f);
             ClaimPolicySystem.AddGrievance(empire, SocialClass.Labour, 5f);
@@ -263,6 +265,7 @@ public static class PostwarSystem
         {
             empire.AddMandate(Mathf.Min(6, 3 + Mathf.FloorToInt(years)));
             PartyFinanceSystem.Adjust(empire, "approval_war_won", 6f);
+            IdeologyMoodSystem.OnWarEnded(empire, true);
             macro.war_weariness = Mathf.Max(0f, macro.war_weariness - 20f);
         }
         else PartyFinanceSystem.Adjust(empire, "approval_war_stalemate", -3f);
