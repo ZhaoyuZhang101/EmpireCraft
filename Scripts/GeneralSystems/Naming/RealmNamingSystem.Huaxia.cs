@@ -115,6 +115,8 @@ public static partial class RealmNamingSystem
         if (JapanCourt.FoundsCourt(kingdom))
             return JapanCourt.RealmName(riseCore, kingdom) is { Length: > 0 } sphere
                 ? new EmpireFoundingNameChoice(sphere, EmpireFoundingNameSource.Tianxia) : null;
+        // 受前朝赐姓的(外族出身的也算，沙陀之后唐)
+        if (SelectGrantedName(empire, kingdom, route) is EmpireFoundingNameChoice granted) return granted;
         if (!IsHuaxia(kingdom)) return null;
         // 华夏的选号顺序见 RealmNamingSystem.Founding(称帝剧情以外的建国——绝嗣裂土、挑战称帝等——也走)
         return SelectHuaxiaName(empire, kingdom, riseCore, route);

@@ -22,7 +22,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     (帝国核心由制度系统重算)；征服王朝融合一步到位；
 //   · 王族与旧俗出身的在任官员改从新俗；宗族本非这个文化的，整支改用新文化的姓氏(改姓)；
 //   · 只改这次改俗涉及的国家(本国；帝国核心连同各成员国，见 ScopeOf)里的族人：宗族、世系跨国的，别国的族人(连在位的君主)不动，
-//     有族人在别国的那一支只改本国族人的风俗、不整支改姓，与本国无关的同宗分支不动——以前按整个宗族、整个世系改
+//     这次要改的那一支有族人在别国的，先分成两支、只改本国这一支(见 Detach)，与本国无关的同宗分支不动——以前按整个宗族、整个世系改
 //     (玩家："我给精灵帝国改文化，结果华夏皇帝变成西方文化了"，用户 2026-10-27 转：精灵国有官员与华夏皇族同宗)；
 //   · 旧俗为主的城市一时不安。
 // 只有游牧(国家文化、征服王朝的统治族群文化是游牧政体的文化)走这条决议(玩家："那么大一个游牧汗国直接变成法兰克了"
@@ -212,19 +212,19 @@ public static class CultureReformSystem
                 else Convert(royal, target, native, null, within, home: true);
             }
         }
-        foreach (Actor actor in kingdom.units.ToList())
+        foreach (PersonView person in Officials(kingdom))
         {
-            if (actor?.data == null || actor.isRekt() || !actor.IsOnOffice() ||
-                string.Equals(CultureService.GetActorCulture(actor), target, StringComparison.Ordinal)) continue;
-            SpecificClan clan = actor.GetSpecificClan();
+            string culture = CultureService.GetPersonCulture(person);
+            if (string.Equals(culture, target, StringComparison.Ordinal)) continue;
+            SpecificClan clan = person.Identity?._specificClan;
             if (clan == null)
             {
-                Convert(actor, target, native, null);
+                if (person.Body != null) Convert(person.Body, target, native, null);
                 continue;
             }
             if (!done.Add(Root(clan).id)) continue;
-            if (done.Count <= MaxRenamedClans + 1 && ForeignOrigin(clan, CultureService.GetActorCulture(actor), target))
-                RenameLineage(clan, target, native, taken, actor.getID(), within);
+            if (done.Count <= MaxRenamedClans + 1 && ForeignOrigin(clan, culture, target))
+                RenameLineage(clan, target, native, taken, person.Id, within);
             else Convert(clan, target, native, null, within, home: true);
         }
         return royalSurname;
@@ -274,25 +274,34 @@ public static class CultureReformSystem
                !SurnameInheritanceSystem.SameSphere(origin, target);
     }
 
-    // 旧俗出身的在任官员改从新俗；宗族本非新文化的整支改姓
+    // 本国在任官员：地图上的，加上官职表里没有实体的(纯净地图下官员多是纯数据，以前漏掉，改俗时谁家也不改姓)
+    private static List<PersonView> Officials(Kingdom kingdom)
+    {
+        List<PersonView> result = kingdom.units.Where(actor => actor?.data != null && !actor.isRekt() && actor.IsOnOffice()).Select(PersonView.Of).ToList();
+        result.AddRange(FactionPeople.VirtualHolders(kingdom.GetEmpire()).Where(person => person.Kingdom == kingdom));
+        return result;
+    }
+
+    // 旧俗出身的在任官员改从新俗；宗族本非新文化的，各家按机会整支改姓
     private static void ConvertOfficials(Kingdom kingdom, string previous, string target, Culture native, HashSet<string> taken,
         SpecificClan royal, HashSet<Kingdom> scope)
     {
         var done = new HashSet<long>();
         if (royal != null) done.Add(Root(royal).id);
-        foreach (Actor actor in kingdom.units.ToList())
+        foreach (PersonView person in Officials(kingdom))
         {
-            if (actor?.data == null || actor.isRekt() || !actor.IsOnOffice() ||
-                !string.Equals(CultureService.GetActorCulture(actor), previous, StringComparison.Ordinal)) continue;
-            SpecificClan clan = actor.GetSpecificClan();
+            if (!string.Equals(CultureService.GetPersonCulture(person), previous, StringComparison.Ordinal)) continue;
+            SpecificClan clan = person.Identity?._specificClan;
             if (clan == null)
             {
-                Convert(actor, target, native, null);
+                if (person.Body != null) Convert(person.Body, target, native, null);
                 continue;
             }
             if (!done.Add(Root(clan).id)) continue;
-            if (done.Count <= MaxRenamedClans + 1 && ForeignOrigin(clan, previous, target))
-                RenameLineage(clan, target, native, taken, actor.getID(), scope);
+            // 各家自己定改不改姓，不改姓的只改风俗
+            if (done.Count <= MaxRenamedClans + 1 && ForeignOrigin(clan, previous, target) &&
+                UnityEngine.Random.value < GenealogyRules.Config.register.reform_house)
+                RenameLineage(clan, target, native, taken, person.Id, scope);
             else Convert(clan, target, native, null, scope, home: true);
         }
     }
@@ -341,17 +350,86 @@ public static class CultureReformSystem
         return root;
     }
 
+    // 一支分在 scope 内外：分成两支，返回本国那一支(分不成为空)。君主在哪边，原宗族留在哪边；两边都没有君主的看人多——
+    // 以前有一个族人在别国整支就不改姓，改俗十回有九回见不到改姓(用户 2026-12-24 "游牧汉化改姓也没有")
+    private static SpecificClan Detach(SpecificClan clan, HashSet<Kingdom> scope)
+    {
+        List<PersonalClanIdentity> living = clan.LivingPeople.Where(person => person != null).ToList();
+        List<PersonalClanIdentity> outside = living.Where(person => KingdomOf(person) is Kingdom where && !scope.Contains(where)).ToList();
+        List<PersonalClanIdentity> inside = living.Where(person => KingdomOf(person) is Kingdom where && scope.Contains(where)).ToList();
+        if (outside.Count == 0 || inside.Count == 0) return null;
+        static bool Rules(List<PersonalClanIdentity> people) => people.Any(person => KingdomRulers.IsRuler(PersonView.Of(person)));
+        bool homeLeaves = !Rules(inside) && (Rules(outside) || outside.Count > inside.Count);
+        List<PersonalClanIdentity> leaving = homeLeaves ? inside : outside;
+        PersonalClanIdentity elder = leaving.Where(person => person.is_main && !person.is_concubine).OrderBy(person => person.generation)
+            .ThenByDescending(person => person.age).FirstOrDefault();
+        if (elder == null) return null;
+        SpecificClan branch = ClanBranchSystem.SplitOff(clan, leaving, elder, PersonView.Of(elder).City, ClanBranchSystem.ReasonApart);
+        return branch == null ? null : homeLeaves ? branch : clan;
+    }
+
+    // 外族王朝的王族、朝臣各家改从汉姓(用户 2026-12-24 "游牧汉化改姓也没有""虽说也不是百分百的")：各家自己掷机会(见 GenealogyRules.register)。
+    // finished 融合完成那一次；平时每年一回，adopt 从俗的多、兼用的守本俗，多半沿用本姓。从俗、融合完成的连风俗一起改，兼用的只改姓
+    public static void Sinicize(Empire empire, string ruling, string target, bool adopt, bool finished)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        if (core?.data == null || core.isRekt() || InstitutionSystem.GetCultureLine(target) != "Huaxia" || SurnameInheritanceSystem.SameSphere(ruling, target)) return;
+        GenealogyRules.Register rules = GenealogyRules.Config.register;
+        bool Roll(bool royal) => UnityEngine.Random.value < rules.SinicizeChance(royal, adopt, finished);
+        // 改过姓的(易俗、赐姓、避祸)不再改
+        bool Open(SpecificClan clan) => clan != null && !LineageBook.Renamed(clan) && ForeignOrigin(clan, ruling, target);
+        HashSet<Kingdom> scope = ScopeOf(core);
+        Culture native = CultureService.GetNativeCultureObject(target);
+        HashSet<string> taken = null;
+        string Change(SpecificClan clan, long seed) => RenameLineage(clan, target, native, taken ??= Surnames(), seed, scope, customs: adopt || finished);
+        var done = new HashSet<long>();
+        SpecificClan royal = empire.EmpireSpecificClan ?? core.RulerPerson().Identity?._specificClan;
+        if (royal != null)
+        {
+            done.Add(Root(royal).id);
+            string old = royal.name;
+            if (Roll(true) && Open(royal) && Change(royal, royal.id) is { } surname)
+            {
+                string text = string.Format(LM.Get("sinicize_royal_history"), empire.GetEmpireName(), old, surname);
+                empire.RecordHistory(directContent: text);
+                TranslateHelper.LogMajor(text, core);
+                LogService.LogInfo($"[EmpireCraft][汉化改姓] {text}");
+            }
+        }
+        var changed = new List<string>();
+        IEnumerable<PersonView> houses = scope.Where(kingdom => kingdom != core && kingdom.HasRulerPerson()).Select(kingdom => kingdom.RulerPerson())
+            .Concat(FactionPeople.OfficeHolders(empire));
+        foreach (PersonView person in houses.ToList())
+        {
+            SpecificClan clan = person.Identity?._specificClan;
+            if (clan == null || !done.Add(Root(clan).id) || !Roll(false) || !Open(clan)) continue;
+            string old = clan.name;
+            if (Change(clan, clan.id) is not { } surname) continue;
+            changed.Add($"{old}→{surname}");
+            if (changed.Count >= MaxRenamedClans) break;
+        }
+        if (changed.Count == 0) return;
+        string list = string.Join(LM.Get("list_separator"), changed.Take(6));
+        EventRecorder.Record(empire, string.Format(LM.Get("sinicize_houses_history"), empire.GetEmpireName(), changed.Count, list));
+        LogService.LogInfo($"[EmpireCraft][汉化改姓] {empire.GetEmpireName()} {changed.Count}家：{list}");
+    }
+
+    private static HashSet<string> Surnames() =>
+        new(SpecificClanManager._specificClans.Where(clan => clan != null && !string.IsNullOrWhiteSpace(clan.name)).Select(clan => clan.name), StringComparer.Ordinal);
+
     // 同一世系(同一始祖宗族分出来的)且同姓的各支一起改姓——只限 scope 里的(见类头)：有族人在别国的那一支只改本国族人的风俗、
     // 不改姓，与本国无关的同宗分支不动。返回新姓(一支也没改姓为空)
     private static string RenameLineage(SpecificClan clan, string target, Culture native, HashSet<string> taken, long seed,
-        HashSet<Kingdom> scope)
+        HashSet<Kingdom> scope, bool customs = true)
     {
         string surname = NewSurname(target, native, taken, seed);
         if (string.IsNullOrWhiteSpace(surname))
         {
-            Convert(clan, target, native, null, scope, home: true);
+            if (customs) Convert(clan, target, native, null, scope, home: true);
             return null;
         }
+        // 族人分在两国的，先把两边分成两支，再改本国这一支
+        if (Spans(clan, scope)) clan = Detach(clan, scope) ?? clan;
         string old = clan.name;
         long root = Root(clan).id;
         bool renamed = false;
@@ -362,16 +440,19 @@ public static class CultureReformSystem
             bool home = branch == clan;
             if (Spans(branch, scope))
             {
-                Convert(branch, target, native, null, scope, home);
+                if (customs) Convert(branch, target, native, null, scope, home);
                 continue;
             }
             if (!home && !Touches(branch, scope)) continue;
             // 族谱记下本姓(见 LineageBook)
             LineageBook.NoteSurnameChange(branch, surname, LineageBook.Reform, CompanyRealm.Of(scope.FirstOrDefault()));
-            Convert(branch, target, native, surname, scope, home);
+            if (customs) Convert(branch, target, native, surname, scope, home);
+            else SurnameInheritanceSystem.RenameClan(branch, surname);
             branch.name = surname;
             renamed = true;
+            if (home) GentrySystem.NoteLineage(branch, "clan_history_lineage_reformed", string.Format(LM.Get("lineage_surname_reformed"), old, surname, target.GetCultureTranslate()));
         }
+        if (renamed) SpecificClanManager.SyncAllVanillaClanNames();
         return renamed ? surname : null;
     }
 

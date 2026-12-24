@@ -15,6 +15,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 选定国号(华夏，用户 2026-10-20 定，见方案"选定国号"一章)。帝国法理是大一号的王国法理(如晋之于韩赵魏)：
 // 一片更大的地域名，由下面的王国法理组成；有人已用着它时，境内挑战的各家各用自家的王国法理名称帝。称帝时选号顺序——
 //   ① 中兴沿用旧号(皇族接续，见 Empire.ReplaceEmpire)、复国用祖号(方位或"后"，见 SelectRestorationName)；
+//   ①' 受前朝赐国姓的，那一朝亡后接着打它的国号(见 SelectGrantedName)；
 //   ② 帝国法理：握着它的首府、或占着它过半的城，名字眼下没有别的帝国在用 → 用帝国法理名，它名义上还归正统王朝也一样
 //      (用户 2026-12-19 选"先帝国法理再起家法理"：以前要它无主，正统王朝在位时占着整个楚也叫荆、都城洪州的称会稽)；
 //      几个都够格时主法理所在的优先，其次握首府的、据城多的；它还归现存帝国的照旧算僭越(建伪法理)；挑战称帝、裂土称帝也走这一步；
@@ -31,7 +32,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 现代政体、原始部落不在此列(另有命名)。
 public static partial class RealmNamingSystem
 {
-    public const int SourceGrandName = 5, SourceRebelBanner = 6, SourceUsurper = 7, SourceEnfeoffed = 9, SourceAncestral = 10;
+    public const int SourceGrandName = 5, SourceRebelBanner = 6, SourceUsurper = 7, SourceEnfeoffed = 9, SourceAncestral = 10, SourceGranted = 12;
 
     // 攀附同姓前代(用户 2026-12-12 "也可以攀附历史国家如果姓氏相同""就像成国改汉，还有南汉一样")：
     // 刘渊、刘知远、刘䶮称汉，李昪称唐，皆以同姓自托前代之胄、以系人心。本天下亡了的同姓王朝六成攀附(再用加方位，南汉、后唐)；
@@ -175,6 +176,24 @@ public static partial class RealmNamingSystem
         MarkReuse(empire, kingdom, name, lead);
         LogService.LogInfo($"[EmpireCraft][选定国号] {kingdom.GetKingdomName()} {surname}氏攀附同姓前代，号 {name}");
         return new EmpireFoundingNameChoice(name, EmpireFoundingNameSource.Ancestral, surname);
+    }
+
+    // 受前朝赐国姓的，那一朝亡了，以它的国号立国(用户 2026-12-24 "还有后唐")：名字眼下没人在用才行，再用照例冠方位或"后"；
+    // 自家本就是亡国皇族的走①复国，挑战称帝、改地名国号的不走
+    private static EmpireFoundingNameChoice SelectGrantedName(Empire empire, Kingdom kingdom, EmpireFormationRoute route)
+    {
+        if (route == EmpireFormationRoute.None && _fractureFounding == 0 || _challengeFounding > 0 || _retitling > 0 || kingdom.capital == null ||
+            !UsesFoundingRules(kingdom)) return null;
+        SpecificClan clan = RulerPersonText.ClanOf(kingdom.RulerPerson());
+        string name = LineageBook.GrantedDynasty(clan);
+        if (name == null || NameInUse(name, empire) || IsPlaceName(name) || OldDynastyHeir(clan, empire) ||
+            UnityEngine.Random.value >= GenealogyRules.Config.register.grant_name) return null;
+        empire.data.name_blocked_core = empire.data.name_place_title = "";
+        empire.data.name_source = SourceGranted;
+        empire.data.ancestral_surname = clan.name;
+        MarkReuse(empire, kingdom, name, TianxiaSystem.LeadOf(kingdom.capital));
+        LogService.LogInfo($"[EmpireCraft][选定国号] {kingdom.GetKingdomName()} 受前朝赐姓{clan.name}，仍号 {name}");
+        return new EmpireFoundingNameChoice(name, EmpireFoundingNameSource.GrantedSurname, clan.name);
     }
 
     // 国号不由自己定的：还奉着一个朝廷(霸府国公、称藩的诸侯，见 VassalCourt.LordOf)，或国号就是当初天子所赐的那个

@@ -250,6 +250,8 @@ public sealed partial class EmpireSummaryPage
         Line("envoy", "composite_empire_external_identity", CultureName(_empire.data.external_identity_culture));
         if (_empire.data.composite_cultural_name_adopted && !string.IsNullOrWhiteSpace(_empire.data.composite_cultural_name))
             Line("seal", "composite_empire_cultural_name", _empire.data.composite_cultural_name, ShellColors.Gold, CultureName(_empire.data.composite_cultural_name_culture));
+        if (CompositeEmpireService.PairedName(_empire, out _) is { } paired)
+            Line("tablet", "composite_paired_name", paired, ShellColors.Gold, LM.Get("composite_paired_name_tip"));
         if (CompositeEmpireService.NativistActive(_empire))
         {
             card.IconText("flag", LM.Get("composite_nativist_active"), 0f, at, ShellColors.Orange, 14f, card.W - 34f);

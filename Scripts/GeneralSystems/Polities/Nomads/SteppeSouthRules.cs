@@ -45,6 +45,12 @@ public sealed class SteppeSouthRules
     // 试跑里雄主汗国候选、前提都过了也从没提上来)：雄主在位才有，底数 + 四邻最大的有隙 × agenda_gap
     public float agenda_hero = 12f, agenda_gap = 20f;
 
+    // ── 入主之后采纳中原制度(见 CompositeEmpireService.GetAdoptionStatus) ──
+    // 据有那种文化天下法理的几分之一(离草每档分母再加 1)；或据地而治：据 adopt_titles 块、治下那种文化的人占 adopt_people 以上。
+    // 天命门槛 adopt_mandate，离草每档低 5。以前要过半、天命 40，抽看三份存档没有一个外族王朝采纳过，国号也就改不了
+    public int adopt_divisor = 3, adopt_titles = 3, adopt_mandate = 25;
+    public float adopt_people = 0.4f;
+
     // ── 南下目标 ──
     // 雄主兵力要比挨打的那国强几倍，且不少于肯来救的(挨打的、中央、与它接壤的听调成员)几成
     public float south_lead = 1.5f, south_relief_share = 0.5f;
@@ -115,6 +121,10 @@ public sealed class SteppeSouthRules
     public bool Diverts(int cities, float treasury, float pressure, float legit, bool homeWar, int wars, int foreign) =>
         cities >= diversion_cities && treasury >= diversion_treasury && pressure >= diversion_pressure &&
         (homeWar || legit < diversion_legit) && foreign == 0 && wars <= diversion_wars;
+
+    public bool AdoptSettled(int titles, float people) => titles >= adopt_titles && people >= adopt_people;
+
+    public int AdoptMandate(int offGrassTier) => Math.Max(10, adopt_mandate - 5 * offGrassTier);
 
     public float Pressure(float gap) => pressure_max * Clamp(gap);
 

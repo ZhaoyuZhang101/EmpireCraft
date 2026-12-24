@@ -42,11 +42,16 @@ public static partial class CompositeEmpireService
         // 天命门槛每档低 5(ControlDivisor 是所选制度文化的门槛分母)
         public int OffGrassTier;
         public int ControlDivisor = 2;
+        // 游牧据地而治：据有几块那种文化的法理、治下那种文化的人又占几成以上，不必据有天下三分之一(见 SteppeSouthRules.AdoptSettled)；
+        // 0 = 没到。以前只看占天下法理几成，南下据了河北河东的一直够不上，顶着游牧制度与国号
+        public int SettledTitles;
 
         public bool HasInstitutionalTarget =>
             CultureService.IsValidCulture(InstitutionalCulture) && TotalTitles > 0;
-        public int RequiredTitles => (TotalTitles + ControlDivisor - 1) / ControlDivisor;
-        public int RequiredMandate => 40 - 5 * OffGrassTier;
+        public int RequiredTitles => SettledTitles > 0
+            ? Math.Min(SettledTitles, (TotalTitles + ControlDivisor - 1) / ControlDivisor)
+            : (TotalTitles + ControlDivisor - 1) / ControlDivisor;
+        public int RequiredMandate => RulerIsNomadic ? SteppeSouthRules.Config.AdoptMandate(OffGrassTier) : 40;
         public bool HasRequiredControl => HasInstitutionalTarget && ControlledTitles >= RequiredTitles;
         public bool HasRequiredMandate => Mandate >= RequiredMandate;
         public bool HasDistinctCultures =>
@@ -345,6 +350,13 @@ public static partial class CompositeEmpireService
             }
         }
 
+        if (status.RulerIsNomadic && status.HasInstitutionalTarget && !status.HasRequiredControl && !IsNomadicCulture(status.InstitutionalCulture) &&
+            status.ControlledTitles >= SteppeSouthRules.Config.adopt_titles)
+        {
+            PopulationShares(empire, status.RulingCulture, status.InstitutionalCulture, out _, out float people);
+            if (SteppeSouthRules.Config.AdoptSettled(status.ControlledTitles, people)) status.SettledTitles = SteppeSouthRules.Config.adopt_titles;
+        }
+
         // 受着被征服文化那个天下的天命，也触发采纳(外族入主，用户 2026-10-19 选"可受天命、本族可光复")
         bool mandateTrigger = TianxiaSystem.MandateOf(empire.CoreKingdom) is EmpireCore lead &&
                               CultureService.SameKin(lead.default_culture, status.InstitutionalCulture);
@@ -421,7 +433,7 @@ public static partial class CompositeEmpireService
         if (controlled <= 0) return;
 
         // 离草的游牧采纳定居文化的制度，门槛按档放宽(见 AdoptionStatus.OffGrassTier)
-        int divisor = status.OffGrassTier > 0 && !IsNomadicCulture(culture) ? 2 + status.OffGrassTier : 2;
+        int divisor = status.RulerIsNomadic && !IsNomadicCulture(culture) ? SteppeSouthRules.Config.adopt_divisor + status.OffGrassTier : 2;
         bool candidateEligible = controlled * divisor >= titles.Count;
         bool currentEligible = status.HasRequiredControl;
         bool replace = status.TotalTitles <= 0 || candidateEligible && !currentEligible;
@@ -782,6 +794,9 @@ public static partial class CompositeEmpireService
         empire.data.composite_integration = nextIntegration;
         empire.data.composite_integration_stage = CompositeEmpireRules.GetStage(nextIntegration);
         TryAdoptInstitutionalCultureName(empire);
+        WeighNames(empire, rulingShare, institutionalShare);
+        // 从俗、兼用的朝臣各家陆续改姓(见 CultureReformSystem.Sinicize)
+        if (!integrated) CultureReformSystem.Sinicize(empire, rulingCulture, institutionalCulture, route == RouteAdopt, false);
 
         if (empire.data.central_plains_legitimacy < 20 || empire.data.ruling_tradition_legitimacy < 20)
             empire.AddMandate(-2);
@@ -791,7 +806,7 @@ public static partial class CompositeEmpireService
         if (oldStage != empire.data.composite_integration_stage)
             TranslateHelper.LogCompositeEmpireStageChanged(empire, oldStage, empire.data.composite_integration_stage);
         if (empire.data.composite_integration_stage == CompositeEmpireIntegrationStage.IntegratedDynasty)
-            CompleteIntegration(empire, institutionalCulture);
+            FinishIntegration(empire, rulingCulture, institutionalCulture);
     }
 
     // 统治族群、制度文化各占治下人口的几成：按各城的文化构成乘城中人口(含无小人模式的背景人口)。
@@ -861,6 +876,7 @@ public static partial class CompositeEmpireService
         // 朝廷用了中原制度就当场改号，不等融合度(以前要融合度到 60、分治的永远不改，外族王朝顶着游牧国号用中原制度好些年)；
         // 别的制度线照旧等融合度
         bool central = CentralPlainsCourt(empire, out string courtCulture);
+        if (!central && GetRoute(empire) == RouteDual) PairDualName(empire);
         if (!central && (!IsComposite(empire) || GetRoute(empire) == RouteDual ||
                          empire.data.composite_integration < CulturalNameIntegrationThreshold))
             return false;
@@ -889,6 +905,7 @@ public static partial class CompositeEmpireService
             empire.data.composite_cultural_name_adopted_timestamp = World.world?.getCurWorldTime() ?? -1L;
             return true;
         }
+        string oldPre = empire.data.directPre, oldName = empire.GetEmpireName();
         // 入主中原采纳中原制度(兼用、从俗)：主法理本有汉名的直接沿用(用户 2026-10-27："如果那个异族的主法理原本就有漢名直接延用就好")，
         // 没有才改用美号(见 RealmNamingSystem.Founding)
         CulturalNameCandidate candidate = null;
@@ -897,6 +914,12 @@ public static partial class CompositeEmpireService
             empire.data.directPre = RealmNamingSystem.GrandPrefix;
             empire.data.name_source = RealmNamingSystem.SourceGrandName;
             candidate = NewNameCandidate(scripted, "grand_name");
+        }
+        // 分治时已经另立过汉式国号的(见 PairDualName)，改行兼用、从俗就用那一个
+        if (candidate == null && central && empire.data.paired_han && Free(empire, empire.data.paired_name) is string paired)
+        {
+            empire.data.directPre = empire.data.paired_pre;
+            candidate = NewNameCandidate(paired, "paired");
         }
         if (candidate == null && configured != null)
         {
@@ -920,7 +943,6 @@ public static partial class CompositeEmpireService
         }
         if (candidate == null || string.IsNullOrWhiteSpace(candidate.Name)) return false;
 
-        string oldName = empire.GetEmpireName();
         // 剧本定下的国号(大元、入关的大清)连国号类别一起换成朝廷的；别的入主王朝照旧保留本来的称号
         empire.SetEmpireName(candidate.Name, preserveEmpireType: scripted == null && !(central && configured != null));
         string adoptedName = empire.GetEmpireName();
@@ -935,6 +957,8 @@ public static partial class CompositeEmpireService
         {
             TranslateHelper.LogCompositeEmpireCulturalNameAdopted(empire, adoptedName, culture);
             NoticeConquestName(empire, oldName, adoptedName, culture, candidate.Source);
+            // 本族的旧号不废，两套国号并用(见 PairedName)
+            if (central && Unmerged(empire) && !HanName(oldName, culture)) SetPair(empire, oldName, oldPre, false);
         }
         return true;
     }
@@ -987,6 +1011,8 @@ public static partial class CompositeEmpireService
         }
         else if (source is "main_title_han" or "main_title_history")
             text = string.Format(LM.Get("conquest_name_title_notice"), oldName, newName);
+        else if (source == "paired")
+            text = string.Format(LM.Get("conquest_name_promoted_notice"), oldName, newName);
         else
             text = string.Format(LM.Get("conquest_name_land_notice"), oldName, newName);
         TranslateHelper.LogMajor(text, empire.CoreKingdom);
@@ -1095,6 +1121,14 @@ public static partial class CompositeEmpireService
         CompleteIntegration(empire, institutionalCulture);
     }
 
+    // 逐年融合到头的(易俗改制另由 CultureReformSystem.Apply 改姓)
+    private static void FinishIntegration(Empire empire, string rulingCulture, string institutionalCulture)
+    {
+        CompleteIntegration(empire, institutionalCulture);
+        if (!string.Equals(rulingCulture, institutionalCulture, StringComparison.Ordinal))
+            CultureReformSystem.Sinicize(empire, rulingCulture, institutionalCulture, true, true);
+    }
+
     private static void CompleteIntegration(Empire empire, string institutionalCulture)
     {
         if (!CultureService.IsValidCulture(institutionalCulture) ||
@@ -1103,6 +1137,7 @@ public static partial class CompositeEmpireService
         empire.data.ruling_culture = institutionalCulture;
         empire.data.conquest_founder_culture = institutionalCulture;
         empire.data.composite_route = RouteAdopt;
+        ClearPair(empire);
         empire.data.external_identity_culture = institutionalCulture;
         if (AdoptableRegime(institutionalCulture, out RegimeType institutionalType))
             empire.data.military_tradition = institutionalType.ToString();

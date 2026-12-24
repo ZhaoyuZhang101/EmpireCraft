@@ -247,8 +247,8 @@ public static class SurnameInheritanceSystem
     public static int RepairClanNames(IEnumerable<SpecificClan> clans)
     {
         int repaired = 0;
-        // 宗族窗口里让族人一起改过姓的不改回(见 ClanRename)
-        foreach (SpecificClan clan in clans.Where(clan => clan != null && clan.Patrilineal() && !clan.custom_surname).ToList())
+        // 宗族窗口里让族人一起改过姓的不改回(见 ClanRename)；谱上记着改姓的(避祸、易俗、赐姓，见 LineageBook)也不改回
+        foreach (SpecificClan clan in clans.Where(clan => clan != null && clan.Patrilineal() && !clan.custom_surname && clan.surname_changes is not { Count: > 0 }).ToList())
         {
             PersonalClanIdentity living = clan.LivingPeople.FirstOrDefault(person => person.is_main);
             // 只管华夏一系(姓在前、单姓复姓)；别的命名法拆不准姓，旧档实测会误改

@@ -498,6 +498,12 @@ public class EmpireData : MetaObjectData
     public string composite_cultural_name_culture { get; set; } = "";
     public string composite_cultural_name_source { get; set; } = "";
     public double composite_cultural_name_adopted_timestamp { get; set; } = -1L;
+    // 两套国号(见 CompositeEmpireService.PairedName)：并用的另一个国号与前缀、它是不是汉式的、定下时的正式国号、汉式的写不写大字
+    public string paired_name { get; set; } = "";
+    public string paired_pre { get; set; } = "";
+    public bool paired_han { get; set; }
+    public string paired_beside { get; set; } = "";
+    public bool han_name_leads { get; set; }
     // 征服王朝的治理路线(见 CompositeEmpireService.GetRoute)：0 未定、1 分治、2 兼用、3 从俗；定下或改换的时间
     public int composite_route { get; set; } = 0;
     // 族群等第(见 EthnicRankSystem)定制的时间；-1 = 没有等第

@@ -47,6 +47,8 @@ public static partial class RealmNamingSystem
                 return string.Format(LM.Get("realm_name_source_enfeoffed"), empire.GetEmpireName());
             case SourceAncestral:
                 return string.Format(LM.Get("realm_name_source_ancestral"), empire.GetEmpireName(), empire.data.ancestral_surname ?? "");
+            case SourceGranted:
+                return string.Format(LM.Get("realm_name_source_granted"), empire.GetEmpireName(), empire.data.ancestral_surname ?? "");
             case SourceTianxia:
             {
                 EmpireCore lead = NamedTianxia(empire);
@@ -61,7 +63,8 @@ public static partial class RealmNamingSystem
     // 与前朝同号加了方位的补一句"史称某"。别的来源、别的文化返回空(照旧写"以某为依据，定国号为某")
     public static string FoundingNameReason(Empire empire, EmpireFoundingNameChoice choice, string founder)
     {
-        if (!Enabled || empire?.data == null || choice == null || !IsHuaxia(empire)) return "";
+        if (!Enabled || empire?.data == null || choice == null ||
+            !IsHuaxia(empire) && choice.Source != EmpireFoundingNameSource.GrantedSurname) return "";
         string name = EmpireCoreManager.NormalizeCoreName(empire.GetEmpireName());
         string extra = "", key;
         switch (choice.Source)
@@ -71,6 +74,10 @@ public static partial class RealmNamingSystem
                 break;
             case EmpireFoundingNameSource.Ancestral:
                 key = "empire_name_reason_ancestral";
+                extra = choice.SourceName;
+                break;
+            case EmpireFoundingNameSource.GrantedSurname:
+                key = "empire_name_reason_granted";
                 extra = choice.SourceName;
                 break;
             case EmpireFoundingNameSource.Enfeoffed:

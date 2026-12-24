@@ -34,6 +34,8 @@ public partial class SpecificClanWindow
         ["clan_history_gentry_retained"] = ("ui/icons/iconKings", WideKit.Green, "retained"),
         ["clan_history_gentry_sage"] = ("ui/icons/godpowers/famous_talents", WideKit.Gold, "sage"),
         ["clan_history_lineage_fled"] = ("ui/icons/iconArrowDOWN", WideKit.Red, "fled"),
+        ["clan_history_lineage_granted"] = ("ui/icons/iconKings", WideKit.Gold, "granted"),
+        ["clan_history_lineage_reformed"] = ("ui/icons/iconBooks", WideKit.Cyan, "reformed"),
         ["clan_history_lineage_restored"] = ("ui/icons/iconFamily", WideKit.Green, "restored"),
         ["clan_history_lineage_revise"] = ("ui/icons/iconBooks", WideKit.Cyan, "revise"),
         ["clan_history_lineage_claim"] = ("ui/icons/iconFamily", WideKit.Gold, "claim"),

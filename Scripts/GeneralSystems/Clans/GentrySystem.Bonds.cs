@@ -28,7 +28,7 @@ public static partial class GentrySystem
     // 各种恩怨的分量(文案键 gentry_bond_<键>)
     private static readonly Dictionary<string, float> MarkWeights = new()
     {
-        ["founding"] = 25f, ["enthroned"] = 20f, ["consort"] = 20f, ["peerage"] = 15f, ["exile"] = 10f, ["endowed"] = 10f,
+        ["founding"] = 25f, ["enthroned"] = 20f, ["consort"] = 20f, ["peerage"] = 15f, ["surnamed"] = 20f, ["exile"] = 10f, ["endowed"] = 10f,
         ["appointed"] = 8f, ["retained"] = 15f, ["register_up"] = 5f, ["register_down"] = -10f, ["idle"] = -15f, ["old_realm"] = -25f, ["stripped"] = -12f, ["demoted"] = -15f,
         ["seized"] = -30f, ["backed_rebel"] = -30f, ["autonomy"] = -40f
     };
@@ -161,6 +161,9 @@ public static partial class GentrySystem
     }
 
     // 记一笔恩怨；同一种的并到一起，从当下重新淡
+    // 受赐国姓的恩义(见 SurnameGrantSystem)
+    internal static void MarkSurname(SpecificClan clan, Empire empire) => Mark(clan, empire, "surnamed");
+
     private static GentryBond Mark(SpecificClan clan, Empire empire, string key) => Mark(clan, CompanyRealm.Of(empire), key);
 
     private static GentryBond Mark(SpecificClan clan, CompanyRealm realm, string key)

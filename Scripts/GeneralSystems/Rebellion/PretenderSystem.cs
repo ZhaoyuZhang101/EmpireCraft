@@ -40,9 +40,11 @@ public static class PretenderSystem
         if (!Rules.enabled || rebels?.data == null || clan == null || UnityEngine.Random.value >= Rules.claim) return;
         PersonView leader = rebels.RulerPerson();
         if (!leader.Exists) return;
-        bool real = SpecificClanManager.SameLineage(FactionPeople.ClanOf(leader), clan);
+        // 受过前朝赐姓的，天下皆知，不算冒名(见 SurnameGrantSystem)
+        bool granted = LineageBook.GrantedBy(FactionPeople.ClanOf(leader), clan);
+        bool real = granted || SpecificClanManager.SameLineage(FactionPeople.ClanOf(leader), clan);
         Mark(rebels, clan, real);
-        string text = string.Format(LM.Get(real ? "pretender_real_history" : "pretender_claim_history"), leader.Name, DynastyName(clan));
+        string text = string.Format(LM.Get(granted ? "pretender_granted_history" : real ? "pretender_real_history" : "pretender_claim_history"), leader.Name, DynastyName(clan));
         if (origin != null && !origin.isRekt()) EventRecorder.Record(origin, text, leader, rebels);
         else EventRecorder.Record(rebels, text, leader);
     }

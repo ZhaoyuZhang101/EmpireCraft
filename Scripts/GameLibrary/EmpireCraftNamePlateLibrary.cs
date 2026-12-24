@@ -1457,6 +1457,7 @@ public static class EmpireCraftNamePlateLibrary
         public bool Seal, Imperial; // Imperial：帝国的中央国，国家图层上用帝国样式
         public string Label; // 国家图层上写的字
         public bool Vassal; // 藩国(见 VassalCourt.Shown)
+        public bool Paired; // 两套国号，带第二行小字(见 Paired)
         public Empire MapEmpire;
     }
 
@@ -1465,7 +1466,7 @@ public static class EmpireCraftNamePlateLibrary
         public Empire Empire;
         public float Until;
         public string Name;
-        public bool Renderable, Seal, Vassal;
+        public bool Renderable, Seal, Vassal, Paired;
     }
 
     private static readonly Dictionary<long, KingdomPlate> _kingdom_plates = new();
@@ -1493,7 +1494,8 @@ public static class EmpireCraftNamePlateLibrary
         plate.Style = GetTerritoryKingdomStyle(kingdom);
         // 藩国的朝堂：赤铜国名，上方写所奉朝廷的国号(见 VassalCourt)
         plate.Vassal = VassalCourt.Shown(kingdom);
-        plate.Label = plate.EmpireName == null ? plate.Name : plate.Vassal ? Tagged(plate.EmpireName, kingdom) : plate.EmpireName;
+        plate.Paired = false;
+        plate.Label = plate.EmpireName == null ? plate.Name : plate.Vassal ? Tagged(plate.EmpireName, kingdom) : Paired(plate.EmpireName, own, out plate.Paired);
         plate.Seal = UseSealName(kingdom);
         plate.MapEmpire = EmpireMembershipService.MapEmpire(kingdom);
         plate.Until = PlateUntil(kingdom.id, now);
@@ -1515,7 +1517,8 @@ public static class EmpireCraftNamePlateLibrary
         plate.Empire = empire;
         plate.Renderable = IsRenderableEmpire(empire);
         plate.Vassal = VassalCourt.Shown(empire.CoreKingdom);
-        plate.Name = !plate.Renderable ? "" : plate.Vassal ? Tagged(GetSafeEmpireName(empire), empire.CoreKingdom) : GetSafeEmpireName(empire);
+        plate.Paired = false;
+        plate.Name = !plate.Renderable ? "" : plate.Vassal ? Tagged(GetSafeEmpireName(empire), empire.CoreKingdom) : Paired(GetSafeEmpireName(empire), empire, out plate.Paired);
         plate.Seal = UseSealName(empire.CoreKingdom);
         plate.Until = PlateUntil(empire.id, now);
         return plate.Renderable ? plate : null;
@@ -1537,8 +1540,8 @@ public static class EmpireCraftNamePlateLibrary
             if (view == 2 && empire.CoreKingdom.HasGivenAlliance()) continue;
 
             TerritoryLabelStyle style = empire == hoveredEmpire
-                ? plate.Vassal ? TerritoryLabelRenderer.FadedVassalStyle : TerritoryLabelRenderer.FadedEmpireStyle
-                : plate.Vassal ? TerritoryLabelRenderer.VassalStyle : TerritoryLabelRenderer.EmpireStyle;
+                ? plate.Vassal ? TerritoryLabelRenderer.FadedVassalStyle : plate.Paired ? TerritoryLabelRenderer.FadedPairedEmpireStyle : TerritoryLabelRenderer.FadedEmpireStyle
+                : plate.Vassal ? TerritoryLabelRenderer.VassalStyle : plate.Paired ? TerritoryLabelRenderer.PairedEmpireStyle : TerritoryLabelRenderer.EmpireStyle;
             TerritoryLabelRenderer.SubmitCities(
                 $"political-empire:{view}:{empire.id}",
                 plate.Name,
@@ -1641,7 +1644,7 @@ public static class EmpireCraftNamePlateLibrary
                 plate.Id,
                 plate.Label,
                 kingdom.cities,
-                plate.Imperial && !plate.Vassal ? TerritoryLabelRenderer.EmpireStyle : plate.Style,
+                plate.Imperial && !plate.Vassal ? plate.Paired ? TerritoryLabelRenderer.PairedEmpireStyle : TerritoryLabelRenderer.EmpireStyle : plate.Style,
                 kingdom == hoveredKingdom || seat != null && seat == hoveredArea,
                 sealFont: plate.Seal,
                 withWilderness: true, realm: kingdom);
@@ -1918,6 +1921,15 @@ public static class EmpireCraftNamePlateLibrary
         if (!IsRenderableEmpire(overlord)) return name;
         string suffix = LM.Get("territory_label_tributary_suffix");
         return $"{name} {suffix.Replace("{0}", GetSafeEmpireName(overlord))}";
+    }
+
+    // 两套国号：占优的那种文化的写大字，另一个写在下面作小字；没有第二个的就是名字本身
+    private static string Paired(string name, Empire empire, out bool paired)
+    {
+        string other = CompositeEmpireService.PairedName(empire, out bool leads);
+        paired = !string.IsNullOrWhiteSpace(other) && !string.IsNullOrWhiteSpace(name);
+        if (!paired) return name;
+        return $"{(leads ? other : name)}\n<size=70><color=#E8B840>{(leads ? name : other)}</color></size>";
     }
 
     // 名字下面带上那行金色小字(没有就是名字本身)。霸府时局里的军府反过来：所奉朝廷的国号写在名字上方(见 HegemonCourt.PlateTag)

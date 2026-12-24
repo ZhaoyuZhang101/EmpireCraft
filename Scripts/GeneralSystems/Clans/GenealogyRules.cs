@@ -310,6 +310,16 @@ public sealed class GenealogyRules
         // 缘由没了(逼他改姓的那一朝亡了、换了姓)每年复本姓的机会：避祸改的、易俗改的；修谱那一年乘 revise_factor；
         // 离改姓每过 restore_half_life 年减半(几代以后新姓也成了自家的姓：避祸的终究多半复了，易俗的大多沿用，史上北魏所改汉姓多传下来)
         public float restore_flee = 0.1f, restore_reform = 0.005f, revise_factor = 2f, restore_half_life = 60f;
+        // 赐姓(见 SurnameGrantSystem)：战功首功、次功的将领，外族出身的再乘 grant_foreign_factor；赐姓那一朝亡了以后每年复本姓的机会
+        public float grant_first = 0.1f, grant_second = 0.03f, grant_foreign_factor = 2.5f, restore_grant = 0.01f;
+        // 每年赐给来附的外族国君、本族的藩镇国君的机会；朝廷到了末世，拉拢人心更勤，乘 grant_crisis_factor
+        public float grant_ally = 0.03f, grant_vassal = 0.004f, grant_crisis_factor = 2f;
+        // 受赐之家立国，接着打赐姓那一朝国号的机会(后唐)；那一朝亡了几年以内；打着时的正统
+        public float grant_name = 0.7f;
+        public int grant_name_years = 100, grant_legitimacy = 4;
+        // 外族王朝改从汉姓：融合完成时王族、各家的机会；从俗、兼用期间每年王族、各家的机会(兼用的守本俗，多半沿用本姓)；易俗改制时各家的机会
+        public float sinicize_royal = 0.8f, sinicize_house = 0.6f, sinicize_adopt_royal = 0.05f, sinicize_adopt_house = 0.03f,
+            sinicize_joint_royal = 0.001f, sinicize_joint_house = 0.004f, reform_house = 0.75f;
         // 开国之君假托：同姓的前朝(做过一朝之君的皇族)、同姓的先师之后；前朝亡了至多 claim_years 年还托得上
         public float claim_dynasty = 0.6f, claim_sage = 0.3f;
         public int claim_years = 500, claim_window = 5;
@@ -330,10 +340,23 @@ public sealed class GenealogyRules
         public float RestoreChance(string reason, bool causeGone, bool revising, float yearsSinceChange)
         {
             if (!causeGone) return 0f;
-            float chance = reason == "flee" ? restore_flee : reason == "reform" ? restore_reform : 0f;
+            float chance = reason == "flee" ? restore_flee : reason == "reform" ? restore_reform : reason == "grant" ? restore_grant : 0f;
             float fade = restore_half_life > 0f ? (float)Math.Pow(0.5d, Math.Max(0f, yearsSinceChange) / restore_half_life) : 1f;
             return Math.Min(1f, chance * fade * (revising ? revise_factor : 1f));
         }
+
+        // 战功赐姓的机会：grade 1 首功、2 次功
+        public float GrantChance(int grade, bool foreign, bool crisis) =>
+            Math.Min(1f, (grade == 1 ? grant_first : grade == 2 ? grant_second : 0f) * (foreign ? grant_foreign_factor : 1f) * (crisis ? grant_crisis_factor : 1f));
+
+        // 每年赐给国君的机会
+        public float GrantRulerChance(bool foreign, bool crisis) => Math.Min(1f, (foreign ? grant_ally : grant_vassal) * (crisis ? grant_crisis_factor : 1f));
+
+        // 改从汉姓的机会：完成融合的一次，从俗、兼用的每年
+        public float SinicizeChance(bool royal, bool adopt, bool finished) =>
+            finished ? royal ? sinicize_royal : sinicize_house
+            : adopt ? royal ? sinicize_adopt_royal : sinicize_adopt_house
+            : royal ? sinicize_joint_royal : sinicize_joint_house;
 
         // 假托被揭穿的机会
         public float ExposeChance(bool kept) => Math.Min(1f, claim_expose * (kept ? kept_factor : 1f));

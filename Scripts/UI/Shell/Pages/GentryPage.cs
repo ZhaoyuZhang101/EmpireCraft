@@ -367,13 +367,14 @@ public sealed class GentryPage
             ringed: city => city == seat, tell: city => land.TryGetValue(city, out float share) ? $"{city.GetCityName()}  {LM.Get("gentry_col_land")} {share:0.#}" : city.GetCityName());
 
         // 施加影响(见 GentrySystem.Acts)：办不了的灰着，缘由在悬停里
-        string[] marks = { "hu", "wine", "imperial_seal", "ingots", "axe", "flag" };
-        float wide = (card.W - 12f) / 3f, tall = (tiles - 6f) / 2f, below = card.H - tiles - 40f;
-        for (int i = 0; i < GentrySystem.Acts.Count && i < 6; i++)
+        string[] marks = { "hu", "wine", "imperial_seal", "calligraphy", "ingots", "axe", "flag" };
+        const int across = 4;
+        float wide = (card.W - 6f * (across - 1)) / across, tall = (tiles - 6f) / 2f, below = card.H - tiles - 40f;
+        for (int i = 0; i < GentrySystem.Acts.Count && i < marks.Length; i++)
         {
             GentryAct act = GentrySystem.Acts[i];
             string blocked = act.Blocked(clan);
-            Pane tile = card.Cell(i % 3 * (wide + 6f), below + i / 3 * (tall + 6f), wide, tall);
+            Pane tile = card.Cell(i % across * (wide + 6f), below + i / across * (tall + 6f), wide, tall);
             tile.Icon(marks[i], (wide - 28f) / 2f, tall / 2f - 27f, 28f, blocked != null);
             tile.Text(act.Label, 2f, tall / 2f + 5f, wide - 4f, 22f, blocked != null ? ShellColors.Locked : act.Harsh ? ShellColors.Red : ShellColors.Text, 15f, TextAnchor.MiddleCenter);
             tile.Hit(0f, 0f, wide, tall, blocked != null ? null : () =>

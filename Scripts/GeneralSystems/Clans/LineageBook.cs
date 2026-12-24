@@ -17,6 +17,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     人物档案的姓氏一行带上本姓；
 //   · 复姓：逼他改姓的那一朝亡了、换了姓，每年按机会复本姓、认祖归宗；修谱那一年机会加倍；族人做了一国之君、
 //     前朝真宗室起事复国(见 PretenderSystem)当场复姓；手改的只记不复。避祸改了姓还没复的支脉，再有清算不在名单上；
+//   · 赐姓：受赐国姓的也记本姓(见 SurnameGrantSystem)，那一朝亡了偶有复本姓的；
 //   · 修谱：世家、豪族三十年一修(按宗族错开)。修谱时查出攀附本族的冒认者；
 //   · 假托：开国之君自称同姓前朝、同姓先师之后(托着加正统，被揭穿了减)，起事冒称前朝之后(见 PretenderSystem，
 //     前朝谱牒可考的更容易揭穿)，豪族修谱攀附同姓名门(门第加一截，名门修谱时可能被斥)。
@@ -26,7 +27,7 @@ public static class LineageBook
     private static GenealogyRules.Register Rules => GenealogyRules.Config.register;
 
     private const string Tag = "[EmpireCraft][谱牒]";
-    public const string Flee = "flee", Reform = "reform", Manual = "manual";
+    public const string Flee = "flee", Reform = "reform", Manual = "manual", Grant = "grant";
     public const string KindDynasty = "dynasty", KindSage = "sage", KindHouse = "house";
 
     private static double Now => World.world.getCurWorldTime();
@@ -43,7 +44,7 @@ public static class LineageBook
         clan.surname_changes.Add(new SurnameChange
         {
             from = clan.name ?? "", from_shi = clan.shi ?? "", to = to, reason = reason ?? "", realm_key = realm?.Key ?? -1L,
-            ruling_clan = RulingRoot(realm), at = Now
+            ruling_clan = RulingRoot(realm), at = Now, realm_name = EmpireCoreManager.NormalizeCoreName(realm?.ShortName ?? "")
         });
     }
 
@@ -73,6 +74,25 @@ public static class LineageBook
 
     // 避祸改了姓、还没复本姓的支脉(清算名单不算它，见 FallenDynastySystem.Living)
     public static bool Hidden(SpecificClan clan) => Active(clan).change?.reason == Flee;
+
+    // 改过姓还没复(哪一种缘由都算)
+    public static bool Renamed(SpecificClan clan) => Active(clan).change != null;
+
+    // 受赐国姓、还用着的那一笔；没有为空
+    public static SurnameChange GrantOf(SpecificClan clan) => Active(clan).change is { reason: Grant } change ? change : null;
+
+    // 受赐国姓的，赐姓那一朝亡了不出 grant_name_years 年：那一朝的国号。没有为空
+    public static string GrantedDynasty(SpecificClan clan)
+    {
+        if (GrantOf(clan) is not { } change || string.IsNullOrWhiteSpace(change.realm_name) || !CauseGone(change)) return null;
+        double fall = SpecificClanManager.Get(change.ruling_clan)?.empire_fall_timestamp ?? -1d;
+        return YearsSince(fall) > Rules.grant_name_years ? null : change.realm_name;
+    }
+
+    // 这一家的国姓是不是 dynasty 那一族赐的
+    public static bool GrantedBy(SpecificClan clan, SpecificClan dynasty) =>
+        dynasty != null && GrantOf(clan) is { ruling_clan: >= 0 } change &&
+        SpecificClanManager.SameLineage(SpecificClanManager.Get(change.ruling_clan), dynasty);
 
     // 人物档案的姓氏一行：改过姓还没复的带上本姓；姓氏一行已经写出始祖之姓("王氏(出自朱姓)")的不重复
     public static string WithOrigin(SpecificClan clan, string line)
@@ -218,6 +238,7 @@ public static class LineageBook
             if (clan.surname_changes is { Count: > 0 } || clan.gentry || clan.gentry_local) ids.Add(clan.id);
         }
         Claims();
+        SurnameGrantSystem.Yearly();
         Queue.Start(ids);
     }
 
@@ -228,6 +249,8 @@ public static class LineageBook
         bool revising = (clan.gentry || clan.gentry_local) && Rules.Revises(YearsSince(clan.revised_at), clan.id, Date.getCurrentYear());
         if (revising) Revise(clan);
         if (Last(clan) is not { } last) return;
+        // 靠国姓立了国的，不复本姓
+        if (last.reason == Grant && clan.LivingPeople.Any(person => person != null && KingdomRulers.IsRuler(PersonView.Of(person)))) return;
         // 族人做了一国之君：避祸的姓当场复
         bool reigns = last.reason == Flee && clan.LivingPeople.Any(person => person != null && KingdomRulers.IsRuler(PersonView.Of(person)));
         if (reigns || UnityEngine.Random.value < Rules.RestoreChance(last.reason, CauseGone(last), revising, Math.Max(0, YearsSince(last.at))))
@@ -318,7 +341,8 @@ public static class LineageBook
     {
         root.claim_at = Now;
         string surname = root.name ?? "";
-        if (surname.Length == 0) return;
+        // 国姓是受赐来的，人所共知，不另托前朝之胄
+        if (surname.Length == 0 || GrantOf(root) != null) return;
         SpecificClan dynasty = SpecificClanManager._specificClans
             .Where(clan => clan != null && clan.parent_clan_id < 0 && clan != root && clan.name == surname && clan.HasHistoryEmpire() &&
                            clan.empire_fall_timestamp >= 0d && YearsSince(clan.empire_fall_timestamp) is int years && years >= 0 &&
@@ -365,6 +389,9 @@ public static class LineageBook
             int value = Rules.ClaimLegitimacy(true, root.claim_exposed_at < 0d ? -1d : Math.Max(0, years));
             if (value != 0) items.Add((value > 0 ? "mandate_descent_claim" : "mandate_descent_exposed", value));
         }
+        // 受赐国姓、接着打那一朝国号的(后唐)
+        if (GrantOf(root) is { } granted && Rules.grant_legitimacy != 0 && granted.realm_name == EmpireCoreManager.NormalizeCoreName(empire.GetEmpireName()))
+            items.Add(("mandate_granted_surname", Rules.grant_legitimacy));
         if (GentrySystem.HostsSage(empire)) items.Add(("mandate_sage_house", GentrySystem.SageLegitimacy(empire)));
     }
 

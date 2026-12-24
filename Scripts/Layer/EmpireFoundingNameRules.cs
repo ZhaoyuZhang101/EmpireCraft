@@ -21,6 +21,8 @@ public enum EmpireFoundingNameSource
     // 攀附同姓前代(刘氏称汉、李氏称唐)、先受封为某王再称帝
     Ancestral,
     Enfeoffed,
+    // 受前朝赐姓，接着打它的国号(后唐)
+    GrantedSurname,
     // 以天下之名为号(日本，见 JapanCourt)
     Tianxia
 }

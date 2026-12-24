@@ -30,6 +30,14 @@ public sealed class TerritoryLabelStyle
     public int max_font_size = 512;
     // 字在屏幕上至少这么高(像素，按 900 高的屏幕算；0 不限)：地盘太小装不下的，平着写在地盘上头(AI 势力图层上先打、提防的小国)
     public float least_pixels;
+
+    // 同一种样式，开富文本(带第二行小字的)
+    public TerritoryLabelStyle Rich()
+    {
+        var rich = (TerritoryLabelStyle)MemberwiseClone();
+        rich.rich_text = true;
+        return rich;
+    }
     public FontStyle font_style = FontStyle.Normal;
     public bool rich_text;
     public bool use_gold_gradient;
@@ -187,6 +195,11 @@ public static class TerritoryLabelRenderer
         bridge_internal_gaps = true,
         arc_curvature = 0.1f
     };
+
+    public static readonly TerritoryLabelStyle FadedPairedEmpireStyle = FadedEmpireStyle.Rich();
+
+    // 两套国号的王朝(见 CompositeEmpireService.PairedName)：下面带一行小字
+    public static readonly TerritoryLabelStyle PairedEmpireStyle = EmpireStyle.Rich();
 
     // 天下图层(用户 2026-10-19 嫌与帝国法理分不开，看对比图后定"紫金")：排版同帝国标签，上淡金下紫的渐变、深紫描边
     public static readonly TerritoryLabelStyle TianxiaStyle = new TerritoryLabelStyle

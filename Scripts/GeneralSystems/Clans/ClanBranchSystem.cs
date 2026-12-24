@@ -31,6 +31,8 @@ public static class ClanBranchSystem
     public const string ReasonMourning = "mourning";
     // 清算之后避祸改姓、别为一支(见 LineageBook)
     public const string ReasonRefuge = "refuge";
+    // 受赐国姓，本人这一房别为一支(见 SurnameGrantSystem)；同族分在两国、一边改了姓(见 CultureReformSystem.Detach)
+    public const string ReasonGrant = "grant", ReasonApart = "apart";
 
     private const int BranchCooldownYears = 15;
     private const int MinRemainingMembers = 5;
@@ -357,14 +359,25 @@ public static class ClanBranchSystem
 
     // 在世族人：有实体的，加上虚拟族人
     // 避祸别为一支(见 LineageBook.OnPurgeSurvivors)：这几位族人连配偶分出去，开基祖是辈分最高、最年长的那位
-    internal static SpecificClan SplitRefuge(SpecificClan parent, List<PersonalClanIdentity> people, PersonalClanIdentity founder, City seat)
+    internal static SpecificClan SplitRefuge(SpecificClan parent, List<PersonalClanIdentity> people, PersonalClanIdentity founder, City seat) =>
+        SplitOff(parent, people, founder, seat, ReasonRefuge);
+
+    // 本人连子孙配偶别为一支；整族都是他这一房的返回本宗(不必分)
+    internal static SpecificClan SplitHouse(SpecificClan parent, PersonalClanIdentity founder, City seat, string reason)
+    {
+        if (parent == null || founder == null || !founder.is_main || founder.is_concubine) return null;
+        List<PersonalClanIdentity> living = LivingMembers(parent), house = CollectDescendants(parent, founder, living);
+        return house.Count >= living.Count ? parent : SplitOff(parent, house, founder, seat, reason);
+    }
+
+    internal static SpecificClan SplitOff(SpecificClan parent, List<PersonalClanIdentity> people, PersonalClanIdentity founder, City seat, string reason)
     {
         if (parent == null || founder == null || people.Count == 0) return null;
         List<PersonalClanIdentity> members = WithSpouses(parent, people.Where(person => person.specific_clan_id == parent.id).ToList(),
             parent.LivingPeople.ToList());
         if (members.Count == 0) return null;
         string label = seat != null ? string.Format(LM.Get("clan_branch_label_place"), seat.GetCityName()) : parent.branch_label;
-        return Split(parent, founder, founder, members, ReasonRefuge, label, seat, seat?.GetCityName());
+        return Split(parent, founder, founder, members, reason, label, seat, seat?.GetCityName());
     }
 
     internal static List<PersonalClanIdentity> LivingMembers(SpecificClan clan) =>

@@ -404,6 +404,8 @@ namespace EmpireCraft.Scripts.UI.Components
         public const global::System.Single ExhaustedSeconds = 120f;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FadedAllianceStyle;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FadedEmpireStyle;
+        public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle PairedEmpireStyle;
+        public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FadedPairedEmpireStyle;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FadedVassalStyle;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FeudalVassalRebellionStyle;
         public static global::EmpireCraft.Scripts.UI.Components.TerritoryLabelStyle FeudalVassalStyle;

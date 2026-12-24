@@ -197,6 +197,8 @@ public static class WarHonors
             OfficialRankSystem.Shift(person, rules.ranks[grade - 1]);
             if (person.Identity != null) person.Identity.war_guilt = 0f;
             if (grade <= WarHonorsRules.Second && Ennoble(core, person, grade)) ennobled.Add(person.Name);
+            // 功大的偶有赐国姓(见 SurnameGrantSystem)
+            if (grade <= WarHonorsRules.Second) SurnameGrantSystem.ForMerit(core, person, grade);
             // 首功册名将；国中名将已满三位的，只提拔本来就在名册上的
             if (grade == WarHonorsRules.First && (FamousTalentSystem.IsFamous(person) || Generals(core) < 3)) FamousTalentSystem.Bestow(person, TalentKind.General);
             person.Note(string.Format(LM.Get("personal_history_honor_" + grade), Title(core, entry, honor), entry.foe), major: grade <= WarHonorsRules.Second);

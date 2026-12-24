@@ -164,6 +164,7 @@ public static partial class CompositeEmpireService
         empire.data.composite_integration_stage = CompositeEmpireIntegrationStage.None;
         empire.data.composite_integration = 0;
         empire.data.composite_route = 0;
+        ClearPair(empire);
         empire.data.institutional_culture = "";
         empire.data.external_identity_culture = ruling;
         empire.data.military_tradition = "";
@@ -193,6 +194,7 @@ public static partial class CompositeEmpireService
         empire.data.composite_integration_stage = CompositeEmpireIntegrationStage.None;
         empire.data.composite_integration = 0;
         empire.data.composite_route = 0;
+        ClearPair(empire);
         empire.data.institutional_culture = "";
         empire.data.external_identity_culture = "";
         empire.data.military_tradition = "";

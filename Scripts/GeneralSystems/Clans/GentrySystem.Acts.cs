@@ -50,7 +50,7 @@ public static partial class GentrySystem
 {
     public static readonly IReadOnlyList<GentryAct> Acts = new GentryAct[]
     {
-        new RecommendAct(), new BetrothAct(), new EnnobleAct(), new EndowAct(), new SuppressAct(), new InciteAct()
+        new RecommendAct(), new BetrothAct(), new EnnobleAct(), new SurnameAct(), new EndowAct(), new SuppressAct(), new InciteAct()
     };
 
     private const int EndowMoney = 200;
@@ -119,6 +119,18 @@ public static partial class GentrySystem
                 "gentry_peerage_grant", Seat(clan)?.GetCityName() ?? "", herald: true);
             return null;
         }
+    }
+
+    // 赐姓：整支改从国姓(见 SurnameGrantSystem)
+    private sealed class SurnameAct : GentryAct
+    {
+        public override string Id => "surname";
+        public override string Icon => "ui/icons/iconBooks";
+
+        protected override string Refuse(SpecificClan clan, CompanyRealm realm) => SurnameGrantSystem.Blocked(realm.Empire, clan);
+
+        protected override string Perform(SpecificClan clan, CompanyRealm realm) =>
+            SurnameGrantSystem.GrantClan(realm.Empire, clan) ? null : "gentry_act_no_candidate";
     }
 
     // 资助：国库拨真钱进庄园积蓄
