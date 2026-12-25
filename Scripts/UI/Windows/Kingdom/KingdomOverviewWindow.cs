@@ -260,7 +260,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         try
         {
             // 国号在标题条上，点国号或旁边的笔就地改(见 RealmRename)
-            _shell.DrawRail(kingdom, kingdom.GetKingdomFullName(), string.Join("\n", Facts(kingdom)), string.Format(LM.Get("annals_years"), kingdom.getAge()),
+            _shell.DrawRail(kingdom, kingdom.GetKingdomFullName(), string.Join("\n", Facts(kingdom)), string.Format(LM.Get("annals_years"), RealmAge.Years(kingdom)),
                 _page, Directory(kingdom, OpenPage), text =>
                 {
                     if (RealmRename.Apply(kingdom, text)) this.Later(RedrawShell);

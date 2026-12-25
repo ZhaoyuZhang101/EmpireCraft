@@ -65,9 +65,7 @@ public sealed partial class EmpireSummaryPage
             tabs.Add((LM.Get("empire_overview_tab_" + key), Tab == tab, () => Turn(tab)));
         if (zhou) tabs.Add((LM.Get("zhou_title"), Tab == Zhou, () => Turn(Zhou)));
         List<War> wars = Wars(realm);
-        // 共和国从本届共和立国算起(见 RegimeAgeingSystem)，以前算的是这个国家对象的年纪，改了几回朝也不归零
-        int age = MonarchyLegitimacy.Applies(_empire) ? DynasticCycleSystem.GetAge(_empire) : Republic ? RegimeAgeingSystem.Age(_empire) : realm.getAge();
-        string ageNote = string.Format(LM.Get("empire_age_note"), age);
+        string ageNote = string.Format(LM.Get("empire_age_note"), RealmAge.Years(_empire));
         if (TallLayout.On && Tab is not (Court or People or Detail or Zhou or Government or Ideology))
         {
             DrawTall(shell.OpenTall(), tabs.ToArray(), wars, Republic || Transmigrant ? ageNote : _empire.GetYearNameWithTime());
@@ -76,7 +74,7 @@ public sealed partial class EmpireSummaryPage
         Pane page = shell.OpenPage();
         string warNote = wars.Count > 0 ? string.Format(LM.Get("empire_rail_wars_value"), wars.Count) : LM.Get("empire_rail_peace");
         float top = RealmShell.Head(page, tabs.ToArray(),
-            ("calendar", ageNote, ShellColors.Text, null),
+            ("calendar", ageNote, ShellColors.Text, RealmAge.Note(_empire)),
             ("swords", warNote, wars.Count > 0 ? ShellColors.Red : ShellColors.Green, LM.Get("empire_rail_wars")));
         switch (Tab)
         {

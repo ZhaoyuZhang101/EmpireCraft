@@ -56,7 +56,7 @@ public static class FallenEmpireRecords
         EmpireCraftHistory last = empire.data.currentHistory ?? empire.data.history?.LastOrDefault();
         double established = empire.data.timestamp_established_time;
         int recorded = empire.data.history?.Sum(history => history?.total_time ?? 0) ?? 0;
-        int years = known && established > 0 ? Date.getYearsSince(established) + 1 : recorded;
+        int years = known ? EmpireCraft.Scripts.GeneralSystems.RealmAge.Years(empire) : recorded;
         string ruler = last?.emperor;
         if (string.IsNullOrWhiteSpace(ruler)) ruler = empire.EmperorPerson.Name;
         string name = "";
@@ -106,7 +106,9 @@ public static class FallenEmpireRecords
 #endif
         FallenEmpireRecord record = Records.Find(item => item?.id == id);
         if (record == null || record.fallen_at < 0d || record.years < EmpireCraft.Scripts.GeneralSystems.ScribeArchive.Rules.fall_notice_years) return;
-        int rulers = Histories(record).Count(reign => !string.IsNullOrEmpty(reign.emperor));
+        // 国祚只算本朝，君主也只数本朝的
+        List<EmpireCraftHistory> pages = Histories(record).Where(reign => !string.IsNullOrEmpty(reign.emperor)).ToList();
+        int rulers = pages.Count - EmpireCraft.Scripts.GeneralSystems.ReignClock.DynastyStart(pages);
         EmpireCraft.Scripts.GamePatches.ScreenFeedPatch.PendingFallen = id;
         try
         {

@@ -296,8 +296,7 @@ namespace EmpireCraft.Scripts.UI.Windows
         }
 
         // ───────── 数据 ─────────
-        private static int Years(Empire empire) => empire.data.timestamp_established_time > 0
-            ? Mathf.Max(1, Date.getYearsSince(empire.data.timestamp_established_time) + 1) : 1;
+        private static int Years(Empire empire) => RealmAge.Years(empire);
 
         private string GetEmpireCulture(Empire empire)
         {

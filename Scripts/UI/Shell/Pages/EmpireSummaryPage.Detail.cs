@@ -189,7 +189,7 @@ public sealed partial class EmpireSummaryPage
             Add("banners", LM.Get("label_street_unrest"), HarshRuleSystem.GetStageName(street), street >= 3 ? ShellColors.Red : ShellColors.Orange);
         if (MonarchyLegitimacy.Applies(_empire))
         {
-            Add("tablet", LM.Get("empire_rail_dynasty_age"), DynasticCycleSystem.GetAge(_empire).ToString());
+            Add("tablet", LM.Get("empire_rail_dynasty_age"), RealmAge.Years(_empire).ToString(), null, RealmAge.Note(_empire));
             float strain = DynasticCycleSystem.GetPressure(_empire);
             Add("ding", LM.Get("label_dynastic_strain"), $"{strain:0}", DynasticCycleSystem.InCrisis(_empire) ? ShellColors.Red : ShellColors.Text, LM.Get("malady_strain_note"));
         }

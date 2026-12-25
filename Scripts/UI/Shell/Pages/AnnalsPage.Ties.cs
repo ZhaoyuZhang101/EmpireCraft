@@ -142,14 +142,13 @@ public sealed partial class AnnalsPage
         if (width > 40f + Pane.TextWidth(label, 14f)) row.Text(label, left + 34f, y, width - 36f, tall, ShellColors.Hex(0xFFEFC4), 14f);
     }
 
-    // 历代君主：国史的轴是按在位年数接起来的，末尾对齐到眼下(或亡国那年)
+    // 历代君主
     private void DrawReignBand(Pane card, double from, double to, Func<double, float> x)
     {
         card.Text(LM.Get("annals_reigning"), 8f, 0f, NameWide - 12f, 28f, ShellColors.Muted, 14f);
-        double end = _annals.Reigns[_annals.Reigns.Count - 1].To;
         foreach (AnnalsReign reign in _annals.Reigns)
         {
-            double start = to - (end - reign.From) * 60d, stop = to - (end - reign.To) * 60d;
+            double start = _annals.TimeAt(reign.From), stop = _annals.TimeAt(reign.To);
             if (stop <= from) continue;
             float left = x(start), width = Mathf.Max(3f, x(stop) - left - 2f);
             Pane band = card.Sub(left, 0f, width, 28f, "Band").Style(ShellStyle.Cell);
@@ -202,8 +201,7 @@ public sealed partial class AnnalsPage
 
     private AnnalsReign ReignAt(double time)
     {
-        AnnalsReign last = _annals.Reigns[_annals.Reigns.Count - 1];
-        double at = last.To - (EndOfTime - time) / 60d;
-        return _annals.Reigns.FirstOrDefault(reign => reign.From <= at && at < reign.To) ?? (at >= last.To ? last : null);
+        // 空位期算在前一位名下
+        return _annals.Reigns.LastOrDefault(reign => _annals.TimeAt(reign.From) <= time + 0.01d);
     }
 }

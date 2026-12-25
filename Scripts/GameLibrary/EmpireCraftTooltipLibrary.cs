@@ -597,7 +597,7 @@ public static class EmpireCraftTooltipLibrary
         {
             pTooltip.addLineText("label_mandate_sources", "", "#B8C6CC");
             AddTooltipSources(pTooltip, MonarchyLegitimacy.Breakdown(pEmpire), "#B8C6CC", signed: true);
-            AddTooltipLine(pTooltip, "label_dynasty_age", DynasticCycleSystem.GetAge(pEmpire).ToString(), "#B8C6CC");
+            AddTooltipLine(pTooltip, "label_dynasty_age", RealmAge.Years(pEmpire).ToString(), "#B8C6CC");
             AddTooltipLine(pTooltip, "label_dynastic_strain", $"{DynasticCycleSystem.GetPressure(pEmpire):0.0}/100",
                 DynasticCycleSystem.InCrisis(pEmpire) ? "#FF6666" : "#B8C6CC");
         }

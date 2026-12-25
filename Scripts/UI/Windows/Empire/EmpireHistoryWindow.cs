@@ -163,7 +163,7 @@ public class EmpireHistoryWindow : AbstractWideWindow<EmpireHistoryWindow>, IBac
                 Id = "realm", Label = LM.Get("KingdomOverviewWindow Title"), Icon = ShellArt.Icon("seal"), Leaves = true, Visible = true,
                 Open = () => KingdomOverviewWindow.Open(kingdom)
             });
-            _shell.DrawRail(kingdom, kingdom.GetKingdomFullName(), null, string.Format(LM.Get("annals_years"), kingdom.getAge()), "annals", items);
+            _shell.DrawRail(kingdom, kingdom.GetKingdomFullName(), null, string.Format(LM.Get("annals_years"), RealmAge.Years(kingdom)), "annals", items);
             return;
         }
         if (window?.titleText != null) window.titleText.text = fallen.name;

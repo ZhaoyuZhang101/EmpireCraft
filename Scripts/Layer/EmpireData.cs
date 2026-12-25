@@ -283,6 +283,9 @@ public class EmpireData : MetaObjectData
 
     public double timestamp_member_joined;
     public double timestamp_established_time;
+    // 称帝以前：这个国哪天立的、开国之君哪天当的王(见 RealmAge.Before)。-1 = 旧档没记
+    public double kingdom_since = -1d;
+    public double founder_king_since = -1d;
     public double timestamp_invite_war_cool_down;
     //岁币时间戳
     public double timestamp_given_time;

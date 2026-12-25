@@ -215,7 +215,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 else cell.Icon("tablet", 22f, 18f, 28f, true);
                 cell.Text(name, 74f, 8f, cell.W - 170f, 24f, exists ? ShellColors.Gold : ShellColors.Text);
                 cell.Text(surnames, 74f, 33f, cell.W - 170f, 20f, ShellColors.Muted, 14f);
-                cell.Text($"{histories.Sum(history => GetReignDuration(history, live))}{LM.Get("Year")}", cell.W - 92f, 8f, 84f, 24f, ShellColors.Text, 16f, TextAnchor.MiddleRight);
+                cell.Text($"{SpanOf(id, histories, live)}{LM.Get("Year")}", cell.W - 92f, 8f, 84f, 24f, ShellColors.Text, 16f, TextAnchor.MiddleRight);
                 cell.Text(LM.Get(exists ? "core_alive" : "core_gone"), cell.W - 92f, 33f, 84f, 20f, exists ? ShellColors.Green : ShellColors.Muted, 14f, TextAnchor.MiddleRight);
                 cell.Hit(0f, 0f, cell.W, 64f, () =>
                 {
@@ -227,6 +227,8 @@ namespace EmpireCraft.Scripts.UI.Windows
 
             List<EmpireCraftHistory> rulers = all.First(item => item.id == _dynasty).histories;
             Empire current = living.FirstOrDefault(empire => empire != null && empire.id == _dynasty);
+            FallenEmpireRecord gone = current != null ? null : FallenEmpireRecords.Records.Find(record => record?.id == _dynasty);
+            ReignSpan[] spans = gone != null ? RealmAge.Spans(gone, rulers) : RealmAge.Spans(current, rulers);
             int pages = Mathf.Max(1, (rulers.Count + RulersPerPage - 1) / RulersPerPage);
             _turn = Mathf.Clamp(_turn, 0, pages - 1);
             Pane side = page.Card(458f, top, page.W - 458f, page.H - top, $"{picked} · {LM.Get("empire_core_history_emperors")}", "crown", pages > 1 ? null : rulers.Count.ToString(), true);
@@ -235,12 +237,12 @@ namespace EmpireCraft.Scripts.UI.Windows
                 _turn = turn;
                 Refresh();
             });
-            float tall = (side.H - 5f * (RulersPerPage - 1)) / RulersPerPage, longest = Mathf.Max(1, rulers.Max(history => GetReignDuration(history, current)));
+            float tall = (side.H - 5f * (RulersPerPage - 1)) / RulersPerPage, longest = Mathf.Max(1, spans.Max(span => span.Years));
             for (int i = 0; i < RulersPerPage && _turn * RulersPerPage + i < rulers.Count; i++)
             {
                 EmpireCraftHistory history = rulers[_turn * RulersPerPage + i];
                 long id = _dynasty;
-                int years = GetReignDuration(history, current);
+                int years = spans[_turn * RulersPerPage + i].Years;
                 Pane row = side.Cell(0f, i * (tall + 5f), side.W, tall);
                 row.Text((_turn * RulersPerPage + i + 1).ToString(), 8f, 0f, 26f, tall, ShellColors.Muted, 14f);
                 row.Text(history.emperor ?? "", 38f, 0f, 110f, tall, ShellColors.Text, 15f);
@@ -254,10 +256,11 @@ namespace EmpireCraft.Scripts.UI.Windows
             }
         }
 
-        private static int GetReignDuration(EmpireCraftHistory history, Empire liveEmpire)
+        // 国祚：在的、亡了的都与别处同一个数(见 RealmAge)
+        private static int SpanOf(long id, List<EmpireCraftHistory> histories, Empire live)
         {
-            return history != null && liveEmpire?.data?.currentHistory == history
-                ? Date.getYearsSince(liveEmpire.data.newEmperor_timestamp) : history?.total_time ?? 0;
+            if (live?.data != null) return RealmAge.Years(live);
+            return FallenEmpireRecords.Records.Find(record => record?.id == id)?.years ?? histories.Sum(history => Math.Max(1, history.total_time));
         }
 
         private List<EmpireCraftHistory> GetHistoriesForEmpire(long empireId)

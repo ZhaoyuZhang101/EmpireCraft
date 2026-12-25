@@ -34,7 +34,7 @@ public static class RealmNav
             LM.Get("kov_culture") + "  " + CultureService.GetRealmCulture(kingdom).GetCultureTranslate()
         }.Where(line => line != null));
         shell.DrawRail(kingdom, empire != null ? empire.GetEmpireName() : kingdom.GetKingdomFullName(), facts,
-            string.Format(LM.Get("annals_years"), kingdom.getAge()), current, Items(kingdom, empire));
+            string.Format(LM.Get("annals_years"), RealmAge.Years(kingdom)), current, Items(kingdom, empire));
     }
 
     private static IEnumerable<RailNavItem> Items(Kingdom kingdom, Empire empire)

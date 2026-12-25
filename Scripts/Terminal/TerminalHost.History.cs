@@ -235,11 +235,11 @@ public static partial class TerminalHost
                 var row = new JObject
                 {
                     ["id"] = empire.data.id.ToString(), ["name"] = TerminalIntel.Strip(empire.GetEmpireFullName()), ["alive"] = true,
-                    ["from"] = YearLabel(at, reigns), ["years"] = Scripted(reigns) || at < 0d ? reigns.Sum(reign => reign.total_time) : Date.getYearsSince(at) + 1,
+                    ["from"] = YearLabel(at, reigns), ["years"] = RealmAge.Years(empire),
                     ["ruler"] = RulerPersonText.NameOr(empire.EmperorPerson, ""), ["era"] = empire.data.year_name ?? "",
                     ["color"] = core?.data != null ? Hex(RealmMiniMap.KingdomColor(core)) : "#888888",
                     ["kid"] = core?.data != null && !core.isRekt() ? core.getID().ToString() : "",
-                    ["reigns"] = ReignsJson(reigns, true)
+                    ["reigns"] = ReignsJson(reigns, RealmAge.Spans(empire, reigns), true)
                 };
                 rows.Add((at, row));
             }
@@ -255,7 +255,7 @@ public static partial class TerminalHost
                 ["id"] = fallen.id.ToString(), ["name"] = TerminalIntel.Strip(fallen.name ?? ""), ["alive"] = false,
                 ["from"] = YearLabel(fallen.established_at, reigns), ["to"] = fallen.fallen_at >= 0d ? YearLabel(fallen.fallen_at, null) : EndLabel(reigns),
                 ["years"] = fallen.years, ["ruler"] = fallen.last_ruler ?? "", ["color"] = "#888888",
-                ["reigns"] = ReignsJson(reigns, false)
+                ["reigns"] = ReignsJson(reigns, RealmAge.Spans(fallen, reigns), false)
             }));
         }
         var items = new JArray();
@@ -273,10 +273,6 @@ public static partial class TerminalHost
         return told == null ? "" : TerminalIntel.Strip(told.time ?? "");
     }
 
-    // 头一代君主是剧本写进史册的(开局前就有这一朝)
-    private static bool Scripted(List<EmpireCraftHistory> reigns) =>
-        reigns?.FirstOrDefault()?.descriptions?.FirstOrDefault(item => item != null) is { } told && told.timestamp < 0d && !string.IsNullOrWhiteSpace(told.time);
-
     // 开局前亡了的：末代君主史册里最后写的那一年
     private static string EndLabel(List<EmpireCraftHistory> reigns)
     {
@@ -284,7 +280,7 @@ public static partial class TerminalHost
         return told == null ? "" : TerminalIntel.Strip(told.time);
     }
 
-    private static JArray ReignsJson(List<EmpireCraftHistory> reigns, bool alive)
+    private static JArray ReignsJson(List<EmpireCraftHistory> reigns, ReignSpan[] spans, bool alive)
     {
         var list = new JArray();
         for (int i = 0; i < reigns.Count; i++)
@@ -296,7 +292,7 @@ public static partial class TerminalHost
             list.Add(new JObject
             {
                 ["who"] = TerminalIntel.Strip(reign.emperor ?? ""), ["temple"] = TerminalIntel.Strip(Temple(reign)),
-                ["era"] = TerminalIntel.Strip(reign.year_name ?? ""), ["years"] = reign.total_time, ["from"] = from,
+                ["era"] = TerminalIntel.Strip(reign.year_name ?? ""), ["years"] = spans[i].Years, ["from"] = from,
                 ["now"] = alive && i == reigns.Count - 1
             });
         }

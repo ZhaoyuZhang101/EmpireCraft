@@ -99,7 +99,7 @@ public sealed partial class AnnalsPage
             (LM.Get("annals_origins"), _tab == Origins, () => SetTab(Origins)), (LM.Get("annals_ties"), _tab == Ties, () => SetTab(Ties)), (LM.Get("scribe_book"), _book, () => SetTab(Book)) };
         if (_tab == Lineage) views.Add((LM.Get("annals_all"), _kind == null, () => Filter(null)));
         float top = RealmShell.Head(page, views.ToArray(),
-            ("calendar", string.Format(LM.Get("annals_years"), _annals?.Years ?? 0), ShellColors.Text, null),
+            ("calendar", string.Format(LM.Get("empire_age_note"), _annals?.Age ?? 0), ShellColors.Text, Spell()),
             ("crown", count.ToString(), ShellColors.Text, LM.Get("annals_rulers")),
             ("city", string.Format(LM.Get("annals_peak"), _annals?.Peak ?? 0), ShellColors.Green, null));
         float x = views.Sum(view => Pane.TextWidth(view.Item1, 15f) + 26f + 5f);
@@ -134,11 +134,22 @@ public sealed partial class AnnalsPage
             DrawBook(page, below, height);
             return;
         }
-        string sum = string.Format(LM.Get("annals_rulers_n"), count) +
+        string sum = (_annals.KingdomYears > 0 ? string.Format(LM.Get("annals_kingdom_years"), _annals.KingdomYears) + " · " : "") +
+                     string.Format(LM.Get("annals_rulers_n"), count) +
                      (_annals.Dynasties > 1 ? " · " + string.Format(LM.Get("annals_dynasties_n"), _annals.Dynasties) : "");
         DrawTree(page.Card(0f, below, 545f, height, LM.Get("annals_lineage"), "gentry", sum));
         AnnalsReign reign = _annals.Reigns[_selected];
         DrawReign(page.Card(553f, below, page.W - 553f, height, FullTitle(reign), "bamboo", $"{_selected + 1} / {count}", true), reign);
+    }
+
+    // 国祚的悬停：称帝前的王国时期、历朝合计分开写
+    private string Spell()
+    {
+        if (_annals == null) return null;
+        var lines = new List<string>();
+        if (_annals.KingdomYears > 0) lines.Add(string.Format(LM.Get("annals_kingdom_years"), _annals.KingdomYears));
+        if (_annals.Years > _annals.Age) lines.Add(string.Format(LM.Get("annals_all_years"), _annals.Years));
+        return lines.Count == 0 ? null : string.Join("\n", lines);
     }
 
     private void SetTab(int tab)
@@ -352,8 +363,9 @@ public sealed partial class AnnalsPage
 
     private string Brief(AnnalsReign reign)
     {
-        string text = string.Format(LM.Get("annals_span"), (int)reign.From + 1, Mathf.Max((int)reign.From + 1, (int)reign.To));
+        string text = string.Format(LM.Get("annals_span"), reign.FirstYear, reign.LastYear);
         if (reign.Relation.Length > 0) text += " · " + reign.Relation;
+        if (reign.KingYears > 0) text += "\n" + string.Format(LM.Get("annals_king_before"), reign.KingYears);
         if (reign.EndCities >= 0)
             text += "\n" + LM.Get("annals_cities") + " " + (reign.StartCities >= 0 ? reign.StartCities + " › " : "") + reign.EndCities;
         return text;
@@ -521,7 +533,7 @@ public sealed partial class AnnalsPage
     private void DrawReign(Pane body, AnnalsReign reign)
     {
         body.Avatar(reign.Person, 0f, 0f, 84f);
-        string span = string.Format(LM.Get("annals_span"), (int)reign.From + 1, Mathf.Max((int)reign.From + 1, (int)reign.To));
+        string span = string.Format(LM.Get("annals_span"), reign.FirstYear, reign.LastYear);
         float spanWidth = Pane.TextWidth(span, 14f) + 2f, titleWidth = Mathf.Min(150f, Pane.TextWidth(reign.Title, 20f) + 4f);
         body.Text(reign.Title, 96f, 0f, titleWidth, 28f, ShellColors.Gold, 20f);
         body.Text(reign.Name, 96f + titleWidth + 8f, 2f, body.W - 96f - titleWidth - spanWidth - 16f, 26f);
@@ -545,6 +557,8 @@ public sealed partial class AnnalsPage
                 ShellColors.Text, LM.Get("annals_wars"));
             Fact("heat_flag", reign.Rebellions.ToString(), reign.Rebellions > 0 ? ShellColors.Orange : ShellColors.Text, LM.Get("annals_rebellions"));
         }
+        if (reign.KingYears > 0)
+            Fact("crown", string.Format(LM.Get("annals_years"), reign.KingYears), ShellColors.Text, string.Format(LM.Get("annals_king_before"), reign.KingYears));
         PersonalClanIdentity spouse = reign.Identity?.lover.identity > 0 ? SpecificClanManager.getPerson(reign.Identity.lover.identity) : null;
         if (spouse != null && body.W - x > 80f) Fact("phoenix", spouse.name, ShellColors.Text, LM.Get("annals_consort"));
         body.Fill(0f, 92f, body.W, 2f, ShellColors.Rule);
@@ -624,7 +638,7 @@ public sealed partial class AnnalsPage
         float wide = Pane.TextWidth(points, 16f) + 4f;
         row.Text(name, 36f, 0f, row.W - 44f - wide, row.H - 3f);
         row.Text(points, row.W - wide - 7f, 0f, wide, row.H - 3f, good ? ShellColors.Green : ShellColors.Red, 16f, TextAnchor.MiddleRight);
-        row.Hit(0f, 0f, row.W, row.H, null, $"{name} {points}", MeritNote(merit.Key, reign.Facts));
+        row.Hit(0f, 0f, row.W, row.H, null, $"{name} {points}", merit.Key == "years" ? string.Format(LM.Get("annals_years"), reign.Years) : MeritNote(merit.Key, reign.Facts));
     }
 
     private static string MeritIcon(string key) => key switch
@@ -642,7 +656,6 @@ public sealed partial class AnnalsPage
         "crushed" => $"{LM.Get("annals_rebellions")} {facts.Rebellions - facts.RebellionsLost} / {facts.Rebellions}",
         "revolt_lost" => $"{LM.Get("annals_rebellions")} {facts.RebellionsLost} / {facts.Rebellions}",
         "mandate" => $"{facts.StartMandate} › {facts.EndMandate}",
-        "years" => string.Format(LM.Get("annals_years"), facts.Years),
         "fault" => string.Format(LM.Get("posthumous_merit_fault_note"), facts.Faults),
         _ => ""
     };

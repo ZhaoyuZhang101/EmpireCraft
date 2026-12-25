@@ -36,6 +36,13 @@ public sealed class AnnalsReign
     // 时间轴上的起止(年)
     public float From, To;
     public int Years;
+    // 国史上的第几年到第几年
+    public int FirstYear => (int)(From + 0.0001f) + 1;
+    public int LastYear => (int)(To + 0.0001f) + 1;
+    // 开国之君称帝以前当了几年王；没有为 0
+    public int KingYears;
+    // 史官文稿按它存取，算法不能改，改了写过的本传就找不着(见 ScribeSources.KeyOf)
+    public int Slot;
     public PersonalClanIdentity Identity;
     public PersonView Person;
     // 城数：-1 没有记录
@@ -68,7 +75,12 @@ public sealed class NationAnnals
     public readonly List<AnnalsReign> Reigns = new();
     // 城数曲线(时间轴位置、城数)，按先后
     public readonly List<(float at, int cities)> Cities = new();
+    // 国史从头到尾几年(历朝合计)
     public int Years;
+    // 本朝国祚，与外面各处同一个数(见 RealmAge)
+    public int Age;
+    // 称帝以前做了几年王国；没有为 0
+    public int KingdomYears;
     public int Peak => Cities.Count == 0 ? 0 : Cities.Max(point => point.cities);
     public int Dynasties => Reigns.Select(reign => reign.Dynasty).Distinct().Count();
 
@@ -108,22 +120,22 @@ public sealed class NationAnnals
     private void Fill(List<EmpireCraftHistory> records, Empire empire)
     {
         List<PersonalClanIdentity> people = Match(records);
-        float at = 0f;
+        ReignSpan[] spans = empire != null ? RealmAge.Spans(empire, records) : RealmAge.Spans(Fallen, records);
+        _origin = spans.Length > 0 ? spans[0].From : World.world.getCurWorldTime();
+        int slot = 0;
         int cities = -1;
         List<string> held = null;
         for (int i = 0; i < records.Count; i++)
         {
             EmpireCraftHistory record = records[i], before = i > 0 ? records[i - 1] : null;
             bool current = empire != null && record == empire.data.currentHistory;
-            // 不满一年的算一年
-            int years = Math.Max(1, current ? empire.GetEmperorYear() : record.total_time);
             var reign = new AnnalsReign
             {
                 Name = record.emperor, Title = TitleOf(record, current, i, empire), Posthumous = PosthumousOf(record, empire),
                 Era = record.is_republic ? "" : record.year_name ?? "", Dynasty = DynastyOf(record), Current = current, Record = record,
                 Relation = RelationOf(i > 0 ? people[i - 1] : null, people[i], record, before),
                 Flagged = !string.IsNullOrEmpty(record.succession_note),
-                From = at, To = at + years, Years = years, Identity = people[i],
+                From = Axis(spans[i].From), To = Axis(spans[i].To), Years = spans[i].Years, Slot = slot, Identity = people[i],
                 Person = people[i] != null ? PersonView.Of(people[i]) : Empire.ReignView(record)
             };
             // 旧档、剧本前史没有生平统计(起始城数也没有)：不写战绩
@@ -144,9 +156,12 @@ public sealed class NationAnnals
             if (reign.EndCities >= 0) Cities.Add((reign.To, reign.EndCities));
             cities = reign.EndCities;
             Reigns.Add(reign);
-            at += years;
+            slot += Math.Max(1, current ? empire.GetEmperorYear() : record.total_time);
         }
-        Years = (int)at;
+        double end = Fallen == null ? World.world.getCurWorldTime() : Fallen.fallen_at >= 0d ? Fallen.fallen_at : spans.Length > 0 ? spans[spans.Length - 1].To : _origin;
+        Years = ReignClock.Count(_origin, end);
+        Age = empire != null ? RealmAge.Years(empire) : Fallen is { years: > 0 } ? Fallen.years : Years;
+        if (empire != null && Reigns.Count > 0) (KingdomYears, Reigns[0].KingYears) = RealmAge.Before(empire);
         HangFlags(Fallen != null ? Fallen.flags : Safe(() => KingdomFlagSystem.History(Kingdom)));
     }
 
@@ -176,7 +191,9 @@ public sealed class NationAnnals
         int[] into = Twins.Fold(lines, before, Enthroned(told));
         var entries = new AnnalsEvent[told.Count];
         if (record.initial_cities is { Count: > 0 }) held = record.initial_cities;
-        double start = told.Where(item => item.timestamp >= 0d).Select(item => item.timestamp).DefaultIfEmpty(-1d).Min();
+        int untimed = told.Count(item => item.timestamp < 0d);
+        // 剧本前史匀在开局以前那一段
+        float opening = untimed < told.Count ? Math.Max(reign.From, Math.Min(reign.To, Axis(told[untimed].timestamp))) : reign.To;
         for (int i = 0; i < told.Count; i++)
         {
             HistoryDescription item = told[i];
@@ -185,8 +202,8 @@ public sealed class NationAnnals
             {
                 Text = text, ActorId = item.actor_id, Time = item.timestamp, Era = TerminalIntel.Strip(item.time ?? "").Trim(), Month = MonthOf(item.timestamp),
                 // 有时刻的按时刻；剧本前史按条数匀开
-                At = Math.Min(reign.To, reign.From + (item.timestamp >= 0d
-                    ? (float)((item.timestamp - start) / YearTime) : reign.Years * (float)i / Math.Max(1, told.Count)))
+                At = item.timestamp >= 0d ? Math.Max(reign.From, Math.Min(reign.To, Axis(item.timestamp)))
+                    : reign.From + (opening - reign.From) * i / Math.Max(1, untimed)
             };
             if (item.cities is { Count: > 0 })
             {
@@ -268,8 +285,8 @@ public sealed class NationAnnals
             past.Add((ruler.Id, ruler.Name, kingdom.data.timestamp_king_rule >= 0d ? kingdom.data.timestamp_king_rule : now, -1d, ruler.Identity));
         if (past.Count == 0) return annals;
 
-        double origin = past[0].from;
-        float Axis(double time) => (float)Math.Max(0d, (time - origin) / YearTime);
+        double origin = annals._origin = past[0].from;
+        float Axis(double time) => annals.Axis(time);
         string dynasty = null;
         for (int i = 0; i < past.Count; i++)
         {
@@ -286,12 +303,13 @@ public sealed class NationAnnals
             annals.Reigns.Add(new AnnalsReign
             {
                 Name = name, Title = title, Dynasty = dynasty, Current = current, From = Axis(from), To = Math.Max(Axis(end), Axis(from) + 0.2f),
-                Years = Math.Max(1, (int)((end - from) / YearTime) + (current ? 1 : 0)), Identity = person,
+                Years = ReignClock.Count(from, end), Slot = (int)Math.Round(Axis(from)), Identity = person,
                 Person = person != null ? PersonView.Of(person) : PersonView.Of(id, -1L),
                 Relation = i == 0 ? LM.Get("annals_first_king") : other ? LM.Get("lineage_rel_other_clan") : LineageTree.KinTerm(before, person)
             });
         }
-        annals.Years = Math.Max(1, (int)((now - origin) / YearTime) + 1);
+        annals.Years = ReignClock.Count(origin, now);
+        annals.Age = RealmAge.Years(kingdom);
 
         // 城数：记过的变动；头一笔以前不知道，画平
         List<CityMark> marks = (kingdom.GetOrCreate().city_marks ?? new List<CityMark>()).Where(mark => mark != null && mark.at >= origin).ToList();
@@ -322,7 +340,6 @@ public sealed class NationAnnals
                 At = at, Time = entry.t, Text = lines[i].Item2, Era = HistoryDateFormatter.GetYear(entry.t), Month = MonthOf(entry.t), Kind = FromChronicle(entry.kind)
             });
         }
-        annals._origin = origin;
         annals.HangFlags(Safe(() => KingdomFlagSystem.History(kingdom)));
         return annals;
     }
@@ -338,18 +355,12 @@ public sealed class NationAnnals
         return cities;
     }
 
-    // 时间轴上的一处是哪一刻(世界时间)。帝国没有记起点，按末了那一刻倒推
-    private double _origin = double.NaN;
+    // 时间轴的起点是哪一刻(世界时间)
+    private double _origin;
 
-    public double TimeAt(float at)
-    {
-        if (double.IsNaN(_origin))
-        {
-            double end = Fallen != null && Fallen.fallen_at >= 0d ? Fallen.fallen_at : World.world.getCurWorldTime();
-            _origin = end - (Reigns.Count > 0 ? Reigns[Reigns.Count - 1].To : 0f) * YearTime;
-        }
-        return _origin + at * YearTime;
-    }
+    public double TimeAt(float at) => _origin + at * YearTime;
+
+    private float Axis(double time) => (float)Math.Max(0d, (time - _origin) / YearTime);
 
     // 各位君主在位时挂的旗：按换旗的时刻对时间轴
     private void HangFlags(List<FlagEntry> flags)

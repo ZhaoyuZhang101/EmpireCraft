@@ -108,7 +108,8 @@ public static class NationWiki
         double start = kingdom?.data != null ? founded : proclaimed;
         string startText = YearLabel(start, article.Reigns);
         string endText = fallen != null ? fallen.fallen_at >= 0d ? Year(fallen.fallen_at) : LastToldYear(article.Reigns) : "";
-        int years = fallen != null ? fallen.years : start >= 0d ? Date.getYearsSince(start) + 1 : article.Reigns.Sum(r => r.total_time);
+        // 帝国同史册各位君主一道算，称帝前的王国年头不混进来
+        int years = fallen != null ? fallen.years : empire != null ? RealmAge.Total(empire) : start >= 0d ? Date.getYearsSince(start) + 1 : article.Reigns.Sum(r => r.total_time);
         if (years < 1) years = 1;
         article.Span = fallen != null ? $"{startText} — {endText}" : $"{startText} — {LM.Get("nation_wiki_present")}";
 
@@ -177,7 +178,8 @@ public static class NationWiki
 
         // 二 历代君主
         var reignSection = Section(article, Rulers);
-        FillRulers(reignSection, kingdom, article.Reigns, fallen == null);
+        FillRulers(reignSection, kingdom, article.Reigns, empire != null ? RealmAge.Spans(empire, article.Reigns)
+            : fallen != null ? RealmAge.Spans(fallen, article.Reigns) : Array.Empty<ReignSpan>(), fallen == null);
 
         // 三 疆域
         var territory = Section(article, Territory);
@@ -235,7 +237,7 @@ public static class NationWiki
         return result;
     }
 
-    private static void FillRulers(NationSection section, Kingdom kingdom, List<EmpireCraftHistory> reigns, bool alive)
+    private static void FillRulers(NationSection section, Kingdom kingdom, List<EmpireCraftHistory> reigns, ReignSpan[] spans, bool alive)
     {
         if (reigns.Count > 0)
         {
@@ -249,7 +251,7 @@ public static class NationWiki
                     Title = TitleOf(reign),
                     Name = string.IsNullOrWhiteSpace(reign.year_name) ? reign.emperor ?? "" : $"{reign.emperor} · {reign.year_name}",
                     Reign = current ? string.Format(LM.Get("nation_wiki_reign_now"), from)
-                        : string.Format(LM.Get("nation_wiki_reign_years"), from, Math.Max(1, reign.total_time)),
+                        : string.Format(LM.Get("nation_wiki_reign_years"), from, i < spans.Length ? spans[i].Years : Math.Max(1, reign.total_time)),
                     Note = string.IsNullOrEmpty(reign.succession_note) ? "" : LM.Get("lineage_note_" + reign.succession_note),
                     Current = current
                 });

@@ -37,7 +37,7 @@ public sealed partial class RealmSummaryPage
         Pane page = shell.OpenPage();
         float top = RealmShell.Head(page, tabs,
             ("banners", standing, ShellColors.Gold, null),
-            ("calendar", string.Format(LM.Get("annals_years"), realm.getAge()), ShellColors.Text, null));
+            ("calendar", string.Format(LM.Get("annals_years"), RealmAge.Years(realm)), ShellColors.Text, null));
         const float left = 546f, upper = 412f;
         float x = left + 8f, right = page.W - x, below = top + upper + 8f, lower = page.H - below;
         DrawLand(page.Card(0f, top, left, upper, LM.Get("empire_rail_territory"), "title", string.Format(LM.Get("empire_cities_value"), realm.countCities())));

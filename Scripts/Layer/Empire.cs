@@ -1618,6 +1618,8 @@ public class Empire : MetaObject<EmpireData>
         data.banner_icon_id = kingdom.data.banner_icon_id;
         data.banner_background_id = kingdom.data.banner_background_id;
         data.timestamp_established_time = World.world.getCurWorldTime();
+        data.kingdom_since = kingdom.data.created_time;
+        data.founder_king_since = kingdom.data.timestamp_king_rule;
         // 称帝前自定过税率的接着用
         float ownTax = kingdom.GetOrCreate().own_tax_rate;
         if (ownTax > 0f) data.TaxRate = ownTax;

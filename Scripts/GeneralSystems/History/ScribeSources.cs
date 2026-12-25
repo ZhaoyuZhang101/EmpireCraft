@@ -25,7 +25,7 @@ public static class ScribeSources
 
     // reign 为空 = 通史
     public static string KeyOf(NationAnnals annals, AnnalsReign reign) => reign == null ? KeyOf(annals) + "/all"
-        : $"{KeyOf(annals)}/{(reign.Identity != null ? "p" + reign.Identity.id : "n" + reign.Name)}@{(int)Math.Round(reign.From)}";
+        : $"{KeyOf(annals)}/{(reign.Identity != null ? "p" + reign.Identity.id : "n" + reign.Name)}@{reign.Slot}";
 
     public static string SummaryKey(NationAnnals annals) => KeyOf(annals) + "/sum";
 
