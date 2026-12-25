@@ -22136,6 +22136,7 @@
   "dejure_desk_hint_remove": "Click one to take it out of its group",
   "dejure_desk_hint_share": "Click one to share it with the selected one; click again to undo",
   "dejure_desk_hint_seat": "Click a city to make it the seat",
+  "dejure_desk_hint_seat_core": "Click a city to make it the seat; in land shared with the selected one, it becomes the selected one's seat",
   "dejure_desk_hint_view": " · Right-drag to pan, wheel to zoom · Works while paused",
   "dejure_desk_no_seat": "A realm under heaven has no seat of its own",
   "dejure_desk_find": "Find…",

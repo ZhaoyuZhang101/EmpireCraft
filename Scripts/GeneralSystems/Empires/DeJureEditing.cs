@@ -231,10 +231,11 @@ public static class DeJureEditing
         return done ? !had : null;
     }
 
-    // 这座城改作它所在那片的首府；返回那一片，没办成为 null
-    public static object SetSeat(DeJureLayer layer, City city)
+    // 这座城改作它所在那片的首府；落在选中的帝国法理兼收的地区里，改作选中的那个的(几家可以共一座)。返回定了首府的那一片，没办成为 null
+    public static object SetSeat(DeJureLayer layer, City city, object selected = null)
     {
-        object group = layer == DeJureLayer.Tianxia ? null : Group(layer, Unit(layer, city));
+        object unit = Unit(layer, city), group = layer == DeJureLayer.Tianxia ? null : Group(layer, unit);
+        if (layer == DeJureLayer.Core && unit != null && Exists(layer, selected) && Shared(layer, selected).Contains(unit)) group = selected;
         if (group == null || Seat(layer, group) == city) return null;
         Record(() =>
         {

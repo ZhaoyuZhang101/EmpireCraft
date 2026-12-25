@@ -418,7 +418,7 @@ public static class DeJureDeskScreen
                 Say(on == null ? T("say_failed") : T(on.Value ? "say_shared" : "say_unshared", name, GroupName(_selected)));
                 break;
             case Tool.Seat:
-                object seated = city == null ? null : DeJureEditing.SetSeat(_layer, city);
+                object seated = city == null ? null : DeJureEditing.SetSeat(_layer, city, _selected);
                 if (seated != null) _selected = seated;
                 Say(seated == null ? T("say_failed") : T("say_seat", GroupName(seated), city.GetCityName()));
                 break;
@@ -499,7 +499,7 @@ public static class DeJureDeskScreen
         if (_status.Text != text) _status.Text = text;
     }
 
-    private static string ToolHint(Tool tool) => T("hint_" + Tools[(int)tool].key, LayerName, UnitWord);
+    private static string ToolHint(Tool tool) => T("hint_" + Tools[(int)tool].key + (tool == Tool.Seat && _layer == DeJureLayer.Core ? "_core" : ""), LayerName, UnitWord);
 
     #endregion
 

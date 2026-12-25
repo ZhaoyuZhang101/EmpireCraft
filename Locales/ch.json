@@ -22130,6 +22130,7 @@
   "dejure_desk_hint_remove": "點一處{1}，從{0}裡移出",
   "dejure_desk_hint_share": "點一處{1}，兼屬選中的{0}；再點一次撤下",
   "dejure_desk_hint_seat": "點一座城，定為所在{0}的首府",
+  "dejure_desk_hint_seat_core": "點一座城，定為所在{0}的首府；點選中的{0}兼屬的地方，定為選中的首府",
   "dejure_desk_hint_view": "　·　右鍵拖動平移，滾輪縮放　·　暫停時也能用",
   "dejure_desk_no_seat": "天下不設首府，跟著領頭的帝國法理",
   "dejure_desk_find": "找名字…",

@@ -22136,6 +22136,7 @@
   "dejure_desk_hint_remove": "Clic en uno para sacarlo de su grupo",
   "dejure_desk_hint_share": "Clic en uno para compartirlo con el seleccionado; clic de nuevo para deshacer",
   "dejure_desk_hint_seat": "Clic en una ciudad para hacerla sede",
+  "dejure_desk_hint_seat_core": "Clic en una ciudad para hacerla sede; en tierra compartida con el seleccionado, será la sede del seleccionado",
   "dejure_desk_hint_view": " · Arrastrar con clic derecho para desplazar, rueda para acercar · Funciona en pausa",
   "dejure_desk_no_seat": "Un reino bajo el Cielo no tiene sede propia",
   "dejure_desk_find": "Buscar…",

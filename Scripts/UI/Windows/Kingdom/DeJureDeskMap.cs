@@ -382,16 +382,17 @@ internal sealed class DeJureDeskMap
             Vector2 crown = spot + new Vector2(0f, main ? 58f : linked ? 40f : 26f);
             if (info.Group is KingdomTitle centre && TitleImportanceSystem.IsCentre(centre) && frame.Contains(crown)) Icon("crown", crown);
         }
-        // 首府、城点
+        // 首府、城点；选中的那片首府落在兼收的地方，一样标出来
+        City homeSeat = home == null ? null : DeJureEditing.Seat(layer, home.Group);
         foreach (Cell cell in _cells)
         {
-            bool mine = home != null && cell.Group >= 0 && _groups[cell.Group] == home, coming = cell.Unit != null && pending.Contains(cell.Unit);
+            bool mine = home != null && (cell.Group >= 0 && _groups[cell.Group] == home || homeSeat != null && cell.City == homeSeat), coming = cell.Unit != null && pending.Contains(cell.Unit);
             if (cell.City?.data == null || !mine && !coming && view.Zoom < 5f) continue;
             WorldTile tile = cell.City.getTile();
             if (tile == null) continue;
             Vector2 spot = view.WorldToView(new Vector2(tile.x + 0.5f, tile.y + 0.5f));
             if (!frame.Contains(spot)) continue;
-            bool seat = cell.Group >= 0 && DeJureEditing.Seat(layer, _groups[cell.Group].Group) == cell.City;
+            bool seat = cell.City == homeSeat || cell.Group >= 0 && DeJureEditing.Seat(layer, _groups[cell.Group].Group) == cell.City;
             float size = seat ? 14f : 10f;
             Box(spot, size, size, Ink);
             Box(spot, size - 4f, size - 4f, seat ? Gold : Cream);

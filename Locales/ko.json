@@ -22130,6 +22130,7 @@
   "dejure_desk_hint_remove": "{1} 한 곳을 눌러 {0}에서 제외합니다",
   "dejure_desk_hint_share": "{1} 한 곳을 눌러 선택한 {0}에 겸속시키고, 한 번 더 누르면 해제합니다",
   "dejure_desk_hint_seat": "도시 하나를 눌러 그곳이 속한 {0}의 수부로 정합니다",
+  "dejure_desk_hint_seat_core": "도시 하나를 눌러 그곳이 속한 {0}의 수부로 정합니다. 선택한 {0}에 겸속된 곳을 누르면 선택한 쪽의 수부가 됩니다",
   "dejure_desk_hint_view": " · 우클릭 드래그로 이동, 휠로 확대/축소 · 일시정지 중에도 사용 가능",
   "dejure_desk_no_seat": "천하는 수부를 두지 않고 선도하는 제국 법리를 따릅니다",
   "dejure_desk_find": "이름 찾기...",
