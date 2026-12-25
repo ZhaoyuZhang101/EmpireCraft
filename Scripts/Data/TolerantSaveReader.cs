@@ -47,6 +47,6 @@ public static class TolerantSaveReader
             .OrderByDescending(group => group.Count()).ThenBy(group => group.Key, global::System.StringComparer.Ordinal)
             .Take(LoggedKinds).Select(group => $"{group.Key}×{group.Count()}");
         int kindCount = dropped.Select(path => Regex.Replace(path, @"\[\d+\]", "[]")).Distinct().Count();
-        return $"{dropped.Count} 处({kindCount} 种)：{string.Join("、", kinds)}{(kindCount > LoggedKinds ? " 等" : "")}";
+        return $"{dropped.Count} 处({kindCount} 种)：{string.Join(", ", kinds)}{(kindCount > LoggedKinds ? " 等" : "")}";
     }
 }

@@ -539,7 +539,7 @@ public static partial class ShuiTuSystem
             }
             if (split.Count > 0)
                 LogService.LogInfo($"[EmpireCraft][水土] {empire.GetEmpireName()} 换了君主(积弊均{average:0}，正统{legitimacy})，" +
-                                   $"改从游牧的 {string.Join("、", split)} 据地自立(每国机会 {chance:0.00})");
+                                   $"改从游牧的 {string.Join(", ", split)} 据地自立(每国机会 {chance:0.00})");
         }
         catch (Exception exception)
         {
