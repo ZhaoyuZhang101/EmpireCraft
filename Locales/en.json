@@ -5896,6 +5896,8 @@
   "core_share_added": "Kingdom title {0} now also belongs to {1}",
   "core_share_removed": "Kingdom title {0} no longer shares {1}",
   "core_share_cleared": "All imperial title shares of kingdom title {0} cleared",
+  "core_share_seat_home": "the seat of {0} moves back to {1}",
+  "core_share_seat_stays": "the empire of {0} rules from {1}, so the seat stays",
   "tianxia_share_need_core": "This city is not in any imperial title yet",
   "tianxia_share_selected": "{0} selected. Click a city in another tianxia, or one in its own tianxia to clear all shares.",
   "tianxia_share_added": "{0} now also belongs to {1}",

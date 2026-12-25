@@ -5900,6 +5900,8 @@
   "core_share_added": "왕국 법리 {0}은(는) {1}에 겸속",
   "core_share_removed": "왕국 법리 {0}은(는) 더는 {1}에 겸속되지 않음",
   "core_share_cleared": "왕국 법리 {0}의 제국 법리 겸속이 모두 취소되었습니다",
+  "core_share_seat_home": "{0}의 수부가 {1}(으)로 돌아감",
+  "core_share_seat_stays": "{0}의 제국이 {1}을(를) 도읍으로 삼고 있어 수부는 그대로임",
   "tianxia_share_need_core": "이 도시는 아직 어떤 제국 법리에도 속하지 않습니다",
   "tianxia_share_selected": "{0}을(를) 선택했습니다. 다른 천하 안의 도시를 누르세요. 원래 천하 안의 도시를 누르면 모든 겸속이 취소됩니다.",
   "tianxia_share_added": "{0}은(는) {1}에 겸속",

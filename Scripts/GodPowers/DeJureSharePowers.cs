@@ -1,3 +1,4 @@
+using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GameLibrary;
 using EmpireCraft.Scripts.GeneralSystems;
@@ -90,15 +91,19 @@ public static class DeJureSharePowers
         EmpireCore core = city.GetEmpireCore() ?? EmpireCoreManager.LawfulCoreOf(city.GetTitle());
         if (core == null || EmpireCoreManager.ContainsTitle(core, title))
         {
-            if (DeJureShareSystem.ClearCores(title)) Tip(string.Format(LM.Get("core_share_cleared"), title.data.name));
+            var seats = DeJureShareSystem.SharedCores(title).Select(shared => (shared, shared.GetCoreCapital())).ToList();
+            if (DeJureShareSystem.ClearCores(title))
+                Tip(string.Format(LM.Get("core_share_cleared"), title.data.name) +
+                    string.Concat(seats.Select(entry => DeJureShareSystem.SeatNote(entry.shared, entry.Item2, title))));
             else ActionLibrary.showWhisperTip("city_cancelled");
             return true;
         }
         string name = EmpireCoreManager.GetStatusDisplayName(core);
         if (DeJureShareSystem.SharedCores(title).Contains(core))
         {
+            City seat = core.GetCoreCapital();
             DeJureShareSystem.UnshareCore(title, core);
-            Tip(string.Format(LM.Get("core_share_removed"), title.data.name, name));
+            Tip(string.Format(LM.Get("core_share_removed"), title.data.name, name) + DeJureShareSystem.SeatNote(core, seat, title));
             return true;
         }
         DeJureShareSystem.ShareCore(title, core, manual: true);

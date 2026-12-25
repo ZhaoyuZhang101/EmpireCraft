@@ -363,7 +363,10 @@ namespace EmpireCraft.Scripts.UI.Windows
                 row.Hit(0f, 0f, width - 36f, 36f, () => TianxiaWindow.OpenCore(parent));
                 row.Square(width - 32f, 5f, "×", () =>
                 {
+                    City seat = parent.GetCoreCapital();
                     DeJureShareSystem.UnshareCore(title, parent);
+                    if (DeJureShareSystem.SeatNote(parent, seat, title) is { Length: > 0 } note)
+                        WorldTip.showNow(string.Format(LM.Get("core_share_removed"), title.data.name, EmpireCoreManager.GetDisplayName(parent)) + note, false, "top", 3f);
                     Refresh();
                 }, LM.Get("title_unshare"));
                 y += 44f;

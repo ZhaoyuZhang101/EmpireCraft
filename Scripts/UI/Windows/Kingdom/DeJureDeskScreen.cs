@@ -414,8 +414,10 @@ public static class DeJureDeskScreen
                     Say(T("need_select", LayerName));
                     return;
                 }
+                City had = DeJureEditing.Seat(_layer, _selected);
                 bool? on = DeJureEditing.ToggleShare(_layer, _selected, unit);
-                Say(on == null ? T("say_failed") : T(on.Value ? "say_shared" : "say_unshared", name, GroupName(_selected)));
+                string note = on == false && _layer == DeJureLayer.Core ? DeJureShareSystem.SeatNote((EmpireCore)_selected, had, (KingdomTitle)unit) : "";
+                Say(on == null ? T("say_failed") : T(on.Value ? "say_shared" : "say_unshared", name, GroupName(_selected)) + note);
                 break;
             case Tool.Seat:
                 object seated = city == null ? null : DeJureEditing.SetSeat(_layer, city, _selected);

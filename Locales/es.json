@@ -5896,6 +5896,8 @@
   "core_share_added": "El título de reino {0} pertenece ahora también a {1}",
   "core_share_removed": "El título de reino {0} ya no comparte {1}",
   "core_share_cleared": "Se borraron todas las comparticiones de título imperial del título de reino {0}",
+  "core_share_seat_home": "la sede de {0} vuelve a {1}",
+  "core_share_seat_stays": "el imperio de {0} gobierna desde {1}, así que la sede no cambia",
   "tianxia_share_need_core": "Esta ciudad aún no está en ningún título imperial",
   "tianxia_share_selected": "{0} seleccionado. Hacer clic en una ciudad de otro tianxia, o en una de su propio tianxia para borrar todas las comparticiones.",
   "tianxia_share_added": "{0} pertenece ahora también a {1}",

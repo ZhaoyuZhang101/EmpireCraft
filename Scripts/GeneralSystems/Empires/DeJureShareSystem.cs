@@ -3,6 +3,7 @@ using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GameLibrary;
 using EmpireCraft.Scripts.Layer;
+using NeoModLoader.General;
 using UnityEngine;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
@@ -35,7 +36,8 @@ public class ContestClaim
 //     各层图层上画两三家颜色相间的斜纹(王国法理图层看王国法理、帝国法理显示看帝国法理、天下图层看天下，纯净地图下)；
 //   · 来由：神力「兼属」手动挂、撤(冻结法理时照样能用)；每年看一遍，城换了王国法理而原法理归别的帝国法理、就在隔壁的，
 //     原法理留作兼属；王国法理换了帝国法理而原帝国法理就在隔壁的，原帝国法理留作兼属(故地)；
-//   · 失效：上级没了、成了本来的归属；自动留下的满百年淡忘(手动挂的不过期)；开着冻结法理时一律不淡忘，永远挂着双法理。
+//   · 失效：上级没了、成了本来的归属；自动留下的满百年淡忘(手动挂的不过期)；开着冻结法理时一律不淡忘，永远挂着双法理；
+//   · 首府落在兼收地区的帝国法理：那块不被挤掉、不淡忘；手动撤掉时首府搬回自己的法理，有帝国正以它为都的留着(见 SendSeatHome)。
 public static class DeJureShareSystem
 {
     public static int TitleShareLimit = 2;
@@ -112,8 +114,8 @@ public static class DeJureShareSystem
         }
     }
 
-    // 记一份(已有就不重记；满了挤掉最早的)
-    private static bool Add(List<DeJureShare> shares, long id, bool manual, double since, int limit)
+    // 记一份(已有就不重记；满了挤掉最早的，keep 那份尽量留着)
+    private static bool Add(List<DeJureShare> shares, long id, bool manual, double since, int limit, long keep = -1L)
     {
         DeJureShare existing = shares.Find(share => share?.id == id);
         if (existing != null)
@@ -121,7 +123,8 @@ public static class DeJureShareSystem
             existing.manual |= manual;
             return false;
         }
-        while (shares.Count >= global::System.Math.Max(1, limit)) shares.RemoveAt(0);
+        while (shares.Count >= global::System.Math.Max(1, limit))
+            shares.RemoveAt(global::System.Math.Max(0, shares.FindIndex(share => share == null || share.id != keep)));
         shares.Add(new DeJureShare { id = id, since = since >= 0d ? since : World.world.getCurWorldTime(), manual = manual });
         return true;
     }
@@ -231,19 +234,57 @@ public static class DeJureShareSystem
     {
         if (title == null || title.isRekt() || core == null || EmpireCoreManager.ContainsTitle(core, title)) return false;
         core.shared_titles ??= new List<DeJureShare>();
-        if (!Add(core.shared_titles, title.id, manual, since, CoreShareLimit)) return false;
+        KingdomTitle seat = SeatShare(core);
+        if (!Add(core.shared_titles, title.id, manual, since, CoreShareLimit, seat?.id ?? -1L)) return false;
         Touch(title);
         Changed();
+        // 上限只有一份，首府那块还是被挤掉了
+        if (seat != null && core.shared_titles.All(share => share.id != seat.id)) SendSeatHome(core);
         return true;
     }
 
     public static bool UnshareCore(KingdomTitle title, EmpireCore core)
     {
-        if (title == null || core?.shared_titles == null || core.shared_titles.RemoveAll(share => share?.id == title.id) == 0)
-            return false;
+        if (title == null || core?.shared_titles == null) return false;
+        bool seated = SeatShare(core) == title;
+        if (core.shared_titles.RemoveAll(share => share?.id == title.id) == 0) return false;
         Touch(title);
         Changed();
+        if (seated) SendSeatHome(core);
         return true;
+    }
+
+    // 首府落在哪块兼收的王国法理里；首府在自己法理里的、没有首府的为空
+    private static KingdomTitle SeatShare(EmpireCore core)
+    {
+        KingdomTitle title = SeatOf(core)?.GetTitle();
+        return title != null && !EmpireCoreManager.ContainsTitle(core, title) &&
+               core.shared_titles?.Any(share => share?.id == title.id) == true ? title : null;
+    }
+
+    private static City SeatOf(EmpireCore core) => core?.GetCoreCapital() is City seat && Valid(seat) ? seat : null;
+
+    private static bool Reigns(EmpireCore core, City seat) =>
+        EmpireCoreManager.GetEmpires(core).Any(empire => !empire.IsArchived() && empire.CoreKingdom.capital == seat);
+
+    // 首府那块不再兼收：首府搬回本地首府。有帝国正以它为都的不动，不然会被当成失都、逼着迁走
+    private static void SendSeatHome(EmpireCore core)
+    {
+        City seat = SeatOf(core);
+        if (seat == null || Reigns(core, seat)) return;
+        City home = EmpireCoreManager.GetHomeCity(core);
+        if (home == null || home == seat || !core.SetCoreCapital(home)) return;
+        core.capital_unseated = !Reigns(core, home);
+    }
+
+    // 撤兼属后首府怎么样了，接在提示后面；before 是撤之前的首府，首府与这块无关的为空
+    public static string SeatNote(EmpireCore core, City before, KingdomTitle removed)
+    {
+        if (before == null || removed == null || before.GetTitle() != removed || EmpireCoreManager.ContainsTitle(core, removed)) return "";
+        City seat = SeatOf(core);
+        if (seat == null) return "";
+        return " · " + string.Format(LM.Get(seat == before ? "core_share_seat_stays" : "core_share_seat_home"),
+            EmpireCoreManager.GetDisplayName(core), seat.GetCityName());
     }
 
     public static bool ClearCores(KingdomTitle title)
@@ -436,7 +477,7 @@ public static class DeJureShareSystem
         {
             if (core == null) continue;
             if (core.shared_titles?.Count > 0 && Prune(core.shared_titles, now, share =>
-                    TitleOf(share.id) is not KingdomTitle title || EmpireCoreManager.ContainsTitle(core, title)))
+                    TitleOf(share.id) is not KingdomTitle title || EmpireCoreManager.ContainsTitle(core, title), SeatShare(core)?.id ?? -1L))
                 Touch(core);
             if (core.shared_tianxia?.Count > 0 && Prune(core.shared_tianxia, now, share =>
                     TianxiaSystem.Lead(EmpireCoreManager.Get(share.id)) is not EmpireCore lead || lead == TianxiaSystem.Lead(core)))
@@ -444,11 +485,11 @@ public static class DeJureShareSystem
         }
     }
 
-    private static bool Prune(List<DeJureShare> shares, double now, global::System.Predicate<DeJureShare> invalid)
+    private static bool Prune(List<DeJureShare> shares, double now, global::System.Predicate<DeJureShare> invalid, long keep = -1L)
     {
         bool frozen = ModClass.KINGDOM_TITLE_FREEZE;
         int removed = shares.RemoveAll(share => share == null || invalid(share) ||
-                                                !frozen && !share.manual && share.since >= 0d && now >= share.since &&
+                                                !frozen && !share.manual && share.id != keep && share.since >= 0d && now >= share.since &&
                                                 Date.getYearsSince(share.since) >= ForgetYears);
         if (removed > 0) Changed();
         return removed > 0;

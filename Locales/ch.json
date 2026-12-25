@@ -5899,6 +5899,8 @@
   "core_share_added": "王國法理{0}兼屬{1}",
   "core_share_removed": "王國法理{0}不再兼屬{1}",
   "core_share_cleared": "王國法理{0}的帝國法理兼屬已全部撤銷",
+  "core_share_seat_home": "{0}的首府搬回{1}",
+  "core_share_seat_stays": "{0}的帝國正以{1}為都，首府不動",
   "tianxia_share_need_core": "這座城還不屬於任何帝國法理",
   "tianxia_share_selected": "已選中{0}。請點擊另一天下內的城；點回原天下內的城可撤銷全部兼屬。",
   "tianxia_share_added": "{0}兼屬{1}",
