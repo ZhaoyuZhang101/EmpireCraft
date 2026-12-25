@@ -14,6 +14,8 @@ public sealed class BookPlateData
 {
     // 国号全称、单字朝名、皇室的姓、都城、朝廷纪年(咸宝五年)、当朝年号
     public string Realm = "", Short = "", House = "", Capital = "", Date = "", Era = "";
+    // 国祚，与界面上同一个数；各位在位年数头尾都算一年，加起来会多
+    public int Age;
     public bool Fallen;
     public int Cities = -1, Peak = -1;
     // 国旗(已裁边的 PNG 与尺寸)、国徽(PNG，另留像素给封面压印)
@@ -187,7 +189,7 @@ public sealed partial class BookPlates
         {
             Fact("epub_fact_founder", own[0].Republic ? own[0].Name : own.Count == 1 ? own[0].Name : own[0].Title);
             Fact("epub_fact_reigns", string.Format(LM.Get("epub_n_reigns"), _number(own.Count)));
-            Fact("epub_fact_years", string.Format(LM.Get("epub_years"), _number(Math.Max(1, own.Sum(reign => reign.Years)))));
+            Fact("epub_fact_years", string.Format(LM.Get("epub_years"), _number(data.Age > 0 ? data.Age : Math.Max(1, own.Sum(reign => reign.Years)))));
         }
         if (data.Fallen && data.Peak > 0) Fact("epub_fact_peak", string.Format(LM.Get("epub_n_cities"), _number(data.Peak)));
         else if (data.Cities > 0) Fact("epub_fact_cities", string.Format(LM.Get("epub_n_cities"), _number(data.Cities)));

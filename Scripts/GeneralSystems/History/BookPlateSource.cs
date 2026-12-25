@@ -25,7 +25,7 @@ public static class BookPlateSource
     public static BookPlateData Of(NationAnnals annals)
     {
         if (annals == null || annals.Reigns.Count == 0) return null;
-        var data = new BookPlateData { Realm = Clean(annals.Name), Fallen = annals.Fallen != null, Peak = annals.Peak };
+        var data = new BookPlateData { Realm = Clean(annals.Name), Fallen = annals.Fallen != null, Peak = annals.Peak, Age = annals.Age };
         AnnalsReign last = annals.Reigns[annals.Reigns.Count - 1];
         Kingdom core = annals.Kingdom?.data != null && !annals.Kingdom.isRekt() ? annals.Kingdom : null;
         // 一样取不到不连累别的(缺了只是少一页)
