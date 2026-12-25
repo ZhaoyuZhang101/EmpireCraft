@@ -12,7 +12,7 @@
 |---|---|
 | `GeneralSystems` | 玩法系统，见下表 |
 | `GamePatches` | 挂在原版方法上的补丁 |
-| `UI` | `Windows` 窗口、`Components` 组件、`Shell` 统一外壳(全屏界面用 `FullScreen`、`MapView`；手机竖屏的尺寸、国牌、神力面板在 `Shell/Tall`，外壳的竖屏骨架在 `RealmShell.Tall.cs`) |
+| `UI` | `Windows` 窗口、`Components` 组件、`Shell` 统一外壳(全屏界面用 `FullScreen`、`MapView`；手机竖屏的尺寸、国牌、神力面板在 `Shell/Tall`，外壳的竖屏骨架在 `RealmShell.Tall.cs`)；教程与首次指引在 `Guide`(章题、配图、去处写在根目录 `Guide.json`，文字在语言文件的 `guide_*`，窗口是 `Windows/System/GuideWindow`) |
 | `Terminal` | 手机终端、服务器核心接手、局域网与中转 |
 | `Layer` | 帝国、法理头衔等实体与各地图图层 |
 | `AI` | 人物、城、国、帝国的行为与谋划 |

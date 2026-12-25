@@ -21,15 +21,62 @@ public static class GuideCard
     private static string _drawn;
     private static bool _broken;
 
+    // 教程里点了"带我去"：临时指一个按钮，点中它、开了窗口或过了时候就收起
+    private const float PointSeconds = 20f;
+    private static string _pointed;
+    private static float _pointUntil;
+
+    public static void Point(string power)
+    {
+        Show(false);
+        Drop();
+        _pointed = power;
+        _pointUntil = Time.unscaledTime + PointSeconds;
+    }
+
+    private static void EndPoint()
+    {
+        _pointed = null;
+        Drop();
+    }
+
+    private static void TickPoint()
+    {
+        if (!Ready || ScrollWindow.isWindowActive() || Time.unscaledTime > _pointUntil ||
+            PowerButtonSelector.instance?.selectedButton?.name == _pointed)
+        {
+            // 刚关教程那一下窗口还没收完，等它
+            if (ScrollWindow.isWindowActive() && Time.unscaledTime < _pointUntil - PointSeconds + 1.5f) return;
+            EndPoint();
+            return;
+        }
+        if (_tip == null) DrawPointer(CanvasMain.instance.canvas_ui.transform, LM.Get(_pointed), LM.Get(_pointed + "_description"), null);
+        FollowButton();
+    }
+
+    // 拆掉卡与指引，下一回重画
+    private static void Drop()
+    {
+        foreach (GameObject old in new[] { _card, _tip, _ring })
+            if (old != null) UnityEngine.Object.Destroy(old);
+        _card = _tip = _ring = _arrow = null;
+        _drawn = null;
+    }
+
     public static void Tick()
     {
-        if (_broken || GuideSteps.Hidden)
+        if (_broken || GuideSteps.Hidden && _pointed == null)
         {
             Show(false);
             return;
         }
         try
         {
+            if (_pointed != null)
+            {
+                TickPoint();
+                return;
+            }
             if (Time.unscaledTime >= _pollAt)
             {
                 _pollAt = Time.unscaledTime + PollSeconds;
@@ -41,6 +88,7 @@ public static class GuideCard
         {
             // 引导出错就收起，不连累游戏
             _broken = true;
+            _pointed = null;
             Show(false);
             LogService.LogError($"首次引导出错，已收起: {exception}");
         }
@@ -83,9 +131,7 @@ public static class GuideCard
 
     private static void Draw(GuideStep current)
     {
-        foreach (GameObject old in new[] { _card, _tip, _ring })
-            if (old != null) UnityEngine.Object.Destroy(old);
-        _tip = _ring = _arrow = null;
+        Drop();
         Transform canvas = CanvasMain.instance.canvas_ui.transform;
         GuideStep[] steps = GuideSteps.All;
         float finished = current == null ? ShellText.HeightOf(LM.Get("guide_card_finished"), Width - 2f * Pane.CardPadX) + 6f : 0f;
@@ -121,7 +167,7 @@ public static class GuideCard
             });
             card.Button(LM.Get("guide_card_close"), half + 6f, top, half, 34f, () => GuideSteps.Hidden = true, true);
         }
-        if (current?.PowerButton != null) DrawPointer(canvas, current);
+        if (current?.PowerButton != null) DrawPointer(canvas, current.Title, current.Text, current.Tip);
     }
 
     // 描金卡：底挡住点到后面地图上的点击
@@ -133,15 +179,15 @@ public static class GuideCard
         return holder.Card(0f, 0f, width, height, title, icon, right, true);
     }
 
-    private static void DrawPointer(Transform canvas, GuideStep step)
+    private static void DrawPointer(Transform canvas, string title, string body, string note)
     {
         _ring = WideKit.CreateRing(canvas, "EmpireCraftGuideRing");
         const float inner = TipPixels - 2f * Pane.CardPadX;
-        float text = ShellText.HeightOf(step.Text, inner), more = ShellText.HeightOf(step.Tip, inner, 14f);
-        Pane tip = Panel(canvas, "EmpireCraftGuideTip", TipPixels, 45f + text + 4f + more + 9f, step.Title, null, null, out _tip);
+        float text = ShellText.HeightOf(body, inner), more = note == null ? 0f : ShellText.HeightOf(note, inner, 14f);
+        Pane tip = Panel(canvas, "EmpireCraftGuideTip", TipPixels, 45f + text + 4f + more + 9f, title, null, null, out _tip);
         ((RectTransform)_tip.transform).pivot = new Vector2(0.5f, 0f);
-        tip.Paragraph(0f, 0f, inner, step.Text);
-        tip.Paragraph(0f, text + 4f, inner, step.Tip, ShellColors.Muted, 14f);
+        tip.Paragraph(0f, 0f, inner, body);
+        if (note != null) tip.Paragraph(0f, text + 4f, inner, note, ShellColors.Muted, 14f);
         _arrow = WideKit.CreateArrow(_tip.transform, "Arrow");
         _tip.SetActive(false);
         _ring.SetActive(false);
@@ -151,7 +197,7 @@ public static class GuideCard
     private static void FollowButton()
     {
         if (_tip == null) return;
-        RectTransform target = _card != null && _card.activeSelf ? Target() : null;
+        RectTransform target = _pointed != null || _card != null && _card.activeSelf ? Target() : null;
         bool visible = target != null;
         if (_tip.activeSelf != visible) _tip.SetActive(visible);
         if (_ring.activeSelf != visible) _ring.SetActive(visible);
@@ -177,7 +223,7 @@ public static class GuideCard
     // 指哪儿：按钮看得见就指按钮，标签页开着就指它那一类的开关，没开就指标签页
     private static RectTransform Target()
     {
-        string name = GuideSteps.Current?.PowerButton;
+        string name = _pointed ?? GuideSteps.Current?.PowerButton;
         if (name == null || !MainTab.TryFindButton(name, out PowerButton button, out PowerButton category)) return null;
         if (button.gameObject.activeInHierarchy) return (RectTransform)button.transform;
         if (category != null && category.gameObject.activeInHierarchy) return (RectTransform)category.transform;

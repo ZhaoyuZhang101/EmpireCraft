@@ -1,0 +1,129 @@
+{
+  "asked": ["whynot", "nowar", "hatch", "pure"],
+  "chapters": [
+    { "id": "start", "icon": "compass", "questions": [
+      {"id": "newgame", "pics": ["m:aaabbc/aabbcc/addbcc/dddeec", "m:..a.../...b../.c..../....d.", "m:aaaaab/aaaabb/acaabb/ccaabb @swords@2,3"], "open": ["win:WorldMapWindow", "", ""]},
+      {"id": "inspect", "pics": ["m:.aa.../aaaa../.aaa../..a...", "m:....c./...ccc/....cc/......", "i:city", "i:people"], "open": ["layer:empire", "empire:empire_controlled_kingdoms", ""]},
+      {"id": "urgent", "pics": ["i:imperial_seal", "b:62!r", "i:cash_coins", "i:palace"], "open": ["empire:empire_controlled_kingdoms", "empire:empire_scales", "empire:empire_military"]},
+      {"id": "push", "pics": ["i:swords+hands", "i:crown", "i:brush+title", "i:hu"], "open": ["diplomacy", "power:empire_form", "realm:empire_decision_scale"]},
+      {"id": "options", "pics": ["m:aaabbb/aaabbb/aaabbb/aaabbb", "i:seal+lock", "i:shield+banners", "i:stock_chart"], "open": ["win:ModSettingsWindow", "", ""]}
+    ] },
+    { "id": "map", "icon": "title", "questions": [
+      {"id": "layers", "pics": ["m:aaabbb/aaabbb/aacccb/cccccc", "m:ddeeff/ddeeff/daaffb/aaabbb", "m:aaaaaa/aaaaab/aabbbb/bbbbbb", "m:cccddd/ccdddd/ccccdd/cccccd"], "open": ["layer:empire", "layer:title", ""]},
+      {"id": "empiremap", "pics": ["m:.aaa../aaaaa./.aaaa./..a...", "m:b..c../bb.cc./.b...d/....dd", "m:.aaab./aaaabb/.aaa.b/..a..."], "open": ["layer:empire", "empire:empire_controlled_kingdoms", "realm:realm_summary"]},
+      {"id": "titlemap", "chain": true, "pics": ["m:aabbcc/aabccd/eebbdd/eeffdd", "m:aaabbb/aaabbb/eeebbb/eeebbb", "m:aaaaaa/aaaaaa/aaaaaa/aaaaaa"], "open": ["layer:title", "power:empire_core_layer", "layer:tianxia"]},
+      {"id": "hatch", "pics": ["m:aaa.../aaa.../aaa.../aaa...", "m:...bbb/...bbb/...bbb/...bbb", "m:aa11bb/aaa1bb/aa1bbb/aaa1bb"], "open": ["layer:title", "desk", "win:ModSettingsWindow"]},
+      {"id": "plate", "pics": ["m:aaaaaa/aaaaaa/aaaaaa/aaaaaa @banners@2,1", "m:aaabbb/aaabbb/aaabbb/aaabbb @flag@1,1 @flag@4,1", "m:.aaaa./aaaaaa/aaaaaa/.aaaa. @city@1,1 @city@4,1 @city@3,3"], "open": ["power:simple_nameplate", "win:TerritoryFontWindow", "power:real_num"]},
+      {"id": "corpsmap", "pics": ["m:aaabbb/aaabbb/aaabbb/aaabbb @shield@1,1", "m:aaabbb/aaabbb/aaabbb/aaabbb @shield@1,2 >1,2-4,1", "m:aaabbb/aaabbb/aaabbb/aaabbb @shield@1,1 @swords@3,1 @shield@4,1"], "open": ["realm:kingdom_military", "power:show_garrison", "win:ModSettingsWindow"]},
+      {"id": "flagmap", "pics": ["m:aaabbb/aaabbb/aaaabb/aaabbb", "m:aaabbb/aaabbb/aaaabb/aaabbb @flag@1,1 @flag@4,1"], "open": ["power:flag_map", "power:flag_map_labels", "empire:empire_controlled_kingdoms"]},
+      {"id": "othermap", "pics": ["m:Cccccb/CcccCb/cccCbb/CCCbbb @palace@2,1", "m:aaaaAA/aaaAAA/aaaAAd/aAAAdd", "m:ccd.bb/cdddbb/ccdd.b/cccd..", "m:aaaeee/aaaeee/aaeeee/ddddee", "m:c.b.c./.b...c/c..b../..c..b @gentry@2,1", "m:cccbbb/ccccbb/cccbbb/cbbbbb @market@1,1"], "open": ["layer:governance", "layer:gentry", "layer:wealth"]},
+      {"id": "pure", "pics": ["m:aaabbb/aaabbb/aaabbb/aaabbb @city@1,1 @city@4,2", "i:people+wheat", "i:list_rows"], "open": ["win:ModSettingsWindow", "layer:city", "win:SpecificClanListWindow"]}
+    ] },
+    { "id": "law", "icon": "seal", "questions": [
+      {"id": "four", "chain": true, "pics": ["m:....../..d.../....../......", "m:....../.ccc../..c.../......", "m:..aa../.aaaa./.aaa../..aa..", "m:bbbbbb/bbbbbb/bbbbbb/bbbbbb"], "open": ["layer:title", "power:empire_core_layer", ""]},
+      {"id": "belong", "pics": ["m:aaabbb/aaabbb/aaabbb/aaabbb @city@1,1", "m:aaabbb/aaaabb/aaabbb/aaabbb >2,1-4,1", "m:aaabbb/aaccbb/aaccbb/aaabbb @palace@2,1"], "open": ["power:add_title", "power:create_title", "desk"]},
+      {"id": "share", "layout": "hands", "map": "m:aa1bbb/aaa1bb/aaaa1b/aaaaab @palace@2,0", "pics": ["a", "b", "1", "palace"], "open": ["desk", "", "", ""], "notes": ["title", "sword", "palace", "open_book", "seal", "scales"]},
+      {"id": "freeze", "pics": ["m:aaabbb/aaabbb/aaabbb/aaabbb @lock@1,1 @lock@4,1", "m:aaabbb/aaa1bb/aaa1bb/aaabbb >2,1-4,1"], "open": ["win:ModSettingsWindow", "win:ModSettingsWindow", "desk"]},
+      {"id": "affinity", "pics": ["b:40/100!c", "b:30/100!a", "b:15/100!d", "b:15/100!e"], "open": ["desk", "desk", "desk"]},
+      {"id": "seat", "pics": ["m:aaaa../aaaa../aaaa../.aa... @seal@1,1", "m:aaaa../aaaa../aaaa../.aa... @palace@3,2"], "open": ["desk", "desk", ""]},
+      {"id": "desk", "layout": "hands", "map": "m:aabbcc/aabbcc/aadbcc/ddddcc @imperial_seal@1,1 @palace@4,1 >0,3-3,3", "pics": ["title", "brush", "seal", "chain", "palace"], "open": ["desk", "", "", ""], "notes": ["brush", "calligraphy", "eye", "swords", "globe", "banners"]},
+      {"id": "claim", "pics": ["m:aaaa../aaaa../aaa.../aaa... @palace@1,1", "m:aaaabb/aaaabb/aaaabb/aaaabb", "i:tablet+stamp"], "open": ["layer:title", "empire:empire_controlled_kingdoms", "power:empire_form"]},
+      {"id": "contend", "pics": ["b:40/40!a", "b:66/33!d", "c:fall"], "open": ["layer:tianxia", "layer:tianxia", "power:tianxia_join"]}
+    ] },
+    { "id": "found", "icon": "palace", "questions": [
+      {"id": "kingdom", "pics": ["m:....../..d.../....../...... @city@2,1", "m:aaaa../aaaab./aaabb./aaa... @flag@4,2", "m:aaaaaa/aabbaa/aaabaa/aaaaaa @fire@2,1", "m:aaaaaa/aaaaAA/aaaAAA/aaaaAA @edict@4,1"], "open": ["power:place_city", "power:empire_enfeoff", "realm:annals_title"]},
+      {"id": "empire", "pics": ["m:....../..aaa./..aaa./...... @palace@3,1", "m:.aaaa./ACCCbb/ACCCbb/.AAbb.", "m:a..aaa/...aaa/e..aa./ee.... @envoy@0,2"], "open": ["empire:empire_members", "empire:empire_members", "power:create_empire"]},
+      {"id": "routes", "pics": ["m:aaaa../aaaa../aaa.../.aa... @palace@1,1", "i:tablet+flag", "i:imperial_seal", "i:hands+crown", "b:100/50!r"], "open": ["realm:kcl_page", "realm:realm_summary", "power:empire_form"]},
+      {"id": "whynot", "pics": ["i:broken_chain", "i:city+people", "i:cash_coins", "s:r@crown,crown"], "open": ["realm:realm_summary", "", "power:empire_form"]},
+      {"id": "mandate", "pics": ["b:85!c", "b:50!d", "b:18!r"], "open": ["empire:empire_controlled_kingdoms", "realm:empire_decision_scale", "empire:empire_finance"]},
+      {"id": "strain", "pics": ["b:12!c", "b:55!d", "b:100!r"], "open": ["empire:empire_controlled_kingdoms", "empire:empire_scales", "empire:past_emperors"]},
+      {"id": "collapse", "chain": true, "pics": ["m:aaaaaa/aabaab/aaaaaa/abaaaa @fire@2,1 @fire@5,1", "m:aabbcc/aabbcc/aaddcc/ddddcc @shield@1,1 @shield@3,1 @shield@4,2", "m:aabbcc/aabbcc/eeddcc/eedddd @swords@2,2"], "open": ["layer:governance", "empire:empire_bureau", "layer:tianxia"]}
+    ] },
+    { "id": "court", "icon": "sentencing", "questions": [
+      {"id": "memorial", "chain": true, "pics": ["i:edict", "i:calligraphy", "i:hands", "i:stamp", "i:governance"], "open": ["empire:empire_scales", "empire:empire_scales", "empire:empire_scales"]},
+      {"id": "scale", "pics": ["s:l@people,crown", "s:r@people,gentry"], "open": ["empire:empire_scales", "empire:empire_scales", "empire:empire_scales"]},
+      {"id": "faction", "chain": true, "pics": ["i:people+flag", "p:45,20,35", "i:chain+broken_chain", "i:whiteflag"], "open": ["empire:empire_bureau", "empire:empire_bureau", "empire:empire_bureau"]},
+      {"id": "capital", "pics": ["i:scales+coins", "i:crown+heat_flag", "b:72/60!r"], "open": ["empire:empire_bureau", "empire:empire_bureau", "empire:empire_bureau"]},
+      {"id": "office", "pics": ["i:minister", "i:city", "i:military"], "open": ["empire:empire_bureau", "empire:empire_bureau", "empire:audience_page"]},
+      {"id": "exam", "chain": true, "pics": ["i:sealed_exam", "i:minister+brush", "i:censor"], "open": ["inst", "empire:past_emperors", "empire:empire_scales"]},
+      {"id": "minister", "chain": true, "pics": ["i:crown+baby", "i:seal", "i:phoenix+sword", "i:imperial_seal"], "open": ["empire:empire_bureau", "empire:empire_bureau", "empire:empire_scales"]},
+      {"id": "inner", "pics": ["i:phoenix+people", "i:palace+keys", "i:wine+people"], "open": ["empire:empire_bureau", "empire:empire_controlled_kingdoms", "empire:past_emperors"]},
+      {"id": "act", "pics": ["i:cash_coins+hands", "i:edict+censor", "i:minister+veto", "i:cash_coins+minister", "s:l@crown,minister"], "open": ["empire:empire_bureau", "empire:empire_bureau", ""]}
+    ] },
+    { "id": "heir", "icon": "tablet", "questions": [
+      {"id": "quality", "pics": ["i:sun+crown", "i:crown", "i:paper_sheet+crown", "i:wine+crown", "i:fire+crown"], "open": ["empire:empire_controlled_kingdoms", "", ""]},
+      {"id": "crown", "pics": ["t:heir", "t:sons", "t:kin"], "open": ["empire:past_emperors", "empire:past_emperors", "empire:past_emperors"]},
+      {"id": "struggle", "pics": ["b:35!a", "b:80!r"], "open": ["empire:past_emperors", "empire:past_emperors", "empire:empire_military"]},
+      {"id": "council", "chain": true, "pics": ["i:list_rows", "i:hands", "i:stamp", "i:palace"], "open": ["empire:empire_scales", "empire:empire_scales", "empire:past_emperors"]},
+      {"id": "extinct", "pics": ["m:...a../..aa../....../...... @imperial_seal@2,1", "m:bbb.cc/bb..cc/ddd..c/dddd.. @shield@0,1 @shield@5,1 @shield@1,3", "m:abcdef/fedcba/bcafed/dfebac"], "open": ["win:SpecificClanListWindow", "empire:past_emperors", "empire:past_emperors"]},
+      {"id": "throne", "chain": true, "pics": ["m:aaabbb/aaabbb/aacbbb/cccccb @flag@1,1 @flag@4,1", "i:west_crown", "m:aaabbb/aaabbb/aacbbb/cccccb @swords@3,1", "i:west_crown+hands"], "open": ["throne", "throne", "realm:annals_title"]},
+      {"id": "posthumous", "pics": ["i:tablet+sun", "i:tablet+broken_chain"], "open": ["empire:past_emperors", "empire:past_emperors", "empire:scheme_page"]}
+    ] },
+    { "id": "clan", "icon": "gentry", "questions": [
+      {"id": "grade", "pics": ["b:35/30!d", "b:62/40!c", "b:18/22!r"], "open": ["layer:gentry", "win:SpecificClanListWindow", "win:SpecificClanListWindow"]},
+      {"id": "score", "pics": ["b:60/100!a", "b:20/100!c", "b:15/100!d", "b:15/100!e", "b:12/100!f"], "open": ["win:SpecificClanListWindow", "win:SpecificClanListWindow", "win:SpecificClanListWindow"]},
+      {"id": "seats", "pics": ["p:34,66", "p:64,36"], "open": ["empire:empire_gentry", "empire:empire_scales", "inst"]},
+      {"id": "peer", "pics": ["i:edict+seal", "i:tablet", "c:steps", "i:censor+fire"], "open": ["win:SpecificClanListWindow", "win:SpecificClanListWindow", "empire:empire_gentry"]},
+      {"id": "bond", "pics": ["m:....../.ccc../.ccc../...... @gentry@2,1", "m:....../.ddd../.ddd../...... @gentry@2,1", "m:....../.bbb../.bbb../...... @wall@2,1"], "open": ["layer:gentry", "win:SpecificClanListWindow", "win:SpecificClanListWindow"]},
+      {"id": "force", "pics": ["i:minister", "i:hands", "i:seal", "i:money_bag", "i:veto", "i:heat_flag"], "open": ["win:SpecificClanListWindow", "win:SpecificClanListWindow", "win:SpecificClanListWindow"]}
+    ] },
+    { "id": "town", "icon": "cash_coins", "questions": [
+      {"id": "people", "pics": ["i:farmland+wheat", "i:houses", "i:people+shield"], "open": ["city", "power:population_add", "power:city_flourish"]},
+      {"id": "grain", "chain": true, "pics": ["i:farmland", "i:wheat+houses", "i:wheat+palace", "i:hands+people"], "open": ["city", "empire:empire_finance", "power:road_layer"]},
+      {"id": "treasury", "pics": ["p:55,25,20", "p:60,40", "p:30,70"], "open": ["empire:empire_finance", "empire:empire_finance", "empire:empire_finance"]},
+      {"id": "grievance", "pics": ["i:cash_coins+edict", "i:heavy_works", "i:censor+farmland", "i:fire+wheat"], "open": ["empire:empire_controlled_kingdoms", "empire:empire_finance", "layer:governance"]},
+      {"id": "road", "pics": ["m:aaaaaa/aaaaaa/aaaaaa/aaaaaa =0,1-3,1 =3,1-5,2 @palace@0,1", "i:wheat+road_connect", "i:shield+road_connect", "i:edification"], "open": ["power:road_layer", "power:road_connect", "power:road_paint"]},
+      {"id": "trade", "pics": ["m:aaaaaa/aaaaaa/aaaaaa/aaaaaa =1,1-3,2 =3,2-5,1 @market@3,2", "m:aaabbb/aaabbb/aaabbb/aaabbb >1,1-4,1", "m:aa~~bb/aa~~bb/aa~~bb/aa~~bb @sailboat@3,1"], "open": ["market", "layer:market", "power:place_town"]},
+      {"id": "village", "pics": ["i:farmland", "i:peaks", "i:ingots", "i:hu", "i:sailboat"], "open": ["power:place_village", "layer:city", "power:assign_settlement"]},
+      {"id": "factory", "pics": ["i:furnace", "i:factory", "i:shop_sign"], "open": ["power:factory_small", "power:companies", "market"]}
+    ] },
+    { "id": "tech", "icon": "bamboo", "questions": [
+      {"id": "regime", "pics": ["m:aaaaaa/aaaaaa/aaaaaa/aaaaaa @palace@2,1", "m:abcdab/abcdab/eecdff/eeccff @crown@2,1", "i:banners+people", "i:diet"], "open": ["regime", "inst", "realm:empire_decision_scale"]},
+      {"id": "tree", "pics": ["i:sun", "i:bulb", "i:lock"], "open": ["inst", "inst", "inst"]},
+      {"id": "reform", "chain": true, "pics": ["s:l@people,gentry", "b:55!c", "i:gentry+veto", "i:bamboo"], "open": ["inst", "inst", "inst"]},
+      {"id": "foreign", "chain": true, "pics": ["m:aaabbb/aaabbb/aaabbb/aaabbb >4,1-1,1", "i:eye+book", "i:hands", "i:bamboo"], "open": ["inst", "inst", "inst"]},
+      {"id": "science", "pics": ["i:book+people", "i:envoy+market", "c:rise"], "open": ["tech", "tech", "tech"]},
+      {"id": "culture", "pics": ["m:.aaaa./aaaaaa/.aaaa./..aa.. @book@2,1", "m:.aaaa./aaaaaa/.AAAA./..AA.. =0,1-5,1", "m:aaa.bb/aaa.bb/aaa.bb/aaa.bb @peaks@3,1"], "open": ["layer:edification", "layer:culture", "power:realm_culture_kingdom"]},
+      {"id": "ideology", "pics": ["i:bamboo+ding", "i:open_book+diet"], "open": ["layer:ideology", "ideology", "realm:realm_summary"]}
+    ] },
+    { "id": "war", "icon": "military", "questions": [
+      {"id": "nowar", "pics": ["m:aa..bb/aa..bb/aa..bb/aa..bb", "i:calendar+hands", "i:chain", "s:r@shield,swords"], "open": ["diplomacy", "", "diplomacy"]},
+      {"id": "goal", "pics": ["m:aaabbb/aaabbb/aaabbb/aaabbb @city@4,1", "m:aaabbb/aaaAbb/aaaAbb/aaabbb >2,1-3,1", "m:aaabbb/aaaccb/aaaccb/aaabbb", "m:aaaabb/aaaabb/aaabbb/aaabbb @swords@4,1", "i:envoy+hands"], "open": ["empire:empire_military", "empire:empire_military", "empire:empire_military"]},
+      {"id": "corps", "pics": ["i:banners", "i:sword+shield", "i:helmet", "b:45/20!d"], "open": ["empire:empire_military", "empire:empire_military", "power:bestow_famous_general"]},
+      {"id": "front", "chain": true, "pics": ["m:aaabbb/aaabbb/aaabbb/aaabbb @swords@3,0 @swords@3,2", "m:aaabbb/aaaabb/aaaabb/aaabbb >2,1-4,1", "m:aaaaab/aaaaba/aaaaab/aaaaab @wall@4,1", "m:aaaaaa/aaaaaa/aaaaaa/aaaaaa @city@4,1"], "open": ["empire:empire_military", "power:corps_command", "power:corps_command"]},
+      {"id": "siege", "chain": true, "pics": ["m:aaaaaa/aaabaa/aaaaaa/aaaaaa @wall@3,1", "c:fall", "i:wheat+broken_chain", "i:whiteflag"], "open": ["empire:empire_military", "power:corps_command", "power:place_fort"]},
+      {"id": "supply", "pics": ["m:aaaaab/aaaaab/aaaaab/aaaaab =0,1-4,1 @shield@4,1", "i:sun+fire", "i:peaks", "i:helmet"], "open": ["empire:empire_military", "empire:empire_military", "power:road_connect"]},
+      {"id": "suppress", "chain": true, "pics": ["m:aaaaaa/aabaaa/aaaaaa/aaaaaa @shield@1,1 @fire@2,1", "m:aaaaaa/aabbaa/aaaaaa/aaaaaa >0,1-2,1 >5,1-3,1", "m:aaaaaa/aabbba/aaabaa/aaaaaa @palace@0,1 >0,1-2,1", "m:aaabbb/aabbbb/aaabbb/aaaabb @heat_flag@4,1"], "open": ["empire:empire_military", "diplomacy", "power:corps_command"]},
+      {"id": "navy", "chain": true, "pics": ["m:aaa~~~/aaa~~~/aaa~~~/aa~~~~ @anchor@2,1", "m:aa~~bb/aa~~bb/aa~~bb/aa~~bb @sailboat@2,1 @swords@3,1", "m:aa~~bb/aa~~bb/aa~~bb/aa~~bb >1,1-4,1", "m:aa~~ab/aa~~ab/aa~~bb/aa~~bb @shield@4,1"], "open": ["empire:empire_military", "power:place_town", "empire:empire_military"]},
+      {"id": "peace", "chain": true, "pics": ["i:whiteflag", "p:60,40", "i:edict+stamp"], "open": ["empire:empire_military", "diplomacy", "empire:empire_military"]}
+    ] },
+    { "id": "realm", "icon": "envoy", "questions": [
+      {"id": "diplo", "pics": ["b:65!c", "i:edict+chain", "i:envoy"], "open": ["diplomacy", "diplomacy", "diplomacy"]},
+      {"id": "ally", "pics": ["m:aa.bbb/aa.bbb/aaabbb/a..bb. @hands@2,2", "i:phoenix+hands", "m:accccd/acccbd/bbccdd/bccccd @swords@2,1"], "open": ["power:diplomacy", "diplomacy", ""]},
+      {"id": "tribute", "pics": ["m:aaa..e/aaaa.e/aaaa../aaa... >5,1-2,1", "i:money_bag+hands", "i:shield+envoy"], "open": ["empire:empire_dependencies", "empire:empire_military", "diplomacy"]},
+      {"id": "vassal", "pics": ["i:cash_coins+swords", "b:70/50!r", "m:aaa.ff/aaa.ff/aaae.f/aa.ee. >3,2-5,1"], "open": ["power:force_vassal", "power:release_vassal", "empire:empire_dependencies"]},
+      {"id": "sub", "pics": ["i:crown+baby", "i:palace", "i:edict+imperial_seal", "i:shield+lock"], "open": ["empire:empire_dependencies", "desk", "diplomacy"]},
+      {"id": "steppe", "pics": ["c:fall", "m:ddddcc/dddccc/aaaaaa/aaaaaa >1,0-2,2 >3,0-4,2", "m:dddddd/dddddd/aaaaaa/aaaaaa >3,2-3,0", "i:swords+crown"], "open": ["empire:empire_controlled_kingdoms", "diplomacy", "empire:empire_controlled_kingdoms"]}
+    ] },
+    { "id": "god", "icon": "brush", "questions": [
+      {"id": "find", "pics": ["i:seal+crown", "i:hu+swords", "i:book+temple", "i:city+road_connect", "i:bulb"], "open": ["category:empire_category_law", "category:empire_category_build", "power:dejure_desk"]},
+      {"id": "realmtools", "pics": ["i:ui/icons/godpowers/empire_form", "i:ui/icons/godpowers/create_empire", "i:ui/icons/godpowers/remove_empire", "m:aaaaaa/aaaaAA/aaaAAA/aaaaAA @edict@4,1"], "open": ["power:empire_form", "power:create_empire", "power:remove_empire"]},
+      {"id": "provtools", "pics": ["i:ui/icons/iconToolProvinceCreate", "i:ui/icons/iconToolProvinceAdd", "i:ui/icons/iconToolProvinceRemove", "i:ui/icons/godpowers/jimi_policy"], "open": ["power:create_province", "power:add_province", "layer:governance"]},
+      {"id": "wartools", "pics": ["i:ui/icons/godpowers/diplomacy", "i:ui/icons/godpowers/corps_command", "i:ui/icons/godpowers/bestow_famous_general", "i:ui/icons/godpowers/bestow_famous_minister"], "open": ["power:diplomacy", "power:corps_command", "power:bestow_famous_general"]},
+      {"id": "citytools", "pics": ["i:ui/icons/godpowers/place_city", "i:ui/icons/godpowers/relocate_city", "i:ui/icons/godpowers/build_palace", "i:ui/icons/godpowers/place_village+ui/icons/godpowers/place_town", "i:ui/icons/godpowers/place_fort"], "open": ["power:place_city", "power:build_palace", "power:city_flourish"]},
+      {"id": "landtools", "pics": ["i:ui/icons/godpowers/road_connect", "i:ui/icons/godpowers/wild_develop", "i:ui/icons/godpowers/wild_title", "i:peaks"], "open": ["power:road_connect", "power:wild_develop", "power:tile_alpine_plateau"]},
+      {"id": "culttools", "pics": ["i:ui/icons/godpowers/restyle_city", "i:ui/icons/godpowers/realm_culture_kingdom", "i:ui/icons/iconToolHolyCity", "i:ui/icons/godpowers/tech_rollback"], "open": ["power:realm_culture_kingdom", "power:realm_culture_kingdom", "power:restore_title_culture"]},
+      {"id": "freetools", "pics": ["i:cash_coins+brush", "i:shield+brush", "i:people+brush", "i:calligraphy"], "open": ["empire:empire_finance", "realm:realm_summary", "empire:empire_controlled_kingdoms"]}
+    ] },
+    { "id": "scene", "icon": "edict", "questions": [
+      {"id": "pick", "pics": ["i:ding", "i:great_helm", "i:imperial_seal", "i:tank"], "open": ["win:WorldMapWindow", "win:WorldMapWindow", ""]},
+      {"id": "make", "layout": "hands", "map": "m:aabb../aabbcc/ddbbcc/ddd.cc @city@0,1 @city@3,1 @city@5,2 =0,1-3,1", "pics": ["city", "flag", "brush", "seal", "wall", "edict"], "open": ["win:WorldMapWindow", "", "", ""], "notes": ["broken_chain", "eye", "calendar", "chain", "wall", "hands"]},
+      {"id": "events", "pics": ["i:calendar", "i:swords+crown", "i:edict"], "open": ["win:WorldMapWindow", "", ""]},
+      {"id": "airule", "chain": true, "pics": ["i:crown+bulb", "i:calendar+open_book", "i:edict+stamp"], "open": ["empire:ai_ruler_page", "empire:ai_ruler_page", "empire:ai_ruler_page"]}
+    ] },
+    { "id": "words", "icon": "banners", "questions": [
+      {"id": "terms", "layout": "terms", "pics": ["seal", "imperial_seal", "globe", "scales", "crown", "calendar", "token", "people", "gentry", "envoy", "hu", "shield", "ui/icons/godpowers/jimi_policy", "governance", "heat_flag", "sun", "chain", "palace"]},
+      {"id": "badges", "layout": "badges", "pics": ["new", "join", "leave", "undo", "up", "share"]}
+    ] }
+  ]
+}

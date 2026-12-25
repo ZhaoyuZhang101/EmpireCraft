@@ -625,6 +625,19 @@ internal static class MainTab
         return false;
     }
 
+    // 把这个按钮露出来：标签页没开就打开，再换到它那一类
+    public static void Reveal(string name)
+    {
+        OpenTab();
+        foreach (KeyValuePair<string, PowerButton> pair in _buttonsInOrder)
+            if (pair.Value != null && pair.Value.name == name) PowerCategories.Select(CategoryOf(pair.Key));
+    }
+
+    public static void OpenTab()
+    {
+        if (tab != null && !tab.gameObject.activeInHierarchy) tab.powerButton?.onClick.Invoke();
+    }
+
     private static void AddButton(string group, PowerButton button)
     {
         if (button == null) return;
