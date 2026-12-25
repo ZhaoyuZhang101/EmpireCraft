@@ -25,8 +25,13 @@ public sealed class BookPlateData
     public int Self = -1;
     public readonly List<PlatePolity> Polities = new();
     public readonly List<PlateTown> Towns = new();
+    // 本国各省(行省、藩镇、属国)，京畿打头；归属图里按这个次序编号
+    public BookAtlas ProvinceAtlas;
+    public readonly List<PlateProvince> Provinces = new();
     // 历代君主，次序同国史
     public readonly List<PlateReign> Reigns = new();
+    // 历朝疆域图同一个取景，前后好对照
+    public BookAtlas.View LandView;
     // 人物图：居中的君主与四周的人
     public string Center = "", CenterTitle = "", CenterNote = "";
     public readonly List<PlateKin> Kin = new();
@@ -52,14 +57,30 @@ public sealed class PlateTown
     public bool Capital;
 }
 
+public sealed class PlateProvince
+{
+    public string Name = "";
+    public PlateTown Seat;
+}
+
 public sealed class PlateReign
 {
     public string Title = "", Name = "", Era = "", Relation = "", Dynasty = "";
     public int Years, Won = -1, Lost = -1, Rebellions = -1, StartCities = -1, EndCities = -1;
-    public bool Republic;
+    public bool Republic, Current;
     public PlateImage Flag;
+    // 在位末了(在位的到今天)的疆域；城单对不上今天的城的没有
+    public PlateLand Land;
     // 在位期间的城数：时间(0～1)、城数
     public readonly List<(float at, int cities)> Growth = new();
+}
+
+// 一朝的疆域：归属 0 仍有、1 在位时新得、2 在位时失去
+public sealed class PlateLand
+{
+    public BookAtlas Atlas;
+    public int Kept, Gained, Lost;
+    public readonly List<PlateTown> Towns = new();
 }
 
 public sealed class PlateKin
@@ -74,7 +95,7 @@ public sealed class PlateKin
 // 书册的图页(用户 2026-12-24 看过样页后定)：国号、疆域、天下、人物、帝系五种，外加内封与本纪卷首的题额。
 // 一页一张 SVG，逐字摆位，不靠阅读器排版。纸色、点色按文化(见 BookStyle)：线装的(华夏、日本)双线版框、右边书口
 // (书名、鱼尾、篇名、图次)、左上签，汉字、韩文竖着题；别的文化单线框、上头一行书眉，一律横题。底图、行书大字、旗徽另存 PNG 由 SVG 引用。纯计算，不碰 Unity
-public sealed class BookPlates
+public sealed partial class BookPlates
 {
     public const float Width = 600f, Height = 840f;
     private const string Brown = "#5a4632", Feud = "#a5291f";
@@ -236,11 +257,27 @@ public sealed class BookPlates
 
         var taken = new List<(float x0, float y0, float x1, float y1)>();
         (float x, float y) At(float x, float y) => (x0 + (x - view.Left) * scale, y0 + (view.Top - y) * scale);
-        int named = 0;
-        // 京师在前，其余照给的先后，挤不下的不标
-        foreach (PlateTown town in data.Towns.OrderByDescending(town => town.Capital))
+        MarkTowns(data.Towns, 16, At, (x0, y0, w, h), taken);
+        // 邻国
+        for (int i = 0; i < data.Polities.Count; i++)
         {
-            if (named >= 16) break;
+            if (i == data.Self) continue;
+            (int count, float zx, float zy) = data.Atlas.Seat(i, view);
+            if (count < 4) continue;
+            Realmmark(data.Polities[i].Name, At(zx, zy), Math.Min(26f, 11f + (float)Math.Sqrt(count) * 0.9f), "#5b4a36", (x0, y0, w, h), taken);
+        }
+        Legend();
+        return Close();
+    }
+
+    // 标城：京师在前，其余照给的先后，挤不下的不标
+    private void MarkTowns(IEnumerable<PlateTown> towns, int most, Func<float, float, (float x, float y)> At, (float x, float y, float w, float h) map, List<(float x0, float y0, float x1, float y1)> taken)
+    {
+        (float x0, float y0, float w, float h) = map;
+        int named = 0;
+        foreach (PlateTown town in towns.OrderByDescending(town => town.Capital))
+        {
+            if (named >= most) break;
             (float x, float y) = At(town.X, town.Y);
             if (x < x0 + 8f || x > x0 + w - 8f || y < y0 + 8f || y > y0 + h - 8f) continue;
             float size = town.Capital ? 19f : 14f, wide = Measure(town.Name, size), mark = town.Capital ? 7f : 4.5f;
@@ -258,15 +295,39 @@ public sealed class BookPlates
                 break;
             }
         }
-        // 邻国
-        for (int i = 0; i < data.Polities.Count; i++)
+    }
+
+    // ───────── 一朝的疆域 ─────────
+    // 放在本纪题额后头：仍有的朱、新得的绿、失去的灰，图下写各多少城
+    private static readonly float[] Won = { 122f, 160f, 118f }, Gone = { 168f, 160f, 150f };
+
+    public string Domain(PlateReign reign, BookAtlas.View view, string file, bool vertical)
+    {
+        if (reign?.Land == null) return null;
+        const float width = 560f, x0 = 16f, y0 = 46f, w = width - 2f * x0;
+        float scale = w / view.Width, h = view.Height * scale, bottom = y0 + h;
+        Open("ti", width, bottom + 44f, vertical ? "mp upmp" : "mp");
+        Box(5f, 5f, width - 10f, bottom + 34f, _style.Card, Ink, 1.6f);
+        Text(string.Format(LM.Get(reign.Current ? "epub_land_now" : "epub_land_end"), reign.Title.Length > 0 ? reign.Title : reign.Name), width / 2f, 34f, 20f, Red, 500f, "middle", "k");
+        string image = "land-" + file.Replace(".xhtml", ".png");
+        BookAtlas atlas = reign.Land.Atlas;
+        float[][] colors = { new float[] { _style.Own[0], _style.Own[1], _style.Own[2] }, Won, Gone };
+        Layers.Add((image, Task.Run(() => atlas.Paint(view, (int)(w * 1.4f), 1.4f, 0, 3, false, _style, colors))));
+        _svg.Append($"<image x=\"{F(x0)}\" y=\"{F(y0)}\" width=\"{F(w)}\" height=\"{F(h)}\" preserveAspectRatio=\"none\" xlink:href=\"{image}\"/>");
+        Box(x0, y0, w, h, "none", Ink, 1.2f);
+        MarkTowns(reign.Land.Towns, 12, (x, y) => (x0 + (x - view.Left) * scale, y0 + (view.Top - y) * scale), (x0, y0, w, h), new List<(float x0, float y0, float x1, float y1)>());
+        var marks = new (string key, int count, string color)[]
         {
-            if (i == data.Self) continue;
-            (int count, float zx, float zy) = data.Atlas.Seat(i, view);
-            if (count < 4) continue;
-            Realmmark(data.Polities[i].Name, At(zx, zy), Math.Min(26f, 11f + (float)Math.Sqrt(count) * 0.9f), "#5b4a36", (x0, y0, w, h), taken);
+            ("epub_land_kept", reign.Land.Kept, Ground), ("epub_land_won", reign.Land.Gained, "#7aa076"), ("epub_land_lost", reign.Land.Lost, "#a8a096")
+        };
+        List<(string text, string color)> shown = marks.Where(mark => mark.count > 0).Select(mark => (LM.Get(mark.key) + " " + string.Format(LM.Get("epub_n_cities"), mark.count), mark.color)).ToList();
+        float at = width / 2f - (shown.Sum(mark => Measure(mark.text, 15f) + 28f) + 22f * (shown.Count - 1)) / 2f;
+        foreach ((string text, string color) in shown)
+        {
+            Box(at, bottom + 12f, 20f, 13f, color, Ink, 0.8f);
+            Text(text, at + 28f, bottom + 24f, 15f, Ink, 200f, "start", "k");
+            at += Measure(text, 15f) + 50f;
         }
-        Legend();
         return Close();
     }
 
@@ -1026,11 +1087,7 @@ public sealed class BookPlates
     private void Picture(PlateImage image, float x, float y, float w, float h, bool crisp)
     {
         if (image?.Png == null) return;
-        if (!_stored.TryGetValue(image, out string file))
-        {
-            _stored[image] = file = $"arms-{_stored.Count + 1}.png";
-            Images.Add((file, image.Png));
-        }
+        string file = Keep(image);
         _svg.Append($"<image x=\"{F(x)}\" y=\"{F(y)}\" width=\"{F(w)}\" height=\"{F(h)}\" xlink:href=\"{file}\"" + (crisp ? " style=\"image-rendering:pixelated\"" : "") + "/>");
     }
 

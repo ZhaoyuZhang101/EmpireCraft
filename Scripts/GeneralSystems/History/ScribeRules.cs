@@ -70,6 +70,8 @@ public sealed class ScribeRules
     public static readonly string[] Remarks = { "史臣曰", "史官曰", "太史公曰", "贊曰", "赞曰" };
     // 书册收几篇世家、几篇列传
     public int epub_houses = 30, epub_lives = 60, epub_clans = 8;
+    // 历朝疆域图几幅；大事年表、兵志典章志的记事、一朝编年、一人生平各至多几条；其余各表至多几行
+    public int epub_maps = 60, epub_events = 30, epub_told = 14, epub_reign_events = 60, epub_records = 80, epub_rows = 120;
 
     public List<ScribeProvider> providers = new();
     public RelayRules relay = new();

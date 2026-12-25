@@ -19,13 +19,16 @@ public sealed class BookHouse
 
     public string Name = "";
     public readonly List<Member> Members = new();
+    // 导出时的田产：城、占那座城田地的百分之几、在那座城排第几
+    public readonly List<(string city, float share, int rank)> Lands = new();
+    public float Land;
 }
 
 // 仿《新唐书·宰相世系表》：本朝的大族，按出仕的人多少、门第高低取前几家(规则 epub_clans)。读世界对象，只在主线程调
 public static class BookHouses
 {
     // 一家至多几代宗子、几位官员(近的、任过中枢的优先)
-    private const int Heads = 8, Officials = 12;
+    private const int Heads = 8, Officials = 12, Estates = 16;
 
     public static List<BookHouse> Of(NationAnnals annals)
     {
@@ -75,6 +78,13 @@ public static class BookHouses
             }
             foreach (PersonalClanIdentity person in officials.Where(person => !listed.Contains(person.id)).Take(Officials).OrderBy(LineageTree.Birth))
                 house.Members.Add(new BookHouse.Member { Person = person, Name = person.name, Mark = person.granted_title ?? "", Office = Office(person) });
+            // 田产没有逐年的账，只有眼下的；已亡的朝代不写
+            if (realm != null)
+            {
+                List<ClanLandHoldingView> held = LandEconomySystem.GetSpecificClanHoldings(clan);
+                house.Land = held.Sum(item => item.Share);
+                house.Lands.AddRange(held.Take(Estates).Select(item => (item.CityName, item.Share, item.Rank)));
+            }
             houses.Add(house);
         }
         return houses;

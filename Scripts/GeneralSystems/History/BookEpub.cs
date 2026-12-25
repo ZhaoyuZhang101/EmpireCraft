@@ -18,6 +18,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 照《史记》的体例：本纪(帝王)→表(世系表、帝系年表、各世家世系表)→世家(藩王宗室)→列传(后妃宗亲、名将名臣、历任官员)→叙传(总论)，
 // 通卷连排卷一、卷二……，每卷卷首题、篇题低两格、撰者一行、正文、卷尾题；"史臣曰"另起一段朱书。
 // 世系表名讳可点，点进本纪、世家或列传；帝系年表同。史官写过的用史官的，没写的用自动成文的列传，两样都没有的不立。
+// 用户 2026-12-25 "总之要做成详细的百科全书"：表后有志(见 BookGazette)；本纪附历朝疆域与编年，传后附生平逐年记事，
+// 世家世系表上的人各有传；各篇里的人名、城名、国名互相点得过去(见 BookIndex)。
 // 竖排的书正文竖写、自右向左翻；表页横排。卷首的图页(国号、疆域、天下、人物、帝系)、内封、本纪题额由 BookPlates 画，
 // 材料由 BookPlateSource 从世界里取(用户 2026-12-24 "希望能有点图文"，样页看过)。装订这边纯计算，不碰 Unity
 public static class BookEpub
@@ -29,13 +31,17 @@ public static class BookEpub
         public bool Across;
         // 世家世系表是哪一家的
         public BookHouse Clan;
+        public BookSheet Sheet;
+        // 传主；附在正文后面的逐年记事
+        public PersonalClanIdentity Person;
+        public List<(string year, string text)> Records;
         // 本纪是第几位君主的(国史次序)；别的为 -1
         public int Reign = -1;
         public string File => $"c{Juan:000}.xhtml";
     }
 
-    private const string Annals = "annals", Table = "table", House = "house", Lives = "lives", Preface = "preface";
-    private static readonly string[] Sections = { Annals, Table, House, Lives, Preface };
+    private const string Annals = "annals", Table = "table", Treatise = "treatise", House = "house", Lives = "lives", Preface = "preface";
+    private static readonly string[] Sections = { Annals, Table, Treatise, House, Lives, Preface };
 
     // vertical：照书页当时的排法(竖排且是汉字书)，由界面传进来
     public static byte[] Build(Book book, bool vertical)
@@ -60,12 +66,18 @@ public static class BookEpub
         var trees = new BookTrees(style, letters);
         // 表页先编号再写(名讳要链到后面的卷)
         for (int i = 0; i < chapters.Count; i++) chapters[i].Juan = i + 1;
+        BookIndex index = IndexOf(annals, chapters, people);
+        BookPlateData plate = annals == null ? null : BookPlateSource.Of(annals);
+        BookPlates plates = Drafting(title, style);
         if (annals != null)
-            foreach (Chapter chapter in chapters.Where(chapter => chapter.Section == Table))
-                chapter.Body = chapter.Clan != null ? HouseTree(chapter.Clan, people, trees) : chapter.Body == "lineage" ? Lineage(annals, people, trees) : Reigns(annals, people);
+            foreach (Chapter chapter in chapters.Where(chapter => chapter.Section is Table or Treatise))
+            {
+                var figures = new BookFigures(plates, index, chapter.File, id => people.TryGetValue(id, out Chapter whose) ? whose.File : null, Digits);
+                chapter.Body = chapter.Sheet != null ? SheetBody(chapter, plates, plate, figures) : chapter.Clan != null ? HouseTree(chapter.Clan, people, trees, figures) : chapter.Body == "lineage" ? Lineage(annals, people, trees) : Reigns(annals, people);
+            }
         int year = book.data != null ? Date.getYear(book.data.created_time) : 0;
         return Pack(title, Plain(book.data?.author_name), Plain(book.data?.author_city_name), year, book.data?.id.ToString() ?? "", chapters, vertical, data?.ai == true,
-            annals == null ? null : BookPlateSource.Of(annals), style, letters);
+            plate, style, letters, index, people, annals, plates);
     }
 
     // 还没入藏的一篇稿子：单卷成册，不署撰者
@@ -92,8 +104,9 @@ public static class BookEpub
         {
             BookExtension.BookVolume volume = Take(ScribeSources.KeyOf(annals, reign));
             string text = volume?.text ?? (reign.Identity != null ? BiographySystem.Compose(reign.Identity) : "");
-            if (string.IsNullOrWhiteSpace(text)) continue;
-            var chapter = new Chapter { Section = Annals, Title = Plain(volume?.title ?? ScribeSources.ChapterTitle(reign)), Text = text, Reign = annals.Reigns.IndexOf(reign) };
+            List<(string year, string text)> records = BookGazette.EventsOf(reign);
+            if (string.IsNullOrWhiteSpace(text) && records.Count == 0) continue;
+            var chapter = new Chapter { Section = Annals, Title = Plain(volume?.title ?? ScribeSources.ChapterTitle(reign)), Text = text, Reign = annals.Reigns.IndexOf(reign), Records = records };
             chapters.Add(chapter);
             if (reign.Identity != null && !people.ContainsKey(reign.Identity.id)) people[reign.Identity.id] = chapter;
         }
@@ -109,22 +122,27 @@ public static class BookEpub
         // 表
         chapters.Add(new Chapter { Section = Table, Title = LM.Get("epub_lineage"), Body = "lineage", Across = true });
         chapters.Add(new Chapter { Section = Table, Title = LM.Get("epub_reigns"), Body = "reigns", Across = true });
-        foreach (BookHouse house in BookHouses.Of(annals))
+        List<BookHouse> clans = BookHouses.Of(annals);
+        foreach (BookHouse house in clans)
             chapters.Add(new Chapter { Section = Table, Title = string.Format(LM.Get("epub_clan"), Plain(house.Name)), Body = "clan", Across = true, Clan = house });
 
+        List<BookSheet> sheets = BookGazette.Of(annals);
+        foreach (BookSheet sheet in sheets.Where(sheet => sheet.Table).Concat(sheets.Where(sheet => !sheet.Table)))
+            chapters.Add(new Chapter { Section = sheet.Table ? Table : Treatise, Title = sheet.Title, Sheet = sheet, Body = "sheet", Across = true });
+
         // 世家、列传
-        (List<(PersonalClanIdentity person, string text)> houses, List<(PersonalClanIdentity person, string text)> lives) = Cast(annals, people);
+        (List<(PersonalClanIdentity person, string text)> houses, List<(PersonalClanIdentity person, string text)> lives) = Cast(annals, people, clans);
         var houseTitles = houses.GroupBy(item => item.person.prince_title).Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
         foreach ((PersonalClanIdentity person, string text) in houses)
         {
             string name = houseTitles.Contains(person.prince_title) ? person.prince_title + person.name : person.prince_title;
-            var chapter = new Chapter { Section = House, Title = string.Format(LM.Get("epub_house"), Plain(name)), Text = text };
+            var chapter = new Chapter { Section = House, Title = string.Format(LM.Get("epub_house"), Plain(name)), Text = text, Person = person, Records = BookGazette.RecordsOf(annals, person) };
             chapters.Add(chapter);
             people[person.id] = chapter;
         }
         foreach ((PersonalClanIdentity person, string text) in lives)
         {
-            var chapter = new Chapter { Section = Lives, Title = string.Format(LM.Get("epub_life"), Plain(person.name)), Text = text };
+            var chapter = new Chapter { Section = Lives, Title = string.Format(LM.Get("epub_life"), Plain(person.name)), Text = text, Person = person, Records = BookGazette.RecordsOf(annals, person) };
             chapters.Add(chapter);
             people[person.id] = chapter;
         }
@@ -137,7 +155,7 @@ public static class BookEpub
 
     // 选人：世家收本朝宗室有王号的；列传收世系表上的后妃宗亲、本国的名将名臣、在本国做过官的。
     // 史官写过的先收，其次名将名臣、名望高的；每样至多规则里的篇数；同类按生年排
-    private static (List<(PersonalClanIdentity, string)> houses, List<(PersonalClanIdentity, string)> lives) Cast(NationAnnals annals, Dictionary<long, Chapter> written)
+    private static (List<(PersonalClanIdentity, string)> houses, List<(PersonalClanIdentity, string)> lives) Cast(NationAnnals annals, Dictionary<long, Chapter> written, List<BookHouse> clansOf)
     {
         var clans = new HashSet<long>(annals.Reigns.Where(reign => reign.Identity != null).Select(reign => reign.Identity.specific_clan_id));
         var realms = new HashSet<string>(annals.Reigns.Where(reign => !string.IsNullOrWhiteSpace(reign.Identity?.kingdomName)).Select(reign => reign.Identity.kingdomName));
@@ -186,7 +204,16 @@ public static class BookEpub
         }
         // 族谱里找不到人的名将名臣(族谱清过)跳过
         ScribeRules rules = ScribeArchive.Rules;
-        return (Choose(houseCandidates, rules.epub_houses), Choose(lifeCandidates, rules.epub_lives));
+        List<(PersonalClanIdentity person, string text)> houses = Choose(houseCandidates, rules.epub_houses), lives = Choose(lifeCandidates, rules.epub_lives);
+        // 各世家世系表上的人一个不落(用户 2026-12-25 "世家的世系表里面的关键人物的所有历史")：不占篇数，只有逐年记事、小传表的也立
+        var told = new HashSet<long>(written.Keys.Concat(houses.Select(item => item.person.id)).Concat(lives.Select(item => item.person.id)));
+        foreach (PersonalClanIdentity person in clansOf.SelectMany(house => house.Members).Select(member => member.Person))
+        {
+            if (person == null || !told.Add(person.id)) continue;
+            string text = LifeText(person);
+            if (!string.IsNullOrWhiteSpace(text) || BookGazette.RecordsOf(annals, person).Count > 0 || BookGazette.FactsOf(annals, person).Count > 1) lives.Add((person, text));
+        }
+        return (houses, lives.OrderBy(item => LineageTree.Birth(item.person)).ThenBy(item => item.person.id).ToList());
     }
 
     private const int TreeRulers = 12;
@@ -236,13 +263,15 @@ public static class BookEpub
             AnnalsReign reign = node.Ruler && node.Order < annals.Reigns.Count ? annals.Reigns[node.Order] : null;
             string name = node.Identity?.name ?? reign?.Name ?? "";
             string mark = reign != null ? (reign.Current ? reign.Name : reign.Title) : LineageTree.AncestorTitle(node.Identity);
+            // 没做过皇帝、身后追尊的父祖：旁注追尊
+            string honored = reign == null && !string.IsNullOrWhiteSpace(node.Identity?.posthumous_name) && !OverallHelperFunc.IsEnglishLanguage() ? LM.Get("epub_honored") : null;
             if (reign != null && mark == name) mark = "";
-            return new BookTrees.Card { Mark = Plain(mark), Name = Plain(name), Office = "", Link = LinkOf(people, node.Identity), Double = node.Ruler, Order = reign != null ? Ordinal(node.Order + 1) : null };
+            return new BookTrees.Card { Mark = Plain(mark), Name = Plain(name), Office = "", Link = LinkOf(people, node.Identity), Double = node.Ruler, Order = reign != null ? Ordinal(node.Order + 1) : honored };
         }, consorts, false, Ordinal) + $"<p class=\"note\">{Esc(LM.Get("epub_lineage_note"))}</p>";
     }
 
     // 世家世系表：历代宗子双框，右书世爵(没有的写第几代)，左书官职；做过官的族人接在谱上
-    private static string HouseTree(BookHouse house, Dictionary<long, Chapter> people, BookTrees trees)
+    private static string HouseTree(BookHouse house, Dictionary<long, Chapter> people, BookTrees trees, BookFigures figures)
     {
         var tree = new LineageTree(house.Members.Select(member => member.Person).ToList(), true);
         return trees.Draw(tree, node =>
@@ -253,18 +282,119 @@ public static class BookEpub
                 Mark = Plain(member?.Mark ?? node.Identity?.granted_title), Name = Plain(member?.Name ?? node.Identity?.name), Office = Plain(member?.Office ?? node.Identity?.officeName),
                 Link = LinkOf(people, node.Identity), Double = member?.Head == true
             };
-        }, null, true, Ordinal) + $"<p class=\"note\">{Esc(LM.Get("epub_clan_note"))}</p>";
+        }, null, true, Ordinal) + $"<p class=\"note\">{Esc(LM.Get("epub_clan_note"))}</p>" + Lands(house, figures);
+    }
+
+    // 世家的田产(用户 2026-12-25 "世家的田产?")：在哪几座城、各占当地田地的几成
+    private static string Lands(BookHouse house, BookFigures figures)
+    {
+        if (house.Lands.Count == 0) return "";
+        // 满格照整数的十成：最大的不足一成时照一成
+        var grid = new BookGrid { Look = BookLook.Bars, Full = Math.Max(10f, house.Lands.Max(land => land.share)) };
+        foreach ((string city, float share, int rank) in house.Lands)
+            grid.Rows.Add(new[] { new BookCell { Parts = { (Plain(city), -1L) }, Note = string.Format(LM.Get("epub_land_rank"), rank) }, new BookCell { Raw = true, Value = share, Parts = { (F(share) + "%", -1L) } } });
+        return $"<h3>{Esc(LM.Get("epub_lands"))}</h3><p class=\"note\">{Esc(string.Format(LM.Get("epub_lands_note"), house.Lands.Count, F(house.Land)))}</p>" + figures.Draw(grid, 0);
+    }
+
+    // ───────── 志 ─────────
+    // 能画的画成图(见 BookFigures)，画不成的照列
+    private static string SheetBody(Chapter chapter, BookPlates plates, BookPlateData data, BookFigures figures)
+    {
+        var html = new StringBuilder(chapter.Sheet.Note.Length > 0 ? $"<p class=\"note\">{Esc(chapter.Sheet.Note)}</p>" : "");
+        html.Append(plates.Lead(chapter.Sheet, data));
+        for (int g = 0; g < chapter.Sheet.Grids.Count; g++)
+        {
+            BookGrid grid = chapter.Sheet.Grids[g];
+            if (grid.Caption.Length > 0) html.Append($"<h3 id=\"g{g}\">{Esc(grid.Caption)}</h3>");
+            html.Append(figures.Draw(grid, g) ?? Listed(grid, g, figures));
+        }
+        return html.ToString();
+    }
+
+    private static string Listed(BookGrid grid, int g, BookFigures figures)
+    {
+        var html = new StringBuilder("<table class=\"di\"><tr>");
+        // 整栏都空的不列
+        List<int> columns = Enumerable.Range(0, grid.Heads.Length).Where(i => i == 0 || grid.Rows.Any(row => i < row.Length && row[i].Parts.Count > 0)).ToList();
+        foreach (int i in columns) html.Append($"<th>{Esc(grid.Heads[i])}</th>");
+        html.Append("</tr>");
+        for (int r = 0; r < grid.Rows.Count; r++)
+        {
+            html.Append(grid.Rows[r].Any(cell => cell.Place != null) ? $"<tr id=\"g{g}r{r}\">" : "<tr>");
+            foreach (int i in columns)
+            {
+                BookCell cell = i < grid.Rows[r].Length ? grid.Rows[r][i] : "";
+                bool prose = i == grid.Prose;
+                html.Append(prose ? "<td class=\"pr\">" : grid.Prose >= 0 || i == 0 ? "<td class=\"nb\">" : "<td>").Append(prose ? figures.Weave(cell) : figures.Names(cell, i > 0)).Append("</td>");
+            }
+            html.Append("</tr>");
+        }
+        return html.Append("</table>").ToString();
+    }
+
+    // 人名、城名、国名各在哪一篇
+    private static BookIndex IndexOf(NationAnnals annals, List<Chapter> chapters, Dictionary<long, Chapter> people)
+    {
+        var index = new BookIndex();
+        if (annals == null) return index;
+        foreach (AnnalsReign reign in annals.Reigns)
+            if (LinkOf(people, reign.Identity) is { } own) index.Add(Plain(reign.Name), own);
+        foreach (Chapter chapter in chapters)
+        {
+            if (chapter.Person != null) index.Add(Plain(chapter.Person.name), chapter.File);
+            for (int g = 0; g < (chapter.Sheet?.Grids.Count ?? 0); g++)
+            {
+                BookGrid grid = chapter.Sheet.Grids[g];
+                if (grid.Place != null) index.Add(grid.Place, $"{chapter.File}#g{g}");
+                for (int r = 0; r < grid.Rows.Count; r++)
+                    foreach (BookCell cell in grid.Rows[r])
+                        if (cell.Place != null) index.Add(cell.Place, $"{chapter.File}#g{g}r{r}");
+            }
+        }
+        return index;
+    }
+
+    // 传后的小传表(一行一项)与逐年记事
+    private static string Appendix(NationAnnals annals, Chapter chapter, BookIndex index, Dictionary<long, Chapter> people, HashSet<string> seen)
+    {
+        var html = new StringBuilder();
+        if (chapter.Person != null)
+            foreach ((string label, string text, long person) in BookGazette.FactsOf(annals, chapter.Person))
+                html.Append($"<p class=\"ji\"><span class=\"zan\">{Esc(label)}</span>　{(person > 0 && people.TryGetValue(person, out Chapter whose) ? $"<a class=\"ref\" href=\"{whose.File}\">{Esc(text)}</a>" : Esc(Digits(text)))}</p>");
+        if (chapter.Records is not { Count: > 0 }) return html.ToString();
+        html.Append($"<h3 class=\"nian\">{Esc(LM.Get(chapter.Person != null ? "epub_records" : "epub_annual"))}</h3>");
+        string last = null;
+        foreach ((string year, string text) in chapter.Records)
+        {
+            // 同一年的只在头一条写年份
+            string shown = year == last ? "" : $"<span class=\"zan\">{Esc(Digits(year))}</span>　";
+            last = year;
+            html.Append($"<p class=\"ji\">{shown}{index.Weave(text, chapter.File, seen)}</p>");
+        }
+        return html.ToString();
     }
 
     // 帝系年表：世次、称号、名讳(可点)、与先君、在位、年号
     private static string Reigns(NationAnnals annals, Dictionary<long, Chapter> people)
     {
+        int longest = Math.Max(1, annals.Reigns.Max(reign => reign.Years));
         var html = new StringBuilder("<table class=\"di\"><tr>");
-        foreach (string head in new[] { "epub_th_order", "epub_th_title", "epub_th_name", "epub_th_kin", "epub_th_years", "epub_th_era" })
+        foreach (string head in new[] { "epub_th_order", "epub_th_title", "epub_th_name", "epub_th_kin", "epub_th_years", "epub_th_era", "epub_col_posthumous" })
             html.Append($"<th>{Esc(LM.Get(head))}</th>");
         html.Append("</tr>");
+        // 追尊的父祖排在头一位做皇帝的子孙之前
+        List<LineageTree.Node> honored = Honored(annals).ToList();
+        void Before(int reign)
+        {
+            foreach (LineageTree.Node node in honored.Where(node => HeirOf(annals, node.Identity) == reign))
+            {
+                string whose = LinkOf(people, node.Identity), called = Esc(Plain(node.Identity.name));
+                html.Append($"<tr><td>{Esc(LM.Get("epub_honored"))}</td><td>{Esc(Plain(node.Identity.posthumous_name))}</td><td>{(whose != null ? $"<a href=\"{whose}\">{called}</a>" : called)}</td><td></td><td></td><td></td><td></td></tr>");
+            }
+        }
         for (int i = 0; i < annals.Reigns.Count; i++)
         {
+            Before(i);
             AnnalsReign reign = annals.Reigns[i];
             string link = LinkOf(people, reign.Identity), name = Esc(Plain(reign.Name));
             html.Append("<tr>")
@@ -272,15 +402,38 @@ public static class BookEpub
                 .Append($"<td>{Esc(Plain(reign.Current ? LM.Get("scribe_fact_reigning") : reign.Title))}</td>")
                 .Append(link != null ? $"<td><a href=\"{link}\">{name}</a></td>" : $"<td>{name}</td>")
                 .Append($"<td>{Esc(Plain(reign.Relation))}</td>")
-                .Append($"<td>{Esc(string.Format(LM.Get("epub_years"), Numeral(reign.Years)))}</td>")
+                .Append($"<td>{Esc(string.Format(LM.Get("epub_years"), Numeral(reign.Years)))}<div class=\"bb yr\" style=\"width:{F(Math.Max(2f, 100f * reign.Years / longest))}%\"></div></td>")
                 .Append($"<td>{Esc(Plain(reign.Era))}</td>")
+                .Append($"<td>{Esc(Plain(reign.Posthumous))}</td>")
                 .Append("</tr>");
         }
         return html.Append("</table>").ToString();
     }
 
+    // 头一位做皇帝的子孙是第几位(往上找五代)；找不到的排最前
+    private static int HeirOf(NationAnnals annals, PersonalClanIdentity ancestor)
+    {
+        for (int i = 0; i < annals.Reigns.Count; i++)
+        {
+            PersonalClanIdentity person = annals.Reigns[i].Identity;
+            for (int up = 0; up < 5 && person != null && person.father > 0; up++)
+            {
+                if (person.father == ancestor.id) return i;
+                person = SpecificClanManager.getPerson(person.father);
+            }
+        }
+        return 0;
+    }
+
+    private static IEnumerable<LineageTree.Node> Honored(NationAnnals annals) => new LineageTree(annals.Reigns.Select(reign => reign.Identity).ToList(), true).All
+        .Where(node => !node.Ruler && !string.IsNullOrWhiteSpace(node.Identity?.posthumous_name)).OrderBy(LineageTree.FirstOrder).ThenBy(node => LineageTree.Birth(node.Identity));
+
     // ───────── 装订 ─────────
-    private static byte[] Pack(string title, string author, string city, int year, string serial, List<Chapter> chapters, bool vertical, bool ai, BookPlateData data, BookStyle style, List<(string file, Task<byte[]> png)> letters = null)
+    // 图页的字照界面语言：汉字、韩文逐字竖题；界面或书名是西文的横题
+    private static BookPlates Drafting(string title, BookStyle style) => new(title, style, !OverallHelperFunc.IsEnglishLanguage() && title.Any(character => character >= 0x1100), Numeral);
+
+    private static byte[] Pack(string title, string author, string city, int year, string serial, List<Chapter> chapters, bool vertical, bool ai, BookPlateData data, BookStyle style, List<(string file, Task<byte[]> png)> letters = null,
+        BookIndex index = null, Dictionary<long, Chapter> people = null, NationAnnals annals = null, BookPlates plates = null)
     {
         string lang = LanguageOf(title + string.Concat(chapters.Take(3).Select(chapter => chapter.Text ?? "")));
         bool cjk = lang.StartsWith("zh", StringComparison.Ordinal);
@@ -295,11 +448,10 @@ public static class BookEpub
             "<rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>");
         // 封面只算像素，另开一条线程画
         Task<byte[]> cover = Task.Run(() => BookCover.Cover(title, style, Hash(title), data?.BadgePixels, data?.BadgeSize ?? 0));
-        // 图页的字照界面语言：汉字、韩文逐字竖题；界面或书名是西文的横题
-        var plates = new BookPlates(title, style, !OverallHelperFunc.IsEnglishLanguage() && title.Any(character => character >= 0x1100), Numeral);
+        plates ??= Drafting(title, style);
         // 只有用印的文化钤印
         byte[] seal = style.Upright ? BookCover.Seal(author) : null;
-        zip.Add("OEBPS/style.css", Dress(Style, style).Replace("#1f2b3c", BookStyle.Hex(style.Base)));
+        zip.Add("OEBPS/style.css", Dress(Style + BookFigures.Style, style).Replace("#1f2b3c", BookStyle.Hex(style.Base)));
         if (seal != null) zip.Add("OEBPS/seal.png", seal, false);
 
         var manifest = new StringBuilder();
@@ -367,7 +519,11 @@ public static class BookEpub
             // 本纪题额
             string opening = data != null && chapter.Reign >= 0 && chapter.Reign < data.Reigns.Count ? plates.Opening(data.Reigns[chapter.Reign], Nth(data, chapter.Reign), chapter.File, vertical) : null;
             if (opening != null) body.Append(opening);
-            body.Append(Paragraphs(chapter.Text, cjk));
+            string domain = opening != null ? plates.Domain(data.Reigns[chapter.Reign], data.LandView, chapter.File, vertical) : null;
+            if (domain != null) body.Append(domain);
+            var seen = new HashSet<string>();
+            body.Append(Paragraphs(chapter.Text, cjk, line => index == null ? Esc(line) : index.Weave(line, chapter.File, seen)));
+            if (index != null) body.Append(Appendix(annals, chapter, index, people, seen));
             body.Append($"<p class=\"wei\">{Esc(head)}</p>");
             Page(chapter.File, "c" + chapter.Juan, Doc(heading, lang, !vertical, body.ToString()), opening != null ? "svg" : null);
         }
@@ -430,7 +586,7 @@ public static class BookEpub
         chapter.Section == Preface || count <= 1 && chapter.Section != Table ? chapter.Title : string.Format(LM.Get("epub_ordinal"), chapter.Title, Ordinal(order));
 
     // 正文：一段一行；头一字朱书放大(汉字书)，"史臣曰"开头的朱书
-    private static string Paragraphs(string text, bool initial)
+    private static string Paragraphs(string text, bool initial, Func<string, string> weave)
     {
         var html = new StringBuilder();
         foreach (string raw in (text ?? "").Replace("\r", "").Split('\n'))
@@ -438,9 +594,9 @@ public static class BookEpub
             string line = Plain(raw).Trim().TrimStart('　');
             if (line.Length == 0) continue;
             string remark = ScribeRules.Remarks.FirstOrDefault(word => line.StartsWith(word, StringComparison.Ordinal));
-            if (remark != null) html.Append($"<p class=\"lun\"><span class=\"zan\">{Esc(line.Substring(0, remark.Length))}</span>{Esc(line.Substring(remark.Length))}</p>");
-            else if (initial && html.Length == 0 && line[0] >= 0x3400 && line[0] <= 0x9FFF) html.Append($"<p><span class=\"da\">{line[0]}</span>{Esc(line.Substring(1))}</p>");
-            else html.Append($"<p>{Esc(line)}</p>");
+            if (remark != null) html.Append($"<p class=\"lun\"><span class=\"zan\">{Esc(line.Substring(0, remark.Length))}</span>{weave(line.Substring(remark.Length))}</p>");
+            else if (initial && html.Length == 0 && line[0] >= 0x3400 && line[0] <= 0x9FFF) html.Append($"<p><span class=\"da\">{line[0]}</span>{weave(line.Substring(1))}</p>");
+            else html.Append($"<p>{weave(line)}</p>");
         }
         return html.ToString();
     }
@@ -483,6 +639,13 @@ public static class BookEpub
         "svg.fei,svg.plate,svg.cov{display:block;margin:0 auto;width:100%;height:auto;max-height:80vh;page-break-inside:avoid;break-inside:avoid}\n" +
         "svg.op{display:block;width:100%;max-width:36em;height:auto;margin:.6em auto 1em;page-break-inside:avoid;break-inside:avoid}\n" +
         "svg.up{width:auto;max-width:none;height:40em;max-height:80vh;margin:0 .6em 0 1em}\n" +
+        "svg.mp{display:block;width:100%;max-width:36em;height:auto;margin:.6em auto 1em;page-break-inside:avoid;break-inside:avoid}\n" +
+        "svg.upmp{width:auto;max-width:none;height:28em;max-height:70vh;margin:0 .8em 0 1em}\n" +
+        "a.ref{color:inherit;text-decoration:none;border-bottom:1px solid #b9a888}\n" +
+        "h3{font-weight:normal;font-size:1.05em;margin:0;color:#8a2a1c}\n" +
+        "h3.nian{margin-right:1em;margin-left:.3em}\n" +
+        "html.h h3{margin:1.1em 0 .4em}\n" +
+        "p.ji,html.h p.ji{text-indent:0;font-size:.92em}\n" +
         ".da{color:#a5291f;font-size:1.7em;line-height:1}\n" +
         ".tb{font-size:15px}\n" +
         ".tb h2{font-size:1.3em;text-align:center;margin:.2em 0 .6em;letter-spacing:.3em}\n" +
@@ -491,6 +654,9 @@ public static class BookEpub
         "table.di{border-collapse:collapse;width:100%;margin-top:.8em;font-size:.9em}\n" +
         "table.di th,table.di td{border:1px solid #9b8a6c;padding:.15em .3em;text-align:center}\n" +
         "table.di th{color:#5a4632;font-weight:normal;background:#e8dcc0}\n" +
+        "table.di td.pr{text-align:left}\n" +
+        "table.di td.nb{white-space:nowrap}\n" +
+        ".tb h3{text-align:center;page-break-after:avoid;break-after:avoid}\n" +
         "table.di a{color:#1d1a16;text-decoration:none;border-bottom:1px solid #b9a888}\n" +
         ".tb h2,.tb p.note{page-break-after:avoid;break-after:avoid}\n" +
         ".tb p.note{color:#7a6a55;font-size:.85em;text-align:center;text-indent:0}\n" +
@@ -502,7 +668,8 @@ public static class BookEpub
     // 卷数、年数：汉字界面写成一、十二、一百零五、二千零五(竖排里阿拉伯数字会横躺)；上万的逐位写
     private static string Numeral(int n)
     {
-        if (!Chinese || n <= 0) return n.ToString();
+        if (!Chinese || n < 0) return n.ToString();
+        if (n == 0) return "零";
         const string digits = "〇一二三四五六七八九";
         string plain = n.ToString();
         if (n >= 10000) return string.Concat(plain.Select(character => digits[character - '0']));
@@ -544,7 +711,9 @@ public static class BookEpub
     // 韩语界面导出的书也把汉字名转成韩文读音、助词定形；名字里的窄空格同界面一样不显示
     // 西文两段之间的窄空格换成普通空格：阅读器里窄得像连写，图页量字宽也会算错
     internal static string Plain(string text) =>
-        global::System.Text.RegularExpressions.Regex.Replace(NameGap.Hide(KoreanReading.Display(TerminalIntel.Strip(text ?? "").Trim())), "[ \u2006\u2009\u200A]*[\u2006\u2009\u200A][ \u2006\u2009\u200A]*", " ");
+        global::System.Text.RegularExpressions.Regex.Replace(NameGap.Hide(KoreanReading.Display(TerminalIntel.Strip(text ?? "").Trim())), "[ \u2006\u2009\u200A]*[\u2006\u2009\u200A][ \u2006\u2009\u200A]*", " ")
+            // 官职"清 | 兵部尚书"：书里连着写
+            .Replace(" | ", OverallHelperFunc.IsEnglishLanguage() ? " " : "");
 
     // 纪年里的数字：汉字书写成汉字(咸宝5年 → 咸宝五年)
     private static string Digits(string text) => global::System.Text.RegularExpressions.Regex.Replace(text, "[0-9]+", match => int.TryParse(match.Value, out int n) ? Numeral(n) : match.Value);

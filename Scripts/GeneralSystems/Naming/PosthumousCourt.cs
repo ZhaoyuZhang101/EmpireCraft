@@ -83,6 +83,7 @@ public static class PosthumousCourt
             if (father == null || Reigned(father))
             {
                 empire.data.ancestors_honored_by = self.id;
+                HonorFounderLine(empire, self);
                 return;
             }
             // 生父健在：等他身后再说
@@ -106,6 +107,24 @@ public static class PosthumousCourt
         catch (Exception exception)
         {
             LogService.LogWarning($"[EmpireCraft][谥号] 追尊父祖失败: {exception.Message}");
+        }
+    }
+
+    // 开国之君在位时没来得及追尊父、祖的(剧本里早已过世的开国之君)，由后来的君主补上
+    private static void HonorFounderLine(Empire empire, PersonalClanIdentity self)
+    {
+        EmpireCraftHistory first = PosthumousNameGenerator.CurrentDynasty(empire).FirstOrDefault();
+        PersonalClanIdentity founder = first == null ? null : Empire.ReignPerson(first);
+        if (founder == null || founder.id == self.id) return;
+        var used = new HashSet<string>();
+        PersonalClanIdentity ancestor = founder;
+        for (int i = 0; i < 2; i++)
+        {
+            ancestor = ancestor.father > 0 ? SpecificClanManager.getPerson(ancestor.father) : null;
+            if (ancestor == null || ancestor.is_alive || !string.IsNullOrWhiteSpace(ancestor.posthumous_name) || Reigned(ancestor)) return;
+            string title = Honor(empire, ancestor, used);
+            if (title == null) return;
+            TranslateHelper.LogEventMessage(string.Format(LM.Get(i == 0 ? "posthumous_honor_late_father" : "posthumous_honor_late_grandfather"), self.name, founder.name, ancestor.name, title), empire.CoreKingdom);
         }
     }
 

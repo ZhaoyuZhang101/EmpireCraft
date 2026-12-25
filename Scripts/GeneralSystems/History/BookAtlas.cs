@@ -41,6 +41,13 @@ public sealed class BookAtlas
     // ───────── 取景 ─────────
     public View Whole => new() { Left = 0f, Top = Height, Width = Width, Height = Height };
 
+    // 同一片地形、另一份归属(历朝疆域)：海与江河不用重算
+    public BookAtlas With(short[] owner)
+    {
+        Survey();
+        return new BookAtlas(Width, Height, Ground, owner, Province) { _sea = _sea, _river = _river, _seaCalm = _seaCalm, _riverCalm = _riverCalm };
+    }
+
     // 框住一国，四周留边；太扁太窄的放宽到 minAspect～maxAspect(高比宽)，不出图
     public View Around(int owner, float minAspect, float maxAspect)
     {
@@ -146,8 +153,9 @@ public sealed class BookAtlas
         return tints;
     }
 
+    // colors：各主的颜色由外头指定(历朝疆域分仍有、新得、失去)，不给就自己挑不撞的淡彩
     // 画一张：outW 像素宽，unit = 一个版面单位合几像素(线粗、水纹照它)。返回 PNG
-    public byte[] Paint(View view, int outW, float unit, int self, int owners, bool provinces, BookStyle style)
+    public byte[] Paint(View view, int outW, float unit, int self, int owners, bool provinces, BookStyle style, float[][] colors = null)
     {
         Survey();
         int w = outW, h = Math.Max(1, (int)Math.Round(outW * view.Height / view.Width));
@@ -242,7 +250,7 @@ public sealed class BookAtlas
                     rgb[o + 2] = ink[2];
                     continue;
                 }
-                float[] color = wet[i] == 1 ? SeaColor : own[i] < 0 ? Paper : own[i] == self ? mineColor : Washes[own[i] < tints.Length ? tints[own[i]] : 0];
+                float[] color = wet[i] == 1 ? SeaColor : own[i] < 0 ? Paper : colors != null ? colors[own[i]] : own[i] == self ? mineColor : Washes[own[i] < tints.Length ? tints[own[i]] : 0];
                 float near = Math.Min(1f, (wet[i] == 1 ? shore[i] : glow[i]) * 3.2f);
                 for (int c = 0; c < 3; c++)
                 {
@@ -299,12 +307,29 @@ public sealed class BookAtlas
     // 海与江河分开：能放下九格见方的水面算海，往外还原；余下的细水是江河
     private void Survey()
     {
-        lock (_gate) if (_seaCalm == null) Measure();
+        lock (_gate) if (_open == null) Measure();
     }
 
     private readonly object _gate = new();
 
     private void Measure()
+    {
+        if (_seaCalm == null) Waters();
+        // 没主又多半是海的区块不参与分界(不然海边的陆地被"没主"啃掉一圈)
+        var open = new bool[ZonesX * ZonesY];
+        for (int zy = 0; zy < ZonesY; zy++)
+            for (int zx = 0; zx < ZonesX; zx++)
+            {
+                int at = zy * ZonesX + zx, sea = 0;
+                if (Owner[at] >= 0) continue;
+                for (int y = 0; y < Zone; y++)
+                    for (int x = 0; x < Zone; x++) sea += _sea[(zy * Zone + y) * Width + zx * Zone + x];
+                open[at] = sea > Zone * Zone / 4;
+            }
+        _open = open;
+    }
+
+    private void Waters()
     {
         var water = new bool[Width * Height];
         for (int i = 0; i < water.Length; i++) water[i] = Ground[i] == Water;
@@ -317,17 +342,6 @@ public sealed class BookAtlas
             if (broad[i]) _sea[i] = 1;
             else _river[i] = 1;
         }
-        // 没主又多半是海的区块不参与分界(不然海边的陆地被"没主"啃掉一圈)
-        _open = new bool[ZonesX * ZonesY];
-        for (int zy = 0; zy < ZonesY; zy++)
-            for (int zx = 0; zx < ZonesX; zx++)
-            {
-                int at = zy * ZonesX + zx, sea = 0;
-                if (Owner[at] >= 0) continue;
-                for (int y = 0; y < Zone; y++)
-                    for (int x = 0; x < Zone; x++) sea += _sea[(zy * Zone + y) * Width + zx * Zone + x];
-                _open[at] = sea > Zone * Zone / 4;
-            }
         _seaCalm = Even(_sea);
         _riverCalm = Even(_river);
     }

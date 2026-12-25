@@ -82,9 +82,11 @@ public static class ScribeContext
     // 旁证的年份照正文史料的写法(天宝 9年)：正文用年号，这里写世界纪年就对不上。拿离得最近的一条本国记事推；推不出的写世界纪年
     private static readonly Regex Dated = new(@"^(\D*[^\d\s]\D*?)(\d+)(\s*[^\d\s]*)");
 
-    private static string YearAt(NationAnnals annals, double time)
+    internal static string YearAt(NationAnnals annals, double time)
     {
-        AnnalsReign reign = annals.Reigns.FirstOrDefault(item => time >= annals.TimeAt(item.From) - 1d && time <= annals.TimeAt(item.To) + 1d);
+        AnnalsReign reign = annals.Reigns.FirstOrDefault(item => time >= annals.TimeAt(item.From) - 1d && time <= annals.TimeAt(item.To) + 1d)
+            // 亡国时末一位的在位年数会记短：还在本朝以内的，算最近即位的那一位
+            ?? (annals.Fallen is { fallen_at: >= 0d } fallen && time <= fallen.fallen_at + Year ? annals.Reigns.LastOrDefault(item => time >= annals.TimeAt(item.From) - 1d) : null);
         Match near = null;
         double gap = double.MaxValue, at = 0d;
         foreach (AnnalsEvent item in reign?.Events ?? new List<AnnalsEvent>())
@@ -114,7 +116,7 @@ public static class ScribeContext
             if (wanted.Contains(label)) Line(source, label, value);
     }
 
-    private static HashSet<int> OwnRealms(NationAnnals annals)
+    internal static HashSet<int> OwnRealms(NationAnnals annals)
     {
         long realm = annals.Kingdom?.data != null ? annals.Kingdom.getID() : -1L;
         return new HashSet<int>(RealmLedger.Realms.Where(entry => annals.EmpireId >= 0L ? entry.empires?.Contains(annals.EmpireId) == true : realm > 0L && entry.realm == realm).Select(entry => entry.n));
