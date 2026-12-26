@@ -1756,7 +1756,7 @@ public static partial class TerminalHost
     private static string SkinOf(Actor actor) => SkinOf(actor.data.phenotype_index, actor.data.phenotype_shade);
 
     // 没有实体的人照人物表记的表型与深浅(有过实体的照实体记下的，凭空的人随父母族人掷的，见 People.Roll)；长相还没定的给空
-    private static string SkinOf(EmpireCraft.Scripts.Data.Person record) =>
+    internal static string SkinOf(EmpireCraft.Scripts.Data.Person record) =>
         record != null && (record.bodied || record.dressed) ? SkinOf(record.phenotype, record.shade) : "";
 
     private static string SkinOf(int phenotype, int shade)

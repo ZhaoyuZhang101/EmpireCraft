@@ -1061,6 +1061,8 @@
   "kingdom_military_war": "전시",
   "kingdom_military_peace": "평시",
   "corps_tip_click_war": "눌러서 전쟁 페이지 열기",
+  "real_portrait_toggle": "사실적인 인물 초상",
+  "real_portrait_toggle Description": "초상 칸에 실제 사람 같은 얼굴을 그립니다. 옷차림은 신분, 문화, 시대를 따르며 휴대폰 단말기와 같은 얼굴입니다. 끄면 원래 게임의 작은 인물 그림으로 돌아갑니다. 인간에게만 적용되며 조정 장면에 서 있는 작은 인물은 그대로입니다.",
   "city_marker_toggle": "도시 표시",
   "city_marker_toggle Description": "축소하면 작은 도시 아이콘 사용: 지도를 멀리하면 각 도시가 문명과 규모에 맞는 아이콘으로 바뀌며, 수도와 지방 수부는 별도 아이콘을 씁니다. 아이콘을 눌러야만 선택됩니다. 관문도 아이콘으로 표시됩니다. 끄면 시가지 색 블록을 그대로 표시합니다.",
   "City_Marker_Size_Text": "도시 아이콘 크기",

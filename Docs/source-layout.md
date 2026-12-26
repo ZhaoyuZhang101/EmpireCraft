@@ -81,6 +81,7 @@
 - `Regimes/Configs/**`、`Data/PerformanceData.json`、`GeneralSystems/EmpireLaw/*.json`：游戏和编辑器按路径读取。
 - `RegimeEditor` 会读一部分 `.cs` 里的枚举和默认值。路径变了也能按文件名在 `Scripts` 里找到，但改文件名会断。
 - `.server/EmpireCraft.Server.csproj` 点名编入了几个界面文件。
+- `Assets/Portraits/faces.png`、`faces.json`：游戏里真实人物头像的图集与配装表，`RealFaces` 按路径读。由 `Tools/PixelFolk/normal/game_pack.py` 从网页终端(`Terminal/index.html`)生成，网页立绘改了要重跑；网页的配装规则改了，`FaceComposer.cs` 要跟着改。
 - `Assets/Shaders/empiremap.win64`：显卡上色的着色器包，`SmoothBorders.Gpu` 按路径读。源码和打包办法在 `Tools/MapShader`。
 - `Locales/<语言>.json`：加载器按文件名认语言，`Locales` 下(含子目录)的每个 `.json` 都会被当成一种语言读进去，别的 json 不要放这里。机翻西语、韩语的同步记录因此放在 `Tools/LocaleSync`(名字词库两栏的译文记录是同目录的 `csv_es.json`、`csv_ko.json`)。
 - `Scripts/HelperFunc/KoreanReading.Data.cs`：汉字→韩文读音表和按词读的词表，`Tools/LocaleSync/build_hangul_readings.py` 按路径生成，不要手改(改那边的 `FIXES`、`WORDS` 后跑 `--refresh`)；`csv_columns.py` 也按路径读它。

@@ -168,6 +168,13 @@ namespace EmpireCraft.Scripts.Data
             EmpireCraft.Scripts.UI.Components.CityMarkers.Resize(int.TryParse(percent, out int value) ? value : 100);
 #endif
         }
+        // 真实人物头像：头像框里改画手机终端那套真人头像(见 RealFaces)；设置里没有这一项时默认关，照原版画小人
+        public static void RealPortraitCallBack(bool on)
+        {
+#if !EC_SERVER
+            EmpireCraft.Scripts.UI.Components.RealFaces.Set(on);
+#endif
+        }
         // 兵牌大小：百分比，100 是原样(见 CorpsMapRenderer.Resize)；设置里没有这一项时按 100
         public static void CorpsPlateSizeCallBack(string percent)
         {

@@ -1058,6 +1058,8 @@
   "kingdom_military_war": "At war",
   "kingdom_military_peace": "At peace",
   "corps_tip_click_war": "Click to open the war page",
+  "real_portrait_toggle": "Realistic Portraits",
+  "real_portrait_toggle Description": "Portrait frames show a realistic face, dressed for rank, culture and era, the same face as on the phone terminal. Turn it off for the original game sprites. Humans only; the small figures standing in court scenes stay as they are.",
   "city_marker_toggle": "City Display",
   "city_marker_toggle Description": "Use small city icons when zoomed out: each city becomes one icon that follows its culture and size, with separate icons for national and regional capitals. Only a click on the icon selects the city. Passes get an icon too. When off, the built-up area is still drawn.",
   "City_Marker_Size_Text": "City icon size",

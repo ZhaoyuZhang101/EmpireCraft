@@ -1061,6 +1061,8 @@
   "kingdom_military_war": "战时",
   "kingdom_military_peace": "太平",
   "corps_tip_click_war": "点击打开战争页",
+  "real_portrait_toggle": "真实人物头像",
+  "real_portrait_toggle Description": "头像框里改画真人样貌，衣冠随身份、文化与时代，与手机终端上是同一张脸。关掉就是原版的小人头像。只换人类，朝堂场景里站着的小人不变。",
   "city_marker_toggle": "城市显示",
   "city_marker_toggle Description": "缩小后用小城标：地图拉远后，每座城换成一枚小城标，样式随文明与规模，首都、首府各有独立图标，只有点在图标上才选中；关隘也有图标。关掉后仍显示城区色块。",
   "City_Marker_Size_Text": "城市图标大小",

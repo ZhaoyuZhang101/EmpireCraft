@@ -39,6 +39,7 @@ python Tools/PixelFolk/normal/reference_style/build_wardrobe.py
 python Tools/PixelFolk/normal/reference_style/verify_wardrobe.py
 python Tools/PixelFolk/normal/terminal_pack.py
 python Tools/PixelFolk/normal/reference_style/terminal_pack.py
+python Tools/PixelFolk/normal/game_pack.py
 python Tools/PixelFolk/normal/verify_terminal_wardrobe.py
 ```
 

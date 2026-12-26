@@ -29,6 +29,8 @@ public static class SceneParts
         SimpleButton view = UIHelper.CreateAvatarView(person.Id, action, person.Alive, person.Identity);
         var loader = view.GetComponentInChildren<UnitAvatarLoader>(true);
         if (loader != null && loader._frame != null) loader._frame.gameObject.SetActive(false);
+        // 场景里要的是站着的全身，不换真实人物的头
+        RealFaces.Hide(loader);
         var fit = (RectTransform)new GameObject("Fit", typeof(RectTransform)).transform;
         fit.SetParent(holder.Rect, false);
         fit.anchorMin = fit.anchorMax = fit.pivot = new Vector2(0.5f, 0.5f);

@@ -31,6 +31,7 @@ public static class PersonAvatar
                 pIsHovering: false, pIsImmovable: false, pIsUnconscious: false, pIsStopIdleAnimation: false, pItemPath: null,
                 pActorHash: (int)(person.id ^ (person.id >> 32)), pStatuses: Array.Empty<string>(), pGameplayStatuses: null);
             loader.load(data);
+            RealFaces.Show(loader, person);
             return true;
         }
         catch (Exception exception)

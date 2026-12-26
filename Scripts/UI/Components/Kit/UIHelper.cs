@@ -182,6 +182,7 @@ public static class UIHelper
                 seeded.setData(actor);
                 seeded.actor_id = person.Seed;
                 loader.load(seeded, true);
+                RealFaces.AfterLoadActor(loader, actor);
                 return true;
             }
             catch (Exception)
@@ -208,6 +209,7 @@ public static class UIHelper
             data.setData(actor);
             data.is_touching_liquid = false;
             loader.load(data, true);
+            RealFaces.AfterLoadActor(loader, actor);
             return true;
         }
         catch (Exception)
@@ -228,6 +230,7 @@ public static class UIHelper
         float scale = height > AvatarRefHeight ? AvatarScale * AvatarRefHeight / height : AvatarScale;
         loader.transform.localScale = new Vector3(scale, scale, 0f);
         if (loader._frame != null) loader._frame.localScale = new Vector3(AvatarScale / scale, AvatarScale / scale, 0f);
+        RealFaces.Fit(loader);
     }
 
     [Hotfixable]
@@ -314,7 +317,11 @@ public static class UIHelper
             unitLoader._actor_image.gameObject.SetActive(true);
             FitAvatar(unitLoader);
             // 故人压黑(用户 2026-12-13 "去世的君主avatar要是偏黑色的")
-            if (!pIsAlive || !stored.Alive) unitLoader._actor_image.color = new Color(0.4f, 0.38f, 0.36f, 1f);
+            if (!pIsAlive || !stored.Alive)
+            {
+                unitLoader._actor_image.color = new Color(0.4f, 0.38f, 0.36f, 1f);
+                RealFaces.Dim(unitLoader);
+            }
         }
         else
         {

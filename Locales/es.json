@@ -1058,6 +1058,8 @@
   "kingdom_military_war": "En guerra",
   "kingdom_military_peace": "En paz",
   "corps_tip_click_war": "Clic para abrir la página de guerra",
+  "real_portrait_toggle": "Retratos realistas",
+  "real_portrait_toggle Description": "Los marcos de retrato muestran un rostro realista, vestido según su rango, cultura y época, el mismo que en el terminal del móvil. Desactívalo para volver a las figuras originales del juego. Solo para humanos; las figuritas de pie en las escenas de la corte no cambian.",
   "city_marker_toggle": "Vista de ciudades",
   "city_marker_toggle Description": "Usa iconos pequeños al alejar el mapa: cada ciudad pasa a ser un icono según su cultura y tamaño, con iconos propios para la capital y las capitales regionales. Solo se selecciona al pulsar el icono. Los pasos fortificados también tienen icono. Si se desactiva, se sigue dibujando el casco urbano.",
   "City_Marker_Size_Text": "Tamaño de los iconos de ciudad",
