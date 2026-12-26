@@ -93,7 +93,11 @@ public static class VassalCourt
     }
 
     // 身份刚变(设朝堂、撤朝堂)：下次重算
-    private static void Refresh() => Looks.Clear();
+    internal static void Refresh()
+    {
+        Looks.Clear();
+        SubTianxia.ForgetNames();
+    }
 
     // 地图上按藩国画(赤铜国名国界、铁圈官帽)：有朝堂的，和奉着哪个朝廷的
     public static bool Styled(Kingdom kingdom)
@@ -215,7 +219,7 @@ public static class VassalCourt
     }
 
     // 藩国的朝堂不设年号；君主在史书里记作国王
-    private static void Plain(Empire court)
+    internal static void Plain(Empire court)
     {
         if (court?.data == null) return;
         if (!court.data.year_name_on_by_player && (court.data.has_year_name || !string.IsNullOrEmpty(court.data.year_name)))
@@ -265,7 +269,9 @@ public static class VassalCourt
     {
         bool modern = StateModernization.IsModernPower(kingdom) || kingdom.GetRegime()?.type == RegimeType.Modern;
         // 乱世里国势撑不起帝号的接着称王(见 ThroneClaims)
-        if (!modern && (UnityEngine.Random.value >= Rules.proclaim_chance || ThroneClaims.Short(kingdom))) return false;
+        if (!modern && (UnityEngine.Random.value >= Rules.proclaim_chance || ThroneClaims.Short(kingdom) ||
+                        // 入了主的照主天下的规矩：共主的朝廷还立着，不称帝(见 SubTianxia.Standing)
+                        SubTianxia.Entered(kingdom) && EmpireFormationService.StandingCourt(kingdom) != null)) return false;
         Empire empire = kingdom.GetEmpire();
         string before = empire.GetEmpireFullName();
         data.vassal_court = false;
@@ -276,6 +282,8 @@ public static class VassalCourt
         if (empire.data.currentHistory != null) empire.data.currentHistory.styled_king = false;
         if (empire.EmperorPerson.Identity is { } sovereign) GentrySystem.SetLevel(sovereign, PeeragesLevel.peerages_0, _ => true);
         if (modern) return true;
+        // 国号还是子天下法理的，照主天下的法理另定(见 SubTianxia.NameBarred)
+        RealmNamingSystem.TryRetitlePlaceName(empire);
         empire.AdoptCourtNames();
         EventRecorder.Record(empire, string.Format(LM.Get("vassal_court_proclaim_history"), before, empire.GetEmpireFullName()), logKingdom: kingdom);
         return true;

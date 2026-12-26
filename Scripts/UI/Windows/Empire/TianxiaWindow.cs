@@ -16,8 +16,8 @@ using UnityEngine.Events;
 namespace EmpireCraft.Scripts.UI.Windows
 {
     // 天下窗口(见 TianxiaSystem、Layer/TianxiaMap)：
-    //   天下 = 版图(点图开国家)、天命、周期、诸家；诸家、法理、来朝、历代各一页；一览 = 各天下切换与改名；帝国 = 帝国列表窗口
-    public class TianxiaWindow : ShellWindow<TianxiaWindow>, IShellRealm
+    //   天下 = 版图(点图开国家)、天命、周期、诸家；诸家、法理、子天下、来朝、历代各一页；一览 = 各天下切换与改名；帝国 = 帝国列表窗口
+    public partial class TianxiaWindow : ShellWindow<TianxiaWindow>, IShellRealm
     {
         private const string Main = "main", Houses = "houses", Cores = "cores", Tribute = "tribute", Dynasties = "dynasties", All = "all", Empires = "empires";
         private const int HousesPerPage = 18, RowsPerPage = 16;
@@ -61,6 +61,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 (_held, _total) = TianxiaSystem.Holdings(_selected);
                 _holder = TianxiaSystem.Holder(_selected);
             }
+            _subs = SubTianxia.Of(_selected);
             _houses = _held.OrderByDescending(pair => pair.Key == _holder).ThenByDescending(pair => pair.Value).ToList();
         }
 
@@ -105,7 +106,8 @@ namespace EmpireCraft.Scripts.UI.Windows
             {
                 Nav(Main, "tianxia_label", "sun"), Nav(Houses, "tianxia_houses_count", "banners", _held.Count),
                 Nav(Cores, "tianxia_metric_titles", "title", TianxiaSystem.Members(_selected).Count),
-                Nav(Tribute, "tianxia_metric_tributaries", "envoy", TianxiaSystem.Tributaries(_selected).Count),
+                Nav(Subs, "tianxia_nav_subs", "envoy", _subs.Count),
+                Nav(Tribute, "tianxia_metric_tributaries", "hands", TianxiaSystem.Tributaries(_selected).Count),
                 Nav(Dynasties, "tianxia_nav_dynasties", "tablet", _selected.mandate_history?.Count ?? 0),
                 Nav(All, "tianxia_nav_all", "list", _leads.Count), Nav(Empires, "tianxia_nav_empires", "crown", 0, OpenEmpires)
             });
@@ -139,6 +141,7 @@ namespace EmpireCraft.Scripts.UI.Windows
             {
                 case Houses: DrawHouses(page, top, height); break;
                 case Cores: DrawCores(page, top, height); break;
+                case Subs: DrawSubs(page, top, height); break;
                 case Tribute: DrawTribute(page, top, height); break;
                 case Dynasties: DrawDynasties(page, top, height); break;
                 case All: DrawAll(page, top, height); break;

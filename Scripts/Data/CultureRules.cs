@@ -54,6 +54,8 @@ public class Setting
     public string sub_tianxia = "";
     // 子天下的天下名，"简体|英文|繁体|西语|韩语"：主天下的正统王朝赐给称藩之国作国号(见 SubTianxia.Bestow)
     public string sub_tianxia_name = "";
+    // 子天下的亲疏：0 内藩(可并入主天下)、1 外藩(不并入，不臣的问罪)、2 远藩(不并入也不问罪)，见 SubTianxia.Standing
+    public int sub_tianxia_tier = 1;
     // 列岛天下(见 TianxiaSystem.IsArchipelago，用户 2026-10-21 选"列岛天下")：标了的文化(日本)，隔着海峡、在水师辐射里的
     // 相邻天下也自动并成一个，帝国核心也收隔海的同文化法理；不标的照旧只认同一块陆地
     public bool archipelago;
@@ -332,6 +334,9 @@ public static class OnomasticsRule
         !string.IsNullOrWhiteSpace(setting?.sub_tianxia)
             ? setting.sub_tianxia.Trim()
             : "";
+
+    public static int GetSubTianxiaTier(this string culture) =>
+        !string.IsNullOrEmpty(culture) && ALL_CULTURE_RULE.TryGetValue(culture, out Setting setting) && setting != null ? setting.sub_tianxia_tier : 1;
 
     // 子天下的天下名(未按语言拆开)；没写为空
     public static string GetSubTianxiaName(this string culture) =>

@@ -132,6 +132,9 @@ public sealed class GenealogyRules
         // 设朝堂：至少几城、多少人口，每月多大机会；不再有宗主的每月多大机会称帝
         public int found_cities = 3, found_population = 200;
         public float found_chance = 0.05f, proclaim_chance = 0.02f;
+        // 列强扶外藩称帝(见 SubTianxia.Severance)：每月几成、国力要是它几倍，称帝几年后立为傀儡、再几年合并
+        public float sever_chance = 0.03f, sever_power = 2f;
+        public int puppet_years = 6, merge_years = 6;
         // "有某"的尊称：称藩满几年、离心低于多少才有，高过多少去掉
         public int bound_years = 10;
         public float bound_loyal = 0.2f, bound_break = 0.5f;

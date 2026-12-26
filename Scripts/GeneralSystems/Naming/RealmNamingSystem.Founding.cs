@@ -92,7 +92,10 @@ public static partial class RealmNamingSystem
         // 冠着失都方位、或让过号的不改(改号会清掉方位，收复旧都时又按旧前缀还原，见 CapitalLossNamingSystem、Contest.Yield)
         if (empire.data.capital_loss_prefix_applied || empire.data.title_claim_yielded) return false;
         string old = EmpireCoreManager.NormalizeCoreName(empire.GetEmpireName());
-        if (string.IsNullOrWhiteSpace(old) || !IsPlaceName(old)) return false;
+        if (string.IsNullOrWhiteSpace(old)) return false;
+        // 用着子天下法理之名的也改(见 SubTianxia.NameBarred)
+        bool barred = SubTianxia.NameBarred(old, kingdom);
+        if (!barred && !IsPlaceName(old)) return false;
         string oldFull = empire.GetEmpireFullName();
         // 按称帝定号的同一套顺序重取(帝国法理 → 攀附同姓 → 自家王国法理 → 就近受封 → 美号)，只是不走复国、前朝旗号
         int oldSource = empire.data.name_source;
@@ -104,7 +107,7 @@ public static partial class RealmNamingSystem
         try { choice = SelectHuaxiaName(empire, kingdom, null, EmpireFormationRoute.None); }
         finally { _retitling--; }
         string name = choice?.Name;
-        if (string.IsNullOrWhiteSpace(name) || string.Equals(name, old, StringComparison.Ordinal) || IsPlaceName(name))
+        if (string.IsNullOrWhiteSpace(name) || string.Equals(name, old, StringComparison.Ordinal) || IsPlaceName(name) || SubTianxia.NameBarred(name, kingdom))
         {
             empire.data.name_source = oldSource;
             empire.data.named_core_id = oldCore;
@@ -114,14 +117,14 @@ public static partial class RealmNamingSystem
             empire.data.ancestral_surname = oldSurname;
             return false;
         }
-        empire.data.name_place_title = old;
+        if (!barred) empire.data.name_place_title = old;
         empire.SetEmpireName(name, preserveEmpireType: true);
         // 自家的伪法理(裂土、挑战称帝另立的)也叫这个地名的，跟着改
         EmpireCore own = EmpireCoreManager.Get(empire);
         if (own != null && own.false_core_against_empire_id > 0 &&
             string.Equals(EmpireCoreManager.NormalizeCoreName(own.name), old, StringComparison.Ordinal) && !CoreNameTaken(name))
             own.name = name;
-        string text = string.Format(LM.Get("realm_retitle_place_history"), oldFull, empire.GetEmpireFullName());
+        string text = string.Format(LM.Get(barred ? "realm_retitle_sub_history" : "realm_retitle_place_history"), oldFull, empire.GetEmpireFullName());
         EventRecorder.Record(empire, text);
         LogService.LogInfo($"[EmpireCraft][改国号] {text}");
         return true;
@@ -405,7 +408,7 @@ public static partial class RealmNamingSystem
     internal static string BarredName;
 
     internal static bool NameInUse(string name, Empire except) =>
-        Barred(name) || NameHeld(name, except);
+        Barred(name) || NameHeld(name, except) || SubTianxia.NameBarred(name, except?.CoreKingdom);
 
     private static bool Barred(string name) => !string.IsNullOrWhiteSpace(BarredName) && string.Equals(name, BarredName, StringComparison.Ordinal);
 
@@ -434,8 +437,8 @@ public static partial class RealmNamingSystem
             string name = EmpireCoreManager.NormalizeCoreName(title?.data?.name);
             if (string.IsNullOrWhiteSpace(name)) continue;
             if (StaleFor(kingdom, name)) continue;
-            if (!PlaceTitle(title) && !FractureRegionName(name) && !Barred(name)) return name;
-            place ??= name;
+            if (!PlaceTitle(title) && !FractureRegionName(name) && !Barred(name) && !SubTianxia.NameBarred(name, kingdom)) return name;
+            if (PlaceTitle(title) || FractureRegionName(name)) place ??= name;
         }
         return "";
     }
@@ -634,6 +637,7 @@ public static partial class RealmNamingSystem
             LogService.LogInfo($"[EmpireCraft][选定国号] 起义军 {kingdom.GetKingdomName()} 只拿{banner}当号召，不是前朝宗室，另立国号");
             return null;
         }
+        if (SubTianxia.NameBarred(banner, kingdom)) return null;
         string prefix = "";
         if (NameInUse(banner, empire))
         {

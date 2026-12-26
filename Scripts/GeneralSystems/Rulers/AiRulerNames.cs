@@ -107,6 +107,7 @@ public static class AiRulerNames
                 return null;
             case "realm_name":
                 deed.from = Current(self);
+                if (SubTianxia.NameBarred(value, self)) return "diplomacy_reason_failed";
                 // 同手机改国号(TerminalHost 的 rename_realm)：现代政权与王国记成自定国名；帝国改名号，来历照凭据记
                 if (empire != null && self.GetRegime()?.type != RegimeType.Modern && empire.GetEmpireFullName() == empire.GetBaseEmpireFullName())
                 {

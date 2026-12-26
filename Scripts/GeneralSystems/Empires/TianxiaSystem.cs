@@ -152,7 +152,15 @@ public static class TianxiaSystem
     // 与年度结算同一口径(见 UnificationSystem.Tally)：野生国的城不算(以前窗口里的占比把野生国算进总数，与结算不一致)
     public static (Dictionary<Kingdom, int> held, int total) Holdings(EmpireCore lead)
     {
-        List<City> cities = Cities(lead).Where(city => city?.kingdom != null && !city.kingdom.isRekt() && !city.kingdom.wild)
+        // 外藩、远藩占的城不算这个天下的(同 UnificationSystem.Tally)
+        string id = TianxiaId(lead);
+        var outside = new Dictionary<Kingdom, bool>();
+        bool Outside(Kingdom kingdom)
+        {
+            Kingdom sovereign = EmpireCoreControl.Sovereign(kingdom) ?? kingdom;
+            return outside.TryGetValue(sovereign, out bool known) ? known : outside[sovereign] = SubTianxia.Outside(sovereign, id);
+        }
+        List<City> cities = Cities(lead).Where(city => city?.kingdom != null && !city.kingdom.isRekt() && !city.kingdom.wild && !Outside(city.kingdom))
             .ToList();
         return (EmpireCoreControl.CountHolders(cities), cities.Count);
     }
@@ -200,9 +208,9 @@ public static class TianxiaSystem
         return true;
     }
 
-    // 城最多的核心(交接天下时由它作主)
+    // 城最多的核心(交接天下时由它作主)；子天下的排在后面(见 SubTianxia.Native)
     private static EmpireCore Largest(IEnumerable<EmpireCore> cores) =>
-        cores.Where(core => core != null).OrderByDescending(core => EmpireCoreManager.GetCities(core).Count).ThenBy(core => core.id)
+        cores.Where(core => core != null).OrderBy(core => SubTianxia.Native(core)).ThenByDescending(core => EmpireCoreManager.GetCities(core).Count).ThenBy(core => core.id)
             .FirstOrDefault();
 
     // 天下交给 heir 作主：名号、天命、历代共主、天命阶段、天下朝贡国一并移交，其余成员改挂 heir
@@ -254,6 +262,17 @@ public static class TianxiaSystem
             EmpireCore lead = target == null ? null : Lead(target);
             core.tianxia_lead_id = lead == null || lead == core ? -1L : lead.id;
         }
+        // 子天下的法理作了天下之首的(旧存档)，交给本天下城最多的
+        foreach (EmpireCore lead in Leads().Where(SubTianxia.Native).ToList())
+        {
+            List<EmpireCore> members = Members(lead);
+            EmpireCore heir = Largest(members.Where(member => member != lead));
+            if (heir == null || SubTianxia.Native(heir)) continue;
+            Handover(lead, heir, members);
+            lead.tianxia_lead_id = heir.id;
+            lead.tianxia_name = "";
+            ClearState(lead);
+        }
     }
 
     private static void ClearState(EmpireCore core)
@@ -275,6 +294,8 @@ public static class TianxiaSystem
     {
         string culture = core?.default_culture;
         if (!CultureService.IsValidCulture(culture)) return "";
+        // 被子天下之国占住、改成了它的文化的，仍是主天下的一片
+        if (SubTianxia.MainOf(culture) is { Length: > 0 } main && !SubTianxia.Native(core)) return main;
         // 明写的标识才算(华夏文化写的 tianxia 就是"Huaxia"，与文化同名，以前被当成没写，几个纯华夏核心永远并不到一起)
         return explicitOnly && !culture.HasExplicitTianxia() ? "" : culture.GetTianxiaId();
     }
@@ -417,7 +438,8 @@ public static class TianxiaSystem
             DisperseTributaries(lead, holder, name, 1f);
             InvalidateLegitimacy(holder);
         }
-        KeyValuePair<Kingdom, int> top = held.Count == 0 ? default : held.OrderByDescending(pair => pair.Value).First();
+        // 内藩算这个天下的城，但自己不受天命(见 SubTianxia.Standing)
+        KeyValuePair<Kingdom, int> top = held.Where(pair => !SubTianxia.Is(pair.Key)).OrderByDescending(pair => pair.Value).First();
         float claimShare = top.Key != null && ImperialSealSystem.Holds(top.Key) ? SealClaimShare : ClaimShare;
         if (held.Count == 0 || top.Value < total * claimShare || top.Key?.data == null || top.Key.isRekt() || top.Key.wild)
         {
@@ -546,6 +568,7 @@ public static class TianxiaSystem
                 !TributaryRelations.InReach(court, empire) || !SubTianxia.Willing(court, holder)) continue;
             Enroll(lead, holder, empire, court, name);
         }
+        SubTianxia.Recover(holder, id);
         double power = WarSituation.Power(empire);
         foreach (Kingdom neighbour in empire.GetKingdomNeighbours().ToList())
         {

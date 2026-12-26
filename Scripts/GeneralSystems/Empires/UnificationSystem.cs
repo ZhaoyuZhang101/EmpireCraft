@@ -866,14 +866,14 @@ public static partial class UnificationSystem
     private static void Tally(Realm realm)
     {
         realm.total = realm.cities.Count;
-        // 子天下之国(朝鲜、越南，见 SubTianxia)：占的城不算进这个天下，它也不是天下的一家，统一战争不打它
+        // 子天下的外藩、远藩(朝鲜、越南，见 SubTianxia)：占的城不算进这个天下，它也不是天下的一家，统一战争不打它
         string id = realm.lead != null ? TianxiaSystem.TianxiaId(realm.lead) : realm.line;
         var apart = new Dictionary<Kingdom, bool>();
         foreach (City city in realm.cities)
         {
             Kingdom holder = Sovereign(city.kingdom);
             if (!Alive(holder)) continue;
-            if (!apart.TryGetValue(holder, out bool sub)) apart[holder] = sub = SubTianxia.Under(holder, id);
+            if (!apart.TryGetValue(holder, out bool sub)) apart[holder] = sub = SubTianxia.Outside(holder, id);
             if (sub)
             {
                 realm.total--;
@@ -1219,7 +1219,7 @@ public static partial class UnificationSystem
             return;
         }
         // 乱世(两家以上)：逐家看有没有天命所归的
-        Kingdom top = PickContender(realm, powers.Where(holder => !Exempt(holder) && !WarlordEraSystem.Dependent(holder)).ToList());
+        Kingdom top = PickContender(realm, powers.Where(holder => !Exempt(holder) && !WarlordEraSystem.Dependent(holder) && !SubTianxia.Is(holder)).ToList());
         if (top == null) return;
         float topShare = realm.held[top] / (float)realm.total;
         // 游牧政权只有雄主在位才能发动统一战争，发动时记下这位雄主(见文件头游牧难一统)

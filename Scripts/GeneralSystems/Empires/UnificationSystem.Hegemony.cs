@@ -155,7 +155,7 @@ public static partial class UnificationSystem
     // 出不出得了霸主(统一者、受命者另算)
     private static bool MaySway(Kingdom kingdom)
     {
-        if (!Alive(kingdom) || WesternRealm.NoHegemony(kingdom) || TribalFissionService.IsTribal(kingdom) || Exempt(kingdom) ||
+        if (!Alive(kingdom) || WesternRealm.NoHegemony(kingdom) || TribalFissionService.IsTribal(kingdom) || Exempt(kingdom) || SubTianxia.Is(kingdom) ||
             WarlordEraSystem.Dependent(kingdom)) return false;
         if (IsNomad(kingdom) && !RulerTraitSystem.FounderReigns(kingdom)) return false;
         return !Sway.drive_only || UnificationDrive.Of(kingdom) > 0f;

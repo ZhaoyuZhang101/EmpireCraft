@@ -681,7 +681,7 @@ public static class DeJureDeskScreen
         List<EmpireCore> fellows = sub ? SubTianxia.Fellows(core).Where(other => other != core).ToList() : new List<EmpireCore>();
         List<string> joins = sub && fellows.Count == 0 && above != null
             ? SubTianxia.NamesIn(above).Where(name => name != core.sub_tianxia_name).ToList() : new List<string>();
-        float height = title != null ? 295f : core != null ? 230f + (sub ? 33f : 0f) + (fellows.Count + joins.Count > 0 ? 32f : 0f) : 120f, y = 45f;
+        float height = title != null ? 295f : core != null ? 230f + (sub ? 66f : 0f) + (fellows.Count + joins.Count > 0 ? 32f : 0f) : 120f, y = 45f;
         Pane card = side.WholeCard(0f, 0f, RightWidth, height, T("selected", LayerName), Layers[(int)layer].icon);
         Pane swatch = card.Sub(RightWidth - 46f, 8f, 32f, 24f, "Color");
         Swatch(swatch, 0f, 0f, 32f, 24f, ColorOf(layer, group));
@@ -798,6 +798,22 @@ public static class DeJureDeskScreen
             if (_root != null) Changed();
         });
         y += 33f;
+        // 亲疏三档：内藩可并入，外藩、远藩不并入(见 SubTianxia.Standing)
+        card.Icon("hands", 11f, y + 1f);
+        card.Text(LM.Get("tianxia_sub_tier"), 44f, y, 70f, 30f, null, 15f);
+        const float part = (inner - 105f - 8f) / 3f;
+        for (int tier = SubTianxia.Inner; tier <= SubTianxia.Far; tier++)
+        {
+            int pick = tier;
+            bool on = core.sub_tianxia_tier == tier;
+            Pane chip = card.Sub(116f + tier * (part + 4f), y + 2f, part, 26f, "Tier").Style(on ? ShellStyle.ChipOn : ShellStyle.Chip);
+            chip.Text(TianxiaWindow.TierName(tier), 0f, 0f, part, 26f, on ? ShellColors.Gold : ShellColors.Text, 14f, TextAnchor.MiddleCenter);
+            Tap(chip, () =>
+            {
+                if (DeJureEditing.SetSubTier(core, pick)) Changed();
+            }, TianxiaWindow.TierName(tier) + LM.Get("punct_colon") + TianxiaWindow.TierTip(tier));
+        }
+        y += 33f;
         if (fellows.Count + joins.Count == 0) return y;
         card.Text(T(fellows.Count > 0 ? "sub_fellows" : "sub_join"), 44f, y, 70f, 30f, ShellColors.Muted, 14f);
         float x = 116f;
@@ -829,7 +845,7 @@ public static class DeJureDeskScreen
     {
         if (_layer != DeJureLayer.Core || _selected is not EmpireCore core) return "";
         EmpireCore lead = TianxiaSystem.Lead(core);
-        return "|sub:" + core.sub_tianxia_name + "|" + (lead == core) + "|" + string.Join(",", SubTianxia.Fellows(core).Select(other => other.id + GroupName(other))) +
+        return "|sub:" + core.sub_tianxia_name + "|" + core.sub_tianxia_tier + "|" + (lead == core) + "|" + string.Join(",", SubTianxia.Fellows(core).Select(other => other.id + GroupName(other))) +
                "|" + (lead == null ? "" : string.Join(",", SubTianxia.NamesIn(lead)));
     }
 

@@ -36,7 +36,7 @@ public static partial class RealmNamingSystem
         EmpireCore lead = TianxiaSystem.LeadOf(kingdom.capital);
         void Add(string kind, int source, IEnumerable<string> names, params object[] args)
         {
-            List<string> clean = names.Select(EmpireCoreManager.NormalizeCoreName).Where(name => !string.IsNullOrWhiteSpace(name)).Distinct().ToList();
+            List<string> clean = names.Select(EmpireCoreManager.NormalizeCoreName).Where(name => !string.IsNullOrWhiteSpace(name) && !SubTianxia.NameBarred(name, kingdom)).Distinct().ToList();
             if (clean.Count > 0) found.Add(new NameGround { Kind = kind, Source = source, Names = clean, Args = args });
         }
 
@@ -113,7 +113,7 @@ public static partial class RealmNamingSystem
     public static void AdoptName(Empire empire, string name)
     {
         Kingdom kingdom = empire?.CoreKingdom;
-        if (empire?.data == null || kingdom?.data == null) return;
+        if (empire?.data == null || kingdom?.data == null || SubTianxia.NameBarred(name, kingdom)) return;
         List<NameGround> grounds = NameGrounds(kingdom).Where(ground => ground.Names.Contains(name)).ToList();
         // 别家正据着的帝国法理，不能说成是凭它定的号
         NameGround ground = grounds.FirstOrDefault(one => one.Core < 0L || HolderOf(EmpireCoreManager.Get(one.Core), empire) == null);
@@ -146,7 +146,7 @@ public static partial class RealmNamingSystem
         seated = capital != null && mine.Contains(capital);
         Empire bound = core.empire_id > 0 && core.empire_id != empire.id ? ModClass.EMPIRE_MANAGER.get(core.empire_id) : null;
         bool free = bound == null || bound.isRekt();
-        return free && core.false_core_against_empire_id <= 0 && total > 0 && (seated || held * 2 > total);
+        return free && !SubTianxia.NameBarred(CoreName(core), empire.CoreKingdom) && core.false_core_against_empire_id <= 0 && total > 0 && (seated || held * 2 > total);
     }
 
     // 改奉这一处为主：帝国绑到它名下，国号用它的名字(同称帝定号的写法)

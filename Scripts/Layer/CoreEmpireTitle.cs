@@ -60,6 +60,9 @@ public class EmpireCore
     // 子天下名(法理台设，见 SubTianxia)：这片帝国法理是所在天下的子天下，同一天下里同名的几片连成一个；空 = 不是
     public string sub_tianxia_name { get; set; } = "";
     public bool ShouldSerializesub_tianxia_name() => !string.IsNullOrEmpty(sub_tianxia_name);
+    // 子天下的亲疏：0 内藩(可并入)、1 外藩、2 远藩(见 SubTianxia.Standing)
+    public int sub_tianxia_tier { get; set; } = 1;
+    public bool ShouldSerializesub_tianxia_tier() => sub_tianxia_tier != 1;
     // 天下共主(受天命的国家)；-1 = 未有天命或天下无主
     public long mandate_kingdom_id { get; set; } = -1L;
     public double mandate_at { get; set; } = -1d;

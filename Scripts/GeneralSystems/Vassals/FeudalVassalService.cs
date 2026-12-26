@@ -383,7 +383,7 @@ public static class FeudalVassalService
 
     public static bool CanAnnex(Kingdom lord, Kingdom subject)
     {
-        if (!lord.HasRulerPerson() || GetOverlord(subject) != lord || !WesternRealm.MayTakeRealm(lord, subject) ||
+        if (!lord.HasRulerPerson() || GetOverlord(subject) != lord || SubTianxia.Unripe(lord, subject) || !WesternRealm.MayTakeRealm(lord, subject) ||
             lord.getWars().Any(war => war != null && !war.hasEnded()) ||
             subject.getWars().Any(war => war != null && !war.hasEnded())) return false;
         var data = subject.GetOrCreate();

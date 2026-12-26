@@ -157,7 +157,8 @@
   ],
   "cores": [
     {"id": "qin", "zh": "秦", "en": "Qin", "c": "Huaxia", "cap": "xian", "r": ["guanzhong", "longxi", "hexi", "guasha", "hetao"], "share": ["qinghai", "hedong", "bashu", "hanzhong"], "tx": "Huaxia", "tw": "秦", "es": "Qin", "ko": "진"},
-    {"id": "shu", "zh": "蜀", "en": "Shu", "c": "Huaxia", "cap": "xian", "r": ["bashu", "ba", "nanzhong", "nanzhao", "yelang"], "share": ["wan", "hanzhong", "guanzhong"], "tx": "Huaxia", "tw": "蜀", "es": "Shu", "ko": "촉"},
+    {"id": "shu", "zh": "蜀", "en": "Shu", "c": "Huaxia", "cap": "xian", "r": ["bashu", "ba"], "share": ["nanzhong", "yelang", "wan", "hanzhong", "guanzhong"], "tx": "Huaxia", "tw": "蜀", "es": "Shu", "ko": "촉"},
+    {"id": "dian", "zh": "滇", "en": "Dian", "c": "Huaxia", "cap": "dali", "r": ["nanzhao", "nanzhong", "yelang"], "share": [], "tx": "Huaxia", "sub": 0, "alt": ["737|滇|Dian|滇|Dian|진", "902|南诏|Nanzhao|南詔|Nanzhao|남조", "1253|大理|Dali|大理|Dali|대리"], "tw": "滇", "es": "Dian", "ko": "진"},
     {"id": "hanc", "zh": "漢", "en": "Han", "c": "Huaxia", "cap": "xian", "r": ["hanzhong", "wan"], "share": ["henan", "guanzhong"], "tx": "Huaxia", "tw": "漢", "es": "Han", "ko": "한"},
     {"id": "zhou", "zh": "周", "en": "Zhou", "c": "Huaxia", "cap": "kaifeng", "r": ["henan", "daliang", "suiyang"], "share": ["zoulu", "huainan"], "tx": "Huaxia", "tw": "周", "es": "Zhou", "ko": "주"},
     {"id": "jin", "zh": "晋", "en": "Jin", "c": "Huaxia", "cap": "kaifeng", "r": ["hedong", "dai", "hebei"], "share": ["hetao", "zhongshan", "henan", "daliang"], "tx": "Huaxia", "tw": "晉", "es": "Jin", "ko": "진"},

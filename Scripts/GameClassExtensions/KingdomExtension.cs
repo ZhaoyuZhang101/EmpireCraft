@@ -457,6 +457,13 @@ public static class KingdomExtension
         public long tianxia_tributary_lead = -1L;
         // 子天下之国已改称帝国(近代，或成了主天下以外国家的从属，见 SubTianxia)：此后照华夏称谓，不再称王、不再来朝
         public bool sub_tianxia_imperial;
+        // 已入主哪个主天下(天下标识，空 = 没有)；是按地设的子天下出身；本土的主法理(见 SubTianxia.Standing)
+        public string sub_tianxia_entered = "";
+        public bool sub_tianxia_by_land;
+        public long sub_tianxia_home = -1L;
+        // 扶它称帝、脱离朝贡的列强与从何时起(见 SubTianxia.Severance)；-1 = 没有
+        public long sub_tianxia_sponsor = -1L;
+        public double sub_tianxia_sponsored_at = -1d;
         // 主天下正统王朝赐的国号(五种语言一串)与受赐的宗族，君主换了别家收回(见 SubTianxia.Bestow)；空 = 没有
         public string bestowed_name = "";
         public long bestowed_clan = -1L;

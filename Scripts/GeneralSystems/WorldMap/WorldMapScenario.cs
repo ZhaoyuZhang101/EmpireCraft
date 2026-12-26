@@ -3075,6 +3075,11 @@ public static class WorldMapScenario
                 if (core == null) continue;
                 foreach (KingdomTitle title in titles.Where(title => title != first)) EmpireCoreManager.AddTitleToCore(core, title);
                 core.name = data.NameIn(_era.year);
+                if (data.sub is int tier)
+                {
+                    core.sub_tianxia_name = core.name;
+                    core.sub_tianxia_tier = tier;
+                }
                 // 帝国法理的文化取本时代辖下城的主流文化(同一块地，罗马时代的西班牙是罗马文化，十字军时代南边是阿拉伯)，天下按它归属
                 string culture = members.GroupBy(city => city.culture).OrderByDescending(g => g.Count()).Select(g => g.Key)
                     .FirstOrDefault(CultureService.IsValidCulture) ?? data.culture;
@@ -4316,7 +4321,7 @@ public static class WorldMapScenario
                      .Where(entry => entry.core != null && !string.IsNullOrEmpty(entry.data.group)).GroupBy(entry => entry.data.group))
         {
             EmpireCore lead = group.Select(entry => entry.core)
-                .OrderByDescending(core => EmpireCoreManager.GetCities(core).Count).ThenBy(core => core.id).First();
+                .OrderBy(core => SubTianxia.Native(core)).ThenByDescending(core => EmpireCoreManager.GetCities(core).Count).ThenBy(core => core.id).First();
             Guard($"天下 {group.Key}", () =>
             {
                 if (TianxiaSystem.Lead(lead) != lead) TianxiaSystem.Leave(lead);

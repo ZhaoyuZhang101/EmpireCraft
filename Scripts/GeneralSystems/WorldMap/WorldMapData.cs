@@ -115,6 +115,9 @@ public sealed class WorldMapCore
     // 兼收的其它地区的王国法理(争议法理，如漢兼收秦的雍)，至多五个(设置里的兼属上限)；兼属的天下(天下标识，如西域也算中华)
     public List<string> share = new();
     public List<string> tianxia = new();
+    // 是所在天下的子天下：亲疏几档(0 内藩、1 外藩、2 远藩，见 SubTianxia.Standing)，子天下名就用本法理的名；不写的不是
+    [JsonProperty("sub")] public int? sub;
+    public bool ShouldSerializesub() => sub.HasValue;
     // 所在的联合天下(天下标识：华夏七个法理同属中华，欧洲拉丁诸法理同属罗马……)；不写的自成一个天下
     [JsonProperty("tx")] public string group = "";
     // 按时代的旧称(同城的 alt："到某年为止|简体|英文|繁体"，从早到晚排)：东北那块 1114 年以前叫遼、1634 年以前叫金、以后叫满洲

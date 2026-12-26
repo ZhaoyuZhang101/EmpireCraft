@@ -222,6 +222,7 @@ public static class PuppetStateSystem
         Kingdom master = World.world?.kingdoms?.get(data.puppet_master_id);
         data.puppet_master_id = -1L;
         data.puppet_since = -1d;
+        data.sub_tianxia_sponsor = -1L;
         data.regime_manually_selected = false;
         VassalColorService.Clear(puppet);
         if (puppet.isRekt() || string.IsNullOrEmpty(historyKey)) return;

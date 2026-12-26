@@ -140,7 +140,7 @@ public static partial class RealmNamingSystem
         SpecificClan house = RestorationHouse(RulerPersonText.ClanOf(kingdom.RulerPerson()), empire);
         if (house == null) return null;
         string name = EmpireCoreManager.NormalizeCoreName(house.empire_name);
-        if (string.IsNullOrWhiteSpace(name)) return null;
+        if (string.IsNullOrWhiteSpace(name) || SubTianxia.NameBarred(name, kingdom)) return null;
         EmpireCore ancestral = AncestralCore(house);
         EmpireCore newTitle = dominion ?? (IsFormalCore(riseCore) ? riseCore : null);
         City ancestralSeat = ancestral == null ? null : ancestral.GetSeatedCapital();

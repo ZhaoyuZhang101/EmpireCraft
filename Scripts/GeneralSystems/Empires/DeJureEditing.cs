@@ -311,6 +311,17 @@ public static class DeJureEditing
 
     public static void SetCentre(KingdomTitle title, bool on) => Record(() => TitleImportanceSystem.SetCentre(title, on));
 
+    // 亲疏：内藩、外藩、远藩(见 SubTianxia.Standing)；同名的几片一起改
+    public static bool SetSubTier(EmpireCore core, int tier)
+    {
+        if (string.IsNullOrEmpty(core?.sub_tianxia_name) || core.sub_tianxia_tier == tier) return false;
+        Record(() =>
+        {
+            foreach (EmpireCore member in SubTianxia.Fellows(core).Append(core)) member.sub_tianxia_tier = tier;
+        });
+        return true;
+    }
+
     // 子天下(见 SubTianxia)：给这片帝国法理定子天下名，空就是取消；天下之首不能设
     public static bool SetSubTianxia(EmpireCore core, string name)
     {
@@ -318,6 +329,9 @@ public static class DeJureEditing
         if (core == null || name == (core.sub_tianxia_name ?? "") || name.Length > 0 && TianxiaSystem.Lead(core) == core) return false;
         Record(() =>
         {
+            // 并进已有的子天下：亲疏跟它一样
+            if (name.Length > 0 && TianxiaSystem.Members(TianxiaSystem.Lead(core)).FirstOrDefault(member => member != core && member.sub_tianxia_name == name) is EmpireCore kin)
+                core.sub_tianxia_tier = kin.sub_tianxia_tier;
             core.sub_tianxia_name = name;
             SubTianxia.Restyle(core);
         });
@@ -362,6 +376,7 @@ public static class DeJureEditing
     {
         public EmpireCore Core;
         public string Name, TianxiaName, MandateName, SubName;
+        public int SubTier;
         public long Seat, Empire, Lead, Mandate, Former;
         public int Color, Phase;
         public Dictionary<string, string> Names;
@@ -371,7 +386,7 @@ public static class DeJureEditing
         public List<(double time, long titleId)> Titles;
         public List<DeJureShare> SharedTitles, SharedTianxia;
 
-        public string Key => $"{Name}|{KeyOf(Names)}|{SubName}|{Seat}|{Unseated}|{Empire}|{Color}|{KeyOf(SharedTitles)}|{KeyOf(SharedTianxia)}|{string.Join(",", Titles.Select(item => item.titleId))}|{TianxiaKey}";
+        public string Key => $"{Name}|{KeyOf(Names)}|{SubName}|{SubTier}|{Seat}|{Unseated}|{Empire}|{Color}|{KeyOf(SharedTitles)}|{KeyOf(SharedTianxia)}|{string.Join(",", Titles.Select(item => item.titleId))}|{TianxiaKey}";
         // 天下归属与天命：只有这一步动过它们才改回去
         public string TianxiaKey => $"{TianxiaName}|{Lead}|{Locked}|{Mandate}|{MandateAt}|{MandateLost}|{Former}|{Phase}|{History?.Count ?? 0}";
     }
@@ -437,7 +452,7 @@ public static class DeJureEditing
                 Locked = core.tianxia_locked, Color = core.map_color, Mandate = core.mandate_kingdom_id, MandateAt = core.mandate_at,
                 MandateName = core.mandate_holder_name, MandateLost = core.mandate_lost_at, Former = core.mandate_former_kingdom_id, Phase = core.tianxia_phase,
                 History = core.mandate_history, Titles = core.titlesRecord?.ToList() ?? new List<(double time, long titleId)>(),
-                SharedTitles = Copy(core.shared_titles), SharedTianxia = Copy(core.shared_tianxia), SubName = core.sub_tianxia_name ?? ""
+                SharedTitles = Copy(core.shared_titles), SharedTianxia = Copy(core.shared_tianxia), SubName = core.sub_tianxia_name ?? "", SubTier = core.sub_tianxia_tier
             };
         }
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)
@@ -595,6 +610,7 @@ public static class DeJureEditing
         core.titlesRecord = state.Titles.ToList();
         core.shared_titles = Copy(state.SharedTitles);
         core.shared_tianxia = Copy(state.SharedTianxia);
+        core.sub_tianxia_tier = state.SubTier;
         if ((core.sub_tianxia_name ?? "") != state.SubName)
         {
             core.sub_tianxia_name = state.SubName;

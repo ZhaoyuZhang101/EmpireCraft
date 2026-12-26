@@ -548,6 +548,13 @@ public class Empire : MetaObject<EmpireData>
         choice ??= EmpireFoundingNameRules.Select(mainTitle?.data?.name,
             ancestralEmpireName, ancestralTitle?.data?.name, ownedTitle?.data?.name, coreName,
             EmpireCraft.Scripts.GeneralSystems.ColonySystem.SovereignName(kingdom));
+        // 子天下的法理不作帝号，没有别的可取就用美号(见 SubTianxia.NameBarred)
+        if (SubTianxia.NameBarred(choice.Name, kingdom) && RealmNamingSystem.PickGrandName(CultureService.GetRealmCulture(kingdom),
+                TianxiaSystem.LeadOf(kingdom.capital), kingdom.id, out string grandPrefix) is { Length: > 0 } grand)
+        {
+            data.directPre = grandPrefix;
+            return new EmpireFoundingNameChoice(grand, EmpireFoundingNameSource.GrandName);
+        }
         if (choice.Source == EmpireFoundingNameSource.AncestralEmpire)
         {
             data.directPre = GetDir(ancestralEmpirePosition);

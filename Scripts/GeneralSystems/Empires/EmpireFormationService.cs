@@ -485,7 +485,7 @@ public static class EmpireFormationService
         if (lead == null || lead.mandate_kingdom_id < 0 || lead.mandate_kingdom_id == kingdom.id) return null;
         Kingdom core = World.world?.kingdoms?.get(lead.mandate_kingdom_id);
         Empire court = core?.data == null || core.isRekt() ? null : core.GetEmpire();
-        bool reigning = court?.data != null && !court.isRekt() && !court.IsArchived() && court != kingdom.GetEmpire() && !SubTianxia.Apart(core, kingdom);
+        bool reigning = court?.data != null && !court.isRekt() && !court.IsArchived() && court != kingdom.GetEmpire() && !SubTianxia.Is(kingdom);
         if (!reigning) return null;
         List<City> realm = TianxiaSystem.Cities(lead);
         return EmpireFormationRules.CourtStands(true, HegemonCourt.Figurehead(court),
