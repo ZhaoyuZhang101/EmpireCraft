@@ -5,6 +5,7 @@ using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GamePatches;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.Layer;
+using NeoModLoader.General;
 using NeoModLoader.services;
 using UnityEngine;
 using UnityEngine.UI;
@@ -27,6 +28,11 @@ public static class CityMarkers
     private const string Picture = "ui/citymap/markers";
     private const int CellW = 80, CellH = 70, Kinds = 8;
     private const int Capital = 0, Seat = 1, Metropolis = 2, BigCity = 3, County = 4, Town = 5, Village = 6, Pass = 7;
+    // 城堡另一张图集(castle_marker_forge.py)：四系各三级，右半边是同一格的旗面，最下一行是围城的虚线圈
+    private const string KeepPicture = "ui/citymap/castles", KeepTooltip = "empirecraft_castle";
+    private const int KeepW = 80, KeepH = 84, KeepRows = 4;
+    private static readonly int[] KeepWide = { 36, 36, 49 }, KeepHigh = { 41, 48, 53 };
+    private static readonly Color Besieged = new Color32(236, 150, 54, 255), Guarded = new Color32(190, 190, 176, 255);
     private const float RefreshSeconds = 0.5f, ListSeconds = 2f, Margin = 160f;
     // 图标之间、图标与关名之间留几个屏幕像素
     private const float Gap = 3f;
@@ -45,6 +51,9 @@ public static class CityMarkers
         // 关城记它所在的城，Fort 是它自己
         public City City;
         public RuralSettlement Fort;
+        // 城堡；Inland：内地的平时不画，光标移到它的城上才画
+        public CastleData Keep;
+        public bool Inland;
         public Vector2 World;
         public int Kind, Family, People;
         // 画到哪一级才露面(见 Level)、占地方的先后；Key 的不用让开别人；Petty 是小国的首都，国名就标着它
@@ -65,6 +74,24 @@ public static class CityMarkers
         public Image Icon;
         public Text Label;
     }
+
+    private sealed class KeepView
+    {
+        public Image Ring, Icon, Cloth, Store, Left;
+        public Text Label;
+    }
+
+    private static readonly List<KeepView> KeepViews = new();
+    private static readonly List<(CastleData castle, Rect area)> Keeps = new();
+    private static readonly Sprite[] KeepSprites = new Sprite[KeepRows * 6];
+    private static Sprite _ring;
+    // 光标下的城堡、光标下那座城(它内地的城堡这时才画)
+    private static CastleData _keep;
+    private static City _peek;
+    private static float _tipAt;
+    private static readonly object KeepTip = new();
+
+    public static bool Hovering => _keep != null;
 
     private static Text _hover;
     private static bool _enabled = true;
@@ -204,6 +231,7 @@ public static class CityMarkers
                 break;
             }
         }
+        HoverKeep(city);
         if (_hover == null)
         {
             if (city == null) return;
@@ -231,6 +259,9 @@ public static class CityMarkers
 
     private static void Hide()
     {
+        LeaveKeep();
+        _peek = null;
+        Keeps.Clear();
         Placed.Clear();
         _arrangedAt = float.NegativeInfinity;
         if (_root != null && _root.gameObject.activeSelf) _root.gameObject.SetActive(false);
@@ -252,6 +283,7 @@ public static class CityMarkers
                 Sprites[row * Kinds + kind] = Sprite.Create(sheet.texture,
                     new Rect(sheet.rect.x + kind * CellW, sheet.rect.y + (Families.Length - 1 - row) * CellH, CellW, CellH), new Vector2(0.5f, 0f),
                     sheet.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+        LoadKeeps();
         return true;
     }
 
@@ -261,6 +293,7 @@ public static class CityMarkers
         if (canvas == null) return false;
         if (_root != null) return true;
         Views.Clear();
+        KeepViews.Clear();
         var root = new GameObject("EmpireCraftCityMarkers", typeof(RectTransform), typeof(CanvasGroup));
         root.layer = canvas.gameObject.layer;
         _root = (RectTransform)root.transform;
@@ -306,9 +339,21 @@ public static class CityMarkers
                 Family = Mathf.Max(0, Array.IndexOf(Families, style)), People = fort.size, Name = fort.name
             });
         }
+        foreach (CastleData castle in CastleSystem.Castles())
+        {
+            City city = CastleSystem.CityOf(castle);
+            if (castle.ruined_at >= 0d || !Alive(city) || _ring == null) continue;
+            bool held = CastleSystem.HoldsOut(castle);
+            Entries.Add(new Entry
+            {
+                City = city, Keep = castle, World = new Vector2(castle.x + 0.5f, castle.y + 0.5f), Key = held, Inland = !held && !city.IsBorderCity(),
+                Level = held ? 0 : 1, Order = held ? 1 : BigCity * 2 + 2, Family = Mathf.Max(0, Array.IndexOf(KeepFamilies, CityStyleSystem.Established(city))), People = castle.level
+            });
+        }
         // 高一级的先占地方，同级的看人口；编号垫底，免得一样大的两座轮流隐现
         Entries.Sort((a, b) => a.Order != b.Order ? a.Order.CompareTo(b.Order)
-            : a.People != b.People ? b.People.CompareTo(a.People) : a.Fort != null && b.Fort != null ? a.Fort.id.CompareTo(b.Fort.id) : a.City.data.id.CompareTo(b.City.data.id));
+            : a.People != b.People ? b.People.CompareTo(a.People) : a.Fort != null && b.Fort != null ? a.Fort.id.CompareTo(b.Fort.id)
+            : a.Keep != null && b.Keep != null ? a.Keep.id.CompareTo(b.Keep.id) : a.City.data.id.CompareTo(b.City.data.id));
     }
 
     // 大国首都、首府不论规模；首府是中等国的首都、一方法理(辖两座城以上)的治所和各京。petty：小国的首都
@@ -347,12 +392,18 @@ public static class CityMarkers
         // 有城名牌时图标挪到牌子上面
         float lift = plates ? 18f * zoom : -High[County] * icon * 0.5f;
         float letters = Letters * zoom;
-        int used = 0;
+        int used = 0, keeps = 0;
+        Keeps.Clear();
         foreach (Entry entry in Entries)
         {
-            if (entry.Level > level || !Alive(entry.City)) continue;
+            if (entry.Level > level || !Alive(entry.City) || entry.Inland && entry.City != _peek) continue;
             Vector3 screen = camera.WorldToScreenPoint(entry.World);
             if (screen.x < -Margin || screen.y < -Margin || screen.x > Screen.width + Margin || screen.y > Screen.height + Margin) continue;
+            if (entry.Keep != null)
+            {
+                if (PlaceKeep(entry, keeps, screen, icon, lift, letters, scale, entry.Key ? Gap : apart, plates)) keeps++;
+                continue;
+            }
             float wide = Wide[entry.Kind] * icon, high = High[entry.Kind] * icon;
             var area = new Rect(Mathf.Round(screen.x - wide / 2f), Mathf.Round(screen.y + lift), wide, high);
             if (Crowded(area, entry.Key ? Gap : apart)) continue;
@@ -379,8 +430,160 @@ public static class CityMarkers
         }
         for (int i = used; i < Views.Count; i++)
             if (Views[i].Icon.gameObject.activeSelf) Views[i].Icon.gameObject.SetActive(false);
+        for (int i = keeps; i < KeepViews.Count; i++)
+            if (KeepViews[i].Ring.transform.parent.gameObject.activeSelf) KeepViews[i].Ring.transform.parent.gameObject.SetActive(false);
         (_was, _now) = (_now, _was);
     }
+
+    #region 城堡(见 CastleSystem)：平时只画边境的，城丢了还在守的一律画
+
+    private static readonly string[] KeepFamilies = { "western", "roma", "viking", "arab" };
+
+    private static void LoadKeeps()
+    {
+        Sprite sheet = SpriteTextureLoader.getSprite(KeepPicture);
+        if (sheet == null)
+        {
+            LogService.LogWarning($"[EmpireCraft][城标] 没有读到 {KeepPicture}，城堡不画图标");
+            return;
+        }
+        sheet.texture.filterMode = FilterMode.Bilinear;
+        for (int row = 0; row < KeepRows; row++)
+            for (int column = 0; column < 6; column++)
+                KeepSprites[row * 6 + column] = Sprite.Create(sheet.texture, new Rect(sheet.rect.x + column * KeepW, sheet.rect.y + (KeepRows - row) * KeepH, KeepW, KeepH),
+                    new Vector2(0.5f, 0f), sheet.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+        _ring = Sprite.Create(sheet.texture, new Rect(sheet.rect.x, sheet.rect.y, KeepW * 2, KeepH), new Vector2(0.5f, 0.5f), sheet.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+    }
+
+    private static bool PlaceKeep(Entry entry, int index, Vector3 screen, float icon, float lift, float letters, float scale, float apart, bool plates)
+    {
+        CastleData castle = entry.Keep;
+        int column = Mathf.Clamp(castle.level, 1, 3) - 1, state = CastleSystem.State(castle);
+        float wide = KeepWide[column] * icon, high = KeepHigh[column] * icon;
+        var area = new Rect(Mathf.Round(screen.x - wide / 2f), Mathf.Round(screen.y + lift), wide, high);
+        if (Crowded(area, apart)) return false;
+        long id = long.MinValue + castle.id;
+        if (!entry.Key && !entry.Inland && !plates && Covered(area, _was.Contains(id), true)) return false;
+        _now.Add(id);
+        Taken.Add(area);
+        Keeps.Add((castle, area));
+        KeepView view = index < KeepViews.Count ? KeepViews[index] : AddKeep();
+        var root = (RectTransform)view.Ring.transform.parent;
+        if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
+        root.anchoredPosition = new Vector2(area.x + wide / 2f, area.y) / scale;
+        view.Icon.sprite = KeepSprites[entry.Family * 6 + column];
+        view.Cloth.sprite = KeepSprites[entry.Family * 6 + column + 3];
+        view.Icon.rectTransform.sizeDelta = view.Cloth.rectTransform.sizeDelta = new Vector2(KeepW, KeepH) * icon / scale;
+        view.Cloth.color = PureMapPatch.FlagColor(CastleSystem.OwnerOf(castle));
+        view.Ring.enabled = state != CastleRules.Loose;
+        view.Ring.color = state == CastleRules.Invested ? Besieged : Guarded;
+        view.Ring.rectTransform.sizeDelta = new Vector2(KeepW * 2, KeepH) * icon * 0.95f / scale;
+        view.Ring.rectTransform.anchoredPosition = new Vector2(0f, 11f * icon) / scale;
+        bool store = state == CastleRules.Invested;
+        view.Store.enabled = view.Left.enabled = store;
+        if (store)
+        {
+            float full = 36f * icon / scale, left = Mathf.Clamp01(castle.stores / Mathf.Max(1f, CastleRules.Config.Stores(castle.level)));
+            view.Store.rectTransform.sizeDelta = new Vector2(full + 2f, 5f * icon / scale);
+            view.Left.rectTransform.sizeDelta = new Vector2(full * left, 3f * icon / scale);
+            view.Store.rectTransform.anchoredPosition = new Vector2(0f, -7f * icon / scale);
+            view.Left.rectTransform.anchoredPosition = new Vector2(-full / 2f, -7f * icon / scale);
+            view.Left.color = left > 0.35f ? new Color32(214, 170, 72, 255) : new Color32(206, 74, 52, 255);
+        }
+        view.Label.enabled = state != CastleRules.Loose;
+        if (state != CastleRules.Loose)
+            Write(view.Label, state == CastleRules.Invested ? string.Format(LM.Get("castle_mark_siege"), castle.siege_months) : LM.Get("castle_mark_watched"),
+                new Color32(244, 238, 222, 255), new Vector2(0f, -(store ? 11f : 6f) * icon));
+        return true;
+    }
+
+    private static KeepView AddKeep()
+    {
+        var root = new GameObject("Castle", typeof(RectTransform));
+        root.layer = _root.gameObject.layer;
+        var rect = (RectTransform)root.transform;
+        rect.SetParent(_root, false);
+        rect.anchorMin = rect.anchorMax = Vector2.zero;
+        rect.sizeDelta = Vector2.zero;
+        Image Part(string name, float pivotX, float pivotY, Sprite sprite, Color color)
+        {
+            var image = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<Image>();
+            image.gameObject.layer = root.layer;
+            image.transform.SetParent(rect, false);
+            image.raycastTarget = false;
+            image.sprite = sprite;
+            image.color = color;
+            image.rectTransform.anchorMin = image.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+            image.rectTransform.pivot = new Vector2(pivotX, pivotY);
+            return image;
+        }
+        var view = new KeepView
+        {
+            Ring = Part("Ring", 0.5f, 0.5f, _ring, Color.white), Icon = Part("Icon", 0.5f, 0f, null, Color.white), Cloth = Part("Cloth", 0.5f, 0f, null, Color.white),
+            Store = Part("Store", 0.5f, 0.5f, null, new Color32(24, 20, 16, 255)), Left = Part("Left", 0f, 0.5f, null, Color.white), Label = Label(rect)
+        };
+        KeepViews.Add(view);
+        return view;
+    }
+
+    private static void LeaveKeep()
+    {
+        if (_keep == null) return;
+        _keep = null;
+        Tooltip.hideTooltip(null, true, string.Empty);
+    }
+
+    private static void HoverKeep(City city)
+    {
+        CastleData found = null;
+        if (!WildernessOverlay.OverPanels() && !ScrollWindow.isWindowActive() && !World.world.isOverUI())
+        {
+            Vector2 mouse = (Vector2)Input.mousePosition - _shift;
+            foreach ((CastleData castle, Rect area) in Keeps)
+                if (area.Contains(mouse)) found = castle;
+        }
+        // 移到城上就把它内地的城堡也画出来；移到城堡上时照旧留着
+        City peek = found != null ? CastleSystem.CityOf(found) : city;
+        if (peek != _peek)
+        {
+            _peek = peek;
+            _arrangedAt = float.NegativeInfinity;
+        }
+        if (found != _keep)
+        {
+            if (found == null) LeaveKeep();
+            _keep = found;
+            _tipAt = float.NegativeInfinity;
+        }
+        if (_keep == null || Input.GetMouseButton(0) || Time.unscaledTime - _tipAt < 1f) return;
+        _tipAt = Time.unscaledTime;
+        Tooltip.show(KeepTip, KeepTooltip, new TooltipData { tooltip_scale = 0.7f, is_sim_tooltip = true, sound_allowed = false });
+    }
+
+    public static string KeepTooltipType => KeepTooltip;
+
+    public static void ShowKeepTooltip(Tooltip tooltip, string type, TooltipData data)
+    {
+        if (_keep is not { } castle) return;
+        tooltip.clear();
+        tooltip.setTitle(CastleSystem.Name(castle), "", "#E8BC55");
+        void Line(string key, string value, string hex = "#F0E8D2") => tooltip.addLineText(LM.Get(key), value, hex, pPercent: false, pLocalize: false, pLimitValue: 40);
+        bool held = CastleSystem.HoldsOut(castle);
+        int state = CastleSystem.State(castle);
+        Line("castle_tip_level", CastleSystem.LevelName(castle));
+        Kingdom owner = CastleSystem.OwnerOf(castle);
+        Line("castle_tip_owner", owner?.GetKingdomName() ?? "?", owner?.getColor()?.color_text ?? "#F0E8D2");
+        if (!string.IsNullOrEmpty(castle.keeper)) Line("castle_tip_keeper", castle.keeper);
+        Line("castle_tip_garrison", Mathf.RoundToInt(held ? castle.garrison : CastleRules.Config.Garrison(castle.level)).ToString());
+        Line("castle_tip_stores", string.Format(LM.Get("castle_tip_months"), Mathf.CeilToInt(held ? castle.stores : CastleRules.Config.Stores(castle.level))), "#D6AA48");
+        if (!held) return;
+        Kingdom watcher = CastleSystem.WatcherOf(castle);
+        Line("castle_tip_siege", state == CastleRules.Loose || watcher == null ? LM.Get("castle_tip_loose")
+            : watcher.GetKingdomName() + " " + (state == CastleRules.Invested ? string.Format(LM.Get("castle_tip_month"), castle.siege_months) : LM.Get("castle_mark_watched")), "#E2785A");
+        tooltip.addBottomDescription(LM.Get("castle_tip_effect"));
+    }
+
+    #endregion
 
     // 压着国名(names 才查)或停着的兵牌。shown：上一回画着的，压进去四分之一才算
     private static bool Covered(Rect area, bool shown, bool names)

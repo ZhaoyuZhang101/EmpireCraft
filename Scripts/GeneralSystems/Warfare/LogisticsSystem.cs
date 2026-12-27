@@ -255,11 +255,13 @@ public static partial class LogisticsSystem
             loss = EnemyLoss;
         }
         else loss = NeutralLoss;
+        // 没拿下的城堡出来截粮：路外路上都一样(见 CastleSystem)
+        float raid = CastleSystem.SupplyLoss(kingdom, zone);
         int grade = RoadNetwork.RoadGrade(zone);
-        if (grade > 0) return loss * RoadShare * (1.25f - 0.15f * grade);
+        if (grade > 0) return loss * RoadShare * (1.25f - 0.15f * grade) + raid;
         bool rough = TerrainSystem.Of(zone) is FrontTerrain.Mountain or FrontTerrain.Jungle or FrontTerrain.Swamp or
             FrontTerrain.Desert or FrontTerrain.Snow or FrontTerrain.Plateau;
-        return Mathf.Min(0.9f, rough ? loss * RoughLoss : loss);
+        return Mathf.Min(0.9f, (rough ? loss * RoughLoss : loss) + raid);
     }
 
     private static float Ration(CorpsData corps)

@@ -330,6 +330,7 @@ public partial class PureMapPatch
         }
         foreach ((int x, int y, int townSize, _) in g.Towns) Grow(x, y, townSize + 4);
         foreach ((int x, int y, _) in g.Forts) Grow(x, y, RuralSettlementSystem.FortReach + 3);
+        foreach (Data.CastleData castle in g.Castles) Grow(castle.x, castle.y, CastleSystem.Reach(castle.level) + (CastleSystem.HoldsOut(castle) ? 7 : 3));
         foreach (FactorySite site in plan.factories) Grow(site.x, site.y, FactorySystem.Side(site.size) / 2 + 2);
         // 出城的大路、岔路一直画到路的尽头(连同关厢)，不在图边上从精细的路断成粗图上一格一格的路
         foreach (UrbanFabric.Road road in g.Roads)
@@ -1809,6 +1810,7 @@ public partial class PureMapPatch
             RuralRuin(c, (x - c.X0) * s + s / 2, (y - c.Y0) * s + s / 2, town ? 16f : 7f, UrbanFabric.SettlementKey(x, y) + 5000, tint,
                 !UrbanFabric.IsYurt(g, x, y));
         c.Spill = false;
+        DrawCastles(c, g);
         // 村镇四周按生计画(见 LivelihoodSystem)，一块块之间至少留三像素空地，只落在本城的空地上：
         //   · 农村：几块条田(见 FieldColor)，一块八到十三像素宽、六到九像素高，能种的不到七成就换个地方(阿兹特克是水上浮田)；
         //   · 林场村：几片林子(深浅两色的树冠，边缘参差)，村边两三垛原木；
@@ -2499,6 +2501,7 @@ public partial class PureMapPatch
             RuralRuin(c, (x - c.X0) * s + s / 2, (y - c.Y0) * s + s / 2, town ? 16f : 7f, UrbanFabric.SettlementKey(x, y) + 5000, tint,
                 !UrbanFabric.IsYurt(g, x, y));
         c.Spill = spill;
+        DrawCastles(c, g);
     }
 
     // 村镇自己的画法(小窗口里换了样式的，见 RuralSettlementSystem.SetStyle)；没换的随所在的城

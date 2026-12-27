@@ -72,6 +72,8 @@ public static class UrbanFabric
         public readonly List<(int x, int y, bool town)> Ruins = new();
         // 关城(中心、等级，见 RuralSettlementSystem；方城一律 5×5，等级只改画法)
         public readonly List<(int x, int y, int level)> Forts = new();
+        // 城堡(见 CastleSystem，另存一份，不在村镇里)
+        public readonly List<Data.CastleData> Castles = new();
         public int SettlementHash;
         // 这回重算时城郊的镇、村都已够数(能添的都添了；打仗、没地方而不够数的不算)、城郊档位也不等着升降：
         // 再算一回多半还是这样，镜头外的城可以隔得久些再算(见 PureMapPatch.RefreshUrbanSlice)
@@ -454,6 +456,14 @@ public static class UrbanFabric
                 else if (settlement.town) g.Towns.Add((settlement.x, settlement.y, settlement.size, settlement.walled));
                 else g.Villages.Add((settlement.x, settlement.y));
             }
+            // 城堡：等级、拆毁、归谁、围没围都进指纹
+            foreach (Data.CastleData castle in GeneralSystems.CastleSystem.InCity(g.City))
+            {
+                g.Castles.Add(castle);
+                g.SettlementHash = g.SettlementHash * 31 + castle.id * 29 + castle.level * 5 + (castle.ruined_at >= 0d ? 3 : 1) +
+                                   GeneralSystems.CastleSystem.State(castle) * 37 + (int)(GeneralSystems.CastleSystem.OwnerOf(castle)?.id ?? 0L) * 101 +
+                                   (int)castle.watcher_id * 211;
+            }
         }
         // 彻底抹去的镇村占着原处(见 RuralSettlementSystem.Erase)，不在那里另建
         bool Taken(int x, int y, int room) =>
@@ -461,7 +471,7 @@ public static class UrbanFabric
             g.Villages.Exists(v => Mathf.Abs(v.x - x) + Mathf.Abs(v.y - y) < room) ||
             g.Ruins.Exists(r => Mathf.Abs(r.x - x) + Mathf.Abs(r.y - y) < room) ||
             g.Forts.Exists(f => Mathf.Abs(f.x - x) + Mathf.Abs(f.y - y) < room + 4) ||
-            RuralSettlementSystem.ClearedNear(x, y, room) || FactorySystem.Near(x, y, 3);
+            RuralSettlementSystem.ClearedNear(x, y, room) || FactorySystem.Near(x, y, 3) || GeneralSystems.CastleSystem.Near(x, y, room);
         int reach = 14 + 8 * tier;
         float far = 12f + reach - 2f;
         // 本城地上没地方时，城外紧挨着本城、离城心 far 格以内的无主空地上也可以新建一处，建了就把四周划进本城
@@ -528,7 +538,7 @@ public static class UrbanFabric
             if (RuralSettlementSystem.ClearedNear(x, y, 9)) return false;
             // 关城方城 5×5：村(三格见方)离它与村离村差不多远
             if (g.Forts.Exists(f => Mathf.Abs(f.x - x) + Mathf.Abs(f.y - y) < 10)) return false;
-            if (FactorySystem.Near(x, y, 3)) return false;
+            if (FactorySystem.Near(x, y, 3) || GeneralSystems.CastleSystem.Near(x, y, 6)) return false;
             // 离路太近的不要(会压在路上)
             int best = 15;
             foreach (Road road in g.Roads)
@@ -670,6 +680,8 @@ public static class UrbanFabric
         foreach ((int x, int y, int _, bool _) in g.Towns) joints.Add(new Vector2(x, y));
         foreach ((int x, int y) in g.Villages) joints.Add(new Vector2(x, y));
         foreach ((int x, int y, int _) in g.Forts) joints.Add(new Vector2(x, y));
+        foreach (Data.CastleData castle in g.Castles)
+            if (castle.ruined_at < 0d) joints.Add(new Vector2(castle.x, castle.y));
         // 岔路排在大路后面：先收岔路，留下的岔路口再算大路的接头
         for (int i = g.Roads.Count - 1; i >= 0; i--)
         {
@@ -774,7 +786,12 @@ public static class UrbanFabric
             }
             if (best > size + 2f && !(best <= TrailReach && AddTrail(g, at, to, 5003L + t * 13L))) TerrainTrail(g, at, to);
         }
-        foreach ((int fx, int fy, int level) in g.Forts)
+        // 关城、城堡都有小路通到近处的大路
+        var strong = new List<(int x, int y, int reach)>();
+        foreach ((int fx, int fy, int _) in g.Forts) strong.Add((fx, fy, RuralSettlementSystem.FortReach));
+        foreach (Data.CastleData castle in g.Castles)
+            if (castle.ruined_at < 0d) strong.Add((castle.x, castle.y, GeneralSystems.CastleSystem.Reach(castle.level)));
+        foreach ((int fx, int fy, int reach) in strong)
         {
             var at = new Vector2(fx, fy);
             Vector2 to = gate;
@@ -786,7 +803,7 @@ public static class UrbanFabric
                 best = d;
                 to = point;
             }
-            if (best > RuralSettlementSystem.FortReach + 2f && !(best <= TrailReach && AddTrail(g, at, to, PosKey(fx, fy) * 17L + 7L)))
+            if (best > reach + 2f && !(best <= TrailReach && AddTrail(g, at, to, PosKey(fx, fy) * 17L + 7L)))
                 TerrainTrail(g, at, to);
         }
         foreach ((int tx, int ty, int size, _) in g.Towns) roadPoints.Add(new Vector2(tx, ty));
@@ -1015,6 +1032,8 @@ public static class UrbanFabric
         }
         foreach ((int fx, int fy, _) in g.Forts)
             if (Mathf.Abs(x - fx) <= 2 && Mathf.Abs(y - fy) <= 2) return true;
+        foreach (Data.CastleData castle in g.Castles)
+            if (Mathf.Max(Mathf.Abs(x - castle.x), Mathf.Abs(y - castle.y)) <= GeneralSystems.CastleSystem.Reach(castle.level)) return true;
         return false;
     }
 
@@ -1822,7 +1841,7 @@ public static class UrbanFabric
     // 城郊一格：出城大路 > 关厢 > 镇 > 村 > 小路 > 林子 > 田块；其余照原样
     internal sealed class Rural
     {
-        public readonly List<int> Roads = new(), Towns = new(), Villages = new(), Paths = new(), Ruins = new(), Forts = new();
+        public readonly List<int> Roads = new(), Towns = new(), Villages = new(), Paths = new(), Ruins = new(), Forts = new(), Castles = new();
         // 地块里离主城、镇、村最近的距离(格)：远了既没有田也没有林子
         public float Near;
     }
@@ -1875,6 +1894,13 @@ public static class UrbanFabric
             (int x, int y, _) = g.Forts[i];
             int r = RuralSettlementSystem.FortReach;
             if (Overlaps(x - r, y - r, x + r, y + r)) rural.Forts.Add(i);
+        }
+        for (int i = 0; i < g.Castles.Count; i++)
+        {
+            Data.CastleData castle = g.Castles[i];
+            // 连外面一圈壕沟
+            int r = GeneralSystems.CastleSystem.Reach(castle.level) + 4;
+            if (Overlaps(castle.x - r, castle.y - r, castle.x + r, castle.y + r)) rural.Castles.Add(i);
         }
         for (int i = 0; i < g.Paths.Count; i++)
         {
@@ -1930,13 +1956,55 @@ public static class UrbanFabric
         return true;
     }
 
+    private static readonly Color32 CastleWall = new(166, 160, 150, 255), CastleRoof = new(96, 98, 112, 255), CastleYard = new(206, 200, 184, 255),
+        CastleWood = new(110, 76, 46, 255), CastleThatch = new(206, 150, 74, 255), CastleMoat = new(82, 134, 186, 255), CastleTrench = new(104, 80, 54, 255);
+
+    // 城堡粗图的一格：木堡一圈木栅一座木楼，石堡四角圆塔、中间主楼，大堡外面多一道水壕；被围、被看住的外面一圈断续的壕沟
+    private static bool CastleCell(Geometry g, Data.CastleData castle, Color32 color, int dx, int dy, out Color32 result)
+    {
+        result = color;
+        int r = GeneralSystems.CastleSystem.Reach(castle.level), ax = Mathf.Abs(dx), ay = Mathf.Abs(dy), d = Mathf.Max(ax, ay);
+        if (d > r)
+        {
+            if (GeneralSystems.CastleSystem.State(castle) == GeneralSystems.CastleRules.Loose || Mathf.RoundToInt(Mathf.Sqrt(dx * dx + dy * dy)) != r + 4 ||
+                Mathf.Repeat(Mathf.Atan2(dy, dx) * Mathf.Rad2Deg, 45f) >= 27f) return false;
+            result = Mix(color, CastleTrench, 0.85f);
+            return true;
+        }
+        bool corner = ax == r && ay == r;
+        if (castle.ruined_at >= 0d)
+        {
+            if (d != r || H(g.Seed, castle.x + dx, castle.y + dy, 331) > 0.55f) return false;
+            result = Mix(color, castle.level == 1 ? CastleWood : CastleWall, 0.7f);
+            return true;
+        }
+        Color32 paint;
+        if (castle.level <= 1)
+        {
+            if (corner) return false;
+            paint = d == r ? CastleWood : d == 0 ? CastleThatch : CastleYard;
+        }
+        else
+        {
+            int wall = castle.level >= 3 ? r - 1 : r;
+            if (d > wall)
+            {
+                if (corner) return false;
+                paint = CastleMoat;
+            }
+            else paint = ax == wall && ay == wall || d <= 1 ? CastleRoof : d == wall ? CastleWall : CastleYard;
+        }
+        result = Mix(color, paint, 0.92f);
+        return true;
+    }
+
     // 城郊的路、关厢、镇、村、小路(田块、林子不算)
     // 这块地上没有路、镇村、小路、废墟、关城(城郊景观挑地方用，见 PureMapPatch.Scenery)
     internal static bool RuralFree(Geometry g, TileZone zone)
     {
         Rural rural = RuralOf(g, zone);
         return rural.Roads.Count == 0 && rural.Towns.Count == 0 && rural.Villages.Count == 0 && rural.Paths.Count == 0 &&
-               rural.Ruins.Count == 0 && rural.Forts.Count == 0;
+               rural.Ruins.Count == 0 && rural.Forts.Count == 0 && rural.Castles.Count == 0;
     }
 
     // 粗图上的干道颜色(景观地块里过路的那几格)
@@ -1947,7 +2015,7 @@ public static class UrbanFabric
         if (g == null || tile?.zone == null || g.Built.Contains(tile.zone.id) && InTown(g, tile)) return false;
         Rural rural = RuralOf(g, tile.zone);
         if (rural.Roads.Count == 0 && rural.Towns.Count == 0 && rural.Villages.Count == 0 && rural.Paths.Count == 0 &&
-            rural.Ruins.Count == 0 && rural.Forts.Count == 0) return false;
+            rural.Ruins.Count == 0 && rural.Forts.Count == 0 && rural.Castles.Count == 0) return false;
         return Countryside(g, tile, new Color32(128, 128, 128, 255), out _, true);
     }
 
@@ -1955,6 +2023,11 @@ public static class UrbanFabric
     {
         result = color;
         Rural rural = RuralOf(g, tile.zone);
+        foreach (int index in rural.Castles)
+        {
+            Data.CastleData castle = g.Castles[index];
+            if (CastleCell(g, castle, color, tile.x - castle.x, tile.y - castle.y, out result)) return true;
+        }
         foreach (int index in rural.Roads)
         {
             Road road = g.Roads[index];

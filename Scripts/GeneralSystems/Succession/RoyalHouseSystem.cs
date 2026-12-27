@@ -518,6 +518,8 @@ public static class RoyalHouseSystem
             EstatesSystem.Monthly();
             // 伯爵们应召服役、期满回家(见 FeudalService)
             FeudalService.Monthly();
+            // 城堡：城丢了照样守，围困、献堡、筑与拆(见 CastleSystem)
+            CastleSystem.Monthly();
             // 圣战打下的地分完了，骑士团立国(见 PapacySystem.OrderCharter)
             PapacySystem.StepCharters();
             // 西方的市镇、商盟、佣兵(见 Merchants)

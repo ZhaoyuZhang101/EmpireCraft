@@ -317,6 +317,7 @@ public class SaveManagerPatch : GamePatch
         EmpireCraft.Scripts.GeneralSystems.RoadPaintSystem.ResetWorldState();
         EmpireCraft.Scripts.GodPowers.PlateauPowers.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.RuralSettlementSystem.ResetWorldState();
+        EmpireCraft.Scripts.GeneralSystems.CastleSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.FactorySystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.WildernessSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.CityFragmentSystem.ResetWorldState();

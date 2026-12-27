@@ -395,7 +395,9 @@ public static class CityPopulationSystem
           // 伯爵领城主的私兵国王征不到(见 RoyalPower)
           RoyalPower.LevyFactor(city) *
           // 抗命、交钱免役、期满回家的伯爵领(见 FeudalService)
-          FeudalService.LevyFactor(city);
+          FeudalService.LevyFactor(city) *
+          // 还在敌手的城堡罩着的地，占领方征不齐(见 CastleSystem)
+          CastleSystem.YieldFactor(city);
 
     public static float KingdomLevyBackground(Kingdom kingdom) =>
         kingdom?.cities?.Sum(LevyBackground) ?? 0f;

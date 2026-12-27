@@ -381,6 +381,7 @@ public static class DataManager
         MapWallSystem.Load(saveData.map_walls);
         RoadPaintSystem.Load(saveData.painted_roads);
         RuralSettlementSystem.Load(saveData.rural_settlements);
+        CastleSystem.Load(saveData.castles, saveData.castles_seeded);
         FactorySystem.Load(saveData.factories);
         // 无人区先记下存档里的，进世界头一帧按它沿用编号名字法理、再按地形校一遍(见 WildernessSystem.Tick)
         WildernessSystem.Load(saveData.wild_regions, saveData.wild_next_id);
@@ -667,6 +668,8 @@ public static class DataManager
         saveData.map_walls = MapWallSystem.Save();
         saveData.painted_roads = RoadPaintSystem.Save();
         saveData.rural_settlements = RuralSettlementSystem.Save();
+        saveData.castles = CastleSystem.Save();
+        saveData.castles_seeded = CastleSystem.Seeded;
         saveData.factories = FactorySystem.Save();
         saveData.wild_regions = WildernessSystem.Save();
         saveData.wild_next_id = WildernessSystem.NextId;

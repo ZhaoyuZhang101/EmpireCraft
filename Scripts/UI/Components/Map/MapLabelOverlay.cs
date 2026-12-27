@@ -344,6 +344,13 @@ public static class MapLabelOverlay
             if (settlement == null) continue;
             specs.Add(new Spec(at, NameOf(settlement, settlement.town, city, used, 0L), SettlementColor, TownSize, false, 1, backdrop: true));
         }
+        foreach ((Vector2 at, Data.CastleData castle) in plan.Castles)
+        {
+            bool ruin = castle.ruined_at >= 0d;
+            string name = CastleSystem.Name(castle);
+            specs.Add(new Spec(at, ruin ? string.Format(NeoModLoader.General.LM.Get("settlement_ruin_label"), name) : name, ruin ? RuinColor : SettlementColor,
+                TownSize, false, ruin ? 2 : 1, backdrop: true));
+        }
         foreach ((Vector2 at, int x, int y) in plan.Ruins)
         {
             RuralSettlement settlement = RuralSettlementSystem.At(x, y);

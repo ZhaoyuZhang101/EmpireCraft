@@ -50,6 +50,9 @@ public class SaveData
         new Dictionary<int, EmpireCraft.Scripts.GeneralSystems.PaintedRoad>();
     // 城郊的镇村(钉在地图上，见 RuralSettlementSystem)
     public List<RuralSettlement> rural_settlements = new List<RuralSettlement>();
+    // 城堡(见 CastleSystem)；头一回铺开过了没有(旧档没有，读档后铺一次)
+    public List<CastleData> castles = new List<CastleData>();
+    public bool castles_seeded;
     // 工厂(钉在地图上，见 FactorySystem)
     public List<FactorySite> factories = new List<FactorySite>();
     // 无人区(连片的山脉、沙漠、冻土雪原、丛林、沼泽，见 WildernessSystem)：编号、类型、名字、起名的文化、地块与各块挂的法理；

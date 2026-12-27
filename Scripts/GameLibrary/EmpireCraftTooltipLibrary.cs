@@ -256,6 +256,13 @@ public static class EmpireCraftTooltipLibrary
             callback = UI.Components.AiRulerBadge.ShowTooltip
         });
 #if !EC_SERVER
+        // 地图上的城堡(见 CityMarkers)
+        AddOrReplace(tl, new TooltipAsset
+        {
+            id = UI.Components.CityMarkers.KeepTooltipType,
+            prefab_id = "tooltips/tooltip_normal",
+            callback = UI.Components.CityMarkers.ShowKeepTooltip
+        });
         // 地图上 AI 执政之国的方略、军令、落点牌子(见 AiRulerMap)
         AddOrReplace(tl, new TooltipAsset
         {

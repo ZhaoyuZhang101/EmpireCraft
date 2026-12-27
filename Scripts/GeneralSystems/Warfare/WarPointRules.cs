@@ -191,7 +191,8 @@ public static class WarPointRules
         quote.overseas = (quote.hops < 0 || quote.hops > MaxHops) && StraitReach.Reaches(buyer, city);
         quote.distance = DistanceFactor(quote.hops, quote.overseas);
         quote.deJure = WarGoalSystem.Claimed(buyer, new[] { city }).Count > 0;
-        quote.ownership = OwnershipFactor(quote.deJure, ownHeld, allyHeld);
+        // 还在守的城堡是守方的筹码(见 CastleSystem)
+        quote.ownership = OwnershipFactor(quote.deJure, ownHeld, allyHeld) * CastleSystem.PriceFactor(city, buyer);
         quote.price = CityPrice(quote.land, quote.minerals, quote.distance, quote.ownership);
         return quote;
     }
