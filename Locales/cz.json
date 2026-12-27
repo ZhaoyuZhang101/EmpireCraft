@@ -8725,7 +8725,7 @@
   "city_name_history_not_mainstream_culture": "未成为主流文化",
   "city_name_history_add_culture": "添加文化",
   "plot_adopt_central_plains_institutions": "采纳属地制度",
-  "plot_adopt_central_plains_institutions_info_base": "征服帝国保留本族的统治文化与军事传统，同时采用被征服法理文化的制度，成为双重正统的复合帝国。\n适用：游牧帝国，或被征服文化比本族先进的帝国。\n条件：控制该异文化核心至少一半的法理，正统不低于40。\n治理路线每年随局势重定：\n· 因俗分治：本族旧地的城占35%以上。朝廷沿用本族旧制，属地按其本制治理。\n· 改从属俗：本族旧地的城不足15%，且属地文化更先进或融入派当权。可以易俗改制。\n· 兼采两制：其余情况。",
+  "plot_adopt_central_plains_institutions_info_base": "征服帝国保留本族的统治文化与军事传统，同时采用被征服法理文化的制度，成为双重正统的复合帝国。\n适用：游牧帝国，或被征服文化比本族先进的帝国。\n条件(异族之地扣的正统不计)：\n· 游牧帝国：控制该文化三分之一的法理，或控制3块且治下该文化人口占四成；正统不低于25。离开草原越久，要求越低。\n· 其他帝国：控制该文化一半的法理，正统不低于40。\n· 已受该文化的天命：不看法理多少。\n治理路线每年随局势重定：\n· 因俗分治：本族的城或人口占35%以上。朝廷沿用本族旧制，属地按其本制治理。\n· 改从属俗：本族的城和人口都不足15%，且属地文化更先进或融入派当权。可以易俗改制。\n· 兼采两制：其余情况。",
   "composite_empire_identity_title": "帝国文化特点",
   "composite_empire_ruling_culture": "统治文化",
   "composite_empire_institutional_culture": "制度文化",
