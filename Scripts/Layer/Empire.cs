@@ -433,12 +433,15 @@ public class Empire : MetaObject<EmpireData>
         {
             if (CoreKingdom?.HasCustomCountryNaming() == true)
             {
+                if (ModernEmpires.CustomName(this) is { Length: > 0 } imperial) return imperial;
                 return CoreKingdom.GetCustomCountryFullName(GetEmpireName());
             }
             string coreName = SubTianxia.BestowedName(CoreKingdom) is { Length: > 0 } bestowed ? bestowed : EnsureEmpireCoreName();
             if (string.IsNullOrWhiteSpace(coreName)) return data.name ?? "";
             // "有明朝鲜国"(见 VassalCourt.Bind)
             coreName = VassalCourt.FormalName(CoreKingdom, coreName);
+            // 二元帝国合称"某某-某某帝国"
+            coreName = ModernEmpires.DualName(this, coreName);
             // 改制共和后国号后缀按执政理念取
             string ideologySuffix = CoreKingdom?.GetOrCreate().ideology_country_suffix;
             // 没经过改制就成了共和国的(直接组建政府、旧存档)补一个后缀，免得国号只剩核心名
@@ -2000,7 +2003,8 @@ public class Empire : MetaObject<EmpireData>
     internal void AssignWesternOrdinal()
     {
         string culture = CultureService.GetRealmCulture(CoreKingdom);
-        if (CoreKingdom?.GetRegime()?.type != RegimeType.Feudalism ||
+        // 近代帝国不分东西都排
+        if (CoreKingdom?.GetRegime()?.type != RegimeType.Feudalism || ModernEmpires.KindOf(this) == ModernEmpireRules.Kind.None &&
             WesternThroneRules.SideOf(culture) == WesternThroneRules.Side.East) return;
         var cores = kingdoms_list.Where(kingdom => kingdom?.cities != null).SelectMany(kingdom => kingdom.cities)
             .Select(city => city?.data == null ? -1L : city.GetEmpireCoreID()).Where(core => core >= 0).Distinct().ToList();
@@ -2013,16 +2017,18 @@ public class Empire : MetaObject<EmpireData>
             if (!ModClass.FEUDAL_EMPIRE_LINEAGE.TryGetValue(key, out List<long> held)) ModClass.FEUDAL_EMPIRE_LINEAGE[key] = held = new List<long>();
             if (!held.Contains(data.id)) held.Add(data.id);
         }
-        int ordinal = before.Count + 1;
+        // 同一国自己从前称过帝、中间改了共和或退位的也各算一代
+        int own = data.modern_empire?.past_reigns ?? 0, ordinal = before.Count + own + 1;
         if (data.western_ordinal == ordinal) return;
         data.western_ordinal = ordinal;
         if (ordinal < 2) return;
-        FallenEmpireRecord former = FallenEmpireRecords.Records.FirstOrDefault(record => record.id == before[before.Count - 1]);
+        string former = own > 0 ? data.modern_empire.past_name
+            : FallenEmpireRecords.Records.FirstOrDefault(record => record.id == before[before.Count - 1])?.name;
         // 前几代在史书里补称第几帝国
         for (int i = 0; i < before.Count; i++)
             if (FallenEmpireRecords.Records.FirstOrDefault(record => record.id == before[i]) is { } old) old.ordinal = i + 1;
         this.RecordHistory(directContent: string.Format(LM.Get("west_ordinal_history"), GetEmpireFullName(), GetOrdinalText(ordinal),
-            former?.name ?? LM.Get("label_none"), GetOrdinalText(ordinal - 1)), kingdomId: CoreKingdom.id);
+            former ?? LM.Get("label_none"), GetOrdinalText(ordinal - 1)), kingdomId: CoreKingdom.id);
     }
 
     public void CheckDissolve(Kingdom mainKingdom)

@@ -179,6 +179,7 @@ public static class RestorationSystem
         // 称帝的元首本人登基(帝国层的登记还只收实体)：纯数据元首这时落成，办完并回(见 KingdomRulerSummon)
         Actor body = KingdomRulerSummon.Take(empire, null, out bool fresh);
         RepublicSystem.RestoreByStrongman(empire, body);
+        ModernEmpires.OnRestored(empire);
         empire.AddMandate(10);
         EventRecorder.Record(empire, string.Format(LM.Get("restoration_success_history"), imperialName,
             head.Name, culture.GetCultureTranslate(), empire.GetEmpireFullName()), body);
@@ -194,7 +195,7 @@ public static class RestorationSystem
     }
 
     // 民间的共和思想：保守、威权、保守自由主义、中间派以外的理念信众占比
-    private static float RepublicanShare(Empire empire)
+    internal static float RepublicanShare(Empire empire)
     {
         Dictionary<PartyIdeology, int> counts = IdeologyPopulationSystem.GetEmpireCounts(empire);
         int total = counts.Values.Sum();

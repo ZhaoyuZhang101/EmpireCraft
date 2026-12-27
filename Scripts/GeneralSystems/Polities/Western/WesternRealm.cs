@@ -924,6 +924,7 @@ public static partial class WesternRealm
             HuaxiaClaims.ClearCache();
             ++_months;
             MonthlyCampaign();
+            ModernEmpires.Monthly();
             if (_months % 12 != 0) return;
             YearlyInfamy();
             YearlyUnions();
@@ -933,6 +934,7 @@ public static partial class WesternRealm
             YearlySuccessions();
             TitleClaims.Prune();
             WesternTitles.Yearly();
+            ModernEmpires.Yearly();
             HuaxiaClaims.Yearly();
         }
         catch (Exception exception)

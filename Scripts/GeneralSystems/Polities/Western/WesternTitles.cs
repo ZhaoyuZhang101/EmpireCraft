@@ -102,7 +102,19 @@ public static class WesternTitles
 
     // 不论兼有几国都称帝：剧本注定的，或神力加冕的
     private static bool Granted(Empire empire, KingdomExtension.KingdomExtraData data) =>
-        data.west_destined_emperor || empire?.data?.crowned_by_god == true;
+        data.west_destined_emperor || empire?.data?.crowned_by_god == true || ModernEmpires.KindOf(empire) != ModernEmpireRules.Kind.None;
+
+    // 近代帝国倾覆(见 ModernEmpires)：帝号当场作废，剧本、神力给的也不再撑着
+    internal static void Uncrown(Empire empire)
+    {
+        var data = empire.CoreKingdom.GetOrCreate();
+        data.west_destined_emperor = data.west_self_crowned = false;
+        data.west_rank = RankKing;
+        data.west_rank_known = true;
+        data.west_rank_short_since = -1d;
+        empire.data.crowned_by_god = false;
+        empire.data.empire_type_key = "";
+    }
 
     // 「加冕称帝」神力点在只称王的封建帝国上：当场改称帝国；本来就称帝的返回 false
     public static bool CrownByGod(Empire empire)
@@ -260,7 +272,8 @@ public static class WesternTitles
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)
         {
             Kingdom core = empire?.CoreKingdom;
-            if (core == except || !FeudalCore(core) || WesternThroneRules.SideOf(CultureService.GetRealmCulture(core)) != side) continue;
+            // 近代帝国不占名额
+            if (core == except || !FeudalCore(core) || ModernEmpires.KindOf(empire) != ModernEmpireRules.Kind.None || WesternThroneRules.SideOf(CultureService.GetRealmCulture(core)) != side) continue;
             var data = core.GetOrCreate();
             if (data.west_rank_known && data.west_rank >= RankEmperor) n++;
         }
@@ -324,6 +337,8 @@ public static class WesternTitles
             return;
         }
         LogService.LogInfo($"[EmpireCraft][西方] {name} 兼有 {held} 国，由{RankText(before)}改为{RankText(next)}");
+        // 近代帝国的来由由 ModernEmpires 自己写
+        if (next == RankEmperor && ModernEmpires.KindOf(empire) != ModernEmpireRules.Kind.None) return;
         if (next == RankEmperor)
             Chronicle(empire, standing.dynastic ? "west_emperor_dynastic" : standing.culture == "Slavonic" && !standing.universal ? "west_emperor_tsar"
                 : data.west_self_crowned ? "west_emperor_self" : standing.culture != "Hellenic" && held >= needed ? "west_emperor_proclaimed" : "west_emperor_granted",
@@ -382,7 +397,8 @@ public static class WesternTitles
             // 希腊帝国亡了，同信仰、占同文化过半的斯拉夫大国接过罗马名号
             romanHeir = culture == "Slavonic" && seatKnown && religion != null && religion.id == faith && share > Rules.slavic_share && !GreekEmperor(),
             seat = seat, seatKnown = seatKnown, dynastic = data.west_dynastic && members.Count(Alive) >= 2,
-            granted = Granted(empire, data), selfCrowned = data.west_self_crowned
+            granted = Granted(empire, data), selfCrowned = data.west_self_crowned,
+            modern = StateModernization.IsModernPower(core)
         };
     }
 

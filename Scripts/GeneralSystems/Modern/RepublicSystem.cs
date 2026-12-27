@@ -336,12 +336,13 @@ public static class RepublicSystem
     }
 
     // 革命战争打赢(见 RevolutionExportSystem)：败国推翻君主，照战胜国的理念建立共和(革命政府)。返回是否建成
-    public static bool EstablishByLiberation(Empire empire, PartyIdeology ideology)
+    // historyKey：别的来路(近代帝国战败，见 ModernEmpires)另写史书
+    public static bool EstablishByLiberation(Empire empire, PartyIdeology ideology, string historyKey = "republic_liberation_history")
     {
         if (empire?.data == null || IsRepublic(empire) || State(empire) == null || empire.CoreKingdom == null) return false;
         FixedFaction party = PartySystem.GetParties(empire).FirstOrDefault(item => item != null && !item.Ban && item.Ideology == ideology);
         Establish(empire, party, ideology, LeaderOf(party), OnePartyIdeologies.Contains(ideology) && party != null,
-            "republic_liberation_history");
+            historyKey);
         return IsRepublic(empire);
     }
 

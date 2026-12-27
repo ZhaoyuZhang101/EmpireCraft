@@ -809,6 +809,8 @@ public static class KingdomExtension
         // 王朝称帝、雄主自行加冕、何时称的帝(-1 = 开局就是或不知道)，见 WesternTitles
         public bool west_dynastic, west_self_crowned;
         public double west_emperor_since = -1d;
+        // 最近一次对外大胜、大败(见 ModernEmpires.OnWarEnded；-1 = 没有)
+        public double foreign_victory_at = -1d, major_defeat_at = -1d;
         public double west_rank_short_since = -1d;
         // 姻亲之国(见 RoyalMarriageSystem)：对方国家 id → 联姻时间，二十年内互不开战
         public Dictionary<long, double> marriage_pacts = new();

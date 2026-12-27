@@ -101,7 +101,7 @@ public static partial class WesternRealm
         .Where(other => Foreign(realm, other)).Distinct().Where(other => StraitReach.Across(realm, other)).ToList();
 
     // 雄主身后：他在位时收服的附庸各自脱离
-    private static void FreeSatellites(Kingdom realm, double since)
+    internal static void FreeSatellites(Kingdom realm, double since, string key = "west_conqueror_satellites")
     {
         if (!Alive(realm) || since < 0d) return;
         int freed = 0;
@@ -112,7 +112,7 @@ public static partial class WesternRealm
             if (FeudalVassalService.GetOverlord(vassal) != realm) freed++;
         }
         if (freed == 0) return;
-        string text = string.Format(LM.Get("west_conqueror_satellites"), realm.GetKingdomName(), freed);
+        string text = string.Format(LM.Get(key), realm.GetKingdomName(), freed);
         TranslateHelper.LogEventMessage(text, realm);
         EventRecorder.Record(realm, text);
     }

@@ -63,12 +63,12 @@ public sealed class WesternThroneRules
 
     // 称帝时的处境：held 兼有几国(联姻兼领的也算)；crowned 受过加冕、无须加冕或由诸侯选出；universal 握普世之名；
     // conqueror 雄主在位；centralized 已行中央集权；share 占同文化几成的城；romanHeir 接得过罗马名号；
-    // seat 占着帝都；seatKnown 世上有过帝都；dynastic 王朝称帝且各国还合在一起；granted 神力加冕或剧本注定
+    // seat 占着帝都；seatKnown 世上有过帝都；dynastic 王朝称帝且各国还合在一起；granted 神力加冕、剧本注定或近代帝国；modern 已是近代国家
     public struct Standing
     {
         public string culture;
         public int held, current;
-        public bool crowned, universal, conqueror, centralized, romanHeir, seat, seatKnown, dynastic, granted, selfCrowned;
+        public bool crowned, universal, conqueror, centralized, romanHeir, seat, seatKnown, dynastic, granted, selfCrowned, modern;
         public float share;
     }
 
@@ -80,6 +80,8 @@ public sealed class WesternThroneRules
     private bool Entitled(Standing now)
     {
         if (now.granted || now.dynastic) return true;
+        // 近代国家不再走中世纪的路：已经称帝的帝号保留，没称的看 ModernEmpires
+        if (now.modern) return now.current >= WesternRankRule.Emperor || now.universal;
         bool reigning = now.current >= WesternRankRule.Emperor && !now.selfCrowned;
         return now.culture switch
         {

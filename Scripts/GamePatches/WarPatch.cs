@@ -374,6 +374,8 @@ public class WarPatch: GamePatch
             UnifyMerit.OnWarEnded(pWar, pWinner);
             // 战后：败方的代价、复员、战债、重建(见 PostwarSystem)
             PostwarSystem.OnWarEnded(pWar, pWinner);
+            // 近代帝国：记下对外大胜、大败(见 ModernEmpires)
+            ModernEmpires.OnWarEnded(pWar, pWinner);
             WorldWarSystem.Resolve(pWar, pWinner);
             World.world.game_stats.data.peacesMade++;
             World.world.map_stats.peacesMade++;

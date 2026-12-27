@@ -1,0 +1,21 @@
+{
+  "foreign_war_years": 1.0,
+  "foreign_war_losses": 0.005,
+  "defeat_years": 2.0,
+  "defeat_losses": 0.01,
+  "defeat_city_share": 0.15,
+  "victory_fresh_years": 8,
+  "caesar_yearly": 0.2,
+  "caesar_cooldown_years": 10,
+  "vote_base": 0.25,
+  "vote_monarchist": 0.5,
+  "vote_renown": 0.25,
+  "vote_renown_full": 1000.0,
+  "kin_cities": 2,
+  "federal_yearly": 0.3,
+  "federal_states": 2,
+  "imperial_cities": 4,
+  "federal_rival_share": 0.7,
+  "dual_unrest": 0.2,
+  "dissolve_defeats": 2
+}
