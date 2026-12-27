@@ -11,7 +11,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 public sealed class WesternRules
 {
     // 先君没有在世子女：外孙、外甥已是别国君主或储君的，多大机会排到兄弟、孙辈前面；隔几步以内
-    public float cognate_first = 0.5f;
+    public float cognate_first = 0.8f;
     public int cognate_steps = 4;
     // 议婚更看重女王、女储君，其次是没有兄弟的公主
     public float heiress_bonus = 2f, brotherless_bonus = 1.5f;
