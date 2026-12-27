@@ -49,7 +49,10 @@ public static partial class TransmigrantSystem
     private const float SettleChance = 0.35f, SettleMinPeople = 2500f, SettlePeople = 400f;
     private const int SettleCost = 300;
     private const float ArmyBase = 500f, NationalArmyShare = 0.1f, WarSurge = 1.5f, ArmyMax = 8000f, ArmyLogStep = 300f;
-    private const int CampaignYears = 2, CampaignReach = 40;
+    private const int CampaignYears = 1, CampaignReach = 40;
+    // 比兵力只看战场：离目标城 TheatreReach 地块以内的敌军全算，远处的只算 RemoteShare(赶不过来)
+    private const int TheatreReach = 30, RevealAge = 5;
+    private const float RemoteShare = 0.2f;
     private const float CampaignChance = 0.7f, CampaignMinArmy = 300f, CampaignOdds = 1.5f;
     private const float KillChance = 0.01f;
     // 现代动员的征兵比例(本土户数的几成能征)；交战战力加成(穿越政权与它的殖民地)
@@ -100,7 +103,7 @@ public static partial class TransmigrantSystem
         foreach (Kingdom colony in ColonySystem.ColoniesOf(kingdom)) homes.AddRange(colony.cities);
         homes.RemoveAll(city => city?.data == null || city.isRekt());
         // 闹饥荒的城不收(以前流民涌进来没粮吃，连年大饥荒)
-        homes.RemoveAll(city => CityPopulationSystem.Get(city)?.last_food_shortage > 0f);
+        homes.RemoveAll(Starving);
         if (homes.Count == 0) return 0f;
         float own = homes.Sum(CityPopulationSystem.GetTotal);
         float budget = Mathf.Max(RefugeeYearMin, own * RefugeeYearShare);
@@ -133,12 +136,15 @@ public static partial class TransmigrantSystem
         return moved;
     }
 
+    // 缺粮数按月平滑，饿过一次要很多年才归零：闹没闹饥荒看人口系统的判定
+    private static bool Starving(City city) =>
+        CityPopulationSystem.Get(city) is CityPopulationData data && CityPopulationSystem.GetGrowthFactors(city, data).Famine;
+
     // 饥荒 ×3、战乱 ×2、民心低于四十 ×1.5
     private static float Distress(City city)
     {
         float factor = 1f;
-        CityPopulationData data = CityPopulationSystem.Get(city);
-        if (data != null && data.last_food_shortage > 0f) factor *= 3f;
+        if (Starving(city)) factor *= 3f;
         if (city.kingdom != null && city.kingdom.hasEnemies()) factor *= 2f;
         if (CityStabilitySystem.Effective(city) < 40f) factor *= 1.5f;
         return factor;
@@ -396,12 +402,48 @@ public static partial class TransmigrantSystem
     public static bool Mobilizes(Kingdom kingdom) =>
         kingdom != null && (IsTransmigrant(kingdom) || IsTransmigrant(ColonySystem.MetropoleOf(kingdom)));
 
+    // 战力：人数 × 兵种火力 × 操典加成。以前只比人头，几千线膛枪兵在几万明军面前永远挑不到对手，出不了两广。
+    // at 是要打的城，空则全算
+    private static float TheatreMight(Kingdom kingdom, City at)
+    {
+        TileZone front = at?.getTile()?.zone;
+        float total = 0f;
+        foreach (CorpsData corps in CorpsSystem.Of(kingdom))
+        {
+            float power = Mathf.Max(0f, corps.strength) * CorpsArmSystem.Power(CorpsArmSystem.Of(corps));
+            TileZone zone = front == null ? null : CorpsSystem.Zone(corps);
+            if (zone != null && Mathf.Abs(zone.x - front.x) + Mathf.Abs(zone.y - front.y) > TheatreReach) power *= RemoteShare;
+            total += power;
+        }
+        return total * CombatFactor(kingdom);
+    }
+
+    // 伪装的死结：最近的外国城由朝廷直辖，伪装期不能打，也就凑不齐两处省会。站稳 RevealAge 年、压得住当地官军，就不再装下去
+    private static bool HemmedIn(Kingdom kingdom, TransmigrantState state, Empire lord)
+    {
+        if (Date.getCurrentYear() - state.landed_year < RevealAge || kingdom.hasEnemies() || CorpsSystem.CannotFundWar(kingdom)) return false;
+        List<City> homes = kingdom.cities.Where(city => city?.data != null && !city.isRekt()).ToList();
+        City nearest = null;
+        int best = CampaignReach + 1;
+        foreach (City city in World.world.cities.list)
+        {
+            if (city?.data == null || city.isRekt() || city.kingdom?.data == null || city.kingdom == kingdom ||
+                city.kingdom != lord.CoreKingdom && WarGate.Forbidden(kingdom, city.kingdom)) continue;
+            if (Nearest(homes, city, out int distance) == null || distance >= best) continue;
+            best = distance;
+            nearest = city;
+        }
+        return nearest != null && nearest.kingdom == lord.CoreKingdom &&
+               TheatreMight(lord.CoreKingdom, nearest) * CampaignOdds <= TheatreMight(kingdom, null);
+    }
+
     private static void Campaign(Kingdom kingdom, TransmigrantState state)
     {
         double now = World.world.getCurWorldTime();
         if (now < state.next_campaign_at || kingdom.hasEnemies() || Random.value >= CampaignChance) return;
         float army = ArmyOf(kingdom);
         if (army < CampaignMinArmy || CorpsSystem.CannotFundWar(kingdom)) return;
+        float might = TheatreMight(kingdom, null);
         Kingdom target = null;
         int best = int.MaxValue;
         foreach (City city in World.world.cities.list)
@@ -409,7 +451,7 @@ public static partial class TransmigrantSystem
             Kingdom other = city?.kingdom;
             if (other?.data == null || city.isRekt() || other == kingdom || other.isRekt() || other.IsInSameEmpire(kingdom) ||
                 ColonySystem.Bound(kingdom, other) || WarGate.Forbidden(kingdom, other) ||
-                ArmyOf(other) * CampaignOdds > army) continue;
+                TheatreMight(other, city) * CampaignOdds > might) continue;
             City home = Nearest(kingdom.cities.ToList(), city, out int distance);
             if (home == null || distance > (state.mainland ? CampaignReach * 3 / 2 : CampaignReach) || distance >= best) continue;
             if (!WarReach.MayDeclare(kingdom, other, WarTypeLibrary.normal)) continue;
@@ -427,7 +469,7 @@ public static partial class TransmigrantSystem
             TranslateHelper.LogEventOnly(string.Format(LM.Get("transmigrant_campaign_history"), kingdom.GetKingdomFullName(),
                 target.GetKingdomFullName()), kingdom);
         }
-        if (!WarMuster.Declare(kingdom, target, EmpireWarType.None, WarGoal.夺城, after: Begun, gate: WarMuster.Gate.Law)) return;
+        if (!WarMuster.Declare(kingdom, target, EmpireWarType.None, WarGoal.夺城, after: Begun, gate: WarMuster.Gate.Law, deter: false)) return;
     }
 
     #endregion
@@ -501,7 +543,8 @@ public static partial class TransmigrantSystem
         List<string> seats = kingdom.cities.Select(city => city.GetTitle())
             .Where(title => title?.title_capital != null && title.title_capital.kingdom == kingdom)
             .Distinct().Select(title => title.title_capital.GetCityName()).ToList();
-        if (lord != null && seats.Count < RevealSeats && state.stage < 4) return;
+        if (lord != null && seats.Count < RevealSeats && state.stage < 4 && !HemmedIn(kingdom, state, lord)) return;
+        if (seats.Count == 0 && BaseCity(kingdom, state) is City seat) seats.Add(seat.GetCityName());
         state.revealed = true;
         // 打出大宋旗号当年就设大宋澳洲行在、对外情报局(见 Milestones)
         Milestones(kingdom, state, Date.getCurrentYear());

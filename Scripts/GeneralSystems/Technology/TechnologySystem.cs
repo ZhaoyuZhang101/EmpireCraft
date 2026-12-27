@@ -862,7 +862,7 @@ public static partial class TechnologySystem
     public static int CountContactsKnowing(string culture, string techId) =>
         Contacts.TryGetValue(culture ?? "", out HashSet<string> contacts)
             ? contacts.Count(other => _states.TryGetValue(other, out CultureTechState state) &&
-                                      state.researched_techs.Contains(techId))
+                                      state.researched_techs.Contains(techId) && !TransmigrantSystem.Withholds(other, techId))
             : 0;
 
     public static IEnumerable<string> GetContacts(string culture) =>
@@ -883,7 +883,8 @@ public static partial class TechnologySystem
         {
             float sum = 0f;
             foreach (KeyValuePair<string, float> pair in weights)
-                if (_states.TryGetValue(pair.Key, out CultureTechState state) && state.researched_techs.Contains(techId)) sum += pair.Value;
+                if (_states.TryGetValue(pair.Key, out CultureTechState state) && state.researched_techs.Contains(techId) &&
+                    !TransmigrantSystem.Withholds(pair.Key, techId)) sum += pair.Value;
             return Math.Min(research.diffusion_max, sum * research.diffusion_per_contact);
         }
         return Math.Min(research.diffusion_max, CountContactsKnowing(culture, techId) * research.diffusion_per_contact);

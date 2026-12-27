@@ -961,7 +961,6 @@ public static partial class TransmigrantSystem
         int cities = (kingdom.GetEmpire()?.kingdoms_hashset ?? new HashSet<Kingdom> { kingdom })
             .Sum(member => member?.cities?.Count ?? 0);
         bool Enacted(string node) => InstitutionSystem.IsEnacted(Culture, node);
-        Kingdom lord = state.disguise_lord_id >= 0 ? World.world.kingdoms.get(state.disguise_lord_id) : null;
         var due = new List<string>();
         if (Fubo(kingdom) != null) due.Add("aosong_fubo_army");
         if (age >= 1) due.Add("aosong_first_committee");
@@ -973,7 +972,7 @@ public static partial class TransmigrantSystem
         if (state.revealed) due.Add("aosong_great_song");
         if (state.revealed) due.Add("aosong_foreign_intelligence");
         if (Enacted("aosong_great_song") && (cities >= 20 || EventFired(state, "third_congress"))) due.Add("aosong_cabinet");
-        if (Enacted("aosong_cabinet") && state.disguise_lord_id >= 0 && (lord == null || lord.isRekt() || lord.cities.Count == 0))
+        if (Enacted("aosong_cabinet") && LordFallen(state))
             due.Add("aosong_restoration");
         foreach (string node in due)
         {
@@ -982,6 +981,21 @@ public static partial class TransmigrantSystem
                 LogService.LogInfo($"[EmpireCraft][穿越] {kingdom.GetKingdomFullName()} 条件达成，施行 {LM.Get("institution_" + node)}");
         }
     }
+
+    // 当年称臣的宗主亡了没有。disguise_lord_id 记的是帝国编号：以前当王国编号去查，多半查不到，大明还在就算北伐功成
+    private static bool LordFallen(TransmigrantState state)
+    {
+        if (state.disguise_lord_id < 0 || ModClass.EMPIRE_MANAGER == null) return false;
+        Empire lord = ModClass.EMPIRE_MANAGER.get(state.disguise_lord_id);
+        if (lord?.data == null || lord.isRekt() || lord.IsArchived()) return true;
+        Kingdom core = lord.CoreKingdom;
+        return core?.data == null || core.isRekt() || core.cities.Count == 0;
+    }
+
+    // 出版指导小组没放出去的技术锁在大图书馆里：别的文化光靠接触学不到(见 TechnologySystem.CountContactsKnowing)。
+    // 穿越政权没了，就没人管着了
+    public static bool Withholds(string culture, string techId) =>
+        culture == Culture && Of(Active()) is TransmigrantState state && !state.released_techs.Contains(techId);
 
     private static readonly string[] StageNodes =
         { "aosong_first_committee", "aosong_common_program", "aosong_great_song", "aosong_cabinet", "aosong_restoration" };
