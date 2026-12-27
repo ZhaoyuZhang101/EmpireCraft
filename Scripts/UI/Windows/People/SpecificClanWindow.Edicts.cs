@@ -68,10 +68,18 @@ public partial class SpecificClanWindow
     private void DrawBrides(Pane page, float x, float y, float width, float height, PersonView lord)
     {
         Pane card = page.Card(x, y, width, height, LM.Get("edict_harem"), "bride", null, true);
+        string blocker = MaidenSelection.Blocker(lord);
+        void Muster()
+        {
+            PeopleKit.MusterTold(MaidenSelection.Muster(lord).Count);
+            Refresh();
+        }
+        page.MusterIcon(x + width - 89f, y + 6f, blocker, Muster);
         List<PersonView> people = DirectHarem.Candidates(lord, MostBrides);
         if (people.Count == 0)
         {
             card.Empty("people", LM.Get("harem_direct_none"));
+            card.MusterButton(card.W / 2f, card.H / 2f + 54f, blocker, Muster);
             return;
         }
         const float row = 58f, gap = 6f;

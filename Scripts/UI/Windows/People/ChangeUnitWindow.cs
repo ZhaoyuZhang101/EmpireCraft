@@ -91,6 +91,27 @@ public partial class ChangeUnitWindow : ShellWindow<ChangeUnitWindow>, IShellRea
         Score();
     }
 
+    // 民间选秀(后宫官位)：选出来的列进名单，翻到第一位那页
+    private string MusterBlocker => MaidenSelection.Blocker(OfficeSelector.Sovereign(_office));
+
+    private void Muster()
+    {
+        List<PersonView> called = MaidenSelection.Muster(OfficeSelector.Sovereign(_office));
+        PeopleKit.MusterTold(called.Count);
+        if (called.Count == 0) return;
+        _group = Group.Fit;
+        _state = State.All;
+        _search = "";
+        Collect();
+        int at = _candidates.FindIndex(person => called.Any(one => one.Id == person.Id));
+        if (at >= 0)
+        {
+            _picked = _candidates[at];
+            _page = at / PerPage;
+        }
+        Refresh();
+    }
+
     private void Score()
     {
         _scores = _candidates.ToDictionary(person => person.Id, person => Power(person, _power));
@@ -233,9 +254,10 @@ public partial class ChangeUnitWindow : ShellWindow<ChangeUnitWindow>, IShellRea
             Collect();
             this.Later(Refresh);
         });
-        page.Chips(left + 158f, 0f, (LM.Get("clan_members_all"), _state == State.All, () => Set(() => _state = State.All)),
+        float chips = page.Chips(left + 158f, 0f, (LM.Get("clan_members_all"), _state == State.All, () => Set(() => _state = State.All)),
             (LM.Get("clanw_pick_serving"), _state == State.Serving, () => Set(() => _state = State.Serving)),
             (LM.Get("clanw_pick_waiting"), _state == State.Waiting, () => Set(() => _state = State.Waiting)));
+        if (_office.IsHarem()) page.MusterIcon(left + 158f + chips + 8f, 0f, MusterBlocker, Muster);
         float pager = page.Pager(page.W, 0f, _page, pages, target =>
         {
             _page = target;
@@ -261,6 +283,7 @@ public partial class ChangeUnitWindow : ShellWindow<ChangeUnitWindow>, IShellRea
         if (shown.Count == 0)
         {
             card.Empty("hu", LM.Get("clanw_pick_none"));
+            if (_office.IsHarem()) card.MusterButton(card.W / 2f, card.H / 2f + 54f, MusterBlocker, Muster);
             aside.Empty("people", LM.Get("label_none"));
             return;
         }

@@ -25,7 +25,7 @@ public static class DirectHarem
                !(self._specificClan != null && SpecificClanManager.SameLineage(other._specificClan, self._specificClan));
     }
 
-    // 本国(帝国连成员国)地图上的人与各城大族里的族人，名望高的在前
+    // 民间选秀选出来的在最前，再是本国(帝国连成员国)地图上的人与各城大族里的族人，名望高的在前
     public static List<PersonView> Candidates(PersonView lord, int most)
     {
         var found = new List<PersonView>();
@@ -52,7 +52,10 @@ public static class DirectHarem
                     if (KinRoster.Virtual(one)) Add(PersonView.Of(one));
             }
         }
-        return found.OrderByDescending(person => person.Renown).ThenBy(person => person.Age).Take(most).ToList();
+        List<PersonView> called = MaidenSelection.Waiting(lord);
+        var ids = new HashSet<long>(called.Select(person => person.Identity.id));
+        return called.Concat(found.Where(person => !ids.Contains(person.Identity.id)).OrderByDescending(person => person.Renown).ThenBy(person => person.Age))
+            .Take(most).ToList();
     }
 
     public static bool Take(PersonView lord, PersonView bride)

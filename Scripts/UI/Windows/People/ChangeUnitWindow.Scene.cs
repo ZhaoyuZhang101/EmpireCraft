@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
 using EmpireCraft.Scripts.UI.Shell;
@@ -40,6 +41,7 @@ public partial class ChangeUnitWindow
             Collect();
             this.Later(Refresh);
         });
+        if (_office.IsHarem()) page.MusterIcon(left + 178f, 0f, MusterBlocker, Muster);
         float pager = page.Pager(page.W, 0f, _page, pages, target =>
         {
             _page = target;
@@ -140,6 +142,7 @@ public partial class ChangeUnitWindow
         if (count == 0)
         {
             stage.Plate(250f, tall / 2f, 400f, LM.Get("clanw_pick_none"), size: 17f);
+            if (_office.IsHarem()) stage.MusterButton(250f, tall / 2f + 44f, MusterBlocker, Muster);
             page.Card(SceneParts.SideLeft, top, wide, tall).Empty("people", LM.Get("label_none"));
             return;
         }

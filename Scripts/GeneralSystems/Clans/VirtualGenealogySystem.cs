@@ -32,6 +32,7 @@ public static partial class VirtualGenealogySystem
         VirtualIds.Clear();
         ClanHeads.Clear();
         FamilyRoots.ResetWorldState();
+        MaidenSelection.ResetWorldState();
         Prominent.Clear();
         Magnates.Clear();
         MagnatesByCity.Clear();

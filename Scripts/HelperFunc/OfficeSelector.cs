@@ -518,7 +518,7 @@ public static class OfficeSelector
     // 后妃与在位君主异性：男君选女子，女君选男子
     public static ActorSex ConsortSex(ActorSex ruler) => ruler == ActorSex.Male ? ActorSex.Female : ActorSex.Male;
 
-    private static PersonView Sovereign(OfficeObject office) =>
+    public static PersonView Sovereign(OfficeObject office) =>
         office?.meta_object is Kingdom realm && realm.data != null && !realm.isRekt() ? realm.RulerPerson() : default;
 
     // 内廷的人：妃嫔(记为妾室的)、君主的配偶、先君的遗孀，不任后宫以外的官，也不入阁(2026-12-23 用户："很多妃子有时候就当上官")。
@@ -625,7 +625,7 @@ public static class OfficeSelector
         return true;
     }
 
-    // 任命窗口的后宫人选：现有的后妃在前，再是地图上与核心国大族里适龄未婚的
+    // 任命窗口的后宫人选：现有的后妃在前，再是民间选秀选出来的(见 MaidenSelection)、地图上与核心国大族里适龄未婚的
     public static List<PersonView> HaremCandidates(OfficeObject office, Empire empire, int most, Func<PersonView, bool> wanted)
     {
         var found = new List<PersonView>();
@@ -641,6 +641,7 @@ public static class OfficeSelector
         bool Young(PersonView person) => person.Age <= ConsortSeatAge && person.Identity?.is_concubine != true;
         if (self.hasLover()) Add(PersonView.Of(SpecificClanManager.getPerson(self.lover.identity)));
         foreach ((long _, long id) in self.concubines ?? new List<(long, long)>()) Add(PersonView.Of(SpecificClanManager.getPerson(id)));
+        foreach (PersonView person in MaidenSelection.Waiting(lord)) Add(person);
         foreach (Actor actor in empire.getUnits().ToList())
         {
             if (found.Count >= most) break;
@@ -853,7 +854,9 @@ public static class OfficeSelector
             PersonView recruit = fresh != null ? PersonView.Of(fresh) : default;
             return recruit.Exists && office.Accepts(recruit) ? recruit : default;
         }
-        return default;
+        // 各城没有外姓大族：从民间选一位
+        PersonView commoner = MaidenSelection.Recruit(emperor, core);
+        return commoner.Exists && DirectHarem.Fits(emperor, commoner) && office.Accepts(commoner) ? commoner : default;
     }
 
     private static PersonView VirtualConsort(Empire empire, PersonView emperor, Kingdom kingdom, OfficeObject office)

@@ -59,6 +59,13 @@ public sealed class GenealogyRules
     // 存档几百年下来越滚越大。0 = 不限
     public int crowd = 16000;
 
+    // 民间选秀(见 MaidenSelection)：选几岁到几岁的，一次选几位，待选的至多攒几位
+    public int maiden_from = 16, maiden_to = 22, maiden_batch = 6, maiden_waiting = 12;
+
+    public bool MaidenAge(int age) => age >= maiden_from && age <= maiden_to;
+
+    public int MaidensToCall(int waiting) => Math.Max(0, Math.Min(maiden_batch, maiden_waiting - waiting));
+
     // 公主几岁起有封号(见 PrinceLineage.GrantPrincesses)
     public int princess_from = 15;
 

@@ -22,21 +22,24 @@ public static class PersonRecruit
     {
         Scholar,
         Soldier,
-        Eunuch
+        Eunuch,
+        // 民间选秀选出来的(见 MaidenSelection)
+        Maiden
     }
 
     public const string RecruitKey = "person_recruit";
 
     // group：指定从哪组背景人口出(科举照应考的那组，种族、文化与考分一致，见 ExamSystem)；不给、给的不够一人的照出身抽
     // alone：不从现成人家里找、也不补先人(要编进别家的宗室远支)
-    public static PersonalClanIdentity Record(City home, Kind kind, PopGroup group = null, bool alone = false)
+    // sex：默认男子；民间选秀给女子(女君选男子)
+    public static PersonalClanIdentity Record(City home, Kind kind, PopGroup group = null, bool alone = false, ActorSex sex = ActorSex.Male)
     {
         if (home?.data == null || home.isRekt() || World.world == null) return null;
         if (group == null || group.Background < 1f || string.IsNullOrEmpty(group.species)) group = Draw(home, kind);
         if (group == null || string.IsNullOrEmpty(group.species)) return null;
         string culture = group.culture ?? "";
         (int min, int max) = Ages(kind);
-        if (!alone && FamilyRoots.Pick(home, kind, group, min, max) is PersonalClanIdentity kin) return Enlist(kin, home, kind, group);
+        if (!alone && kind != Kind.Maiden && FamilyRoots.Pick(home, kind, group, min, max) is PersonalClanIdentity kin) return Enlist(kin, home, kind, group);
         long id = OverallHelperFunc.IdGenerator.NextId();
         SpecificClan house = alone ? null : FamilyRoots.Join(home, kind, group);
         // 跟着谱上辈分最晚的一位取姓
@@ -44,7 +47,7 @@ public static class PersonRecruit
             .OrderByDescending(member => member.generation).FirstOrDefault();
         if (elder == null) house = null;
         long clanId = house?.id ?? OverallHelperFunc.IdGenerator.NextId();
-        if (!Name(home, culture, id, clanId, out string given, out string surname)) return null;
+        if (!Name(home, culture, id, clanId, sex, out string given, out string surname)) return null;
         if (house != null)
         {
             string kinName = SurnameInheritanceSystem.SurnameOf(elder);
@@ -67,7 +70,7 @@ public static class PersonRecruit
             recordedAge = years,
             birthday = Date.getDate(born),
             birth_time = born,
-            sex = ActorSex.Male,
+            sex = sex,
             species = group.species,
             culture = culture,
             generation = house != null ? elder.generation : 1 + GenealogyRules.Config.new_house_ancestors,
@@ -140,6 +143,7 @@ public static class PersonRecruit
     {
         Kind.Scholar => (22, 45),
         Kind.Soldier => (24, 40),
+        Kind.Maiden => (GenealogyRules.Config.maiden_from, GenealogyRules.Config.maiden_to),
         _ => (18, 40)
     };
 
@@ -147,18 +151,19 @@ public static class PersonRecruit
     {
         Kind.Scholar => "bio_person_recruit_scholar",
         Kind.Soldier => "bio_corps_recruit",
+        Kind.Maiden => "bio_person_recruit_maiden",
         _ => "bio_person_recruit_eunuch"
     };
 
     // 名照族谱添丁的起法(按文化字表起，取末段)，姓照本文化新立氏族的起法(取氏族名里姓的那段)
-    private static bool Name(City home, string culture, long id, long clanId, out string given, out string surname)
+    private static bool Name(City home, string culture, long id, long clanId, ActorSex sex, out string given, out string surname)
     {
         given = "";
         surname = "";
         for (int attempt = 0; attempt < 5 && string.IsNullOrWhiteSpace(given); attempt++)
         {
-            string generated = CultureService.GenerateCulturalName(MetaType.Unit, id + attempt, culture, ActorSex.Male) ??
-                               Borrowed(home, MetaType.Unit, id + attempt, ActorSex.Male);
+            string generated = CultureService.GenerateCulturalName(MetaType.Unit, id + attempt, culture, sex) ??
+                               Borrowed(home, MetaType.Unit, id + attempt, sex);
             string[] parts = (generated ?? "").SplitNameParts();
             given = parts.Length > 0 ? parts[parts.Length - 1] : "";
         }

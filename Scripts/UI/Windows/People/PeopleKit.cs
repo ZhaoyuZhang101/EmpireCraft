@@ -30,6 +30,20 @@ internal static class PeopleKit
         return width;
     }
 
+    // 民间选秀(任命窗口的后宫官位、人物档案的纳后宫共用)：平时一个图标，名单空着时底下再给一个带字的
+    public static void MusterIcon(this Pane pane, float x, float y, string blocker, UnityAction action) =>
+        pane.IconButton("bride", x, y, 44f, 30f, action, LM.Get("harem_muster"), LM.Get(blocker ?? "harem_muster_tip"), "+", blocker == null);
+
+    public static void MusterButton(this Pane pane, float middle, float y, string blocker, UnityAction action)
+    {
+        float width = Pane.TextWidth(LM.Get("harem_muster"), 16f) + 36f;
+        pane.Button(LM.Get("harem_muster"), middle - width / 2f, y, width, 34f, action, enabled: blocker == null, title: LM.Get("harem_muster"),
+            body: LM.Get(blocker ?? "harem_muster_tip"));
+    }
+
+    public static void MusterTold(int count) =>
+        WorldTip.showNow(count > 0 ? string.Format(LM.Get("harem_muster_done"), count) : LM.Get("harem_muster_none"), false, "top", 3f);
+
     // 折行的长文放不下时截短加"…"
     public static string Fit(string text, float width, float size, float height)
     {

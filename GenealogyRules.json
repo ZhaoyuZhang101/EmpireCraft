@@ -30,6 +30,10 @@
   "heir_by_merit": 0.12,
   "heir_by_merit_wise": 0.35,
   "princess_from": 15,
+  "maiden_from": 16,
+  "maiden_to": 22,
+  "maiden_batch": 6,
+  "maiden_waiting": 12,
   "fief_heir": {
     "from": 28,
     "youngest": 6,
