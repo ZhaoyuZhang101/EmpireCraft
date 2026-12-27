@@ -11,7 +11,9 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 合围(借鉴钢铁雄心的包围战，用户 2026-11-02 "先做第一批")：以前军团断了补给只是战力打折，组织度掉光就从敌军中间走回家。
 //   · 判定(每月后勤结算后)：军所在的地块往外走，不穿敌占区、不翻不可通行的地，能走到的地不超过 PocketZones 块，
-//     里面又没有己方的城池，四周有敌占区——就是被围了。海外靠海路还有补给的不算；义军、飞机、船上的不算；
+//     里面又没有己方的城池，四周有敌占区，近处还有敌军——就是被围了。海外靠海路还有补给的不算；义军、飞机、船上的不算；
+//     四周只是没人守的敌占地不算(见 BattleRules.Pinned)：以前登陆的军占下两块地就被判成被围，钉在原地不能往前走，
+//     对面一个兵也没有，仗拖上几年；
 //   · 被围的军：补给断绝(照后勤算减员、掉组织度)，不能行军，就地打所在的那座城，打下四周的地算自己杀出来；
 //   · 突围：组织度还在的，每月有机会杀出重围，折损四分之一的人，退到最近的己方地块；有名将统领的机会大些；
 //   · 投降：围满 SurrenderFrom 个月起每月越来越可能全军投降——多数阵亡、溃散，统领按战场个人戏的被俘处理；
@@ -71,6 +73,23 @@ public static class EncirclementSystem
         corps.embarked || corps.militia || corps.strength < 1f || CorpsArmSystem.Flies(corps) || CorpsSystem.Insurgent(kingdom);
 
     // 每月后勤结算里(算完补给、发粮之前)：会把投降的军从 list 里拿掉
+    // 近处的敌军够不够围住它(见 BattleRules.Pinned)：同在围里的友军合着算。接着 InPocket 调，Seen 里是围内的地块
+    private static bool EnemyNear(Kingdom kingdom, TileZone zone)
+    {
+        BattleRules rules = BattleRules.Config;
+        float foes = 0f, men = 0f;
+        foreach ((Kingdom other, CorpsData foe) in CorpsSystem.All())
+        {
+            if (foe.embarked || foe.strength < 1f || CorpsSystem.Zone(foe) is not { } at) continue;
+            if (FrontSystem.Friendly(kingdom, other))
+            {
+                if (Seen.Contains(at.id)) men += foe.strength;
+            }
+            else if (FrontSystem.Hostile(kingdom, other) && CorpsSystem.ZoneDistance(at, zone) <= rules.pocket_enemy_reach) foes += foe.strength;
+        }
+        return rules.Pinned(men, foes);
+    }
+
     public static void Monthly(Kingdom kingdom, List<CorpsData> list)
     {
         bool war = CorpsSystem.IsAtWar(kingdom);
@@ -79,6 +98,11 @@ public static class EncirclementSystem
             TileZone zone = CorpsSystem.Zone(corps);
             bool pocket = war && zone != null && !Exempt(kingdom, corps) && corps.supply < SupplyWatch && !SeaBorne(corps, zone) &&
                           InPocket(kingdom, zone);
+            if (pocket && !EnemyNear(kingdom, zone))
+            {
+                pocket = false;
+                corps.supply = Mathf.Max(corps.supply, BattleRules.Config.pocket_forage);
+            }
             if (!pocket)
             {
                 if (corps.pocket_months > 0)

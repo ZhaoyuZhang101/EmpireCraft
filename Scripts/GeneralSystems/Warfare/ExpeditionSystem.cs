@@ -95,7 +95,10 @@ public static class ExpeditionSystem
         if (FrontSystem.Hostile(kingdom, city.kingdom) && !realm.Foes.Contains(FrontSystem.Realm(city.kingdom).id)) return false;
         if (ByCorps.TryGetValue(corps.id, out ExpeditionArmy army))
             return !army.marching || World.world.cities.get(army.target)?.getTile()?.zone is not TileZone goal || CorpsSystem.ZoneDistance(goal, zone) > realm.Near;
-        return Distance(corps, zone) > realm.Near;
+        // 相距不远的几座城算一路(见 Divide)：对这一路算近处的军，这一路里哪座城都去得。以前只比到这座城的远近，挨着的两座敌城，
+        // 军离近的那座算近处、不会被点名，要打稍远的那座又嫌太远，全军闲着，剩一座没几个兵的城几年打不下来
+        return Distance(corps, zone) > realm.Near &&
+               !realm.Theatres.Any(theatre => CorpsSystem.ZoneDistance(theatre.Zone, zone) <= realm.Near && Distance(corps, theatre.Zone) <= realm.Near);
     }
 
     // 就在哪一路的近处：不看动员范围也上阵(远征军到了前线解散以后靠这条留在前线)

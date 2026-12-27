@@ -76,6 +76,23 @@ public static partial class FrontSystem
         return inside;
     }
 
+    // 守军都退进了城，会战还挂着，攻方不归每月分派管(见 AssignMonth)，占下脚边的地以后就站在那里不动：没有一块能推的地挨着它，
+    // 士气月月往下掉，对着一座没人敢出来的城耗上一年半载，自己先撤了(登陆的军只占得住一两块滩头，最容易这样)。
+    // 改派到这座城还能下手的地块去
+    private static void Reposition(City city, Kingdom attacker, List<(Kingdom kingdom, CorpsData corps)> attackers)
+    {
+        List<TileZone> targets = TargetZones(attacker, city);
+        if (targets.Count == 0) return;
+        var load = new Dictionary<int, int>();
+        foreach (var entry in attackers.OrderByDescending(entry => entry.corps.strength))
+        {
+            CorpsData corps = entry.corps;
+            if (corps.embarked || corps.pocket_months > 0 || CorpsAttachment.Attached(corps)) continue;
+            List<TileZone> open = targets.Where(zone => Walkable(entry.kingdom, corps, zone)).ToList();
+            if (open.Count > 0) corps.target_zone_id = Spread(corps, open, load)?.id ?? corps.target_zone_id;
+        }
+    }
+
     // 溃退的被追上又折了多少人。被围的走不脱，另有规矩(见 EncirclementSystem)
     private static float Pursue(List<(Kingdom kingdom, CorpsData corps)> won, List<(Kingdom kingdom, CorpsData corps)> routed, string terrain)
     {

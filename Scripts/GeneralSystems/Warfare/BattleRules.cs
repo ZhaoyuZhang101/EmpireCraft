@@ -69,6 +69,26 @@ public sealed class BattleRules
     public bool use_garrison = true;
     public float garrison_room = 0.15f, garrison_reach = 3f;
 
+    // 被围要有敌军围着：pocket_enemy_reach 块地以内的敌军不到围内各军合计的 pocket_enemy_share 成，四周只是没人守的敌占地，不算被围，
+    // 照常往前打，就地征粮(补给至少 pocket_forage)
+    public float pocket_enemy_reach = 5f, pocket_enemy_share = 0.5f, pocket_forage = 0.4f;
+
+    public bool Pinned(float men, float foes) => foes >= 1f && foes >= men * pocket_enemy_share;
+
+    // 渡海：各路登陆合计至多能上阵兵力的 landing_share 成；兵少的国家按 landing_small_share 成算，至多到一支先遣军(landing_vanguard 人)。
+    // 已有兵在岸上、在途的一路，不到一支先遣军也添兵，每次至少 landing_reinforce 人
+    public float landing_share = 0.35f, landing_small_share = 0.5f, landing_vanguard = 1000f, landing_reinforce = 200f;
+
+    // 各路登陆合计至多派多少人
+    public float LandingTotal(float ready) => Math.Max(ready * landing_share, Math.Min(landing_vanguard, ready * landing_small_share));
+
+    // 其中一路至多多少人：平分，平分下来不够一支先遣军的先凑够一支
+    public float LandingEach(float total, int ways) => Math.Max(total / Math.Max(1, ways), Math.Min(landing_vanguard, total));
+
+    // 从一支军里分兵渡海，至少要分出多少人
+    public float LandingDetach(float strength, bool reinforcing) =>
+        Math.Min(reinforcing ? landing_reinforce : landing_vanguard, strength * landing_small_share);
+
     private static float Of(Dictionary<string, float> table, string key, float other) =>
         table != null && key != null && table.TryGetValue(key, out float value) ? value : other;
 

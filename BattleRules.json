@@ -29,5 +29,12 @@
   "chase_open": { "Plateau": 0.9, "Snow": 0.7, "Hills": 0.7, "River": 0.7, "Forest": 0.6, "Urban": 0.5, "Mountain": 0.4, "Jungle": 0.4, "Swamp": 0.4 },
   "use_garrison": true,
   "garrison_room": 0.15,
-  "garrison_reach": 3
+  "garrison_reach": 3,
+  "pocket_enemy_reach": 5,
+  "pocket_enemy_share": 0.5,
+  "pocket_forage": 0.4,
+  "landing_share": 0.35,
+  "landing_small_share": 0.5,
+  "landing_vanguard": 1000,
+  "landing_reinforce": 200
 }

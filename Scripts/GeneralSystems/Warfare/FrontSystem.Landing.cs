@@ -14,7 +14,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     · 本国守城不吃紧(受攻的城分到的守军够八成)，没有军令集中攻打别处；
 //     · 有航线(不经敌方制海、在舰种航程内，见 LandingSector)，运输船装得下至少一支军或一支先遣军；
 //     · 装得上船的兵力打了登陆折扣(×LandingAttack)还有那座城守势的四成，不白白送死；
-//   抽多少：各路登陆合计至多能上阵兵力(守城之外)的三成五，不超过运力，一路连同已派去的至多那座城守势的三倍(够打就行)；
+//   抽多少：各路登陆合计至多能上阵兵力(守城之外)的三成五(兵少的小国按一半，见 BattleRules.LandingTotal)，不超过运力，一路连同已派去的至多那座城守势的三倍(够打就行)；
 //   离上船的港口不过十五块的军由近及远(上月正在陆上交战的算远八块，见 CorpsSystem.EmbarkZone)，
 //   上月已派去的(在途、在船上)接着去，整军超过限额的按限额分出先遣军(见 CorpsSystem.Detach)。登陆战线不占三路陆上攻势的名额。
 //   哪些军要坐船(见 SailsAround，挑兵时的 Ashore 与行军时的 MustSail 同一套)：在另一片陆地上的；同一片陆地上隔着第三国
@@ -23,7 +23,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   没派的原因按月记进[渡海诊断](见 SeaLandingDiagnostics.Landing)。
 public static partial class FrontSystem
 {
-    private const float LandingShare = 0.35f, LandingHopeless = 0.4f;
+    private const float LandingHopeless = 0.4f;
     // 一路登陆够打就行：连同已派去的至多那座城守势的三倍(至少一支先遣军)
     private const float LandingOverkill = 3f;
     // 跨海登陆(还没在那座城站住脚)时攻方战力的倍数
@@ -125,7 +125,12 @@ public static partial class FrontSystem
         List<Sector> landings = sectors.Where(sector => sector.Landing).ToList();
         if (landings.Count == 0) return;
         List<CorpsData> all = ready.Where(corps => !assigned.Contains(corps) && !PalaceArmySystem.Refuses(corps)).ToList();
-        float allowance = all.Sum(corps => corps.strength) * LandingShare / landings.Count;
+        // 兵少的国家以前按三成五分下来不够一支先遣军，一千来人的军整年闲着不渡海，岸上的也等不到援兵
+        BattleRules rules = BattleRules.Config;
+        float total = rules.LandingTotal(all.Sum(corps => corps.strength)), allowance = rules.LandingEach(total, landings.Count);
+        var landingCities = new HashSet<long>(landings.Select(sector => sector.City.id));
+        // 各路加起来还能添多少人
+        float left = total - all.Where(corps => corps.task == "attack" && landingCities.Contains(corps.sector_city_id)).Sum(corps => corps.strength);
         foreach (Sector sector in landings)
         {
             long cityId = sector.City.id;
@@ -147,8 +152,9 @@ public static partial class FrontSystem
             }
             string why = null;
             int sent = 0;
-            float budget = Mathf.Min(shipping, Mathf.Min(allowance, Mathf.Max(DefenseOf(kingdom, sector) * LandingOverkill, MinVanguard)) -
+            float budget = Mathf.Min(shipping, Mathf.Min(allowance, Mathf.Max(DefenseOf(kingdom, sector) * LandingOverkill, rules.landing_vanguard)) -
                                                going - ashore);
+            budget = Mathf.Min(budget, left);
             if (free.Count == 0) why = "兵力都在守城";
             else if (focus != null && focus != sector) why = "军令集中攻打别处";
             else if (strained) why = "守城吃紧";
@@ -156,7 +162,7 @@ public static partial class FrontSystem
             else if (budget < 1f) why = going + ashore > 0f ? null : "可上阵的兵力太少";
             else
             {
-                var plan = PlanLanding(kingdom, sector, free, assigned, budget, shipping, out why);
+                var plan = PlanLanding(kingdom, sector, free, assigned, budget, shipping, going + ashore > 0f, out why);
                 // 这一路已有兵在途、在岸上，这个月添不上人不算没派
                 if (plan.Count == 0 && going + ashore > 0f) why = null;
                 if (plan.Count > 0)
@@ -176,6 +182,7 @@ public static partial class FrontSystem
                                 SeaLandingDiagnostics.Vanguard(kingdom);
                             }
                             Dispatch(corps, sector, assigned, attackOn, attackLoad, ref shipping);
+                            left -= corps.strength;
                             sent++;
                         }
                 }
@@ -189,7 +196,7 @@ public static partial class FrontSystem
     // 一支整军都装不进时，排头的一支按限额分出先遣军(先遣军至少一千人或半军，见 Shippable)，分不出来又装得下船、
     // 不超过限额两倍的整军上
     private static List<(CorpsData corps, float amount)> PlanLanding(Kingdom kingdom, Sector sector, List<CorpsData> free,
-        HashSet<CorpsData> assigned, float budget, float shipping, out string why)
+        HashSet<CorpsData> assigned, float budget, float shipping, bool reinforcing, out string why)
     {
         why = null;
         var plan = new List<(CorpsData corps, float amount)>();
@@ -225,7 +232,7 @@ public static partial class FrontSystem
         if (plan.Count > 0) return plan;
         CorpsData first = pool[0].corps;
         float amount = Mathf.Floor(budget);
-        if (CorpsSystem.CanDetach(first) && amount < first.strength && amount >= Mathf.Min(MinVanguard, first.strength * 0.5f))
+        if (CorpsSystem.CanDetach(first) && amount < first.strength && amount >= BattleRules.Config.LandingDetach(first.strength, reinforcing))
             plan.Add((first, amount));
         else if (first.strength <= shipping && first.strength <= budget * 2f)
             plan.Add((first, first.strength));

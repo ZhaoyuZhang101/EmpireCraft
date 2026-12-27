@@ -394,6 +394,17 @@ public static partial class FrontSystem
     // 守城先抽闲着的军，正在进攻的排在后头(折成多远的路)：以前谁近抽谁，攻着的军这个月拉回来守、下个月又派出去
     private static float CommittedPenalty(CorpsData corps) => corps.task == "attack" ? BattleRules.Config.committed_zones : 0f;
 
+    // 有要打的城守备军都去不了：要渡海，或离它们的驻地太远
+    private static bool FieldOnly(List<CorpsData> ready, List<Sector> sectors)
+    {
+        List<CorpsData> locals = ready.Where(corps => !FormationSystem.MayEmbark(corps)).ToList();
+        return locals.Count > 0 && sectors.Any(sector => sector.Landing && !sector.Overland || locals.All(corps => !FormationSystem.WithinReach(corps, sector.City)));
+    }
+
+    // 这时野战军守城排在后头：以前几百人来袭扰一座城，就把全国唯一能远征的军拴在本土，去不了的守备军反倒闲着，远处的仗打不出去
+    private static float FieldPenalty(CorpsData corps, bool fieldOnly) =>
+        fieldOnly && FormationSystem.MayEmbark(corps) ? BattleRules.Config.committed_zones : 0f;
+
     // 这一路攻势刚开头，没打满 post_months 个月
     private static bool Committed(CorpsData corps) =>
         corps.task == "attack" && AttackSince.TryGetValue(corps.id, out double at) && _monthNow >= at &&

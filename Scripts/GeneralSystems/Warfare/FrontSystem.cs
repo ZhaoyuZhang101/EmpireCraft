@@ -1040,6 +1040,8 @@ public static partial class FrontSystem
         float shareOfNeed = totalThreat > rest && totalThreat > 0f ? rest / totalThreat : 1f;
         // 各城要的守军合计、分到的合计：分到的不到八成算守城吃紧，不另开登陆(见 FrontSystem.Landing)
         float needTotal = 0f, haveTotal = 0f;
+        // 有仗只有野战军打得了：守城先用守备军
+        bool fieldOnly = FieldOnly(ready, sectors);
         foreach (City city in threatened)
         {
             float need = city == hold ? holdNeed : Threat(city) * DefendShare * shareOfNeed, have = EngagedDefenders(kingdom, city);
@@ -1055,8 +1057,8 @@ public static partial class FrontSystem
                                                              (vital || !Committed(corps) && !ExpeditionSystem.Bars(kingdom, corps, city)) && !SuppressionSystem.BarsDefense(corps, city, anchor) &&
                                                              (!surprised || corps.task == "defend" && corps.sector_city_id == city.id ||
                                                               CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor) <= MusterSystem.LocalZones))
-                         .OrderBy(corps => corps.task == "defend" && corps.sector_city_id == city.id ? -1f
-                             : CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor) + CommittedPenalty(corps)).ToList())
+                         .OrderBy(corps => FieldPenalty(corps, fieldOnly) + (corps.task == "defend" && corps.sector_city_id == city.id ? -1f
+                             : CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor) + CommittedPenalty(corps))).ToList())
             {
                 if (have >= need) break;
                 if (have > 0f && need - have < corps.strength * SmallGap)
@@ -1115,7 +1117,7 @@ public static partial class FrontSystem
             TileZone anchor = DefenseZone(kingdom, seat);
             CorpsData guard = ready.Where(corps => !assigned.Contains(corps) && !orderedAttack.ContainsKey(corps) && !counterOf.ContainsKey(corps) &&
                                                     Walkable(kingdom, corps, anchor))
-                .OrderBy(corps => CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor)).FirstOrDefault();
+                .OrderBy(corps => FieldPenalty(corps, fieldOnly) + CorpsSystem.ZoneDistance(CorpsSystem.Zone(corps), anchor)).FirstOrDefault();
             if (guard != null) Garrison(guard, seat, anchor, DefenseLine(kingdom, seat), new Dictionary<int, int>());
         }
         // 反击军往哪打：先收复它护着的那座城被占的地；没有被占的，打来敌(攻这座城的各国)离这座城最近的一段，太远的不去
@@ -1372,14 +1374,11 @@ public static partial class FrontSystem
         return !SailsAround(corps, zone, sector.City, sector.Overland);
     }
 
-    // 先遣军至少多少人：一千人，小军按半数
-    private const float MinVanguard = 1000f;
-
     // 这支军能装上船渡海的兵力：整军装得下就是全军；装不下、剩下的运力够一支先遣军(见 CorpsSystem.Detach)就是剩下的运力；否则 0
     private static float Shippable(CorpsData corps, float shipping)
     {
         if (corps.strength <= shipping) return corps.strength;
-        return CorpsSystem.CanDetach(corps) && shipping >= Mathf.Min(MinVanguard, corps.strength * 0.5f) ? shipping : 0f;
+        return CorpsSystem.CanDetach(corps) && shipping >= BattleRules.Config.LandingDetach(corps.strength, false) ? shipping : 0f;
     }
 
     private static int HomeZone(CorpsData corps) => CorpsSystem.Home(corps)?.getTile()?.zone?.id ?? corps.zone_id;
@@ -2199,6 +2198,9 @@ public static partial class FrontSystem
         Engagement stand = Engage(city, battleZone, attackers, present, now);
         // 守军都退在城里、还没打到城下：这个月没有仗打，攻方只管收城外的地
         Engagement battle = holders.Count > 0 ? stand : null;
+        // 没有仗打、脚边又没有能推进的地：换个地方下手(见 Reposition)
+        bool idle = battle == null && aim == null;
+        if (idle && stand != null) Reposition(city, attacker, attackers);
         // 守方野战没指望：退进城里、退守险地，这个月不打(见 FrontSystem.Prudence)
         if (!atSeat && FallsBack(city, battle, holders, ratio, holdPlan?.Hope ?? 1f, relief)) return;
         // 用计：成了战力大涨、对面大乱，识破了自己吃亏
@@ -2273,7 +2275,7 @@ public static partial class FrontSystem
             // 先锋营是敢死之士，伤亡加倍
             CorpsSystem.Casualties(entry.corps, entry.corps.strength * attackLoss * CorpsTactics.OwnLoss(entry.corps) *
                                                 (entry.corps.vanguard ? VanguardLoss : 1f));
-            entry.corps.org = Mathf.Max(0f, entry.corps.org - (8f + 20f * (1f - ratio) + ground.AttackerOrg + routAttackers) * orgPace * BattleRules.FrontTire(attackFront) * CorpsVeterancy.OrgLossFactor(entry.corps));
+            if (!idle) entry.corps.org = Mathf.Max(0f, entry.corps.org - (8f + 20f * (1f - ratio) + ground.AttackerOrg + routAttackers) * orgPace * BattleRules.FrontTire(attackFront) * CorpsVeterancy.OrgLossFactor(entry.corps));
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, ratio);
             EngagedNow.Add(entry.corps.id);
         }
