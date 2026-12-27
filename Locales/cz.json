@@ -13533,6 +13533,7 @@
   "peace_reason_colonial_overseas": "目标须隔着远海并有外海航线",
   "peace_reason_trading": "已在通商",
   "peace_reason_same_faith": "改不了宗(同奉一教或教法不许)",
+  "peace_reason_firm_faith": "信的人太少或国力不够，逼不动改奉",
   "peace_tip_will_title": "{0} · 意愿 {1}",
   "peace_tip_formula": "意愿 = 所得 - 所失 + 战局 + 疲敝 - 势头 - 死战 - 民族意识",
   "peace_tip_gain": "所得 {0}",

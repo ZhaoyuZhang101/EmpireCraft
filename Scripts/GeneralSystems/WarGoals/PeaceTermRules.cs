@@ -32,7 +32,7 @@ public static class PeaceTermRules
     // 死战：割都城、或割走一半以上的城，出的一方另记全境价值的几成
     public const double DesperateShare = 0.5d;
     // 称臣、扶立、改宗、通商各折出的一方全境价值的几成；岁供按矿的贵贱(WarObjective.Value，二到十)每档折一成的十分之一
-    public const double VassalShare = 0.5d, InstallShare = 0.3d, ConvertShare = 0.1d, TradeShare = 0.04d,
+    public const double VassalShare = 0.5d, InstallShare = 0.3d, ConvertShare = 0.3d, TradeShare = 0.04d,
         TributeSharePerGrade = 0.01d;
     // 赔款三档：当场付国库的几成，是否另按三年月入两成分付(同 WarReparationsSystem)；中间一档就是战争目标"赔款"
     public static readonly (double share, bool installments)[] IndemnityTiers = { (0.1d, false), (0.25d, true), (0.5d, true) };

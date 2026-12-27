@@ -99,7 +99,9 @@ public static class ReligionSchismSystem
             if (UnityEngine.Random.value >= NativeTurnChance) continue;
             Religion native = ReligionSphere.OrthodoxOf(sphere);
             // 哈里发国只复归伊斯兰，否则照分本国教派(见 CaliphateFaith)
-            if (native != null && native != current && CaliphateFaith.MayAdopt(core, native) && UnityEngine.Random.value < NativeRevertShare)
+            if (native != null && native != current && CaliphateFaith.MayAdopt(core, native) &&
+                StateFaithRules.Config.Ready(ReligionConversionSystem.HomeShare(core, native), ReligionConversionSystem.Need(current, native)) &&
+                UnityEngine.Random.value < NativeRevertShare)
             {
                 ReligionConversionSystem.Convert(core, native, current, "native_revert_log");
                 continue;

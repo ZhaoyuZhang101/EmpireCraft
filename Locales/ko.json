@@ -13533,6 +13533,7 @@
   "peace_reason_colonial_overseas": "대상은 먼 바다 건너에 있고 외해 항로가 있어야 함",
   "peace_reason_trading": "이미 통상 중",
   "peace_reason_same_faith": "개종 불가(같은 종교이거나 교법이 허용하지 않음)",
+  "peace_reason_firm_faith": "믿는 이가 너무 적거나 국력이 모자라 개종을 강요할 수 없음",
   "peace_tip_will_title": "{0} · 의향 {1}",
   "peace_tip_formula": "의향 = 이득 - 손실 + 전황 + 피폐 - 기세 - 결사항전 - 민족의식",
   "peace_tip_gain": "이득 {0}",

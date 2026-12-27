@@ -316,8 +316,17 @@ public static class WarGoalSystem
             : WarGoal.赔款;
 
     internal static bool Convertible(Kingdom attacker, Kingdom defender) =>
-        attacker?.religion != null && defender?.data != null && !defender.isRekt() && defender.religion != attacker.religion &&
-        CaliphateFaith.MayAdopt(defender, attacker.religion);
+        ConvertBlocker(attacker, defender) == null;
+
+    // 逼对方改奉为什么不行；null = 可以。已有成熟宗教之国，境内没有够多的人信，打赢了也逼不动；胜方还要明显更强(见 StateFaithRules)
+    internal static string ConvertBlocker(Kingdom attacker, Kingdom defender)
+    {
+        if (attacker?.religion == null || defender?.data == null || defender.isRekt() || defender.religion == attacker.religion ||
+            !CaliphateFaith.MayAdopt(defender, attacker.religion)) return "peace_reason_same_faith";
+        Religion faith = attacker.religion;
+        return StateFaithRules.Config.Imposable(ReligionConversionSystem.HomeShare(defender, faith), ReligionConversionSystem.Need(defender.religion, faith),
+            ReligionConversionSystem.Cities(attacker), ReligionConversionSystem.Cities(defender)) ? null : "peace_reason_firm_faith";
+    }
 
     // 改宗：对方国教、君主、都城改奉攻方的宗教；其余的城只当场改与该教同天下的(或无教的)，外天下的城改走国教推行
     // (此后四十年国教势能加倍，见 ReligionConversionSystem.RecentlyConverted；用户 2026-11-06 "古典时代全世界都信基督"，

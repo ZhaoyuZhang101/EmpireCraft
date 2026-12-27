@@ -1,0 +1,7 @@
+{
+  "exclusive_share": 0.4,
+  "kindred_share": 0.25,
+  "settled_share": 0.25,
+  "weight_cap": 3.0,
+  "imposed_strength": 1.5
+}

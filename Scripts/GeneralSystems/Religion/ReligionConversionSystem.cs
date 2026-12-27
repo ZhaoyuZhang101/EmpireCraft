@@ -33,6 +33,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 本天下正教在本天下也是候选(被外来宗教皈依过去的国，在本土正教包围下可以复归)；升格的民族宗教同此；
 //     两段式的启示宗教还没成正教时，对本天下奉古神的君主每年另有 realm_pull 的拉力(不必接壤，见 NativeFaithSystem)；
 //   · 普世宗教君主从俗：国教是外天下的普世宗教、治下过半人口奉本天下正教的，每年 NativeReturnChance 复归(冷却照旧)；
+// 国教不易改(StateFaithRules)：已有成熟宗教(教会、伊斯兰、犹太、佛教、三教、神道)的国家，境内先有够多的城信了新教，君主才可能改奉；
+// 各方拉力合计也封顶。以前只看邻国、逐国累加，国内没人信，天主教之国照样改奉伊斯兰。复归本土、和约逼人改奉同一口径；
 //   · 有小人时逐城改宗也看天下：外天下宗教 × 跨天下折扣(0.25/0.05)，本城奉本天下宗教的再 ×0.5。
 public static class ReligionConversionSystem
 {
@@ -94,7 +96,29 @@ public static class ReligionConversionSystem
             : new List<Kingdom> { realm };
     }
 
-    private static int Cities(Kingdom realm) => Members(realm).Sum(member => member.cities.Count);
+    internal static int Cities(Kingdom realm) => Members(realm).Sum(member => member.cities.Count);
+
+    // 境内(帝国按全体成员)几成的城信这教
+    internal static float HomeShare(Kingdom realm, Religion faith)
+    {
+        int total = 0, held = 0;
+        foreach (Kingdom member in Members(realm))
+        foreach (City city in member.cities)
+        {
+            if (city?.data == null || city.isRekt()) continue;
+            total++;
+            if (city.religion == faith) held++;
+        }
+        return total == 0 ? 0f : held / (float)total;
+    }
+
+    // 从这教改奉那教，境内至少要几成的城信
+    internal static float Need(Religion current, Religion candidate)
+    {
+        FaithType type = current?.data == null ? FaithType.Folk : ReligionFaith.Of(current);
+        return StateFaithRules.Config.Need(type is FaithType.Church or FaithType.Islam or FaithType.Judaism,
+            type is FaithType.Folk or FaithType.Tengri, current?.data != null && ReligionSphere.Root(current) == ReligionSphere.Root(candidate));
+    }
 
     // 每年一次(挂在 ReligiousTension 的年度扫描上)
     // 一口气做完(分帧推进见 StepYearly)
@@ -216,10 +240,13 @@ public static class ReligionConversionSystem
         foreach (KeyValuePair<Religion, float> pair in weights)
         {
             if (!CaliphateFaith.MayAdopt(realm, pair.Key)) continue;
+            minorities.TryGetValue(pair.Key, out int believers);
+            if (!StateFaithRules.Config.Ready(believers / (float)own, Need(current, pair.Key))) continue;
+            float weight = StateFaithRules.Config.Pull(pair.Value);
             float willing = Willingness(current, pair.Key, sphere, holdsHoly) * WesternSpheres.ChurchPull(realm, pair.Key);
-            if (best != null && pair.Value * willing <= bestWeight * bestWilling) continue;
+            if (best != null && weight * willing <= bestWeight * bestWilling) continue;
             best = pair.Key;
-            bestWeight = pair.Value;
+            bestWeight = weight;
             bestWilling = willing;
         }
         if (best == null) return;

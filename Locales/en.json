@@ -13539,6 +13539,7 @@
   "peace_reason_colonial_overseas": "the target must lie far overseas and have an open-sea route",
   "peace_reason_trading": "already trading",
   "peace_reason_same_faith": "cannot convert (same faith or forbidden)",
+  "peace_reason_firm_faith": "too few believers there, or too little strength, to force conversion",
   "peace_tip_will_title": "{0} · willingness {1}",
   "peace_tip_formula": "Willingness = gains - losses + standing + weariness - momentum - last stand - national pride",
   "peace_tip_gain": "Gains {0}",

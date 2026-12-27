@@ -13539,6 +13539,7 @@
   "peace_reason_colonial_overseas": "el objetivo debe estar lejos, ultramar, con ruta de mar abierto",
   "peace_reason_trading": "ya comercian",
   "peace_reason_same_faith": "no puede convertirse (misma fe o prohibido)",
+  "peace_reason_firm_faith": "muy pocos fieles allí, o poca fuerza, para imponer la conversión",
   "peace_tip_will_title": "{0} · disposición {1}",
   "peace_tip_formula": "Disposición = ganancias - pérdidas + situación + desgaste - impulso - última resistencia - orgullo nacional",
   "peace_tip_gain": "Ganancias {0}",

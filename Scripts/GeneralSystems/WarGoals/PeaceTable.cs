@@ -289,7 +289,9 @@ public static class PeaceTable
                 Give(PeaceTermKind.Install);
                 break;
             case WarGoal.改宗:
-                Give(PeaceTermKind.Convert);
+                // 逼不动的改求赔款
+                if (WarGoalSystem.Convertible(attacker, defender)) Give(PeaceTermKind.Convert);
+                else deal.terms.Add(new PeaceTerm { kind = PeaceTermKind.Indemnity, tier = PeaceTermRules.StandardIndemnity });
                 break;
             case WarGoal.保护国:
                 Give(PeaceTermKind.Protectorate);
@@ -445,7 +447,7 @@ public static class PeaceTable
                 return !TradeRouteSystem.HasPort(giver) || !TradeRouteSystem.HasPort(receiver) ? "peace_reason_no_port"
                     : TradeRouteSystem.TreatyPartner(giver) == receiver ? "peace_reason_trading" : null;
             case PeaceTermKind.Convert:
-                return WarGoalSystem.Convertible(receiver, giver) ? null : "peace_reason_same_faith";
+                return WarGoalSystem.ConvertBlocker(receiver, giver);
             case PeaceTermKind.Renounce:
                 return ClaimRenunciation.HasAny(giver, receiver) ? null : "peace_reason_no_claim";
         }
