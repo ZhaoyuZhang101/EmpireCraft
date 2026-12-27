@@ -25544,5 +25544,10 @@
   "nation_wiki_lead_ordinal": "0b08386a10e2",
   "west_tsar": "bcf953932c91",
   "west_despot": "3a65e429fcd2",
-  "empire_ordinal_1": "649c8d4fca22"
+  "empire_ordinal_1": "649c8d4fca22",
+  "opinion_two_romes": "e6b53583109b",
+  "west_two_romes": "a9ea3c12cec5",
+  "west_settlers_ruled": "cab546ec5079",
+  "west_settlers_invited": "44d4c7faedde",
+  "realm_title_take_rome_history": "c2e5a020816d"
 }

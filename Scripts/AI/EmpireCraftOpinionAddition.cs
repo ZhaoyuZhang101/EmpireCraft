@@ -461,6 +461,13 @@ public static class EmpireCraftOpinionAddition
             translation_key = "opinion_suzerainty",
             calc = (pMain, pTarget) => EmpireCraft.Scripts.GeneralSystems.VassalCourt.TieOpinion(pMain, pTarget)
         });
+        // 东西两位罗马皇帝互不承认(见 WesternSpheres)
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_two_romes",
+            translation_key_negative = "opinion_two_romes",
+            calc = EmpireCraft.Scripts.GeneralSystems.WesternSpheres.RomeOpinion
+        });
         // 藩属自危：朝廷把别的藩属改设成行政区(见 VassalReduction)
         opl.add(new OpinionAsset
         {

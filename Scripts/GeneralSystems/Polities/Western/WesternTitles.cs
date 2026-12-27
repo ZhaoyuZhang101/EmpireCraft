@@ -431,6 +431,10 @@ public static class WesternTitles
         return Math.Max(0, line.IndexOf(empire.data.id)) + 2;
     }
 
+    // 东边握着罗马名号的(希腊帝国、承接它的)
+    public static bool InRomeLine(Empire empire) =>
+        empire?.data != null && ModClass.FEUDAL_EMPIRE_LINEAGE.TryGetValue(RomeKey, out List<long> line) && line.Contains(empire.data.id);
+
     private static void InheritRome(Empire empire)
     {
         string text = string.Format(LM.Get("west_rome_heir"), empire.GetEmpireFullName(), Empire.GetOrdinalText(RomeLine(empire)));

@@ -216,7 +216,7 @@ public static class ReligionConversionSystem
         foreach (KeyValuePair<Religion, float> pair in weights)
         {
             if (!CaliphateFaith.MayAdopt(realm, pair.Key)) continue;
-            float willing = Willingness(current, pair.Key, sphere, holdsHoly);
+            float willing = Willingness(current, pair.Key, sphere, holdsHoly) * WesternSpheres.ChurchPull(realm, pair.Key);
             if (best != null && pair.Value * willing <= bestWeight * bestWilling) continue;
             best = pair.Key;
             bestWeight = pair.Value;

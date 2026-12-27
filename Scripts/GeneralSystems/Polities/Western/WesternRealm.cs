@@ -934,6 +934,7 @@ public static partial class WesternRealm
             YearlySuccessions();
             TitleClaims.Prune();
             WesternTitles.Yearly();
+            WesternSpheres.Yearly();
             ModernEmpires.Yearly();
             HuaxiaClaims.Yearly();
         }

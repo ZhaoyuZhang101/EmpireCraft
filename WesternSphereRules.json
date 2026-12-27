@@ -1,0 +1,17 @@
+{
+  "schism_east": 0.02,
+  "schism_west": 0.3,
+  "follow_east": 0.3,
+  "follow_west": 0.4,
+  "own_church_pull": 4.0,
+  "other_church_pull": 0.25,
+  "rome_rivalry": 40,
+  "rome_rivalry_allied": 15,
+  "settle_own_yearly": 0.5,
+  "settle_invited_yearly": 0.1,
+  "settle_source_share": 0.02,
+  "settle_target_share": 0.08,
+  "settle_own_until": 70.0,
+  "settle_invited_until": 30.0,
+  "settle_min_source": 400.0
+}

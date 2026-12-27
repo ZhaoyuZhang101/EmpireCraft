@@ -206,6 +206,8 @@ public class EmpireData : MetaObjectData
     public Dictionary<long, double> diplomatic_pacts = new();
     // 西方封建帝国的代数：同名封建帝国反复建立时称"第二帝国""第三帝国"(0/1 表示不加序数)
     public int western_ordinal = 0;
+    // 与哪一家争罗马正统已经记过(见 WesternSpheres；-1 = 没有)
+    public long west_rome_rival = -1L;
     // 近代帝国(见 ModernEmpires)；没有的为空
     public EmpireCraft.Scripts.Data.ModernEmpireState modern_empire;
     // 游牧雄主(见 UnificationSystem 游牧难一统)：领着统一天下的那位雄主与他的名字(-1 没有)；

@@ -17,6 +17,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     恰好两家各半时看谁受着天命；没人过半就谁都不用。不同的名各归各家、互不影响；
 //   · 用不了的改用自家王国法理名(都城所在的，其次主法理；照地名起的不算)，没有就用美号，与别国重名再加方位(相对重名那国的都城)；
 //   · 只有一家要用这个名字时照旧，按资格直接用(让出过的、对手没了也复称)；
+//   · 东西两位罗马皇帝同名的例外：各称各的(见 WesternSpheres.RomeTwin)，让出过的当即复称；
 //   · 新冒出同名(绝嗣裂土、两朝分立、据有法理称帝、复国……)每月一查当即改正，不算换名；正统易手每年一查，
 //     一家十年内至多换一次，免得来回改；改名都记史书。旧档里已经同名的，读档后头一回检查就改正。
 // 只管华夏、西方两系(其他文化照旧)；未组建政府的现代势力、军阀时期的临时政府另有命名(见 WarlordEraSystem)，不在其列。
@@ -98,6 +99,12 @@ public static partial class RealmNamingSystem
         {
             if (empire.data.title_claim_yielded)
             {
+                if (WesternSpheres.RomeTwin(empire, empire.data.title_claim_name) &&
+                    string.Equals(empire.data.core_name, empire.data.title_claim_own_name, StringComparison.Ordinal))
+                {
+                    Take(empire, empire.data.title_claim_name, stamp: false, alone: false, historyKey: "realm_title_take_rome_history");
+                    return;
+                }
                 ResolveName(ClaimPrefixOf(empire.data), empire.data.title_claim_name, conflictOnly: true, releaseAlone: true);
                 return;
             }
@@ -131,7 +138,7 @@ public static partial class RealmNamingSystem
         var claimants = new List<Empire>();
         foreach (Empire empire in ModClass.EMPIRE_MANAGER.ToList())
         {
-            if (!InContest(empire)) continue;
+            if (!InContest(empire) || WesternSpheres.RomeTwin(empire, name)) continue;
             EmpireData data = empire.data;
             if (data.title_claim_yielded)
             {
@@ -248,7 +255,7 @@ public static partial class RealmNamingSystem
     }
 
     // 复称：据有其一半以上，或别家都不用了
-    private static void Take(Empire empire, string name, bool stamp, bool alone)
+    private static void Take(Empire empire, string name, bool stamp, bool alone, string historyKey = null)
     {
         EmpireData data = empire.data;
         string before = empire.GetEmpireFullName();
@@ -258,9 +265,9 @@ public static partial class RealmNamingSystem
         data.title_claim_prev_prefix = "";
         empire.SetEmpireName(name, preserveEmpireType: true);
         if (stamp) data.title_claim_switched_at = World.world.getCurWorldTime();
-        EventRecorder.Record(empire, string.Format(LM.Get(alone ? "realm_title_take_alone_history" : "realm_title_take_history"),
+        EventRecorder.Record(empire, string.Format(LM.Get(historyKey ?? (alone ? "realm_title_take_alone_history" : "realm_title_take_history")),
             before, empire.GetEmpireFullName()));
-        LogService.LogInfo($"[EmpireCraft][同名相争] {before} {(alone ? "别家已不用" : "据有其半")}，复称 {empire.GetEmpireFullName()}");
+        LogService.LogInfo($"[EmpireCraft][同名相争] {before} {(historyKey != null ? "自认罗马正统" : alone ? "别家已不用" : "据有其半")}，复称 {empire.GetEmpireFullName()}");
     }
 
     // grandPrefix：用了美号时带回美号前缀，否则 null
@@ -280,6 +287,15 @@ public static partial class RealmNamingSystem
             string enfeoffed = EnfeoffedName(empire, new List<City> { core.capital }, EmpireMembershipService.EnumerateCities(empire),
                 contested, empire.GetEmpireName());
             if (!string.IsNullOrWhiteSpace(enfeoffed)) return enfeoffed;
+        }
+        // 西方没有美号的传统：照自家王国法理(哪怕是地名)或都城的名
+        if (IsWestern(empire))
+        {
+            foreach (string place in new[] { core.capital?.GetTitle()?.data?.name, core.GetMainTitle()?.data?.name, core.capital?.GetCityName() })
+            {
+                string name = EmpireCoreManager.NormalizeCoreName(place);
+                if (!string.IsNullOrWhiteSpace(name) && !string.Equals(name, contested, StringComparison.Ordinal)) return name;
+            }
         }
         string grand = PickGrandName(CultureService.GetRealmCulture(core), TianxiaSystem.Lead(EmpireCoreManager.Get(empire)),
             empire.id, out string prefix);

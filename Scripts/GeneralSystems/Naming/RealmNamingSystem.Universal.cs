@@ -402,8 +402,10 @@ public static partial class RealmNamingSystem
 
     // 普世之名记的天下不是教廷所在的天下：旧档里按本帝国所在天下授的(以前的规则)，或天下分合、圣地改换了天下。
     // 没被绝罚、教廷所在天下之名没归别家的，改授教廷所在天下之名(取得途径照旧)；做不到的由调用方收回
+    // 改奉了别教的(战败改奉伊斯兰等)不改授：那边的圣地授不了普世之名
     private static bool Rehome(Empire empire, PapalRelationState state, EmpireCore see)
     {
+        if (!ReligionFaith.IsPapal(ReligionSphere.Root(PapacySystem.ReligionOf(empire)))) return false;
         if (see == null || PapacySystem.IsExcommunicated(empire) || OtherUniversal(see, empire) != null) return false;
         string baseName = TianxiaBaseName(see);
         if (string.IsNullOrWhiteSpace(baseName)) return false;

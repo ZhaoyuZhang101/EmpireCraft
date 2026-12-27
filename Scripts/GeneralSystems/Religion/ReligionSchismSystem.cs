@@ -202,7 +202,8 @@ public static class ReligionSchismSystem
                              (!PapacySystem.Applies(empire) ? 1 : 0) + (distance >= mapSize * FarShare ? 1 : 0);
             if (divergence == 0) continue;
             int estranged = Estrangement(empire, religion, see, patron, holy);
-            float chance = Mathf.Min(SchismMaxChance, SchismChance + SchismEstrangedChance * estranged);
+            // 东边文化的更容易另立，西边的偏向教廷(见 WesternSpheres)
+            float chance = WesternSphereRules.Config.SchismChance(Mathf.Min(SchismMaxChance, SchismChance + SchismEstrangedChance * estranged), WesternSpheres.Lean(core));
             if (UnityEngine.Random.value >= chance) continue;
             LogService.LogInfo($"[EmpireCraft][宗教] 东西教会大分裂：{empire.GetEmpireName()} 离圣地 {distance:0} 格(下限 {floor:0})，" +
                                $"相异 {divergence} 项、隔阂 {estranged} 项，本年几率 {chance:P1}");
@@ -330,6 +331,7 @@ public static class ReligionSchismSystem
             if (realm != null && PapacySystem.IsCrowned(realm) && !PapacySystem.State(realm).self_crowned ||
                 see != null && kingdom.hasAlliance() && see.hasAlliance() && kingdom.getAlliance() == see.getAlliance())
                 chance -= FollowLoyalPenalty;
+            chance = WesternSphereRules.Config.FollowChance(chance, WesternSpheres.Lean(kingdom));
             if (UnityEngine.Random.value >= chance) continue;
             ConvertKingdom(kingdom, old, church);
             kingdom.GetOrCreate().religion_converted_at = now;
