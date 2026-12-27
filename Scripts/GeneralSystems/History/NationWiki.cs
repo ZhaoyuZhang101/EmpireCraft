@@ -131,6 +131,9 @@ public static class NationWiki
         else if (!string.IsNullOrWhiteSpace(startText)) lead.Add(string.Format(LM.Get("nation_wiki_lead_founded"), startText));
         if (empire != null && kingdom?.data != null && proclaimed > 0d && Date.getYear(proclaimed) > Date.getYear(founded))
             lead.Add(string.Format(LM.Get(JapanCourt.StyleKey("nation_wiki_lead_empire", empire)), Year(proclaimed), article.Title));
+        // 西方同一片法理先后几个帝国：史称第几帝国(见 Empire.AssignWesternOrdinal)
+        int ordinal = fallen != null ? fallen.ordinal : empire?.ShowsWesternOrdinal() == true ? empire.data.western_ordinal : 0;
+        if (ordinal > 0) lead.Add(string.Format(LM.Get("nation_wiki_lead_ordinal"), article.Title, Empire.GetOrdinalText(ordinal)));
         if (rulers > 0)
             lead.Add(string.Format(LM.Get(fallen != null ? "nation_wiki_lead_rulers_fallen" : "nation_wiki_lead_rulers_alive"), years, rulers));
         if (peak > 0)

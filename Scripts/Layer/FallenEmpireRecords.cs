@@ -27,6 +27,8 @@ public class FallenEmpireRecord
     public List<EmpireCraft.Scripts.Data.FlagEntry> flags { get; set; }
     // 西方封建制只称王、不称帝(见 WesternTitles)：国史条目写王国、称王；旧档没有，按帝国
     public bool styled_king { get; set; }
+    // 史称第几帝国(见 Empire.AssignWesternOrdinal)；0 = 没有后继，不写
+    public int ordinal { get; set; }
 }
 
 public static class FallenEmpireRecords
@@ -78,6 +80,7 @@ public static class FallenEmpireRecords
             years = years < 1 ? 1 : years,
             last_ruler = ruler
         };
+        if (empire.data.western_ordinal >= 2) record.ordinal = empire.data.western_ordinal;
         if (known) NoteEnd(empire, record);
         try
         {

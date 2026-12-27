@@ -600,7 +600,7 @@ public static partial class WesternRealm
 
     #region 共主
 
-    // 每年：同奉一君的几国记下从何时起、经历了几位共主
+    // 每年：同奉一君的几国记下从何时起、经历了几位共主。封建国王内部也算帝国，一样要记(王朝称帝看这个，见 WesternTitles.YearlyDynasties)
     private static void YearlyUnions()
     {
         double now = World.world.getCurWorldTime();
@@ -609,9 +609,9 @@ public static partial class WesternRealm
             if (!Alive(kingdom)) continue;
             var data = kingdom.GetOrCreate();
             PersonView ruler = kingdom.HasRulerPerson() ? kingdom.RulerPerson() : default;
-            bool shared = ruler.Alive && !kingdom.IsEmpire() && PersonalUnionService.IsUnionRegime(kingdom) &&
+            bool shared = ruler.Alive && PersonalUnionService.IsUnionRegime(kingdom) &&
                           PersonalUnionService.GetRealms(ruler).Count(realm => realm != kingdom && Alive(realm) &&
-                                                                           PersonalUnionService.IsUnionRegime(realm) && !realm.IsEmpire()) > 0;
+                                                                           PersonalUnionService.IsUnionRegime(realm)) > 0;
             if (!shared)
             {
                 data.union_shared_since = -1d;
@@ -636,7 +636,7 @@ public static partial class WesternRealm
     // 共主日久：同奉一君满 MatureReigns 位或 MatureYears 年
     public static bool UnionMatured(Kingdom kingdom)
     {
-        if (!Alive(kingdom)) return false;
+        if (!Alive(kingdom) || kingdom.IsEmpire()) return false;
         var data = kingdom.GetOrCreate();
         return data.union_shared_since >= 0d &&
                (data.union_shared_reigns >= MatureReigns || Date.getYearsSince(data.union_shared_since) >= MatureYears);
@@ -713,6 +713,8 @@ public static partial class WesternRealm
         if (late == null || late.is_alive) return;
         Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : null;
         if (empire != null && (empire.isRekt() || empire.CoreKingdom != kingdom)) return;
+        // 轮位、共治、收养的不分国(见 WesternThrones)
+        if (WesternThroneRules.Whole(WesternThrones.Of(kingdom))) return;
         // 别人的成员国不在这里分
         if (empire == null && kingdom.GetEmpire() != null) return;
         if (kingdom.capital == null || kingdom.cities.Count < MinPartitionCities || SecessionGate.Forbids()) return;
@@ -927,6 +929,7 @@ public static partial class WesternRealm
             YearlyUnions();
             YearlyConquerorSeat();
             YearlyConquests();
+            WesternThrones.Yearly();
             YearlySuccessions();
             TitleClaims.Prune();
             WesternTitles.Yearly();

@@ -406,6 +406,9 @@ public static class DynastyNaming
         if (regime == RegimeType.ZhouFeudalism && (officeType <= 4 || officeType == 9 && meta is City) && StateKey(key, owner) is string stateKey) return stateKey;
         if (regime == RegimeType.LvLing && officeType is (8 or >= 23) && (officeType != 8 || meta is City) && DynasticStateKey(key, owner) is string dynasticKey) return dynasticKey;
         if (regime is (RegimeType.LvLing or RegimeType.ZhouFeudalism) && VassalKey(key, owner) is string vassalKey) return vassalKey;
+        // 斯拉夫的皇帝称沙皇；希腊没有帝都的称专制君主(见 WesternTitles)
+        if (officeType == 0 && regime == RegimeType.Feudalism && WesternTitles.FeudalCore(owner) &&
+            WesternTitles.CrownWord(owner) is string crownWord) return crownWord;
         if (CultureVariant(owner, key) is string cultureKey) return cultureKey;
         if (LineSuffix(owner) is string lineSuffix && LM.Has(key + lineSuffix)) return key + lineSuffix;
         if (regime == RegimeType.Origin)

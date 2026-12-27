@@ -774,6 +774,15 @@ public static class KingdomExtension
         public float west_infamy;
         // 上回年度结算见到的君主(族谱身份；见 WesternRealm.YearlySuccessions，看换没换君)
         public long west_ruler_key = -1L;
+        // 西方各文化的传位(见 WesternThrones)：上回照本家规矩定的继承法、别处改过(从此不动)；眼下的君主与他何时即位；
+        // 哪位先君的空位问过了；不改国号入主的君主；僭称皇帝的一国：争的哪一国、哪座都城、哪场仗、起事时的城
+        public int west_law = -1;
+        public bool west_own_law;
+        public long west_throne_ruler = -1L;
+        public double west_throne_since = -1d;
+        public long west_vacancy_checked = -1L, west_seated = -1L;
+        public long west_claim_of = -1L, west_claim_seat = -1L, west_claim_war = -1L;
+        public List<long> west_claim_cities;
         // 西方雄主一席(见 WesternRealm.YearlyConquerorSeat)：点中的君主(族谱身份；-1 = 不是)、本国上一位雄主何时身后
         public long west_conqueror_ruler = -1L;
         public double west_conqueror_ended = -1d;
@@ -797,6 +806,9 @@ public static class KingdomExtension
         public bool west_rank_known;
         // 剧本开局即持普世之名的(神圣罗马，见 WorldMapScenario.Hallow)：建国就定为帝国，得名后清掉
         public bool west_destined_emperor;
+        // 王朝称帝、雄主自行加冕、何时称的帝(-1 = 开局就是或不知道)，见 WesternTitles
+        public bool west_dynastic, west_self_crowned;
+        public double west_emperor_since = -1d;
         public double west_rank_short_since = -1d;
         // 姻亲之国(见 RoyalMarriageSystem)：对方国家 id → 联姻时间，二十年内互不开战
         public Dictionary<long, double> marriage_pacts = new();

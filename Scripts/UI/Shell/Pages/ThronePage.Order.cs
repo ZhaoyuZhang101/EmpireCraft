@@ -30,9 +30,19 @@ public sealed partial class ThronePage
         int kin = house == null ? 0 : SpecificClanManager.LineageClans(house).Sum(clan => clan.LivingPeople.Count);
         return new[]
         {
-            ("tablet", LM.Get("option_succession_law" + (int)realm.GetSuccessionLaw()), ShellColors.Text, H("law_tip")),
+            LawFact(realm),
             ("gentry", H("people", kin), ShellColors.Text, H("house_tip"))
         };
+    }
+
+    // 西方照本家规矩传位的写规矩名(见 WesternThrones)，别的写继承法
+    private static (string, string, Color32, string) LawFact(Kingdom realm)
+    {
+        WesternThroneRules.Custom custom = WesternThrones.Of(realm);
+        if (custom == WesternThroneRules.Custom.None)
+            return ("tablet", LM.Get("option_succession_law" + (int)realm.GetSuccessionLaw()), ShellColors.Text, H("law_tip"));
+        string key = "west_custom_" + custom.ToString().ToLowerInvariant();
+        return ("tablet", LM.Get(key), ShellColors.Text, LM.Get(key + "_tip"));
     }
 
     private void DrawOrder(Pane page, float top)

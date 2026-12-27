@@ -274,6 +274,9 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         PersonView designated = DesignatedHeir(kingdom, parent, skip);
         if (designated.Alive)
             return (designated, LM.Get("designated_heir_relation").ColorString(pColor: new Color(0.9f, 0.3f, 0.2f)));
+        // 西方的轮位、共治、推举各有次序(见 WesternThrones)；排不出人再照继承法
+        PersonView customary = Customary(kingdom, parent, skip);
+        if (customary.Alive) return (customary, LM.Get("west_heir_custom").ColorString(pColor: new Color(0.6f, 0.45f, 0.1f)));
         EmpireHeirLawType start = KingdomExtension.ResolveHeirLawStart(law);
         // 兄终弟及仍在交接时按兄弟顺序继承，在位时不预立旁系。
         if (!allowFallback && start == EmpireHeirLawType.siblings) return (default, "");
@@ -873,6 +876,16 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
         return (default, "");
     }
 
+    private static PersonView Customary(Kingdom kingdom, PersonalClanIdentity parent, HashSet<long> skip)
+    {
+        foreach (PersonalClanIdentity person in WesternThrones.Order(kingdom, parent, () => ChildrenOf(parent), () => CollateralPool(kingdom, parent)))
+        {
+            PersonView view = Accept(kingdom, person, parent, skip);
+            if (view.Alive) return view;
+        }
+        return default;
+    }
+
     // 继位次序(只看：不落成、不添人、不写日志；王位页、人物的继承权页用，见 HeirLine)：
     // 前面的人都不在了轮到谁，照交接时的顺序(见 PlanHeir)一路排下去，至多 limit 人。first：已经定下的头一位(分国时各国各有其人)
     public static List<PersonView> LineOf(Kingdom kingdom, int limit, PersonalClanIdentity first = null)
@@ -902,6 +915,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
             Drain(() => CheckStrongestHeir(kingdom, parent, false, skip));
             return line;
         }
+        Drain(() => (Customary(kingdom, parent, skip), ""));
         void Step(EmpireHeirLawType step) => Drain(() => CheckHeir(kingdom, step, law, parent, skip, false));
         EmpireHeirLawType start = KingdomExtension.ResolveHeirLawStart(law);
         Step(start);

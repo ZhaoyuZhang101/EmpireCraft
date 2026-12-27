@@ -1,0 +1,20 @@
+{
+  "senior_realms": 2,
+  "son_defies": 0.3,
+  "colleague_age": 40,
+  "colleague_reign": 5,
+  "usurp": 0.4,
+  "adopt_age": 40,
+  "claimants": 3,
+  "claimant_cities": 2,
+  "name_yearly": 0.06,
+  "renown_weight": 1.0,
+  "troops_weight": 1.0,
+  "kingdoms_needed": 2,
+  "conqueror_kingdoms": 3,
+  "viking_kingdoms": 3,
+  "slavic_share": 0.5,
+  "dynasty_kingdoms": 3,
+  "dynasty_reigns": 2,
+  "side_cap": 1
+}

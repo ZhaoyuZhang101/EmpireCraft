@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.Regimes;
+using EmpireCraft.Scripts.System;
 using NeoModLoader.General;
 using NeoModLoader.services;
 
@@ -24,16 +26,16 @@ public class FiefEvent
 //   · 封建制在一块帝国法理上建立的"帝国"其实是王国：全称后缀、国家类别都是王国，君主称国王、爵位按国王；
 //     底下兼有两块王国法理的成员降称大公国(公爵封臣)，不再王下有王。
 //   · 兼有两个王国(各握过半的城)称"诸王之王"(Rank 1)：开帝国议会，可赴教廷加冕；还是王国称呼。
-//   · 兼有两个王国、且受了加冕(教廷或自行加冕的教派)，或握普世之名(罗马正统，见 RealmNamingSystem.Universal)，才称帝(Rank 2)；
-//     「加冕称帝」神力立的帝国直接称帝，不查兼有几国、加冕与名额，也不因丢地降级(见 EmpireData.crowned_by_god)；
-//     不奉教廷的封建国兼有两国即可称帝。西方至多 MaxEmperors 个帝号。称帝之后后继之君未加冕也照旧称帝；
+//   · 各文化怎么称帝见 WesternThroneRules(日耳曼、法兰克兼两国受加冕，斯拉夫集权并占同文化过半，希腊据帝都，维京兼三国，
+//     一家君临三国传过两代的王朝称帝)，东西两边各一个名额；握普世之名(罗马正统，见 RealmNamingSystem.Universal)的也称帝(Rank 2)；
+//     「加冕称帝」「并入帝国」神力新立的帝国直接称帝，不查兼有几国、加冕与名额，也不因丢地降级(见 EmpireData.crowned_by_god)；
+//     不奉教廷的封建国兼有两国即可称帝。称帝之后后继之君未加冕也照旧称帝；
 //     诸王国丢到不足两个(又没有普世之名)满 GraceYears 年才复称王国。
 //   · 伯爵领：一座城归同一国满 LordYears 年，这国就是它的领主；被别国夺去后 ClaimYears 年内旧领主对这座城有宣称，
 //     可以为这一座城开战(并进 WarGoalSystem.Claimed，收复之仗只取这块)；夺城者占满 LordYears 年就成了新领主，旧宣称作废。
 // 每年 WesternRealm.Monthly 结算一次；旧档没算过的第一次查到当场按现状定级(不等宽限)。
 public static class WesternTitles
 {
-    public const int MaxEmperors = 2;
     public const int GraceYears = 10;
     public const int LordYears = 20, ClaimYears = 20;
 
@@ -65,6 +67,14 @@ public static class WesternTitles
         return data.west_rank;
     }
 
+    // 君主另有称呼的：斯拉夫皇帝称沙皇，希腊称王的称专制君主；没有为空
+    public static string CrownWord(Kingdom core) => (CultureService.GetRealmCulture(core), Rank(core) >= RankEmperor) switch
+    {
+        ("Slavonic", true) => "west_tsar",
+        ("Hellenic", false) => "west_despot",
+        _ => null
+    };
+
     // 封建制帝国只是王国(全称、类别、君主称呼都按王国)
     public static bool StyledAsKingdom(Kingdom core) => FeudalCore(core) && Rank(core) < RankEmperor;
 
@@ -81,6 +91,10 @@ public static class WesternTitles
             data.west_rank = RankEmperor;
             data.west_rank_known = true;
             data.west_rank_short_since = -1d;
+            data.west_emperor_since = World.world.getCurWorldTime();
+            // 开国时后缀按还没定级的王国记的，先改过来，史书才写"某某帝国史称第二帝国"
+            empire.data.empire_type_key = OverallHelperFunc.ResolveEmpireTypeKey(core.GetRegime(), core);
+            empire.AssignWesternOrdinal();
             return;
         }
         data.west_rank_known = false;
@@ -115,13 +129,17 @@ public static class WesternTitles
     public static string CrownShortfall(Empire empire)
     {
         if (empire == null || !StyledAsKingdom(empire)) return null;
-        int held = KingdomsHeld(empire, World.world.getCurWorldTime());
-        int target = WesternRankRule.Target(held, true, RealmNamingSystem.HoldsUniversal(empire) || RealmNamingSystem.CrownBringsUniversal(empire),
-            false, Rank(empire.CoreKingdom), EmperorCount(empire.CoreKingdom), MaxEmperors, out bool capped);
-        if (target == RankEmperor) return null;
-        return capped
-            ? string.Format(LM.Get("west_crown_short_cap"), MaxEmperors)
-            : string.Format(LM.Get("west_crown_short_few"), held, WesternRankRule.KingdomsNeeded);
+        WesternThroneRules.Standing now = StandingOf(empire, World.world.getCurWorldTime());
+        now.crowned = true;
+        now.universal |= RealmNamingSystem.CrownBringsUniversal(empire);
+        if (Rules.Rank(now, EmperorCount(empire.CoreKingdom), out bool capped) == RankEmperor) return null;
+        if (capped) return LM.Get("west_crown_short_side");
+        return now.culture switch
+        {
+            "Hellenic" when now.seatKnown => LM.Get("west_crown_short_seat"),
+            "Slavonic" => LM.Get("west_crown_short_tsar"),
+            _ => string.Format(LM.Get("west_crown_short_few"), now.held, Rules.KingdomsFor(now.culture))
+        };
     }
 
     // 剧本开局授过普世之名(见 WorldMapScenario.Hallow)：不再靠"注定称帝"撑着，往后照常定级
@@ -140,7 +158,7 @@ public static class WesternTitles
         if (Granted(empire, founder.GetOrCreate())) return false;
         if (FeudalCore(founder) && founder.GetEmpire() == empire) return StyledAsKingdom(empire);
         bool universal = empire != null && RealmNamingSystem.HoldsUniversal(empire);
-        return !universal || EmperorCount(founder) >= MaxEmperors;
+        return !universal || EmperorCount(founder) >= Rules.side_cap;
     }
 
     // 这一国眼下称帝会不会只称王(筹备称帝的谋划名与说明用)：封建制国家开国没有加冕、不兼两国，都只称王
@@ -211,7 +229,8 @@ public static class WesternTitles
         if (empire?.kingdoms_list == null) return 0;
         Dictionary<long, int> totals = CoreTotals(now);
         var held = new Dictionary<long, int>();
-        foreach (Kingdom kingdom in empire.kingdoms_list)
+        // 联姻兼领的外国也算(连同它的成员国)
+        foreach (Kingdom kingdom in empire.kingdoms_list.Concat(UnionRealms(empire)).Distinct().ToList())
         {
             if (!Alive(kingdom)) continue;
             foreach (City city in kingdom.cities)
@@ -233,13 +252,15 @@ public static class WesternTitles
         return count;
     }
 
+    // 同一边(东、西)别家的帝号
     private static int EmperorCount(Kingdom except)
     {
         int n = 0;
+        WesternThroneRules.Side side = WesternThroneRules.SideOf(CultureService.GetRealmCulture(except));
         foreach (Empire empire in ModClass.EMPIRE_MANAGER)
         {
             Kingdom core = empire?.CoreKingdom;
-            if (core == except || !FeudalCore(core)) continue;
+            if (core == except || !FeudalCore(core) || WesternThroneRules.SideOf(CultureService.GetRealmCulture(core)) != side) continue;
             var data = core.GetOrCreate();
             if (data.west_rank_known && data.west_rank >= RankEmperor) n++;
         }
@@ -252,14 +273,14 @@ public static class WesternTitles
         if (!FeudalCore(core)) return;
         var data = core.GetOrCreate();
         int current = data.west_rank_known ? data.west_rank : RankKing;
-        int held = KingdomsHeld(empire, now);
-        bool universal = RealmNamingSystem.HoldsUniversal(empire);
-        bool crowned = PapacySystem.IsCrowned(empire) || !PapacySystem.Applies(empire);
-
-        int target = WesternRankRule.Target(held, crowned, universal, Granted(empire, data), current, EmperorCount(core), MaxEmperors, out bool capped);
+        WesternThroneRules.Standing standing = StandingOf(empire, now);
+        int held = standing.held, needed = Rules.KingdomsFor(standing.culture);
+        int target = Rules.Rank(standing, EmperorCount(core), out bool capped);
+        // 失了帝都、共主散了、自行加冕的雄主身故：当年就降，不等宽限
+        bool atOnce = target < current && WesternThroneRules.LosesAtOnce(standing.culture, standing.selfCrowned);
 
         int next = current;
-        if (initial || target > current)
+        if (initial || target > current || atOnce)
         {
             next = target;
             data.west_rank_short_since = -1d;
@@ -279,9 +300,18 @@ public static class WesternTitles
         int before = data.west_rank;
         data.west_rank = next;
         data.west_rank_known = true;
+        if (next == RankEmperor) data.west_self_crowned = Rules.SelfCrowns(standing) && !(standing.crowned && held >= Rules.kingdoms_needed);
+        else data.west_self_crowned = false;
+        if (next == RankEmperor && standing.culture == "Hellenic") MarkSeat(empire, standing.seatKnown);
         if (!changed) return;
-        // 全称后缀、类别下月按新等级重定
+        // 全称后缀、类别按新等级重定；要在定代数、写史书之前
         if (empire.data != null) empire.data.empire_type_key = "";
+        if (next == RankEmperor)
+        {
+            data.west_emperor_since = initial ? -1d : now;
+            empire.AssignWesternOrdinal();
+            if (!initial && standing.romanHeir) InheritRome(empire);
+        }
         string name = empire.GetEmpireFullName();
         if (initial)
         {
@@ -289,15 +319,136 @@ public static class WesternTitles
             // 头一回定级不到帝国(多是更新后旧档里的"帝国"、或新立的封建帝国)：给一条提示说明为什么只称王，
             // 免得看着像皇帝没了、帝国散了(用户 2026-12-11 "改称王国时给一条事件提示，说明为什么降级")
             if (next < RankEmperor)
-                Chronicle(empire, held < 2 ? "west_rank_king_few" : capped ? "west_rank_high_king_cap" : "west_rank_high_king_uncrowned",
-                    name, held.ToString(), MaxEmperors.ToString());
+                Chronicle(empire, held < needed ? "west_rank_king_few" : capped ? "west_rank_high_king_cap" : "west_rank_high_king_uncrowned",
+                    name, held.ToString(), needed.ToString());
             return;
         }
         LogService.LogInfo($"[EmpireCraft][西方] {name} 兼有 {held} 国，由{RankText(before)}改为{RankText(next)}");
         if (next == RankEmperor)
-            Chronicle(empire, held >= WesternRankRule.KingdomsNeeded ? "west_emperor_proclaimed" : "west_emperor_granted", name, held.ToString());
+            Chronicle(empire, standing.dynastic ? "west_emperor_dynastic" : standing.culture == "Slavonic" && !standing.universal ? "west_emperor_tsar"
+                : data.west_self_crowned ? "west_emperor_self" : standing.culture != "Hellenic" && held >= needed ? "west_emperor_proclaimed" : "west_emperor_granted",
+                name, held.ToString());
         else if (before == RankEmperor)
-            Chronicle(empire, "west_emperor_lapsed", name, held.ToString(), GraceYears.ToString());
+            Chronicle(empire, standing.culture == "Hellenic" ? "west_emperor_exiled" : atOnce ? "west_emperor_scattered" : "west_emperor_lapsed", name, held.ToString(), GraceYears.ToString());
+    }
+
+    private static WesternThroneRules Rules => WesternThroneRules.Config;
+
+    // 君主另外兼领的外国(连同它的成员国)
+    private static IEnumerable<Kingdom> UnionRealms(Empire empire)
+    {
+        PersonView ruler = empire.CoreKingdom.RulerPerson();
+        if (!ruler.Alive) yield break;
+        foreach (Kingdom realm in PersonalUnionService.GetRealms(ruler))
+        {
+            if (!Alive(realm) || empire.kingdoms_list.Contains(realm)) continue;
+            yield return realm;
+            if (realm.IsEmpire() && realm.GetEmpire() is { } other)
+                foreach (Kingdom member in other.kingdoms_list) yield return member;
+        }
+    }
+
+    private static WesternThroneRules.Standing StandingOf(Empire empire, double now)
+    {
+        Kingdom core = empire.CoreKingdom;
+        KingdomExtension.KingdomExtraData data = core.GetOrCreate();
+        string culture = CultureService.GetRealmCulture(core);
+        int own = 0, all = 0;
+        bool seat = false, seatKnown = false;
+        var members = new HashSet<Kingdom>(empire.kingdoms_list);
+        long faith = -1L;
+        foreach (City city in World.world.cities.list)
+        {
+            if (city?.data == null || city.isRekt()) continue;
+            CityExtension.CityExtraData extra = city.GetOrCreate();
+            if (extra.west_imperial_seat)
+            {
+                seatKnown = true;
+                seat |= members.Contains(city.kingdom);
+                faith = extra.west_imperial_faith;
+            }
+            if (!Alive(city.kingdom) || CultureService.GetRealmCulture(city.kingdom) != culture) continue;
+            all++;
+            if (members.Contains(city.kingdom)) own++;
+        }
+        float share = all == 0 ? 0f : own / (float)all;
+        Religion religion = PapacySystem.ReligionOf(empire);
+        return new WesternThroneRules.Standing
+        {
+            culture = culture, held = KingdomsHeld(empire, now), current = data.west_rank_known ? data.west_rank : RankKing,
+            crowned = PapacySystem.IsCrowned(empire) || !PapacySystem.Applies(empire) || HolyRomanSystem.IsElective(empire),
+            universal = RealmNamingSystem.HoldsUniversal(empire), conqueror = WesternRealm.Conqueror(core),
+            centralized = InstitutionSystem.IsEnacted(CultureService.GetInstitutionCulture(core), "western_centralized_monarchy"), share = share,
+            // 希腊帝国亡了，同信仰、占同文化过半的斯拉夫大国接过罗马名号
+            romanHeir = culture == "Slavonic" && seatKnown && religion != null && religion.id == faith && share > Rules.slavic_share && !GreekEmperor(),
+            seat = seat, seatKnown = seatKnown, dynastic = data.west_dynastic && members.Count(Alive) >= 2,
+            granted = Granted(empire, data), selfCrowned = data.west_self_crowned
+        };
+    }
+
+    private static bool GreekEmperor() => ModClass.EMPIRE_MANAGER.Any(empire => empire?.CoreKingdom is { } core && FeudalCore(core) &&
+        CultureService.GetRealmCulture(core) == "Hellenic" && core.GetOrCreate().west_rank_known && core.GetOrCreate().west_rank >= RankEmperor);
+
+    // 头一位希腊皇帝的都城就是帝都，记下所奉之教；往后迁都不改
+    private static void MarkSeat(Empire empire, bool known)
+    {
+        CityExtension.CityExtraData seat = null;
+        if (!known) seat = empire.CoreKingdom.capital?.GetOrCreate();
+        else
+            foreach (City city in World.world.cities.list)
+                if (city?.data != null && city.GetOrCreate().west_imperial_seat) seat = city.GetOrCreate();
+        if (seat == null) return;
+        seat.west_imperial_seat = true;
+        if (PapacySystem.ReligionOf(empire) is { } religion) seat.west_imperial_faith = religion.id;
+        RomeLine(empire);
+    }
+
+    private const string RomeKey = "#rome";
+
+    // 持过东方罗马名号的各帝国，先后为序；返回本帝国是第几罗马(旧都罗马是第一，希腊帝都是第二)
+    private static int RomeLine(Empire empire)
+    {
+        if (!ModClass.FEUDAL_EMPIRE_LINEAGE.TryGetValue(RomeKey, out List<long> line)) ModClass.FEUDAL_EMPIRE_LINEAGE[RomeKey] = line = new List<long>();
+        // 希腊帝国自家亡了又复，仍是第二罗马：只记头一家
+        bool greek = CultureService.GetRealmCulture(empire.CoreKingdom) == "Hellenic";
+        if (!line.Contains(empire.data.id) && !(greek && line.Count > 0)) line.Add(empire.data.id);
+        return Math.Max(0, line.IndexOf(empire.data.id)) + 2;
+    }
+
+    private static void InheritRome(Empire empire)
+    {
+        string text = string.Format(LM.Get("west_rome_heir"), empire.GetEmpireFullName(), Empire.GetOrdinalText(RomeLine(empire)));
+        empire.RecordHistory(directContent: text, kingdomId: empire.CoreKingdom.id);
+        TranslateHelper.LogEventMessage(text, empire.CoreKingdom);
+    }
+
+    // 王朝称帝(奥地利式)：一家君临三国以上、传过两代，自家帝号快保不住或别家新近称帝，几国合成一个世袭帝国，各国保留王冠
+    private static void YearlyDynasties(double now)
+    {
+        bool rival = ModClass.EMPIRE_MANAGER.Any(empire => empire?.CoreKingdom is { } core && FeudalCore(core) && core.GetOrCreate().west_emperor_since is var since &&
+                                                           since >= 0d && Date.getYearsSince(since) < GraceYears);
+        foreach (Kingdom kingdom in World.world.kingdoms.list.ToList())
+        {
+            if (!Alive(kingdom) || kingdom.GetOrCreate().west_dynastic || !WesternRealm.Applies(kingdom)) continue;
+            PersonView ruler = kingdom.RulerPerson();
+            if (!ruler.Alive) continue;
+            List<Kingdom> realms = PersonalUnionService.GetRealms(ruler).Where(realm => Alive(realm) && realm.GetRegime()?.type == RegimeType.Feudalism &&
+                (realm.GetEmpire() == null || realm.IsEmpire())).OrderByDescending(realm => realm.cities?.Count ?? 0).ThenBy(realm => realm.id).ToList();
+            if (realms.Count == 0 || realms[0] != kingdom) continue;
+            if (!Rules.DynastyProclaims(realms.Count, realms.Max(realm => realm.GetOrCreate().union_shared_reigns),
+                    realms.Any(realm => FeudalCore(realm) && Rank(realm) == RankEmperor && realm.GetOrCreate().west_rank_short_since >= 0d), rival)) continue;
+            Empire empire = kingdom.IsEmpire() ? kingdom.GetEmpire() : ModClass.EMPIRE_MANAGER.NewEmpire(kingdom, allowCultureRival: true);
+            if (empire?.data == null) continue;
+            kingdom.GetOrCreate().west_dynastic = true;
+            foreach (Kingdom realm in realms.Skip(1))
+            {
+                // 兼领的那国自己也有朝廷的，先收起那边的朝廷；它的成员国各随其便
+                if (realm.IsEmpire()) ModClass.EMPIRE_MANAGER.dissolveEmpire(realm.GetEmpire());
+                empire.join(realm, true, true);
+            }
+            Rank(kingdom);
+            Evaluate(empire, now, initial: false);
+        }
     }
 
     private static string RankText(int rank) => rank switch
@@ -476,7 +627,8 @@ public static class WesternTitles
     {
         double now = World.world.getCurWorldTime();
         _coreTotals = null;
-        foreach (Empire empire in ModClass.EMPIRE_MANAGER)
+        YearlyDynasties(now);
+        foreach (Empire empire in ModClass.EMPIRE_MANAGER.ToList())
         {
             try
             {

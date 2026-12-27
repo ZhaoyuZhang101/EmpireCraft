@@ -97,6 +97,8 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
         {
             return BehResult.Continue;
         }
+        // 西方各文化的传位：长者迁坐大位、将军夺位、各军拥立(见 WesternThrones)
+        if (!pKingdom.hasKing() && !pKingdom.HasRulerPerson() && WesternThrones.TryHandleVacancy(pKingdom)) return BehResult.Continue;
         // 西方王国绝嗣、幼主、女主：另有血亲来争，争出结果以前王位空着(见 ThroneWarSystem)
         if (!pKingdom.hasKing() && !pKingdom.HasRulerPerson() && ThroneWarSystem.TryHandleVacancy(pKingdom)) return BehResult.Continue;
         if (NeedSuccession(pKingdom))
@@ -163,6 +165,8 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
         if (pKingdom.IsEmpire() && ConstitutionalSuccessionSystem.ThroneBound(pKingdom.GetEmpire())) return true;
         // 帝国核心的君主世袭(旧档改制时被重置成"科举选任"的修回来，见 EnsureHereditaryThrone)
         if (pKingdom.IsEmpire()) pKingdom.EnsureHereditaryThrone();
+        // 希腊、罗马的元首制按政体是选任，君位却照本家规矩传(见 WesternThrones)：以前走选官，立好的共治者、养子用不上
+        if (WesternThrones.Of(pKingdom) != WesternThroneRules.Custom.None) return true;
         Regime regime = pKingdom.GetRegime();
         if (regime == null) return false;
         var method = regime.GetLeaderSelectMethod();

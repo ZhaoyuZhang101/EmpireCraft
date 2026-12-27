@@ -89,6 +89,9 @@ public static class CityExtension
         public long conquered_by = -1L;
         // 西方雄主没有宣称硬打下来的城(见 WesternRealm.YearlyConquests)：哪一家打的、哪位君主(族谱身份)、从谁手里；-1 = 不是
         public long west_force_by = -1L;
+        // 希腊帝国的帝都与它所奉之教(见 WesternTitles.MarkSeat)：据有它才称帝
+        public bool west_imperial_seat;
+        public long west_imperial_faith = -1L;
         public long west_force_ruler = -1L;
         public long west_force_from = -1L;
         // 西方伯爵领(见 WesternTitles)：领主之国、眼下主人与何时归它、领主何时失去它(-1 = 在领主手里)

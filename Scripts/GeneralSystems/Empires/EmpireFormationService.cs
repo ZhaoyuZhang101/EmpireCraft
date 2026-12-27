@@ -166,6 +166,10 @@ public static class EmpireFormationService
             if (empire == null || empire.isRekt() || empire.IsArchived() || empire.CoreKingdom == null ||
                 empire.CoreKingdom == kingdom || kingdom.GetEmpire() == empire) continue;
             if (!string.Equals(CultureService.GetRealmCulture(empire.CoreKingdom), culture, StringComparison.Ordinal)) continue;
+            // 西方只称王的封建国不算帝国，不挡同文化的别国立国
+            if (WesternTitles.StyledAsKingdom(empire)) continue;
+            // 古典罗马：已有皇帝在，地方主将只是僭称，打下他的都城才算数(见 WesternThrones.Settle)
+            if (empire.IsPrincipate() && kingdom.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.ClassicalRepublic) return true;
             // 哈里发国只算本国与行省：世袭的埃米尔各行其是，不替哈里发挡着(用户 2026-10-21 选"空壳可取代"：
             // 强埃米尔可另立哈里发，布韦希、法蒂玛式)
             double total = empire.kingdoms_list?.Where(member => member != null && !member.isRekt() &&

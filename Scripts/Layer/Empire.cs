@@ -487,7 +487,6 @@ public class Empire : MetaObject<EmpireData>
             string localizedPrefix = OverallHelperFunc.LocalizeDirectPrefix(data);
             if (ShowsWesternOrdinal())
             {
-                typeName = GetOrdinalText(data.western_ordinal) + typeName;
                 if (!OverallHelperFunc.IsHolyPrefix(data)) localizedPrefix = "";
             }
             return OverallHelperFunc.FormatEmpireFullName(coreName, typeName, localizedPrefix, GetNamingCulture()) +
@@ -881,7 +880,9 @@ public class Empire : MetaObject<EmpireData>
         // 打断下面的即位登记——否则皇室、年号、历史都停留在上一任，年号会一直累加下去。
         // 选帝制(神圣罗马式)换了家族是正常换届，不算篡位
         // 华夏原始政体推举共主(禅让，见 ShanrangSystem)：换了氏族也是正常换届
-        bool usurpation = currentSpecificClan != previousRoyalClan && data.empire_specific_clan != -1L &&
+        // 希腊的将军入主、罗马的军团拥立：换了皇家，国号、颜色、成员国照旧(见 WesternThrones)
+        bool keepsRealm = WesternThrones.KeepsRealm(CoreKingdom, actor.GetPersonalIdentity());
+        bool usurpation = !keepsRealm && currentSpecificClan != previousRoyalClan && data.empire_specific_clan != -1L &&
                           !NoDynasty && !HolyRomanSystem.IsElective(this) && !ShanrangSystem.Elective(this);
         try
         {
@@ -979,6 +980,12 @@ public class Empire : MetaObject<EmpireData>
             if (usurpation) isNew = true;
         }
         
+        if (keepsRealm && currentSpecificClan != previousRoyalClan && data.empire_specific_clan != -1L)
+        {
+            // 国还是那个国，皇家换了一家：旧皇家记下失国的时候，新皇家从这位算起
+            if (previousRoyalClan != null) previousRoyalClan.empire_fall_timestamp = World.world.getCurWorldTime();
+            isNew = true;
+        }
         data.empire_specific_clan = currentSpecificClan.id;
         if (isNew)
         {
@@ -1645,8 +1652,6 @@ public class Empire : MetaObject<EmpireData>
         bool scripted = !string.IsNullOrWhiteSpace(scriptedName);
         if (isSplit && scripted) SplitCoreName = foundingName?.Name;
         SetEmpireName(scripted ? scriptedName : foundingName.Name);
-        AssignWesternOrdinal(SplitCoreName ?? data.core_name);
-        if (data.western_ordinal >= 2) SetEmpireName(data.core_name);
         try
         {
             NewEmperor(founder, !isSplit);
@@ -1923,11 +1928,10 @@ public class Empire : MetaObject<EmpireData>
             name = OverallHelperFunc.StripLocalizedTypeSuffix(name, typeName);
         if (JapanCourt.IsCourt(this)) typeName = "";
         string localizedPrefix = OverallHelperFunc.LocalizeDirectPrefix(data);
-        // 西方封建帝国的第二、第三代：不用方位前缀，改称"某某第二帝国"；教宗授的"神圣"不是方位，照旧保留
+        // 西方封建帝国的第二、第三代：不用方位前缀，国号照写"某某帝国"，第几代只写进史书(见 AssignWesternOrdinal)；教宗授的"神圣"不是方位，照旧保留
         if (ShowsWesternOrdinal())
         {
             name = OverallHelperFunc.StripLocalizedTypeSuffix(name, GetOrdinalText(data.western_ordinal) + typeName);
-            typeName = GetOrdinalText(data.western_ordinal) + typeName;
             if (!OverallHelperFunc.IsHolyPrefix(data)) localizedPrefix = "";
         }
         if (!string.IsNullOrWhiteSpace(localizedPrefix))
@@ -1977,12 +1981,12 @@ public class Empire : MetaObject<EmpireData>
         SetEmpireName(data.core_name, preserveEmpireType: true);
     }
 
-    // 西方封建帝国称"第几帝国"；以天下之名(普世之名)为号时不排代数(见 RealmNamingSystem)
+    // 西方封建帝国排到第二代以后的；以天下之名(普世之名)为号时不排代数(见 RealmNamingSystem)
     public bool ShowsWesternOrdinal() =>
         data != null && data.western_ordinal >= 2 && data.name_source != RealmNamingSystem.SourceTianxia &&
         CoreKingdom?.GetRegime()?.type == RegimeType.Feudalism && !WesternTitles.StyledAsKingdom(this);
 
-    private static string GetOrdinalText(int ordinal)
+    internal static string GetOrdinalText(int ordinal)
     {
         string key = $"empire_ordinal_{ordinal}";
         string text = LM.Get(key);
@@ -1991,20 +1995,34 @@ public class Empire : MetaObject<EmpireData>
             : text;
     }
 
-    // 建立西方封建帝国时定代数：之前已经灭亡的同名封建帝国有几个，这就是第几+1代。
-    // 只算已经灭亡的，所以"核心王国灭亡后由皇族王国接续"这种延续不会被当成新的一代。
-    private void AssignWesternOrdinal(string coreName)
+    // 称帝那一刻定代数：同一文化、占着同一片帝国法理，真称过皇帝且已经亡了的有几家，这就是第几+1代；不看名字。
+    // 换皇室、迁都、分裂又合并都是同一个帝国，不加一代；只称王的不算。东方的罗马名号另排(见 WesternTitles.RomeLine)
+    internal void AssignWesternOrdinal()
     {
-        if (CoreKingdom?.GetRegime()?.type != RegimeType.Feudalism || string.IsNullOrWhiteSpace(coreName)) return;
-        if (!ModClass.FEUDAL_EMPIRE_LINEAGE.TryGetValue(coreName, out List<long> lineage))
+        string culture = CultureService.GetRealmCulture(CoreKingdom);
+        if (CoreKingdom?.GetRegime()?.type != RegimeType.Feudalism ||
+            WesternThroneRules.SideOf(culture) == WesternThroneRules.Side.East) return;
+        var cores = kingdoms_list.Where(kingdom => kingdom?.cities != null).SelectMany(kingdom => kingdom.cities)
+            .Select(city => city?.data == null ? -1L : city.GetEmpireCoreID()).Where(core => core >= 0).Distinct().ToList();
+        long seat = CoreKingdom.capital?.GetEmpireCoreID() ?? -1L;
+        List<long> before = seat >= 0 && ModClass.FEUDAL_EMPIRE_LINEAGE.TryGetValue(culture + "#" + seat, out List<long> line)
+            ? line.Where(id => id != data.id && ModClass.EMPIRE_MANAGER.get(id) == null).Distinct().ToList() : new List<long>();
+        foreach (long core in cores)
         {
-            lineage = new List<long>();
-            ModClass.FEUDAL_EMPIRE_LINEAGE[coreName] = lineage;
+            string key = culture + "#" + core;
+            if (!ModClass.FEUDAL_EMPIRE_LINEAGE.TryGetValue(key, out List<long> held)) ModClass.FEUDAL_EMPIRE_LINEAGE[key] = held = new List<long>();
+            if (!held.Contains(data.id)) held.Add(data.id);
         }
-        int fallen = lineage.Count(id => id != data.id && ModClass.EMPIRE_MANAGER.get(id) == null);
-        if (!lineage.Contains(data.id)) lineage.Add(data.id);
-        data.western_ordinal = fallen + 1;
-        if (data.western_ordinal >= 2) data.directPre = "";
+        int ordinal = before.Count + 1;
+        if (data.western_ordinal == ordinal) return;
+        data.western_ordinal = ordinal;
+        if (ordinal < 2) return;
+        FallenEmpireRecord former = FallenEmpireRecords.Records.FirstOrDefault(record => record.id == before[before.Count - 1]);
+        // 前几代在史书里补称第几帝国
+        for (int i = 0; i < before.Count; i++)
+            if (FallenEmpireRecords.Records.FirstOrDefault(record => record.id == before[i]) is { } old) old.ordinal = i + 1;
+        this.RecordHistory(directContent: string.Format(LM.Get("west_ordinal_history"), GetEmpireFullName(), GetOrdinalText(ordinal),
+            former?.name ?? LM.Get("label_none"), GetOrdinalText(ordinal - 1)), kingdomId: CoreKingdom.id);
     }
 
     public void CheckDissolve(Kingdom mainKingdom)
