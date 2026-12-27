@@ -100,6 +100,8 @@ public static partial class FrontSystem
         public float storm_ratio = -1f, city_food = -1f;
         // 接战正面：两边各上得了几成人(见 BattleRules.Front)；城墙还剩几成(没到城下为 -1)；退守城里、这个月没打到他们的兵(见 FrontSystem.Garrison)
         public float attack_front = 1f, defend_front = 1f, wall_left = -1f, shut_men;
+        // 上墙守城的城主私兵(见 FrontSystem.Household)
+        public float household;
         // 正在城下和援军野战
         public bool relief;
     }
@@ -2166,6 +2168,10 @@ public static partial class FrontSystem
             ? Militia(city, attacker) * (breach ? BreachedMilitia : 1f) * NativeDefenseSystem.CombatFactor(owner, attacker, city)
             : 0f;
         defend += militia;
+        // 城主的私兵守自己的城(见 FrontSystem.Household)；记账、战报与团练一并算
+        float household = Household(city, attacker, present.Count == 0 || atSeat && !relief);
+        defend += household * FeudalServiceRules.Config.guard_power;
+        militia += household;
         // 关城守御：攻方军团够得着的地(同 Advance 挑的)里有关城那一片的，守方按等级加成；红夷大炮破城时只剩一半
         // (见 RuralSettlementSystem.FortFactor)
         float fort = 1f;
@@ -2277,7 +2283,8 @@ public static partial class FrontSystem
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, 1f - ratio);
             EngagedNow.Add(entry.corps.id);
         }
-        var month = new BattleMonth(attackStrength - attackers.Sum(entry => entry.corps.strength), holdStrength - holders.Sum(entry => entry.corps.strength), ratio);
+        float guardLost = HouseholdLoses(city, attacker, household, holdLoss);
+        var month = new BattleMonth(attackStrength - attackers.Sum(entry => entry.corps.strength), holdStrength - holders.Sum(entry => entry.corps.strength) + guardLost, ratio);
         int attackBreak = MonthsLeft(attackers, attackOrgs), holdBreak = MonthsLeft(holders, holdOrgs);
         if (battle != null)
         {
@@ -2363,6 +2370,7 @@ public static partial class FrontSystem
             view.defend_front = holdFront;
             view.wall_left = core ? WallLeft(city) : -1f;
             view.shut_men = shutMen;
+            view.household = household;
             view.relief = relief;
         }
         // 以少胜多(诊断)：兵力不到对面六成还赢

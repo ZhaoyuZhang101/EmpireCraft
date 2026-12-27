@@ -27,7 +27,7 @@ public static class BattleText
 
     public static string State(FrontSystem.BattleView battle) => LM.Get(
         battle.invest ? "battle_state_invest" : battle.storm ? "battle_state_storm" : battle.relief ? "battle_state_relief"
-        : battle.defend_corps == 0 && battle.shut_men >= 1f ? "battle_state_shut" : battle.defend_corps == 0 ? "battle_state_open"
+        : battle.defend_corps == 0 && battle.shut_men >= 1f ? "battle_state_shut" : battle.defend_corps == 0 ? battle.household >= 1f ? "battle_state_household" : "battle_state_open"
         : Leader(battle) switch { > 0 => "battle_state_attacker", < 0 => "battle_state_defender", _ => "battle_state_even" });
 
     public static string StateHex(FrontSystem.BattleView battle) => battle.invest || battle.storm || battle.defend_corps == 0 ? AttackHex : Hex(Leader(battle));
@@ -64,6 +64,9 @@ public static class BattleText
 
     // 退守城里、这个月没打到的兵
     public static string Shut(FrontSystem.BattleView battle) => battle.shut_men < 1f ? null : CorpsSystem.ShortStrength(battle.shut_men);
+
+    // 上墙守城的城主私兵
+    public static string Household(FrontSystem.BattleView battle) => battle.household < 1f ? null : CorpsSystem.ShortStrength(battle.household);
 
     // 整句：谁占优、因为什么
     public static string Headline(FrontSystem.BattleView battle, City city)

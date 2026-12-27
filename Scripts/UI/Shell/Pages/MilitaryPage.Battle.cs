@@ -179,6 +179,7 @@ public sealed partial class MilitaryPage
         Fact("wheat", "battle_tip_food", BattleText.CityFood(battle, city), ShellColors.Orange);
         Fact("wall", "battle_tip_wall", BattleText.Wall(battle), battle.wall_left >= 0.5f ? ShellColors.Text : ShellColors.Orange);
         Fact("tower", "battle_tip_shut", BattleText.Shut(battle), ShellColors.Text);
+        Fact("tower", "battle_tip_household", BattleText.Household(battle), ShellColors.Text);
         Fact("people", "battle_tip_front", BattleText.Front(battle), ShellColors.Text);
         (Kingdom kingdom, CorpsData corps) lead = Lead(battle, KingdomOf(battle.attacker_id), "attack");
         if (lead.corps != null)

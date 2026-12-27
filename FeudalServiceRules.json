@@ -16,5 +16,8 @@
   "punish_power": 55.0,
   "punish_private": 0.15,
   "defy_private": 0.05,
-  "defy_power": 3.0
+  "defy_power": 3.0,
+  "guard": true,
+  "guard_power": 0.8,
+  "guard_tell": 10
 }

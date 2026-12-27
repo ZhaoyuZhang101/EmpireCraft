@@ -27,6 +27,11 @@ public sealed class FeudalServiceRules
     public float scutage_share = 0.8f, stay_pay = 0.5f;
     // 战后：王权到这里就追究，削几成私兵；不到的，抗命者私兵更多、王权再跌
     public float punish_power = 55f, punish_private = 0.15f, defy_private = 0.05f, defy_power = 3f;
+    // 城主的私兵守不守自己的城，一个人顶几成兵(见 FrontSystem.Household)
+    public bool guard = true;
+    public float guard_power = 0.8f;
+    // 上墙的不到这么多人就不单独记一笔
+    public int guard_tell = 10;
 
     public float RefuseChance(float power, float privateShare, float control) => power >= RoyalPowerRules.Firm ? 0f
         : Clamp((refuse_power - power) / 100f + privateShare * refuse_private + (1f - Clamp(control, 1f)) * refuse_far, refuse_most);
@@ -54,6 +59,9 @@ public sealed class FeudalServiceRules
         if (seat) return follower && phase == Home ? crown_keep : 1f;
         return stance == Came && phase != Home ? 1f : 0f;
     }
+
+    // 守城折了 loss 成以后，私兵占比还剩多少
+    public float GuardLeft(float share, float loss) => share * (1f - Clamp(loss, 1f));
 
     private static float Clamp(float value, float most) => Math.Max(0f, Math.Min(most, value));
 
