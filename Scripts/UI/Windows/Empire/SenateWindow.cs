@@ -13,10 +13,10 @@ using UnityEngine.Events;
 
 namespace EmpireCraft.Scripts.UI.Windows;
 
-// 元老院(席位见 TransmigrantSystem)：元老(议事厅与名册，右边看一席、提请换任)、归化民(流程、岗位、各城、培养重点)、大事(原著节点事件)、席位(主席、阶段、按原著分组)
-public class SenateWindow : ShellWindow<SenateWindow>, IShellRealm
+// 元老院(席位见 TransmigrantSystem)：元老(议事厅与名册，右边看一席、提请换任)、归化民(流程、岗位、各城、培养重点)、院务(见 SenateWindow.Affairs)、大事(原著节点事件)、席位(主席、阶段、按原著分组)
+public partial class SenateWindow : ShellWindow<SenateWindow>, IShellRealm
 {
-    private const string Hall = "hall", Roster = "roster", People = "people", Events = "events", Seats = "seats";
+    private const string Hall = "hall", Roster = "roster", People = "people", Affairs = "affairs", Events = "events", Seats = "seats";
     private const int Core = 0, Founders = 1, Heirs = 2, All = 3;
     private const int PerPage = 12, LastStage = 6;
 
@@ -52,7 +52,7 @@ public class SenateWindow : ShellWindow<SenateWindow>, IShellRealm
         _ => seats
     };
 
-    private static string StageName(int stage) => LM.Get("institution_" + TransmigrantSystem.StageNode(stage));
+    private static string StageName(int stage) => TransmigrantSystem.Say("institution_" + TransmigrantSystem.StageNode(stage));
     private static string Short(float people) => CorpsSystem.ShortStrength(people);
 
     private static string Post(TransmigrantState state, SenatorSeat seat)
@@ -95,6 +95,7 @@ public class SenateWindow : ShellWindow<SenateWindow>, IShellRealm
         }, _page == Roster ? Hall : _page, new[]
         {
             Nav(Hall, "transmigrant_senator", "people", null), Nav(People, "naturalization_title", "houses", Short(TransmigrantSystem.NaturalizedPopulation(realm))),
+            Nav(Affairs, "senate_nav_affairs", "two_bureaus", null),
             Nav(Events, "senate_nav_events", "tablet", TransmigrantSystem.EventOrder.Count(id => TransmigrantSystem.EventFired(state, id)).ToString()),
             Nav(Seats, "transmigrant_senate_list_title", "edict", state.seats.Count.ToString())
         });
@@ -113,6 +114,7 @@ public class SenateWindow : ShellWindow<SenateWindow>, IShellRealm
         switch (_page)
         {
             case People: DrawPeople(page, realm, state); break;
+            case Affairs: DrawAffairs(page, realm, state); break;
             case Events: DrawEvents(page, realm, state); break;
             case Seats: DrawSeats(page, realm, state); break;
             case Roster: DrawRoster(page, realm, state); break;
@@ -478,7 +480,7 @@ public class SenateWindow : ShellWindow<SenateWindow>, IShellRealm
             InstitutionNodeConfig node = InstitutionDefinitionRegistry.Get(next);
             int cities = realm.cities.Count, required = node?.requires_cities ?? 0;
             bool done = InstitutionSystem.IsEnacted(TransmigrantSystem.Culture, next);
-            stage.Line(0f, 76f, stage.W, "bamboo", LM.Get("senate_stage_next"), LM.Get("institution_" + next), ShellColors.Text, InstitutionSystem.GetNodeDescription(node, TransmigrantSystem.Culture));
+            stage.Line(0f, 76f, stage.W, "bamboo", LM.Get("senate_stage_next"), TransmigrantSystem.Say("institution_" + next), ShellColors.Text, InstitutionSystem.GetNodeDescription(node, TransmigrantSystem.Culture));
             stage.Meter(0f, 114f, stage.W, "city", LM.Get("transmigrant_senate_metric_cities"), required > 0 ? cities / (float)required : 1f, required > 0 && cities < required ? ShellColors.Against : ShellColors.For,
                 required > 0 ? $"{cities} / {required}" : cities.ToString(), valueWidth: 70f);
             stage.Line(0f, 152f, stage.W, "edict", LM.Get("transmigrant_senate_metric_stage"), LM.Get(done ? "transmigrant_senate_stage_done" : "transmigrant_senate_stage_pending"),
@@ -523,10 +525,10 @@ public class SenateWindow : ShellWindow<SenateWindow>, IShellRealm
         Pane list = card.Scroll(0f, 0f, card.W, card.H, order.Length * step, "senate_events");
         for (int i = 0; i < order.Length; i++)
         {
-            string id = order[i], name = string.Format(LM.Get("transmigrant_event_" + id), place);
+            string id = order[i], name = string.Format(TransmigrantSystem.Say("transmigrant_event_" + id), place);
             int year = TransmigrantSystem.EventYear(state, id);
             bool past = year > 0;
-            string body = LM.Get(past ? "transmigrant_event_" + id + "_desc" : year < 0 ? "transmigrant_event_passed" : "transmigrant_event_" + id + "_hint");
+            string body = TransmigrantSystem.Say(past ? "transmigrant_event_" + id + "_desc" : year < 0 ? "transmigrant_event_passed" : "transmigrant_event_" + id + "_hint");
             float y = i * step;
             list.Fill(104f, y, 3f, step, past ? ShellColors.RingOn : ShellColors.Rule);
             list.Fill(98f, y + step / 2f - 9f, 15f, 15f, past ? ShellColors.RingOn : ShellColors.Trough);

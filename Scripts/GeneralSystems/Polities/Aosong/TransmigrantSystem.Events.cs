@@ -17,7 +17,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 女仆革命(1629.12)：外派站先买了女仆，执委会无章可循，元老从咖啡馆游行到执委会大院，主席当众认错辞职，
 //     全体执委辞职组成看守内阁，设女仆状态委员会；看守期间归化流程慢下来；
 //   · 第二次全体大会(1630.1)：接着女仆革命开，通过共同纲领，明文规定归化民的地位，归化容量加大；
-//   · 第二次反围剿(1630.7)：共同纲领以后头一回打赢大仗，阅兵庆功；
+//   · 第二次反围剿(1630.7)：共同纲领以后头一回打退来剿的官军(见 TransmigrantSystem.Siege)，阅兵庆功；
 //   · 全岛平定(琼北、琼南治安战)：据有本岛或本地法理全境，归化容量再加大；
 //   · 发动机行动(1631.11~1633)：灾区、战乱的沿海有大批流民时，大洋舰队成船把人运回本土，两年，要运输船、要花钱，
 //     人运回来先进检疫营排队，后面慢慢消化；
@@ -70,8 +70,8 @@ public static partial class TransmigrantSystem
 
     private static void HardenFubo(Kingdom kingdom, float veterancy)
     {
-        CorpsData fubo = Fubo(kingdom);
-        if (fubo != null) fubo.veterancy = Mathf.Min(FormationSystem.VeteranCap(fubo), fubo.veterancy + veterancy);
+        foreach (CorpsData fubo in FuboAll(kingdom))
+            fubo.veterancy = Mathf.Min(FormationSystem.VeteranCap(fubo), fubo.veterancy + veterancy);
     }
 
     private static void ShiftStability(City city, float amount)
@@ -139,7 +139,7 @@ public static partial class TransmigrantSystem
         Shelter(home, moved);
         HardenFubo(kingdom, SiegeVeterancy);
         Mark(state, "first_siege", year);
-        TranslateHelper.LogMajor(string.Format(LM.Get("transmigrant_event_first_siege_history"), kingdom.GetKingdomFullName(), home.GetCityName(),
+        TranslateHelper.LogMajor(string.Format(Say("transmigrant_event_first_siege_history"), kingdom.GetKingdomFullName(), home.GetCityName(),
             from.GetCityName(), Mathf.RoundToInt(moved)), kingdom);
     }
 
@@ -193,7 +193,9 @@ public static partial class TransmigrantSystem
     // 战争结束(WarPatch.end_war)：共同纲领以后头一回打赢大仗算第二次反围剿；霸王行动的收场
     public static void OnWarEnded(War war, WarWinner winner)
     {
-        if (war?.data == null || winner != WarWinner.Attackers && winner != WarWinner.Defenders) return;
+        if (war?.data == null) return;
+        SiegeEnded(war, winner);
+        if (winner != WarWinner.Attackers && winner != WarWinner.Defenders) return;
         Kingdom ours = winner == WarWinner.Attackers ? war.main_attacker : war.main_defender;
         Kingdom enemy = winner == WarWinner.Attackers ? war.main_defender : war.main_attacker;
         // 霸王行动打输了：下回还能再打
@@ -212,12 +214,12 @@ public static partial class TransmigrantSystem
             state.sea_hegemony = true;
             TranslateHelper.LogMajor(string.Format(LM.Get("transmigrant_event_overlord_won_history"), ours.GetKingdomFullName(), enemy.GetKingdomName()), ours);
         }
-        if (Settled(state, "second_encirclement") || state.stage < 3) return;
+        if (Settled(state, "second_encirclement") || state.stage < 3 || !RepelledSiege(state, ours, enemy, war)) return;
         Mark(state, "second_encirclement", year);
         HardenFubo(ours, ParadeVeterancy);
         foreach (City city in ours.cities ?? new List<City>()) ShiftStability(city, ParadeStability);
         state.next_campaign_at = World.world.getCurWorldTime();
-        TranslateHelper.LogMajor(string.Format(LM.Get("transmigrant_event_second_encirclement_history"), ours.GetKingdomFullName(), enemy.GetKingdomName()), ours);
+        TranslateHelper.LogMajor(string.Format(Say("transmigrant_event_second_encirclement_history"), ours.GetKingdomFullName(), enemy.GetKingdomName()), ours);
     }
 
     // 据有落脚那座岛的全部城，或落脚地法理的全部城
@@ -227,10 +229,12 @@ public static partial class TransmigrantSystem
         if (home?.getTile() == null || (kingdom.cities?.Count ?? 0) < HomelandMinCities) return false;
         object island = home.getTile().region?.island;
         object title = home.GetTitle();
+        // 设了大区、殖民地的城也是自家的
+        var ours = new HashSet<Kingdom>(NavalRealm(kingdom)) { kingdom };
         bool islandClear = island != null, titleClear = title != null;
         foreach (City city in World.world.cities.list)
         {
-            if (city?.data == null || city.isRekt() || city.kingdom == kingdom) continue;
+            if (city?.data == null || city.isRekt() || ours.Contains(city.kingdom)) continue;
             if (islandClear && ReferenceEquals(city.getTile()?.region?.island, island)) islandClear = false;
             if (titleClear && ReferenceEquals(city.GetTitle(), title)) titleClear = false;
             if (!islandClear && !titleClear) return false;
@@ -359,6 +363,8 @@ public static partial class TransmigrantSystem
     {
         int ours = NavySystem.Warships(kingdom);
         if (ours < OverlordMinShips || kingdom.hasEnemies() || CorpsSystem.CannotFundWar(kingdom) || ArmyOf(kingdom) < CampaignMinArmy) return;
+        // 门户还没拿下不去远处开战：以前伏波军跟着去打山东，门户那边就没兵了
+        if (OpenGateways(kingdom, state).Count > 0) return;
         List<City> homes = EngineHomes(kingdom);
         Kingdom target = null;
         int strongest = 0;
@@ -410,7 +416,7 @@ public static partial class TransmigrantSystem
         float dead = NaturalizationSystem.Casualties(capital, Mathf.Min(SunshadeMaxDead, CityPopulationSystem.GetBackgroundTotal(capital) * SunshadeDeadShare));
         ShiftStability(capital, -SunshadeStability);
         Mark(state, "sunshade_case", year);
-        TranslateHelper.LogMajor(string.Format(LM.Get("transmigrant_event_sunshade_case_history"), kingdom.GetKingdomFullName(), capital.GetCityName(),
+        TranslateHelper.LogMajor(string.Format(Say("transmigrant_event_sunshade_case_history"), kingdom.GetKingdomFullName(), capital.GetCityName(),
             Mathf.RoundToInt(dead), RosterName(state, "姬信", LM.Get("transmigrant_event_investigator_fallback"))), kingdom);
     }
 
@@ -418,7 +424,7 @@ public static partial class TransmigrantSystem
     private static void ThirdCongress(Kingdom kingdom, TransmigrantState state, int year)
     {
         Mark(state, "third_congress", year);
-        TranslateHelper.LogMajor(string.Format(LM.Get("transmigrant_event_third_congress_history"), kingdom.GetKingdomFullName()), kingdom);
+        TranslateHelper.LogMajor(string.Format(Say("transmigrant_event_third_congress_history"), kingdom.GetKingdomFullName()), kingdom);
     }
 
     private static void MainlandCampaign(Kingdom kingdom, TransmigrantState state, int year)
@@ -428,7 +434,7 @@ public static partial class TransmigrantSystem
         state.next_campaign_at = World.world.getCurWorldTime();
         string lord = state.disguise_lord_id >= 0 && ModClass.EMPIRE_MANAGER?.get(state.disguise_lord_id) is Layer.Empire empire && empire.data != null
             ? empire.GetEmpireFullName() : LM.Get("transmigrant_event_mainland_fallback");
-        TranslateHelper.LogMajor(string.Format(LM.Get("transmigrant_event_mainland_campaign_history"), kingdom.GetKingdomFullName(), lord), kingdom);
+        TranslateHelper.LogMajor(string.Format(Say("transmigrant_event_mainland_campaign_history"), kingdom.GetKingdomFullName(), lord), kingdom);
     }
 
     #endregion

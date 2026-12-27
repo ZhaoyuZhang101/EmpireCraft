@@ -1343,6 +1343,8 @@ public static class CultureService
     private static void ApplyCulturalCityRename(City city, string previousCulture, string newCulture)
     {
         if (city?.data == null) return;
+        // 澳洲人占了城照用原来的地名，不另起
+        if (newCulture == TransmigrantSystem.Culture) return;
         if (!ResolveCulturalCityName(city, previousCulture, newCulture, out string resolvedName, out bool restored))
             return;
         if (string.IsNullOrWhiteSpace(resolvedName) ||

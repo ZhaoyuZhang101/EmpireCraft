@@ -31,16 +31,17 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     据有两处省会(王国法理的首府，原著是两广)或宣布大宋国号以后撕破脸，朝廷这才来剿(见 Reveal)；
 //   · 收拢流民 → 检疫营归化 → 暴兵：流民只往不闹饥荒的城去(一年至多本国人口一成)；检疫营收容教育后编为归化民(见 NaturalizationSystem)；
 //     伏波军按归化民扩编(ArmyBase + 归化民 NationalArmyShare，打仗时再扩一半)，钱不够时不扩；
-//   · 养得起：每月给缺粮的城补粮(高产作物与外洋米粮，见 Supply)；钱从工业来(用户"主要是工业产量更高，之前的市场系统可以用上")：
+//   · 养得起：每月给缺粮的城补粮(高产田、本国余粮、花钱买外国的粮，见 Supply)；钱从工业来(用户"主要是工业产量更高，之前的市场系统可以用上")：
 //     厂区产量 ×IndustryBonus，归化民每千人每年另出 IndustryGoods 的布匹、工具、军械、钢材、糖(阶段越往后越多)，
 //     记进商品市场(见 CommodityMarketSystem.Book)——自家不缺军械钢材，多的卖给邻国市场换钱；
-//   · 能打：兵制按现代动员(征兵比例 LevyShare)，交战时战力 ×CombatBonus(新式操典与组织，见 FrontSystem)。
+//   · 能打：兵制按现代动员(征兵比例 LevyShare)，交战时战力 ×combat_bonus(见 AosongRules，新式操典与组织，见 FrontSystem)。
 //
 // 10-29 再改(用户"在市场系统下，临高政体应当靠着技术差赚着比这个世界任何国家的钱都要多，不可能缺钱，而且也不可能缺军队，
 // 因为可以给足军饷，直接吸收其他国家的人作为自己的兵员地")：
 //   · 赚钱：商品市场按技术差加价、挤占(见 CommodityMarketSystem.Trade)；船队海路通到 SeaTradeReach 以内各国的市场；
 //   · 足饷：扩编不再看国库(只在真欠饷时停)；
-//   · 募兵：伏波军不满编，花钱从 RefugeeReach 以内不交战的外国城招丁壮(每城至多 RecruitCityShare)，本国人口不够也补得满。
+//   · 募兵：伏波军不满编，花钱从 RefugeeReach 以内不交战的外国城招丁壮(每城至多 RecruitCityShare)，整训一年后补入。
+// 2026-12-27：元老分派、外派站、围剿瞒报、粮食军舰真消耗，数见 AosongRules。
 public static partial class TransmigrantSystem
 {
     private const int RefugeeReach = 48;
@@ -49,15 +50,14 @@ public static partial class TransmigrantSystem
     private const float SettleChance = 0.35f, SettleMinPeople = 2500f, SettlePeople = 400f;
     private const int SettleCost = 300;
     private const float ArmyBase = 500f, NationalArmyShare = 0.1f, WarSurge = 1.5f, ArmyMax = 8000f, ArmyLogStep = 300f;
-    private const int CampaignYears = 1, CampaignReach = 40;
+    private const int CampaignReach = 40;
     // 比兵力只看战场：离目标城 TheatreReach 地块以内的敌军全算，远处的只算 RemoteShare(赶不过来)
     private const int TheatreReach = 30, RevealAge = 5;
     private const float RemoteShare = 0.2f;
-    private const float CampaignChance = 0.7f, CampaignMinArmy = 300f, CampaignOdds = 1.5f;
+    private const float CampaignMinArmy = 300f, CampaignOdds = 1.5f;
     private const float KillChance = 0.01f;
-    // 现代动员的征兵比例(本土户数的几成能征)；交战战力加成(穿越政权与它的殖民地)
+    // 现代动员的征兵比例(本土户数的几成能征)
     public const float LevyShare = 0.2f;
-    private const float CombatBonus = 1.5f;
     // 每月补粮：存粮不到每户 SupplyFloor 的城补到每户 SupplyGrain(至多 SupplyMax)
     private const float SupplyFloor = 1f, SupplyGrain = 0.3f;
     private const int SupplyMax = 300;
@@ -78,21 +78,43 @@ public static partial class TransmigrantSystem
 
     private static void Grow(Kingdom kingdom, TransmigrantState state, float naturalized)
     {
-        Disguise(kingdom, state);
-        Reveal(kingdom, state);
+        if (state.western) Charter(kingdom, state);
+        else Disguise(kingdom, state);
+        RunStations(kingdom, state, Date.getCurrentYear());
+        StateTrade(kingdom);
+        if (state.western) SellArms(kingdom, state);
+        TrainSecretaries(kingdom, state);
+        PostSenators(kingdom, state);
+        LeakSecrets(kingdom, state);
+        Suspicion(kingdom, state);
+        if (state.western) Proclaim(kingdom, state);
+        else Reveal(kingdom, state);
         float refugees = Refugees(kingdom, state);
         Settle(kingdom, state);
-        KeepArmy(kingdom);
-        Recruit(kingdom);
+        Drill(kingdom, state);
+        KeepArmy(kingdom, state);
+        Recruit(kingdom, state);
         KeepLocalForces(kingdom);
+        if (state.western)
+        {
+            Coalition(kingdom, state, Date.getCurrentYear());
+            WelcomeStates(kingdom, state);
+        }
+        else Besiege(kingdom, state, Date.getCurrentYear());
         Campaign(kingdom, state);
-        CorpsData fubo = Fubo(kingdom);
-        NeoModLoader.services.LogService.LogInfo($"[EmpireCraft][穿越] {kingdom.GetKingdomFullName()} 城{kingdom.cities.Count} " +
+        List<CorpsData> fubo = FuboAll(kingdom);
+        // 收支各项(只记录)：查国库为什么见底
+        TreasuryReport ledger = TreasurySystem.Report(kingdom);
+        string Top(Dictionary<string, long> items) => items == null ? "" : string.Join(" ", items.Where(item => item.Value > 0)
+            .OrderByDescending(item => item.Value).Take(6).Select(item => $"{item.Key}{item.Value}"));
+        NeoModLoader.services.LogService.LogInfo($"[EmpireCraft][穿越] 年账 收：{Top(ledger.income_sources)}｜支：{Top(ledger.expense_sources)}{(CorpsSystem.Unpaid(kingdom) ? "｜欠饷" : "")}");
+        NeoModLoader.services.LogService.LogInfo($"[EmpireCraft][穿越] {kingdom.GetKingdomFullName()} 第{Date.getCurrentYear() - state.landed_year}年 阶段{state.stage} 城{kingdom.cities.Count}/全境{NavalRealm(kingdom).Sum(realm => realm.cities.Count)} " +
             $"流民{Mathf.RoundToInt(refugees)} 归化{Mathf.RoundToInt(naturalized)} 归化民共{Mathf.RoundToInt(NaturalizedPopulation(kingdom))} " +
-            $"伏波军{Mathf.RoundToInt(fubo?.strength ?? 0f)}/{Mathf.RoundToInt(fubo?.full ?? 0f)} 国库{kingdom.GetMoney()} 流通券累计{state.scrip_issued} " +
+            $"伏波军{fubo.Count}支{Mathf.RoundToInt(fubo.Sum(corps => corps.strength))}/{Mathf.RoundToInt(fubo.Sum(corps => corps.full))} 国库{kingdom.GetMoney()} 流通券累计{state.scrip_issued} " +
             $"海军{NavalRealm(kingdom).Sum(member => NavySystem.Of(member).Sum(fleet => fleet.warships))}/{AosongNavyRules.FloorWarships(state.stage)} " +
             $"外贸{Mathf.RoundToInt(CommodityMarketSystem.MarketOf(kingdom)?.trade_value ?? 0f)} " +
-            $"{(DisguiseLord(kingdom) is Empire lord ? "伪装为" + lord.GetEmpireFullName() + "属国" : "已公开")}");
+            $"秘书{Mathf.RoundToInt(state.secretaries)} 站{state.stations.Count} 派够:城{state.district_cover:0.##}工场{state.workshop_cover:0.##} 泄密{state.leaks} " +
+            $"{(state.western ? $"西方线 疑心{state.suspicion:0} 特许{Patron(kingdom)?.GetKingdomName() ?? "无"} 军火{state.arms_clients?.Count ?? 0}家 " + (state.revealed ? "共和" : "未共和") : DisguiseLord(kingdom) is Empire lord ? $"疑心{state.suspicion:0} " + "伪装为" + lord.GetEmpireFullName() + "属国" : "已公开")}");
     }
 
     #region 流民投奔
@@ -119,7 +141,7 @@ public static partial class TransmigrantSystem
             if (to == null || distance > RefugeeReach) continue;
             float people = CityPopulationSystem.CivilianBackground(from);
             if (people < 50f) continue;
-            float amount = people * RefugeeShare * stage * Distress(from) * (1f - distance / (float)(RefugeeReach + 1));
+            float amount = people * RefugeeShare * stage * Distress(from) * Haven(state, from) * (HasStation(state, from) ? AosongRules.Config.station_refugee : 1f) * (1f - distance / (float)(RefugeeReach + 1));
             amount = Mathf.Min(amount, budget - moved);
             if (amount < 1f) continue;
             float arrived = CityPopulationSystem.TransferCivilianBackground(from, to, amount);
@@ -245,6 +267,8 @@ public static partial class TransmigrantSystem
         float arrived = CityPopulationSystem.TransferCivilianBackground(from, city, SettlePeople);
         Shelter(city, arrived);
         CultureService.SetCityMainCulture(city, Culture);
+        if (state.western && city.getTile()?.zone is TileZone at && LocalCity(at, kingdom) is City local &&
+            LocalName(city, at, local) is { Length: > 0 } name) RenameCity(city, name);
         CityPopulationData population = CityPopulationSystem.Get(city);
         if (population != null) CityPopulationSystem.Census(city, population, keepBackground: true, preserveSmallGroups: true);
         CityPopulationSystem.EnsureLeader(city);
@@ -287,25 +311,53 @@ public static partial class TransmigrantSystem
     private static CorpsData Fubo(Kingdom kingdom) => CorpsSystem.Of(kingdom).FirstOrDefault(corps =>
         corps.formation == FormationSystem.Fubo && !corps.militia && corps.parent_id < 0);
 
-    // 伏波军按归化民扩编(暴兵)：ArmyBase + 归化民的 NationalArmyShare，打仗时再扩 WarSurge；军饷给足，只在真欠饷时不扩编
-    private static void KeepArmy(Kingdom kingdom)
+    private static List<CorpsData> FuboAll(Kingdom kingdom) => CorpsSystem.Of(kingdom).Where(corps =>
+        corps.formation == FormationSystem.Fubo && !corps.militia && corps.parent_id < 0).ToList();
+
+    // 伏波军按归化民扩编(暴兵)：各阶段的底数(见 AosongRules.army_stage，缺额靠募兵整训) + 归化民的 NationalArmyShare，打仗时再扩 WarSurge；军饷给足，只在真欠饷时不扩编。
+    // 总额大了分成几支(见 AosongRules.ArmyCount)，几路并进；新的一支先编在还没有伏波军、兵源多的城
+    private static void KeepArmy(Kingdom kingdom, TransmigrantState state)
     {
         if (!CorpsSystem.Enabled || kingdom.capital == null) return;
-        float wanted = Mathf.Min(ArmyMax, (ArmyBase + NaturalizedPopulation(kingdom) * NationalArmyShare) *
+        float wanted = Mathf.Min(ArmyMax, (AosongRules.Config.ArmyFloor(state.stage) + NaturalizedPopulation(kingdom) * NationalArmyShare) *
                                           (kingdom.hasEnemies() ? WarSurge : 1f));
-        CorpsData fubo = Fubo(kingdom);
-        if (fubo == null)
+        List<CorpsData> armies = FuboAll(kingdom);
+        if (armies.Count == 0)
         {
             if (CityPopulationSystem.LevyBackground(kingdom.capital) >= Mathf.Min(wanted, ArmyBase) * 0.5f)
-                CorpsSystem.RaiseLanding(kingdom, kingdom.capital, Mathf.Min(wanted, ArmyBase), CorpsArmSystem.Arm.Rifle);
+            {
+                // 打光了重建：先编得出多少算多少，员额照当年该有的，缺的募兵整训补
+                CorpsData rebuilt = CorpsSystem.RaiseLanding(kingdom, kingdom.capital, Mathf.Min(wanted, ArmyBase), CorpsArmSystem.Arm.Rifle);
+                if (rebuilt != null) rebuilt.full = Mathf.Max(rebuilt.full, wanted);
+            }
             return;
         }
-        if (wanted <= fubo.full || CorpsSystem.Unpaid(kingdom)) return;
-        float before = fubo.full;
-        fubo.full = wanted;
-        if (fubo.full - before >= ArmyLogStep)
+        float before = armies.Sum(corps => corps.full);
+        bool split = armies.Count < AosongRules.Config.ArmyCount(wanted), raised = false;
+        if (wanted <= before && !split || CorpsSystem.Unpaid(kingdom)) return;
+        if (split)
+        {
+            // 设了大区以后元老院直辖的可能只剩一座城：没有别的城就编在同一座
+            City home = kingdom.cities.Where(city => city?.data != null && !city.isRekt() && CityPopulationSystem.LevyBackground(city) >= ArmyBase * 0.5f)
+                .OrderBy(city => armies.Count(corps => corps.home_city_id == city.id)).ThenByDescending(CityPopulationSystem.LevyBackground).FirstOrDefault();
+            // 新的一支先编个底子，缺额照常拿合格军人补
+            if (home != null &&
+                CorpsSystem.RaiseLanding(kingdom, home, ArmyBase * 0.5f, CorpsArmSystem.Arm.Rifle) is CorpsData fresh)
+            {
+                armies.Add(fresh);
+                raised = true;
+                TranslateHelper.LogEventOnly(string.Format(LM.Get("transmigrant_army_raised_history"), kingdom.GetKingdomFullName(),
+                    home.GetCityName(), CorpsSystem.Name(fresh)), kingdom);
+            }
+        }
+        // 总员额只扩不裁；刚分出一支的那年重新均摊，已有的兵不裁
+        float share = Mathf.Max(wanted, before) / armies.Count;
+        foreach (CorpsData corps in armies)
+            corps.full = Mathf.Max(raised ? Mathf.Min(corps.full, corps.strength) : corps.full, share);
+        float after = armies.Sum(corps => corps.full);
+        if (after - before >= ArmyLogStep)
             TranslateHelper.LogEventOnly(string.Format(LM.Get("transmigrant_army_expanded_history"), kingdom.GetKingdomFullName(),
-                Mathf.RoundToInt(fubo.full)), kingdom);
+                Mathf.RoundToInt(after)), kingdom);
     }
 
     // 地方驻防：没有驻军的城按威胁、人口挑一座，每年至多编一支地方军(早期治安军，后来国民军，见 FormationSystem.Resolve)。
@@ -325,43 +377,60 @@ public static partial class TransmigrantSystem
         if (pick != null) CorpsSystem.RaiseManual(kingdom, pick);
     }
 
-    // 募兵：伏波军不满编时，从 RefugeeReach 以内不交战的外国城招丁壮，近的先招，每人付 RecruitFee
-    private static float Recruit(Kingdom kingdom)
+    // 募兵：伏波军不满编时，从 RefugeeReach 以内(有外派站的城不论远近)不交战的外国城招丁壮，近的先招，每人付 RecruitFee。
+    // 人先迁到最近的本国城整训一年，编为合格军人(见 Drill)，再由伏波军照常补员：不再花钱就直接进伏波军
+    private static float Recruit(Kingdom kingdom, TransmigrantState state)
     {
-        CorpsData fubo = Fubo(kingdom);
-        if (fubo == null || CorpsSystem.Unpaid(kingdom)) return 0f;
-        float deficit = CorpsSystem.Deficit(kingdom, fubo);
+        List<CorpsData> armies = FuboAll(kingdom);
+        if (armies.Count == 0 || CorpsSystem.Unpaid(kingdom)) return 0f;
+        // 在训的、城里已有的合格军人都算上，不多招
+        float deficit = armies.Sum(corps => CorpsSystem.Deficit(kingdom, corps)) - (state.trainees?.Values.Sum() ?? 0f) -
+                        kingdom.cities.Sum(NaturalizationSystem.Available);
         if (deficit < 1f) return 0f;
-        var homes = new List<City>(kingdom.cities);
-        foreach (Kingdom colony in ColonySystem.ColoniesOf(kingdom)) homes.AddRange(colony.cities);
-        homes.RemoveAll(city => city?.data == null || city.isRekt());
+        List<City> homes = kingdom.cities.Where(city => city?.data != null && !city.isRekt() && !Starving(city)).ToList();
         if (homes.Count == 0) return 0f;
-        var sources = new List<(City city, int distance)>();
+        List<City> own = EngineHomes(kingdom);
+        var sources = new List<(City from, City to, int distance)>();
         foreach (City from in World.world.cities.list)
         {
-            if (from?.data == null || from.isRekt() || from.kingdom == null || homes.Contains(from) ||
+            if (from?.data == null || from.isRekt() || from.kingdom == null || own.Contains(from) ||
                 from.kingdom.isEnemy(kingdom)) continue;
-            if (Nearest(homes, from, out int distance) == null || distance > RefugeeReach) continue;
-            sources.Add((from, distance));
+            City to = Nearest(homes, from, out int distance);
+            if (to == null || distance > RefugeeReach && !HasStation(state, from)) continue;
+            sources.Add((from, to, distance));
         }
         float hired = 0f;
         var names = new List<string>();
-        foreach ((City from, int _) in sources.OrderBy(source => source.distance))
+        foreach ((City from, City to, int _) in sources.OrderBy(source => source.distance))
         {
             float want = Mathf.Min(deficit - hired, CityPopulationSystem.CivilianBackground(from) * RecruitCityShare);
             if (want < 1f) continue;
             if (kingdom.GetMoney() < Mathf.CeilToInt(want * RecruitFee)) break;
-            float got = CorpsSystem.Enlist(kingdom, fubo, from, want);
+            float got = CityPopulationSystem.TransferCivilianBackground(from, to, want);
             if (got <= 0f) continue;
+            Shelter(to, got);
+            state.trainees ??= new Dictionary<long, float>();
+            state.trainees[to.id] = (state.trainees.TryGetValue(to.id, out float had) ? had : 0f) + got;
             kingdom.SubMoney(Mathf.CeilToInt(got * RecruitFee), TreasuryCategory.Military);
             hired += got;
             if (got >= 10f && names.Count < 3) names.Add(from.GetCityName());
             if (deficit - hired < 1f) break;
         }
+        if (hired > 0f) CityPopulationSystem.InvalidateHouseholdCaches();
         if (hired >= RecruitLogMin)
             TranslateHelper.LogEventOnly(string.Format(LM.Get("transmigrant_recruit_history"), kingdom.GetKingdomFullName(),
                 Mathf.RoundToInt(hired), string.Join(LM.Get("list_separator"), names)), kingdom);
         return hired;
+    }
+
+    // 去年募来的整训期满；城丢了的就算散了
+    private static void Drill(Kingdom kingdom, TransmigrantState state)
+    {
+        if (state.trainees == null || state.trainees.Count == 0) return;
+        foreach (KeyValuePair<long, float> batch in state.trainees)
+            if (World.world.cities.get(batch.Key) is City city && city.data != null && !city.isRekt() && city.kingdom == kingdom)
+                NaturalizationSystem.Enroll(city, batch.Value);
+        state.trainees.Clear();
     }
 
     // 船队海路(见 CommodityMarketSystem.Trade)：本国与殖民地任一城 SeaTradeReach 地块以内有城的外国
@@ -390,13 +459,15 @@ public static partial class TransmigrantSystem
     // 还要多少合格军人：伏波军的缺额，加一点预备；还没有伏波军时按成军的底数
     public static float SoldierDemand(Kingdom kingdom)
     {
-        CorpsData fubo = Fubo(kingdom);
-        return fubo == null ? ArmyBase : CorpsSystem.Deficit(kingdom, fubo) + fubo.full * NaturalizationSystem.Config.soldier_reserve;
+        List<CorpsData> armies = FuboAll(kingdom);
+        return armies.Count == 0 ? ArmyBase
+            : armies.Sum(corps => CorpsSystem.Deficit(kingdom, corps) + corps.full * NaturalizationSystem.Config.soldier_reserve);
     }
 
     // 交战战力(见 FrontSystem)：穿越政权与它的殖民地
     public static float CombatFactor(Kingdom kingdom) =>
-        kingdom != null && (IsTransmigrant(kingdom) || IsTransmigrant(ColonySystem.MetropoleOf(kingdom))) ? CombatBonus : 1f;
+        kingdom != null && (IsTransmigrant(kingdom) || IsTransmigrant(ColonySystem.MetropoleOf(kingdom))) ? AosongRules.Config.combat_bonus
+        : BoughtArms(kingdom) ? AosongRules.Config.arms_bonus : 1f;
 
     // 兵制(见 CityPopulationSystem.DoctrineOf)：穿越政权与它的殖民地按现代动员
     public static bool Mobilizes(Kingdom kingdom) =>
@@ -418,6 +489,18 @@ public static partial class TransmigrantSystem
         return total * CombatFactor(kingdom);
     }
 
+    // 它背后的帝国、宗主国合起来的战力(不算它自己)：打一处殖民地，来的是整个母国
+    private static float Backing(Kingdom kingdom)
+    {
+        Kingdom metropole = ColonySystem.MetropoleOf(kingdom);
+        Empire empire = kingdom.GetEmpire() ?? metropole?.GetEmpire();
+        var realm = new HashSet<Kingdom>();
+        if (empire?.kingdoms_list != null) realm.UnionWith(empire.kingdoms_list);
+        if (metropole != null) realm.Add(metropole);
+        realm.Remove(kingdom);
+        return realm.Where(other => other?.data != null && !other.isRekt()).Sum(other => TheatreMight(other, null));
+    }
+
     // 伪装的死结：最近的外国城由朝廷直辖，伪装期不能打，也就凑不齐两处省会。站稳 RevealAge 年、压得住当地官军，就不再装下去
     private static bool HemmedIn(Kingdom kingdom, TransmigrantState state, Empire lord)
     {
@@ -437,53 +520,154 @@ public static partial class TransmigrantSystem
                TheatreMight(lord.CoreKingdom, nearest) * CampaignOdds <= TheatreMight(kingdom, null);
     }
 
+    // 老家那座岛：岛上不过 home_island_max 座城才算。在大陆上登陆，整块大陆不能都当老家
+    private static object HomeIsland(City seat)
+    {
+        object island = seat?.getTile()?.region?.island;
+        if (island == null) return null;
+        int cities = World.world.cities.list.Count(city => city?.data != null && !city.isRekt() && ReferenceEquals(city.getTile()?.region?.island, island));
+        return cities <= AosongRules.Config.home_island_max ? island : null;
+    }
+
     private static void Campaign(Kingdom kingdom, TransmigrantState state)
     {
         double now = World.world.getCurWorldTime();
-        if (now < state.next_campaign_at || kingdom.hasEnemies() || Random.value >= CampaignChance) return;
+        if (kingdom.hasEnemies())
+        {
+            CampaignLog("正与 " + string.Join(" ", World.world.kingdoms.Where(other => other?.data != null && other.isEnemy(kingdom)).Select(other => other.GetKingdomName())) + " 交战");
+            return;
+        }
+        if (now < state.next_campaign_at) return;
         float army = ArmyOf(kingdom);
-        if (army < CampaignMinArmy || CorpsSystem.CannotFundWar(kingdom)) return;
+        // 没练到本阶段底数的 campaign_ready 就出兵，一仗打光，几年缓不过来
+        if (army < Mathf.Max(CampaignMinArmy, AosongRules.Config.ArmyFloor(state.stage) * AosongRules.Config.campaign_ready) || CorpsSystem.CannotFundWar(kingdom))
+        {
+            CampaignLog($"兵{army:0} 或军费不足");
+            // 一季以后再看
+            state.next_campaign_at = now + 15d;
+            return;
+        }
+        // 手上的城还派不够人管，不打下一处
+        if (state.district_cover < AosongRules.Config.campaign_cover) return;
         float might = TheatreMight(kingdom, null);
         Kingdom target = null;
         int best = int.MaxValue;
+        float targetMight = 0f;
+        // 先收拾完落脚的那座岛、那块法理，再出去
+        City seat = Settled(state, "homeland_secured") ? null : BaseCity(kingdom, state);
+        object island = HomeIsland(seat), title = seat?.GetTitle();
+        // 大区、殖民地的城也是出发地：设大区以后直辖的往往只剩老家
+        List<City> homes = NavalRealm(kingdom).SelectMany(realm => realm.cities).Where(city => city?.data != null && !city.isRekt()).ToList();
+        bool settled = state.stage >= 3;
+        Empire lord = DisguiseLord(kingdom);
+        // 门户在先(见 TransmigrantSystem.Gateway)
+        List<KingdomTitle> gateways = OpenGateways(kingdom, state);
+        bool hold = HoldForGateways(state, gateways.Count);
+        KingdomTitle gateway = null;
+        City aim = null;
+        var seen = new Dictionary<Kingdom, (int distance, string line)>();
+        void Note(Kingdom other, int distance, string line)
+        {
+            if (!seen.TryGetValue(other, out var had) || distance < had.distance) seen[other] = (distance, $"{other.GetKingdomName()} 距{distance} {line}");
+        }
         foreach (City city in World.world.cities.list)
         {
             Kingdom other = city?.kingdom;
             if (other?.data == null || city.isRekt() || other == kingdom || other.isRekt() || other.IsInSameEmpire(kingdom) ||
-                ColonySystem.Bound(kingdom, other) || WarGate.Forbidden(kingdom, other) ||
-                TheatreMight(other, city) * CampaignOdds > might) continue;
-            City home = Nearest(kingdom.cities.ToList(), city, out int distance);
-            if (home == null || distance > (state.mainland ? CampaignReach * 3 / 2 : CampaignReach) || distance >= best) continue;
-            if (!WarReach.MayDeclare(kingdom, other, WarTypeLibrary.normal)) continue;
+                ColonySystem.Bound(kingdom, other)) continue;
+            City home = Nearest(homes, city, out int distance);
+            if (home == null || distance > (state.mainland ? CampaignReach * 3 / 2 : CampaignReach)) continue;
+            if (WarGate.Forbidden(kingdom, other))
+            {
+                Note(other, distance, "不许开战");
+                continue;
+            }
+            bool near = island != null && ReferenceEquals(city.getTile()?.region?.island, island) || title != null && ReferenceEquals(city.GetTitle(), title);
+            // 共同纲领以前人少兵少，只打本岛、本土和名义上宗主的各省，不去招惹海外的大国
+            bool lordSide = lord != null && LordSide(lord, other);
+            if (!near && !settled && !lordSide && !(state.western && gateways.Contains(city.GetTitle())))
+            {
+                Note(other, distance, "还不去招惹");
+                continue;
+            }
+            KingdomTitle gate = near ? null : gateways.FirstOrDefault(entry => ReferenceEquals(entry, city.GetTitle()));
+            if (!near && gate == null && hold)
+            {
+                Note(other, distance, "先取门户");
+                continue;
+            }
+            if (!near && gate == null && gateways.Count > 0) distance += CampaignReach * 4;
+            if (!near && seat != null) distance += CampaignReach * 2;
+            if (distance >= best) continue;
+            // 伪装期宗主那边不来帮忙；别国背后还有整个帝国，算上赶得来的那一份
+            float theirs = TheatreMight(other, city) + (lordSide ? 0f : Backing(other) * AosongRules.Config.backing_share);
+            // 那边有外派站，摸得清虚实
+            if (theirs * CampaignOdds * (Stationed(state, other) ? AosongRules.Config.station_odds : 1f) > might)
+            {
+                Note(other, distance, $"敌{theirs:0}");
+                continue;
+            }
+            if (!WarReach.MayDeclare(kingdom, other, WarTypeLibrary.normal))
+            {
+                Note(other, distance, "够不着");
+                continue;
+            }
             best = distance;
             target = other;
+            targetMight = theirs;
+            gateway = gate;
+            aim = city;
         }
-        // 没有合适的对象就明年再看
-        // 大陆攻略开始以后用兵更勤
-        state.next_campaign_at = now + (target == null || state.mainland ? 1 : CampaignYears) * 60d;
-        if (target == null) return;
+        // 仗一打完，隔 campaign_gap 年就能再打；没有合适的对象明年再看
+        state.next_campaign_at = now + (target == null ? 1f : AosongRules.Config.campaign_gap) * 60d;
+        if (target == null)
+        {
+            CampaignLog($"没有合适的对象，我{might:0}；" + string.Join("，", seen.Values.OrderBy(entry => entry.distance).Take(4).Select(entry => entry.line)));
+            return;
+        }
+        // 兵力压得住就一仗打下整块法理(原著一路推进、不是一城一仗)，否则一两座
+        WarGoal goal = settled && targetMight * AosongRules.Config.contest_odds <= might && (gateway == null || MainlyHolds(target, gateway)) ? WarGoal.争法理 : WarGoal.夺城;
+        if (gateway != null) state.gateway_year = Date.getCurrentYear();
+        CampaignLog($"打 {target.GetKingdomName()}，我{might:0} 敌{targetMight:0}，{goal}{(gateway == null ? "" : "，门户")}");
         // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
         void Begun(War war)
         {
-            WarGoalSystem.Preset(war, WarGoal.夺城);
+            // 打门户的夺城仗点名要门户里的城
+            WarGoalSystem.Preset(war, goal, gateway != null && goal == WarGoal.夺城 && aim?.kingdom == target ? aim : null);
+            if (DisguiseLord(kingdom) is Empire suzerain && LordSide(suzerain, target)) ShiftSuspicion(state, AosongRules.Config.suspicion_campaign);
+            // 在西方打信教的国家，各国都看着
+            if (state.western && Watchful(target)) ShiftSuspicion(state, AosongRules.Config.suspicion_campaign);
             TranslateHelper.LogEventOnly(string.Format(LM.Get("transmigrant_campaign_history"), kingdom.GetKingdomFullName(),
                 target.GetKingdomFullName()), kingdom);
         }
-        if (!WarMuster.Declare(kingdom, target, EmpireWarType.None, WarGoal.夺城, after: Begun, gate: WarMuster.Gate.Law, deter: false)) return;
+        if (!WarMuster.Declare(kingdom, target, EmpireWarType.None, goal, after: Begun, gate: WarMuster.Gate.Law, deter: false)) return;
     }
+
+    // 每月看一眼(见 Tick)：仗打完、歇够了就接着打，不等到年初
+    private static void PressOn()
+    {
+        Kingdom kingdom = Active();
+        TransmigrantState state = Of(kingdom);
+        if (state == null || Date.getCurrentYear() <= state.landed_year || WarMuster.Mustering(kingdom)) return;
+        if (!kingdom.hasEnemies() && World.world.getCurWorldTime() >= state.next_campaign_at) Campaign(kingdom, state);
+    }
+
+    // 今年为什么没出兵(只进日志)
+    private static void CampaignLog(string why) => NeoModLoader.services.LogService.LogInfo("[EmpireCraft][穿越] 用兵：" + why);
 
     #endregion
 
     #region 伪装与撕破脸
 
-    // 伪装期的宗主：所在天下的共主，没有就是离都城最近的华夏帝国
+    // 伪装期的宗主：lord_reach 地块以内有城的帝国里，所在天下的共主在先，其次华夏帝国，再其次最近的那一家。
+    // 以前只认华夏帝国、不管多远，落在西方也自称大明的属国。附近没有帝国就不必伪装，以后有了再认
     private static void Disguise(Kingdom kingdom, TransmigrantState state)
     {
         if (state.revealed || DisguiseLord(kingdom) != null) return;
         Empire lord = PickLord(kingdom);
         if (lord == null) return;
         state.disguise_lord_id = lord.id;
-        TranslateHelper.LogEventOnly(string.Format(LM.Get("transmigrant_disguise_history"), kingdom.GetKingdomFullName(),
+        TranslateHelper.LogEventOnly(string.Format(LM.Get(RealmNamingSystem.IsHuaxia(lord) ? "transmigrant_disguise_history" : "transmigrant_disguise_foreign_history"), kingdom.GetKingdomFullName(),
             lord.GetEmpireFullName()), kingdom);
     }
 
@@ -492,13 +676,16 @@ public static partial class TransmigrantSystem
         City capital = kingdom.capital;
         if (capital == null || ModClass.EMPIRE_MANAGER == null) return null;
         bool Valid(Empire empire) => empire?.data != null && !empire.isRekt() && !empire.IsArchived() &&
-                                     empire.CoreKingdom != null && empire.CoreKingdom != kingdom && !IsTransmigrant(empire.CoreKingdom) &&
-                                     RealmNamingSystem.IsHuaxia(empire);
+                                     empire.CoreKingdom != null && empire.CoreKingdom != kingdom && !IsTransmigrant(empire.CoreKingdom);
+        int Away(Empire empire) => empire.kingdoms_list.Where(realm => realm?.data != null && !realm.isRekt()).SelectMany(realm => realm.cities)
+            .Where(city => city?.data != null && !city.isRekt()).Select(city => ZoneDistance(city, capital)).DefaultIfEmpty(int.MaxValue).Min();
+        int reach = AosongRules.Config.lord_reach;
         EmpireCore lead = TianxiaSystem.LeadOf(capital);
         Empire holder = lead == null ? null : TianxiaSystem.Holder(lead)?.GetEmpire();
-        if (Valid(holder)) return holder;
-        return ModClass.EMPIRE_MANAGER.Where(Valid)
-            .OrderBy(empire => ZoneDistance(empire.CoreKingdom.capital, capital)).FirstOrDefault();
+        if (Valid(holder) && Away(holder) <= reach) return holder;
+        return ModClass.EMPIRE_MANAGER.Where(Valid).Select(empire => (empire, away: Away(empire))).Where(entry => entry.away <= reach)
+            .OrderByDescending(entry => RealmNamingSystem.IsHuaxia(entry.empire)).ThenBy(entry => entry.away).ThenBy(entry => entry.empire.id)
+            .Select(entry => entry.empire).FirstOrDefault();
     }
 
     // 还在伪装：返回名义上的宗主(撕破脸了、宗主没了返回 null)
@@ -517,9 +704,12 @@ public static partial class TransmigrantSystem
     public static bool DisguiseForbids(Kingdom attacker, Kingdom target)
     {
         Kingdom lingao = Active();
+        // 有特许状在身，两国互不开战(见 TransmigrantSystem.West)
+        if (Patron(lingao) is Kingdom patron) return attacker == lingao && target == patron || attacker == patron && target == lingao;
         Empire lord = DisguiseLord(lingao);
         if (lord == null) return false;
-        if (target == lingao && LordSide(lord, attacker)) return true;
+        // 地方官私自来剿的那一回放行(见 Besiege)
+        if (target == lingao && LordSide(lord, attacker)) return attacker != _besieger;
         return attacker == lingao && target == lord.CoreKingdom;
     }
 
@@ -535,7 +725,11 @@ public static partial class TransmigrantSystem
         return LordSide(lord, kingdom);
     }
 
-    // 撕破脸：据有 RevealSeats 处省会(王国法理的首府)，或宣布了大宋国号，或宗主没了
+    // 朝廷本部的官军全来，各省再来 backing_share，也压得住
+    private static bool Withstands(Kingdom kingdom, Empire lord) =>
+        TheatreMight(lord.CoreKingdom, null) + Backing(lord.CoreKingdom) * AosongRules.Config.backing_share <= TheatreMight(kingdom, null);
+
+    // 撕破脸：据有 RevealSeats 处省会(王国法理的首府)而且压得住朝廷的官军，或宣布了大宋国号，或朝廷察觉(见 TransmigrantSystem.Siege)，或宗主没了
     private static void Reveal(Kingdom kingdom, TransmigrantState state)
     {
         if (state.revealed || state.disguise_lord_id < 0) return;
@@ -543,13 +737,13 @@ public static partial class TransmigrantSystem
         List<string> seats = kingdom.cities.Select(city => city.GetTitle())
             .Where(title => title?.title_capital != null && title.title_capital.kingdom == kingdom)
             .Distinct().Select(title => title.title_capital.GetCityName()).ToList();
-        if (lord != null && seats.Count < RevealSeats && state.stage < 4 && !HemmedIn(kingdom, state, lord)) return;
+        if (lord != null && !(seats.Count >= RevealSeats && Withstands(kingdom, lord)) && state.stage < 4 && !Exposed(state) && !HemmedIn(kingdom, state, lord)) return;
         if (seats.Count == 0 && BaseCity(kingdom, state) is City seat) seats.Add(seat.GetCityName());
         state.revealed = true;
         // 打出大宋旗号当年就设大宋澳洲行在、对外情报局(见 Milestones)
         Milestones(kingdom, state, Date.getCurrentYear());
         if (lord == null) return;
-        TranslateHelper.LogMajor(string.Format(LM.Get("transmigrant_revealed_history"), kingdom.GetKingdomFullName(),
+        TranslateHelper.LogMajor(string.Format(LM.Get(RealmNamingSystem.IsHuaxia(lord) ? "transmigrant_revealed_history" : "transmigrant_revealed_foreign_history"), kingdom.GetKingdomFullName(),
             string.Join(LM.Get("list_separator"), seats.Take(3)), lord.GetEmpireFullName()), kingdom);
     }
 
@@ -557,31 +751,81 @@ public static partial class TransmigrantSystem
 
     #region 补粮(每月，见 Tick)与工业
 
+    // 缺粮的城：高产田自己多收 grain_homegrown，其余先从本国余粮的城调，再花钱向船到得了、余粮多的外国城买。
+    // 买的是人家的真粮，钱付给那一国；没钱、没粮可买、港口被封，就真的缺着
     private static void Supply()
     {
         Kingdom kingdom = Active();
         if (kingdom == null) return;
-        var realms = new List<Kingdom> { kingdom };
-        realms.AddRange(ColonySystem.ColoniesOf(kingdom));
-        foreach (Kingdom realm in realms)
-            foreach (City city in realm.cities.ToList())
+        AosongRules rules = AosongRules.Config;
+        List<City> homes = EngineHomes(kingdom);
+        List<(City city, float spare)> own = null, foreign = null;
+        foreach (City city in homes)
+        {
+            int households = CityPopulationSystem.Households(city);
+            if (households <= 0 || !Stock(city, out float food) || food >= households * SupplyFloor) continue;
+            int grain = Mathf.Clamp(Mathf.CeilToInt(households * SupplyGrain), 5, SupplyMax);
+            int arrived = Mathf.CeilToInt(grain * rules.grain_homegrown);
+            own ??= Granaries(homes, rules.grain_reserve);
+            arrived += Haul(own, grain - arrived);
+            if (arrived < grain && !NavySystem.IsBlockaded(city) && city.kingdom.GetMoney() > 0)
             {
-                if (city?.data == null || city.isRekt()) continue;
-                int households = CityPopulationSystem.Households(city);
-                if (households <= 0) continue;
-                float food;
-                try
-                {
-                    food = city.getTotalFood();
-                }
-                catch
-                {
-                    continue;
-                }
-                if (food >= households * SupplyFloor) continue;
-                int grain = Mathf.Clamp(Mathf.CeilToInt(households * SupplyGrain), 5, SupplyMax);
-                city.addResourcesToRandomStockpile("bread", grain);
+                foreign ??= Granaries(SeaTradePartners(kingdom).Where(other => !other.isEnemy(kingdom)).SelectMany(other => other.cities).ToList(),
+                    rules.grain_reserve);
+                arrived += Haul(foreign, grain - arrived, city.kingdom, rules.grain_price);
             }
+            if (arrived > 0) city.addResourcesToRandomStockpile("bread", arrived);
+        }
+    }
+
+    private static bool Stock(City city, out float food)
+    {
+        food = 0f;
+        try
+        {
+            food = city.getTotalFood();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    // 存粮超过每户 reserve 份的城，多的在前
+    private static List<(City city, float spare)> Granaries(List<City> cities, float reserve)
+    {
+        var result = new List<(City, float)>();
+        foreach (City city in cities)
+        {
+            if (city?.data == null || city.isRekt() || !Stock(city, out float food)) continue;
+            float spare = food - CityPopulationSystem.Households(city) * reserve;
+            if (spare >= 5f) result.Add((city, spare));
+        }
+        result.Sort((a, b) => b.Item2.CompareTo(a.Item2));
+        return result;
+    }
+
+    // 从这些城运 want 份；buyer 不空就按价付给对方国库
+    private static int Haul(List<(City city, float spare)> granaries, int want, Kingdom buyer = null, float price = 0f)
+    {
+        int got = 0;
+        for (int i = 0; i < granaries.Count && got < want; i++)
+        {
+            (City city, float spare) = granaries[i];
+            int take = Mathf.Min(want - got, Mathf.FloorToInt(spare));
+            if (buyer != null) take = Mathf.Min(take, Mathf.FloorToInt(Mathf.Max(0, buyer.GetMoney()) / Mathf.Max(0.01f, price)));
+            if (take <= 0) continue;
+            int taken = PopulationEconomySystem.TakeFood(city, take);
+            if (taken <= 0) continue;
+            granaries[i] = (city, spare - taken);
+            got += taken;
+            if (buyer == null) continue;
+            int cost = Mathf.CeilToInt(taken * price);
+            buyer.SubMoney(cost, TreasuryCategory.Welfare);
+            city.kingdom.AddMoney(cost, TreasuryCategory.PublicTrade);
+        }
+        return got;
     }
 
     // 厂区产量与工厂收益的倍数(见 CommodityMarketSystem.Book、FactorySystem.Produce)：穿越政权与它的殖民地的城
@@ -590,7 +834,8 @@ public static partial class TransmigrantSystem
         if (city?.kingdom == null || !Mobilizes(city.kingdom)) return 1f;
         // 工厂配不满熟练工，加成跟着打折(见 NaturalizationSystem)；没算过的按配满
         float staffing = CityPopulationSystem.Get(city)?.naturalization_staffing ?? -1f;
-        return 1f + (IndustryBonus - 1f) * (staffing < 0f ? 1f : staffing);
+        TransmigrantState state = NavalState(city.kingdom);
+        return 1f + (IndustryBonus - 1f) * (staffing < 0f ? 1f : staffing) * AosongRules.Config.WorkshopFactor(state?.workshop_cover ?? 1f);
     }
 
     // 这座城的工人按人头出的工业品(每年)：阶段越往后越多。学生、军人、干部不算，一个人不重复产出

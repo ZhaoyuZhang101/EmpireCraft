@@ -1633,7 +1633,8 @@ public static partial class CorpsSystem
             Compatibility.AncientWarfareCompatibility.OwnsObject(kingdom)) return 0f;
         if (reset)
         {
-            foreach (CorpsData corps in Of(kingdom).Where(corps => corps.order_id < 0).ToList()) Disband(kingdom, corps);
+            // 降临时带来的伏波军不是按军制编的，散了没人重编：以前临高开局五百兵当月散光，年底才招回几十人
+            foreach (CorpsData corps in Of(kingdom).Where(corps => corps.order_id < 0 && corps.formation != FormationSystem.Fubo).ToList()) Disband(kingdom, corps);
             // 搭局那几个月记下的欠饷不算(纯净地图)：开局国库是编完军才按军饷发的(见 WorldMapScenario.SeedTreasuries)，
             // 搭局期间成员国有兵没钱，欠饷标记一直挂着，Mobilize 见欠饷一个军也不编(share <= 0 || unpaid)，
             // 编不出军 → 军饷为 0 → 开局国库也不给 → 头一年军费系数个位数、各省兵全裁光(明清鼎革湖广 1/1、奥斯曼诸藩 0/0)

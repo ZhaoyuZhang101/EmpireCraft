@@ -369,7 +369,7 @@ public static class DiplomacyActions
         if (FeudalVassalService.IsInChain(a, b) || FeudalVassalService.IsInChain(b, a)) return "diplomacy_reason_chain";
         if (ColonySystem.Bound(a, b)) return "diplomacy_reason_colony";
         if (ModernDiplomacySystem.Bound(a, b)) return "diplomacy_reason_treaty";
-        if (TransmigrantSystem.DisguiseForbids(a, b)) return "diplomacy_reason_disguise";
+        if (TransmigrantSystem.DisguiseForbids(a, b)) return TransmigrantSystem.Patron(TransmigrantSystem.Active()) != null ? "diplomacy_reason_charter" : "diplomacy_reason_disguise";
         if (HolyRomanSystem.ProtectedBy(a, b) || HolyRomanSystem.ProtectedBy(b, a)) return "diplomacy_reason_protected";
         if (MembershipCooldown.TruceForbids(a, b)) return "diplomacy_reason_god_truce";
         if (AudiencePacts.Binds(a, b)) return "diplomacy_reason_sworn";

@@ -511,7 +511,7 @@ public static partial class NavySystem
               !SchismSystem.IsBreakaway(kingdom) ? realmCore : null;
         bool landing = landingSide != null;
         float tier = Tier(kingdom);
-        // 澳宋：全军的船数、港口数合起来算定额，定额以内不走国库(见 AosongNavyRules)
+        // 澳宋：全军的船数、港口数合起来算定额，定额以内国库只付一截(见 AosongNavyRules、AosongRules.ShipCost)
         TransmigrantState aosong = TransmigrantSystem.NavalState(kingdom);
         int realmWar = 0, realmTransport = 0, realmPorts = ports.Count;
         // 海陆之重：沿海的城占全境越少，各港造的战舰越少(见 MaritimeShare)
@@ -557,7 +557,9 @@ public static partial class NavySystem
                 if (fleet.transports > wantTransport + Mathf.Max(1, wantTransport / 2)) fleet.transports--;
             }
             if (lackWar <= 0 && lackTransport <= 0) continue;
-            fleet.build_progress += aosong != null ? AosongNavyRules.Pace(war) : war ? 1f : 0.5f;
+            // 澳宋：缺钢造得慢，国库空了更慢，但定额以内不停工
+            fleet.build_progress += aosong != null ? AosongRules.Config.ShipPace(AosongNavyRules.Pace(war), CommodityMarketSystem.Shortage(kingdom, "steel"),
+                kingdom.GetMoney() >= AosongRules.Config.ShipCost(ShipCost(true, tier))) : war ? 1f : 0.5f;
             while (fleet.build_progress >= 1f && (lackWar > 0 || lackTransport > 0))
             {
                 bool warship = lackWar >= lackTransport;
@@ -569,6 +571,9 @@ public static partial class NavySystem
                 int cost = ShipCost(warship, tier);
                 // 战时造舰是军需，不先留安全储备(以前开战后可支配余款挤不出来，一艘也造不成)
                 if (!free && !TreasurySystem.TrySpend(kingdom, cost, TreasuryCategory.Military, discretionary: !war)) { fleet.build_progress = 0f; break; }
+                // 定额以内由海军工业集团出大头，国库付一截；付不起的有多少付多少
+                if (free && Mathf.Min(AosongRules.Config.ShipCost(cost), Mathf.Max(0, kingdom.GetMoney())) is int paid && paid > 0)
+                    kingdom.SubMoney(paid, TreasuryCategory.Military);
                 fleet.build_progress -= 1f;
                 if (warship) { fleet.warships++; lackWar--; realmWar++; }
                 else { fleet.transports++; lackTransport--; realmTransport++; }

@@ -7,10 +7,9 @@ public sealed class TransmigrantState
 {
     public double landed_at = -1d;
     public int landed_year;
-    // 落脚的城；国号前缀(地图上的临高)；临高是当地原有的城或村镇时为真(落脚的营地另叫百仞)
+    // 落脚的城；附近有叫临高的城或村镇时为真(落脚的营地叫百仞)
     public long base_city_id = -1L;
     public bool starter_factory_founded;
-    public string lingao_name = "";
     public bool lingao_native;
     // 元老院五百二十一席(席位固定，元老故去由子女一人继承，见 TransmigrantSystem.Succeed)
     public List<SenatorSeat> seats = new();
@@ -49,6 +48,32 @@ public sealed class TransmigrantState
     public long overlord_war_id = -1L;
     // 流通券累计发了多少(见 TransmigrantSystem.Fiscal)
     public long scrip_issued;
+    // 元老分派：各城、工场派够了几成(每年算，见 TransmigrantSystem.Postings)；生活秘书人数；技术漏出去几回
+    public float district_cover = 1f, workshop_cover = 1f, secretaries;
+    public int leaks;
+    // 外派站(见 TransmigrantSystem.Stations)
+    public List<AosongStation> stations = new();
+    // 伪装期朝廷的疑心 0~100；来围剿的那场仗、哪一年来的(见 TransmigrantSystem.Siege)
+    public float suspicion;
+    public long siege_war_id = -1L;
+    public int siege_year;
+    // 募来整训的丁壮：城编号 → 人数，满一年编为合格军人(见 TransmigrantSystem.Recruit)
+    public Dictionary<long, float> trainees;
+    // 先要拿下的门户(王国法理编号)；上回挑定或去打门户是哪一年(见 TransmigrantSystem.Gateway)
+    public List<long> gateways;
+    public int gateway_year;
+    // 落在西方(见 TransmigrantSystem.West)：发特许状的君主(王国编号)、今年买军火的国家、打退过列强讨伐。旧档一律按不在西方
+    public bool western, powers_repelled;
+    public long patron_id = -1L;
+    public List<long> arms_clients;
+}
+
+// 外派站：设在哪座城、哪年设的、累计赚了多少
+public sealed class AosongStation
+{
+    public long city_id = -1L;
+    public int year;
+    public long earned;
 }
 
 public sealed class SenatorSeat

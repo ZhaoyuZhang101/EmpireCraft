@@ -271,9 +271,9 @@ public sealed partial class BodiesPage
         if (state.chairman_elected_at >= 0d)
             body.Facts.Add(("calendar", chairTitle, string.Format(LM.Get("transmigrant_bureau_term"), Mathf.Max(1, state.chairman_terms),
                 HistoryDateFormatter.GetYear(state.chairman_elected_at + TransmigrantSystem.TermYears * 60d)), ShellColors.Text, null));
-        string next = TransmigrantSystem.NextStageNode(state.stage), stage = LM.Get("institution_" + TransmigrantSystem.StageNode(state.stage));
+        string next = TransmigrantSystem.NextStageNode(state.stage), stage = TransmigrantSystem.Say("institution_" + TransmigrantSystem.StageNode(state.stage));
         body.Facts.Add(("flag", LM.Get("bodies_stage"), stage, ShellColors.Gold, null));
-        if (next != null) body.Facts.Add(("bulb", LM.Get("senate_stage_next"), LM.Get("institution_" + next), ShellColors.Muted, null));
+        if (next != null) body.Facts.Add(("bulb", LM.Get("senate_stage_next"), TransmigrantSystem.Say("institution_" + next), ShellColors.Muted, null));
         body.Facts.Add(("book", LM.Get("bodies_process"), LM.Get("bodies_look"), ShellColors.Cyan, LM.Get("transmigrant_bureau_rule")));
         return body;
     }

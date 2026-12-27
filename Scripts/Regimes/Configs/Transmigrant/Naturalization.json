@@ -10,6 +10,7 @@
   "cost_quarantine": 0.2,
   "cost_school": 0.3,
   "budget_share": 0.5,
+  "treasury_share": 0.15,
   "school_years": 2,
   "worker_floor": 0.3,
   "retrain_share": 0.05,

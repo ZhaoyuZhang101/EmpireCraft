@@ -31,7 +31,7 @@ public sealed class NaturalizationConfig
     public float registry_per_cadre = 10f, quarantine_per_nurse = 10f, school_per_teacher = 10f;
     public float base_registry = 100f, base_quarantine = 60f, base_school = 60f;
     public float cost_registry = 0.1f, cost_quarantine = 0.2f, cost_school = 0.3f;
-    public float budget_share = 0.5f, school_years = 2f;
+    public float budget_share = 0.5f, treasury_share = 0.15f, school_years = 2f;
     public float worker_floor = 0.3f, retrain_share = 0.05f, focus_share = 0.5f, soldier_reserve = 0.2f;
     public float cadre_per_people = 400f, cadre_base = 5f, cadre_min_yield = 0.6f, dispatch_share = 0.5f;
     public float workers_per_factory = 100f, staffing_floor = 0.25f;
@@ -254,6 +254,18 @@ public static class NaturalizationSystem
         return dead;
     }
 
+    // 整训满期的募兵编为合格军人(见 TransmigrantSystem.Recruit)：人早已在城里，只贴标签，至多到没进台账的人数。返回编了几人
+    public static float Enroll(City city, float people)
+    {
+        CityPopulationData data = Data(city);
+        if (data == null) return 0f;
+        people = Mathf.Min(people, Untrained(city));
+        if (people <= 0f) return 0f;
+        Ledger(data)[(int)NaturalizationState.Soldier] += people;
+        if (data.naturalization_background <= 0f) data.naturalization_background = CityPopulationSystem.GetBackgroundTotal(city);
+        return people;
+    }
+
     // 这座城能出的合格军人
     public static float Available(City city) => Count(city, NaturalizationState.Soldier);
 
@@ -418,6 +430,8 @@ public static class NaturalizationSystem
         bool famine = open.Count < cities.Count;
         float[] all = Totals(cities), active = Totals(open);
         long funds = (long)(Mathf.Max(0, StateSettlementSystem.DiscretionaryFunds(kingdom)) * c.budget_share);
+        // 归化是立国之本：国库留的储备不算余款，照样拨 treasury_share；真欠饷时才让
+        if (!CorpsSystem.Unpaid(kingdom)) funds = Math.Max(funds, (long)(Mathf.Max(0, kingdom.GetMoney()) * c.treasury_share));
         int spent = 0;
 
         // 基础教育：先交学费，交得起的才结业

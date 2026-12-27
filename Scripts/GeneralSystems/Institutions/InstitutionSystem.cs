@@ -3548,7 +3548,8 @@ public static partial class InstitutionSystem
         // 开放党禁后生成的古代理念节点按这棵树的文化线叫(西方是经院正统……见 CultureDoctrines)
         if (CultureDoctrines.NodeName(node, culture) is string doctrine) return doctrine;
         string key = DynastyNaming.CultureVariant(node.name_key, culture) ?? node.name_key;
-        string value = LM.Get(key);
+        // 穿越政权落在西方的另有叫法(见 TransmigrantSystem.Say)
+        string value = node.id.StartsWith("aosong_", StringComparison.Ordinal) ? TransmigrantSystem.Say(key) : LM.Get(key);
         if (IdeologyInstitutionPaths.TryGetIdeology(node.branch, out PartyIdeology ideology) &&
             node.name_key.StartsWith("ideology_stage_", StringComparison.Ordinal))
             return $"{PartySystem.GetIdeologyName(ideology, culture)} · {value}";
@@ -3561,7 +3562,8 @@ public static partial class InstitutionSystem
     public static string GetNodeDescription(InstitutionNodeConfig node, string culture)
     {
         if (node == null) return "";
-        string text = LM.Get(DynastyNaming.CultureVariant(node.description_key, culture) ?? node.description_key);
+        string textKey = DynastyNaming.CultureVariant(node.description_key, culture) ?? node.description_key;
+        string text = node.id.StartsWith("aosong_", StringComparison.Ordinal) ? TransmigrantSystem.Say(textKey) : LM.Get(textKey);
         // 古代理念那一格接上本文化的学说说明(见 CultureDoctrines)
         return CultureDoctrines.NodeDescriptionSuffix(node, culture) is string doctrine ? $"{text}{doctrine}" : text;
     }

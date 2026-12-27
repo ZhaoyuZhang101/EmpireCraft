@@ -19,8 +19,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // "阶段性散播原世界的书籍，但会计划性地不威胁自己统治")：
 //   · 降临(权能「穿越降临」，见 MainTab)：点选处最近的空海岸凭空出现一座成形的城、一个新国家——五百二十一名元老、首批归化民、
 //     伏波军、船只、国库与机器物资；文化是澳洲人(Culture_Aosong)，科技直接到火药时代、工业时代各项先有一半进度，
-//     码头、厂区、近代城貌当场就有。地图上已有叫临高的城或村镇时落在它旁边，营地叫百仞、国号仍是临高元老院；
-//     没有就把落脚的城叫临高。一个世界同时只有一支穿越者；
+//     码头、厂区、近代城貌当场就有。地图上已有叫临高的城或村镇时落在它旁边，营地叫百仞；没有就照文化起城名。国号就叫元老院。一个世界同时只有一支穿越者；
 //   · 元老院五百二十一席固定：元老故去，席位由子女一人继承(共同纲领"穿越者的席位……由其指定子女一人继承")，永不空缺。
 //     名字、职务照原著名册(Scripts/Regimes/Configs/Transmigrant/Senators.csv，取自读者整理的人物记)：
 //     降临时按临时执委会的分组、第一届执委会时按早期职务、共同纲领以后按现任职务；名册以外的席位用现代中国人名自动起名；
@@ -41,7 +40,7 @@ public static partial class TransmigrantSystem
     private const string Species = "human";
     private const int KnownTier = 6;
     private const float HeadStart = 0.5f;
-    private const int Treasury = 5000;
+    private const int Treasury = 12000;
     private const float ArmyStrength = 500f;
     private const int ChairmanTermYears = 4, ChairmanMaxTerms = 2, ChairmanMinAge = 21;
     private const int PublishYears = 5, PublishPerRound = 2;
@@ -177,8 +176,9 @@ public static partial class TransmigrantSystem
         if (carveFrom != null)
             using (GamePatches.CityExpansionPatch.Manual())
                 carveFrom.removeZone(zone);
-        (string lingao, bool native) = LingaoNear(zone);
-        string baseName = native ? LM.Get("transmigrant_bairen") : lingao;
+        bool native = LingaoNear(zone);
+        City local = LocalCity(zone);
+        string localCulture = local == null ? null : CultureService.GetMainCulture(local, false);
 
         Actor founder = World.world.units.createNewUnit(Species, zone.centerTile, pAdultAge: true);
         if (founder == null) return "transmigrant_error_tile";
@@ -210,7 +210,7 @@ public static partial class TransmigrantSystem
         int year = Date.getCurrentYear();
         var state = new TransmigrantState
         {
-            landed_at = now, landed_year = year, base_city_id = city.id, lingao_name = lingao, lingao_native = native,
+            landed_at = now, landed_year = year, base_city_id = city.id, lingao_native = native, western = WesternTerms.IsWesternCulture(localCulture),
             next_publish_at = now + PublishYears * 60d
         };
         kingdom.GetOrCreate().transmigrant = state;
@@ -221,9 +221,11 @@ public static partial class TransmigrantSystem
         kingdom.LoadRegime();
         kingdom.GetOrCreate().regime_manually_selected = true;
 
-        RenameCity(city, baseName);
-        kingdom.SetCustomCountryName(lingao);
-        kingdom.SetCustomCountrySuffix(LM.Get("transmigrant_senate_suffix"));
+        // 百仞在临高，附近有临高时营地才叫这个名字；别处照当地的文化起城名
+        string cityName = native ? LM.Get("transmigrant_bairen") : LocalName(city, zone, local);
+        if (!string.IsNullOrWhiteSpace(cityName)) RenameCity(city, cityName);
+        // 国号就叫元老院，前面不加地名(用户 2026-12-27)；打出大宋旗号时才改(见 Stage)
+        kingdom.SetCustomCountryName(LM.Get("transmigrant_senate_suffix"));
         ApplyFlag(kingdom);
 
         Populate(city);
@@ -236,43 +238,51 @@ public static partial class TransmigrantSystem
         CreateSeats(kingdom, state, year);
         BindLeaders(kingdom, state, city, founder);
         FormGovernment(kingdom);
-        Disguise(kingdom, state);
+        if (state.western) Charter(kingdom, state);
+        else Disguise(kingdom, state);
         CorpsSystem.RaiseLanding(kingdom, city, ArmyStrength, CorpsArmSystem.Arm.Rifle);
         LaunchFleet(kingdom, city);
 
-        string text = string.Format(LM.Get("transmigrant_landed_history"), year, city.GetCityName(), SeatCount, founder.getName());
+        string text = string.Format(Say("transmigrant_landed_history"), year, city.GetCityName(), SeatCount, founder.getName());
         TranslateHelper.LogMajor(text, kingdom);
         LogService.LogInfo($"[EmpireCraft][穿越] {kingdom.GetKingdomFullName()} 降临于 {city.GetCityName()}" +
                            (carveFrom != null ? $"(从 {carveFrom.GetCityName()} 切出岸边一块)" : "") +
-                           (native ? $"，旁边就是 {lingao}" : ""));
+                           (native ? $"，旁边就是临高" : ""));
         return null;
     }
 
-    // 从点选处向外找最近的空海岸(地块够大、没有城、可以建城)；找不到就从别人城里切一块不是城中心的岸边地块
+    // 从点选处向外找落脚的海岸：landing_reach 地块以内有空海岸(地块够大、没有城、可以建城)就用；没有就从当地的城里切一块不是城中心的岸边地块(同一座岛的在先，岛上的城小，剩一块地就能切)；
+    // 连这也没有才去更远的空海岸。以前先找空海岸，海南住满了就一路找到吕宋，临高落在了菲律宾
     private static TileZone FindLandingZone(TileZone start, out City carveFrom)
     {
         carveFrom = null;
         var seen = new HashSet<TileZone> { start };
-        var queue = new Queue<TileZone>();
-        queue.Enqueue(start);
+        var queue = new Queue<(TileZone zone, int step)>();
+        queue.Enqueue((start, 0));
+        int reach = AosongRules.Config.landing_reach;
         TileZone fallback = null;
         City fallbackCity = null;
+        object island = start.centerTile?.region?.island;
+        bool home = false;
         int visited = 0;
         while (queue.Count > 0 && visited++ < 2500)
         {
-            TileZone zone = queue.Dequeue();
+            (TileZone zone, int step) = queue.Dequeue();
+            if (fallback != null && step > reach) break;
             if (Coastal(zone))
             {
                 if (zone.city == null && zone.canStartCityHere()) return zone;
-                if (fallback == null && zone.city != null && !zone.city.isRekt() && zone.city.zones.Count > 4 &&
-                    zone.city.getTile()?.zone != zone && zone.tiles_with_ground >= 48)
+                bool local = island != null && ReferenceEquals(zone.centerTile?.region?.island, island);
+                if ((fallback == null || local && !home) && zone.city != null && !zone.city.isRekt() && zone.city.zones.Count > (local ? 1 : 4) &&
+                    zone.city.getTile()?.zone != zone && zone.tiles_with_ground >= (local ? 32 : 48))
                 {
                     fallback = zone;
                     fallbackCity = zone.city;
+                    home = local;
                 }
             }
             foreach (TileZone next in zone.neighbours_all)
-                if (next != null && seen.Add(next)) queue.Enqueue(next);
+                if (next != null && seen.Add(next)) queue.Enqueue((next, step + 1));
         }
         carveFrom = fallbackCity;
         return fallback;
@@ -281,8 +291,8 @@ public static partial class TransmigrantSystem
     private static bool Coastal(TileZone zone) =>
         zone != null && zone.tiles_with_ground >= 32 && SeaLanding.Waters(zone).Any();
 
-    // 地图上落脚处附近的临高(城或村镇)；没有就用临高这个名字给自己的城
-    private static (string name, bool native) LingaoNear(TileZone zone)
+    // 落脚处附近有没有叫临高的城或村镇
+    private static bool LingaoNear(TileZone zone)
     {
         string lingao = LM.Get("transmigrant_lingao");
         bool IsLingao(string name) => !string.IsNullOrEmpty(name) &&
@@ -290,12 +300,12 @@ public static partial class TransmigrantSystem
         bool Near(TileZone other) => other != null && Mathf.Abs(other.x - zone.x) + Mathf.Abs(other.y - zone.y) <= LingaoReach;
         foreach (City city in World.world.cities.list)
             if (city?.data != null && !city.isRekt() && IsLingao(city.data.name) && Near(city.getTile()?.zone))
-                return (lingao, true);
+                return true;
         foreach (RuralSettlement settlement in RuralSettlementSystem.Save())
             if (settlement != null && !settlement.cleared && settlement.ruined_at < 0d && IsLingao(settlement.name) &&
                 Near(World.world.GetTile(settlement.x, settlement.y)?.zone))
-                return (lingao, true);
-        return (lingao, false);
+                return true;
+        return false;
     }
 
     private static void RenameCity(City city, string name)
@@ -873,6 +883,7 @@ public static partial class TransmigrantSystem
             KeepSenatorsHome();
             Supply();
             IssueScrip();
+            PressOn();
         }
         if (year == _year) return;
         _year = year;
@@ -978,14 +989,17 @@ public static partial class TransmigrantSystem
         {
             if (Enacted(node)) continue;
             if (InstitutionSystem.ForceEnactNode(Culture, node) > 0)
-                LogService.LogInfo($"[EmpireCraft][穿越] {kingdom.GetKingdomFullName()} 条件达成，施行 {LM.Get("institution_" + node)}");
+                LogService.LogInfo($"[EmpireCraft][穿越] {kingdom.GetKingdomFullName()} 条件达成，施行 {Say("institution_" + node)}");
         }
     }
 
     // 当年称臣的宗主亡了没有。disguise_lord_id 记的是帝国编号：以前当王国编号去查，多半查不到，大明还在就算北伐功成
     private static bool LordFallen(TransmigrantState state)
     {
-        if (state.disguise_lord_id < 0 || ModClass.EMPIRE_MANAGER == null) return false;
+        if (state.western) return UnionReady(state);
+        // 从来没有宗主(附近没有帝国)：门户都拿下就算
+        if (state.disguise_lord_id < 0) return state.gateways?.Count > 0 && Active() is Kingdom ours && OpenGateways(ours, state).Count == 0;
+        if (ModClass.EMPIRE_MANAGER == null) return false;
         Empire lord = ModClass.EMPIRE_MANAGER.get(state.disguise_lord_id);
         if (lord?.data == null || lord.isRekt() || lord.IsArchived()) return true;
         Kingdom core = lord.CoreKingdom;
@@ -1112,14 +1126,15 @@ public static partial class TransmigrantSystem
         int previous = state.stage;
         state.stage = stage;
         if (stage >= RestorationStage) SetRestoredName(kingdom);
-        else if (stage >= SongStage)
+        // 落在西方的宣布共和，国号不改
+        else if (stage >= SongStage && !state.western)
         {
             kingdom.SetCustomCountryName(LM.Get("transmigrant_song_name"));
             kingdom.SetCustomCountryShortName(LM.Get("transmigrant_song_short_name"));
             kingdom.SetCustomCountrySuffix(LM.Get("transmigrant_song_suffix"));
             SyncEmpireName(kingdom);
         }
-        TranslateHelper.LogMajor(string.Format(LM.Get($"transmigrant_stage_{stage}_history"), before, kingdom.GetKingdomFullName(),
+        TranslateHelper.LogMajor(string.Format(Say($"transmigrant_stage_{stage}_history"), before, kingdom.GetKingdomFullName(),
             kingdom.GetKingdomName()), kingdom);
         // 元老院内阁：第三次全体大会当场改选，城名改设特别市
         if (previous < 5 && stage >= 5)
@@ -1131,12 +1146,18 @@ public static partial class TransmigrantSystem
 
     public static void RepairRestoredName(Kingdom kingdom)
     {
-        if (StageOf(kingdom) < RestorationStage || !string.IsNullOrWhiteSpace(kingdom.GetCustomCountrySuffix())) return;
+        if (StageOf(kingdom) < RestorationStage || Of(kingdom).western || !string.IsNullOrWhiteSpace(kingdom.GetCustomCountrySuffix())) return;
         if (kingdom.GetCustomCountryName() is "大宋" or "Great Song") SetRestoredName(kingdom);
     }
 
     private static void SetRestoredName(Kingdom kingdom)
     {
+        if (Of(kingdom)?.western == true)
+        {
+            kingdom.SetCustomCountryName(LM.Get("transmigrant_union_name"));
+            SyncEmpireName(kingdom);
+            return;
+        }
         kingdom.SetCustomCountryName(LM.Get("transmigrant_restored_name"), LM.Get("transmigrant_restored_prefix"));
         kingdom.SetCustomCountrySuffix(LM.Get("multiethnic_empire"));
         SyncEmpireName(kingdom);
@@ -1160,7 +1181,7 @@ public static partial class TransmigrantSystem
         string culture = CultureService.GetRealmCulture(attacker);
         if (culture == Culture || !CultureService.IsValidCulture(culture) || OnomasticsRule.GetTianxiaId(culture) != HomeCulture)
             return null;
-        return string.Format(LM.Get("transmigrant_war_name"), attacker.GetKingdomName());
+        return string.Format(Say("transmigrant_war_name"), attacker.GetKingdomName());
     }
 
     // 降临即是一国之政府(同现代政体组建政府，见 ModernStateFormationSystem.FormGovernment)：进帝国层，享有帝国的全部机制。
