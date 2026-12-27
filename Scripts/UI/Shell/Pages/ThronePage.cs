@@ -13,13 +13,13 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.UI.Shell.Pages;
 
-// 王位(西方王国，见 ThroneWarSystem)：
+// 王位(别处叫宗室)：次序见 ThronePage.Order，联姻、王朝见 ThronePage.Ties；下面三页只有西方王国有(见 ThroneWarSystem)：
 //   争位：世系、筹码、争位的几家；站边：城主跟谁、开什么价、可能的结局；旧案：了结过的
-public sealed class ThronePage
+public sealed partial class ThronePage
 {
     public const string Id = "throne_page";
 
-    private const int Claims = 0, Sides = 1, Past = 2;
+    private const int Order = 0, Ties = 1, Claims = 2, Sides = 3, Past = 4, Princes = 5;
     private const float Gap = 8f;
 
     // 三家的颜色：线与条、地图底色、字
@@ -34,17 +34,29 @@ public sealed class ThronePage
     };
 
     private readonly Action _redraw;
-    private int _tab;
+    // -1：正闹王位之争的先看争位，平时先看次序
+    private int _tab = -1;
     private Kingdom _realm;
     private ThroneWarState _state;
     private List<ThroneClaimant> _left;
 
     public ThronePage(Action redraw) => _redraw = redraw;
 
-    public void Reset() => _tab = Claims;
+    public void Reset()
+    {
+        _tab = -1;
+        _stair = 0;
+    }
 
-    // 目录里摆不摆：管得着的国，或留着旧案的
-    public static bool Shown(Kingdom kingdom) => ThroneWarSystem.Of(kingdom) != null || ThroneWarSystem.Records(kingdom)?.Count > 0 || ThroneWarSystem.Applies(kingdom);
+    private bool West => WesternRealm.Applies(_realm);
+
+    // 左栏上的名字、图标：西方叫王位，别处叫宗室
+    public static (string label, string icon) Label(Kingdom kingdom) => WesternRealm.Applies(kingdom) ? (Id, "west_crown") : ("house_page", "tablet");
+
+    // 目录里摆不摆：君位世袭的国，或争过王位的
+    public static bool Shown(Kingdom kingdom) => HeirLine.Applies(kingdom) || Contested(kingdom);
+
+    private static bool Contested(Kingdom kingdom) => ThroneWarSystem.Of(kingdom) != null || ThroneWarSystem.Records(kingdom)?.Count > 0 || ThroneWarSystem.Applies(kingdom);
 
     private static string L(string key) => LM.Get("throne_" + key);
     private static string F(string key, params object[] args) => string.Format(LM.Get("throne_" + key), args);
@@ -61,17 +73,37 @@ public sealed class ThronePage
             _tab = tab;
             _redraw();
         }
+        bool contested = Contested(realm), hereditary = HeirLine.Applies(realm), west = West;
+        var tabs = new List<int>();
+        if (hereditary) tabs.AddRange(west ? new[] { Order, Ties } : new[] { Order, Princes, Ties });
+        if (contested) tabs.AddRange(_state != null ? new[] { Claims, Sides, Past } : new[] { Claims, Past });
+        if (!tabs.Contains(_tab)) _tab = _state != null || !hereditary ? Claims : Order;
         var facts = new List<(string, string, Color32, string)>();
-        if (_state != null)
+        if (_tab is Order or Princes) facts.AddRange(OrderFacts(realm));
+        if (_tab == Ties)
+        {
+            ReadTies();
+            if (_family.Count > 1) facts.Add(("banners", H("one_house", _family.Count), ShellColors.Gold, H("houses_tip")));
+            facts.Add(("envoy", H("partners", _partners.Count), ShellColors.Text, H("pact_tip")));
+        }
+        if (_state != null && _tab is Claims or Sides)
         {
             facts.Add(("west_crown", F("count", _left.Count), ShellColors.Text, L("count_tip")));
             int open = _state.lords.Count(lord => lord.side < 0L);
             if (open > 0) facts.Add(("kite_shield", F("undecided", open), ShellColors.Text, L("undecided_tip")));
         }
-        float top = RealmShell.Head(page, new (string, bool, UnityEngine.Events.UnityAction)[]
+        string Name(int tab) => tab switch
         {
-            (L("tab_claims"), _tab == Claims, () => Turn(Claims)), (L("tab_sides"), _tab == Sides, () => Turn(Sides)), (L("tab_past"), _tab == Past, () => Turn(Past))
-        }, facts.ToArray());
+            Order => H("tab_order"), Ties => H(west ? "tab_ties" : "tab_heqin"), Princes => H("tab_princes"), Sides => L("tab_sides"), Past => L("tab_past"), _ => L("tab_claims")
+        };
+        float top = RealmShell.Head(page, tabs.Select(tab => (Name(tab), tab == _tab, (UnityEngine.Events.UnityAction)(() => Turn(tab)))).ToArray(), facts.ToArray());
+        if (_tab == Order || _tab == Ties || _tab == Princes)
+        {
+            if (_tab == Order) DrawOrder(page, top);
+            else if (_tab == Ties) DrawTies(page, top);
+            else DrawPrinces(page, top);
+            return;
+        }
         if (_tab == Past)
         {
             DrawPast(page, top);

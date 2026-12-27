@@ -122,6 +122,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
             Annals => "past_emperors",
             AiRule => AiRule,
             AudiencePage.Id => AudiencePage.Id,
+            ThronePage.Id => ThronePage.Id,
             _ => null
         };
         return there == null ? null : () => EmpireWindow.Open(empire, there);
@@ -357,7 +358,10 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
         };
         RailNavItem Throne()
         {
-            RailNavItem item = PageBits.Alarmed(Page(ThronePage.Id, "west_crown"), ThroneWarSystem.Of(kingdom) is { } contest ? ThroneWarSystem.Standing(contest).Count : 0);
+            (string label, string icon) = ThronePage.Label(kingdom);
+            RailNavItem item = PageBits.Alarmed(Page(ThronePage.Id, icon), ThroneWarSystem.Of(kingdom) is { } contest ? ThroneWarSystem.Standing(contest).Count : 0);
+            item.Label = LM.Get(label);
+            item.Tip = RailNav.TipOf(label);
             item.Visible = ThronePage.Shown(kingdom);
             return item;
         }
@@ -381,7 +385,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
             Link("kov_open_empire", "banners", () => empire.SelectAndInspect(), inEmpire, inEmpire ? empire.GetEmpireName() : ""),
             Page(Court, "palace"),
             Page(AudiencePage.Id, "hu"),
-            // 西方王国的王位之争(见 ThroneWarSystem)：正争着的标红
+            // 继位次序、联姻与王朝(见 HeirLine)；西方王国争着王位的标红
             Throne(),
             // 国王与等级会议(见 EstatesSystem)：正开着会、联盟快起兵的标红
             Estates(),

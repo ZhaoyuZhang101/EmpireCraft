@@ -614,6 +614,11 @@ public static class RoyalMarriageSystem
         return false;
     }
 
+    // 两国的婚约还余几年(没有、已过期为 0；只看)
+    public static int PactLeft(Kingdom a, Kingdom b) =>
+        a?.data != null && b?.data != null && a != b && !b.isRekt() && a.GetOrCreate().marriage_pacts is { } pacts && pacts.TryGetValue(b.id, out double since)
+            ? Mathf.Max(0, PactYears - Date.getYearsSince(since)) : 0;
+
     // 姻亲之国遭外敌攻打：可能出兵相助(WarPatch.new_war)
     public static void OnWarStarted(War war)
     {

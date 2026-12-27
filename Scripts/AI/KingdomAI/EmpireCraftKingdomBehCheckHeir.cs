@@ -846,11 +846,12 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
 
     // 西方之国的先君没有在世子女：外孙、外甥一类的外家近亲已是别国君主或储君的，有一定机会排到兄弟、孙辈前面，两国由此同奉一君
     // (用户 2026-12-27"联姻之后好像很少有同时继承几个国家的君主"；机会按国与先君定死，见 WesternRules.CognateFirst)
-    private static (PersonView heir, string relation) CrownedCognate(Kingdom kingdom, PersonalClanIdentity parent, HashSet<long> skip)
+    private static (PersonView heir, string relation) CrownedCognate(Kingdom kingdom, PersonalClanIdentity parent, HashSet<long> skip,
+        bool looking = false)
     {
         WesternRules rules = WesternRules.Config;
         if (kingdom.IsEmpire() || !WesternRealm.Applies(kingdom) || !PersonalUnionService.IsUnionRegime(kingdom) ||
-            ChildrenOf(parent).Any(child => child.is_alive && !child.disinherited) || !rules.CognateFirst(kingdom.id, parent.id)) return (default, "");
+            !looking && ChildrenOf(parent).Any(child => child.is_alive && !child.disinherited) || !rules.CognateFirst(kingdom.id, parent.id)) return (default, "");
         HashSet<long> heirs = null;
         foreach ((PersonalClanIdentity person, int _) in RoyalMarriageSystem.Cognates(parent, rules.cognate_steps, true))
         {
@@ -865,11 +866,89 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
             else if (home == kingdom || PersonalUnionService.IsAtFeudalRealmLimit(PersonView.Of(person))) continue;
             PersonView view = Accept(kingdom, person, parent, skip);
             if (!view.Alive || ReignsAsEmperor(person)) continue;
-            NeoModLoader.services.LogService.LogInfo(
+            if (!looking) NeoModLoader.services.LogService.LogInfo(
                 $"[EmpireCraft][继承] {kingdom.GetKingdomName()} 先君无子女，外家 {person.name}({(home != null ? home.GetKingdomName() + "之君" : "别国储君")})先于旁支入继");
             return (view, LM.Get("heir_relation_cognatic").ColorString(pColor: new Color(0.3f, 0.6f, 0.9f)));
         }
         return (default, "");
+    }
+
+    // 继位次序(只看：不落成、不添人、不写日志；王位页、人物的继承权页用，见 HeirLine)：
+    // 前面的人都不在了轮到谁，照交接时的顺序(见 PlanHeir)一路排下去，至多 limit 人。first：已经定下的头一位(分国时各国各有其人)
+    public static List<PersonView> LineOf(Kingdom kingdom, int limit, PersonalClanIdentity first = null)
+    {
+        var line = new List<PersonView>();
+        PersonalClanIdentity parent = kingdom?.data == null ? null : PredecessorOf(kingdom);
+        if (parent == null || limit <= 0) return line;
+        var skip = new HashSet<long>();
+        SkipRecentFailures(skip);
+        bool Add(PersonView person)
+        {
+            PersonalClanIdentity identity = person.Identity ?? person.Body?.GetPersonalIdentity();
+            if (!person.Alive || identity == null || line.Count >= limit || !skip.Add(identity.id)) return false;
+            line.Add(person);
+            return true;
+        }
+        void Drain(Func<(PersonView heir, string relation)> next)
+        {
+            while (line.Count < limit && Add(next().heir)) { }
+        }
+        if (first != null) Add(PersonView.Of(first));
+        // 秘密立储不点破；此外已经立下的储君排头一位(钦定、剧本点名的都在这里)
+        else if (!LateImperialSystem.SecretSuccession(kingdom)) Add(kingdom.GetHeirPerson());
+        SuccessionLawType law = kingdom.GetSuccessionLaw();
+        if (law == SuccessionLawType.强者继承法)
+        {
+            Drain(() => CheckStrongestHeir(kingdom, parent, false, skip));
+            return line;
+        }
+        void Step(EmpireHeirLawType step) => Drain(() => CheckHeir(kingdom, step, law, parent, skip, false));
+        EmpireHeirLawType start = KingdomExtension.ResolveHeirLawStart(law);
+        Step(start);
+        if (law == SuccessionLawType.嫡长子继承法) EldestGrandsons(kingdom, parent, line, skip, limit);
+        bool west = WesternRealm.Applies(kingdom), empire = SuccessionCouncilSystem.Applies(kingdom);
+        if (west) Drain(() => CrownedCognate(kingdom, parent, skip, true));
+        if (start != EmpireHeirLawType.siblings && (west || !empire)) Step(EmpireHeirLawType.siblings);
+        if (start != EmpireHeirLawType.grand_child_generation) Step(EmpireHeirLawType.grand_child_generation);
+        if (west && !empire) Drain(() => CognaticHeir(kingdom, parent, skip, 4));
+        if (!empire && PersonalUnionService.AllowsFemaleSuccession(kingdom)) Drain(() => CognaticHeir(kingdom, parent, skip));
+        if (line.Count >= limit) return line;
+        foreach (PersonalClanIdentity person in CollateralPool(kingdom, parent).OrderBy(item => item.kinship).ThenByDescending(item => item.person.age >= 18)
+                     .ThenByDescending(item => item.person.age).ThenBy(item => item.person.id).Select(item => item.person))
+        {
+            if (line.Count >= limit) break;
+            Add(Accept(kingdom, person, parent, skip));
+        }
+        return line;
+    }
+
+    // 嫡长子在世时他的儿子紧跟在他后面：他先走一步，嫡长孙承重，先于诸叔(见 CheckHeir)
+    private static void EldestGrandsons(Kingdom kingdom, PersonalClanIdentity parent, List<PersonView> line, HashSet<long> skip, int limit)
+    {
+        bool maleOnly = MaleOnlyThrone(kingdom), allowFemale = !maleOnly && PersonalUnionService.AllowsFemaleSuccession(kingdom);
+        bool Preferred(PersonalClanIdentity person) => maleOnly ? person.sex == ActorSex.Male : person._specificClan != null && person.IsHeirPriority();
+        PersonalClanIdentity eldest = ChildrenOf(parent).Where(person => Preferred(person) && !person.is_concubine)
+            .OrderByDescending(person => InLine(person, parent)).ThenByDescending(person => IsBornOfPrimarySpouse(parent, person)).ThenBy(BirthKey).FirstOrDefault();
+        int at = eldest == null ? -1 : line.FindIndex(person => (person.Identity ?? person.Body?.GetPersonalIdentity())?.id == eldest.id);
+        if (at < 0) return;
+        foreach (PersonalClanIdentity person in ChildrenOf(eldest).Where(person => IsEligibleRelative(person, eldest, allowFemale, maleOnly))
+                     .OrderByDescending(Preferred).ThenByDescending(person => IsBornOfPrimarySpouse(eldest, person)).ThenBy(BirthKey).ToList())
+        {
+            PersonView view = Accept(kingdom, person, parent, skip);
+            if (!view.Alive || !skip.Add(person.id)) continue;
+            line.Insert(++at, view);
+        }
+        if (line.Count > limit) line.RemoveRange(limit, line.Count - limit);
+    }
+
+    // 近亲为什么不在次序里(文案键的后半截)；说不出缘由的写不合格
+    public static string BarredWhy(Kingdom kingdom, PersonalClanIdentity person)
+    {
+        if (person.disinherited) return "deposed";
+        if (InJail(person)) return "jailed";
+        if (person.sex != ActorSex.Male && MaleOnlyThrone(kingdom)) return "female";
+        if (ForeignRuler(kingdom, person._actor) || ForeignRuler(kingdom, person)) return "foreign";
+        return person.sex != ActorSex.Male && !PersonalUnionService.AllowsFemaleSuccession(kingdom) ? "female" : "unfit";
     }
 
     // 议立新君的宗室人选池：先君以外、可以继位的宗亲(兄弟、叔侄、族人)，附亲疏(隔几代)

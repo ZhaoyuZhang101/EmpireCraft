@@ -55,6 +55,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                                    GentrySystem.Of(empire).Count > 0,
                 "empire_constitution" => ConstitutionSystem.Get(empire) != null,
                 Condition => NationalProgramSystem.Applies(empire),
+                Shell.Pages.ThronePage.Id => Shell.Pages.ThronePage.Shown(core),
                 _ => true
             };
         }
@@ -85,6 +86,7 @@ namespace EmpireCraft.Scripts.UI.Windows
                 case Claims: DrawShellPage(() => _claims.Draw(_shell, _empire.CoreKingdom)); break;
                 case Annals: DrawShellPage(() => _annals.Draw(_shell, _empire.CoreKingdom)); break;
                 case AiRule: DrawShellPage(() => _ai.Draw(_shell, _empire.CoreKingdom)); break;
+                case Shell.Pages.ThronePage.Id: DrawShellPage(() => _throne.Draw(_shell, _empire.CoreKingdom)); break;
                 case Shell.Pages.AudiencePage.Id: DrawShellPage(() => _audience.Draw(_shell, _empire.CoreKingdom)); break;
                 default:
                     ShownPage = _page = Overview;
@@ -132,6 +134,8 @@ namespace EmpireCraft.Scripts.UI.Windows
                 Page("empire_bureau", "empire_page_bureau", "palace"),
                 // 召人上殿问话(用户 2026-12-16)
                 Page(Shell.Pages.AudiencePage.Id, Shell.Pages.AudiencePage.Id, "hu"),
+                // 继位次序、藩王、和亲(西方是王位、联姻，见 HeirLine)
+                Page(Shell.Pages.ThronePage.Id, Shell.Pages.ThronePage.Label(realm).label, Shell.Pages.ThronePage.Label(realm).icon),
                 Page(Affairs, "affairs_page", "governance"),
                 Page(Schemes, "scheme_page", "brush"),
                 Page("empire_scales", "empire_scales", "sentencing"),

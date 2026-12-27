@@ -86,6 +86,48 @@ public static class LineageKinship
         });
     }
 
+    // 从 from 沿父母往上到最近的共同祖先、再往下到 to，一路上的人(两头都在内)；六代以内找不到为空。同样远近的取父系一边
+    public static List<PersonalClanIdentity> Chain(PersonalClanIdentity from, PersonalClanIdentity to)
+    {
+        var chain = new List<PersonalClanIdentity>();
+        if (from == null || to == null) return chain;
+        Dictionary<long, (int up, long below)> left = Climb(from), right = Climb(to);
+        long top = -1L;
+        int best = int.MaxValue;
+        foreach (KeyValuePair<long, (int up, long below)> pair in left)
+            if (right.TryGetValue(pair.Key, out var other) && pair.Value.up + other.up < best)
+            {
+                best = pair.Value.up + other.up;
+                top = pair.Key;
+            }
+        if (top < 0L) return chain;
+        for (long at = top; at > 0L; at = left[at].below) chain.Insert(0, SpecificClanManager.getPerson(at));
+        for (long at = right[top].below; at > 0L; at = right[at].below) chain.Add(SpecificClanManager.getPerson(at));
+        return chain;
+    }
+
+    // 往上各代祖先 → 隔几代、下面是谁
+    private static Dictionary<long, (int up, long below)> Climb(PersonalClanIdentity person)
+    {
+        var seen = new Dictionary<long, (int up, long below)> { [person.id] = (0, -1L) };
+        var queue = new Queue<PersonalClanIdentity>();
+        queue.Enqueue(person);
+        while (queue.Count > 0)
+        {
+            PersonalClanIdentity current = queue.Dequeue();
+            int up = seen[current.id].up + 1;
+            if (up > MaxGenerations) continue;
+            foreach (long id in new[] { current.father, current.mother })
+            {
+                PersonalClanIdentity elder = id > 0L && !seen.ContainsKey(id) ? SpecificClanManager.getPerson(id) : null;
+                if (elder == null) continue;
+                seen[id] = (up, current.id);
+                queue.Enqueue(elder);
+            }
+        }
+        return seen;
+    }
+
     private static string Text(string key) => LM.Get(key) ?? key;
 
     // 往上各代祖先 → 隔几代、这条路上有没有经过母亲一环(同一代优先记不经过母亲的)

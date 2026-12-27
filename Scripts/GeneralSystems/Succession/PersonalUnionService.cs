@@ -208,36 +208,51 @@ public static class PersonalUnionService
 
         // 封建：施行分割继承法的，按长幼每人一国，不分男女；主要王国(本国，其次城多的)排在前面。
         // 其余继承法由继承人一并继承，各国按各自的继承顺序选出同一人，共主联盟延续(见 TryHandleVacancy、CrownInUnion)
-        List<Kingdom> feudalRealms = realms.Where(IsFeudal)
-            .OrderByDescending(realm => realm == home)
-            .ThenByDescending(realm => realm.cities?.Count ?? 0).ThenBy(realm => realm.id)
-            .ToList();
+        List<Kingdom> feudalRealms = FeudalOrder(realms, home);
         foreach (Kingdom realm in feudalRealms) realm.GetOrCreate().union_passed_from = self?.id ?? -1L;
-        if (feudalRealms.Count < 2 || feudalRealms[0].GetSuccessionLaw() != SuccessionLawType.分割继承法) return;
-        PersonalClanIdentity identity = self;
-        if (identity == null) return;
-        // 各国的继承人按族谱记、不落成(2026-12-01 第 5 期)：地图上的照实体判，虚拟族人看族谱；
-        // 即位那一刻才落成复核，没即位的当场并回人口(见 TryHandleVacancy)。以前子女全部落成、只用前几位，余下的都留在地图上
+        List<(Kingdom realm, PersonalClanIdentity heir, bool kept)> shares = Shares(feudalRealms, self);
+        if (shares.Any(share => share.kept))
+            LogService.LogInfo($"[EmpireCraft][共主] {ruler.Name} 身后 {feudalRealms.Count} 国，新得的 {shares.Count(share => share.kept)} 国不拆，随 {shares[0].heir.name}");
+        foreach ((Kingdom realm, PersonalClanIdentity heir, bool _) in shares)
+        {
+            KingdomExtension.KingdomExtraData realmData = realm.GetOrCreate();
+            realmData.union_partition_heir_identity = heir.id;
+            realmData.union_partition_heir_id = KinRoster.OnMap(heir) ? heir._actor.id : -1L;
+            realmData.union_heir_parent_identity = self.id;
+        }
+    }
+
+    // 主要王国(本国，其次城多的)在前
+    private static List<Kingdom> FeudalOrder(IEnumerable<Kingdom> realms, Kingdom home) => realms.Where(IsFeudal)
+        .OrderByDescending(realm => realm == home)
+        .ThenByDescending(realm => realm.cities?.Count ?? 0).ThenBy(realm => realm.id)
+        .ToList();
+
+    // 分割继承下各国归谁(kept：凭血缘新得、这一回不拆的)；不分国的为空。
+    // 各国的继承人按族谱记、不落成(2026-12-01 第 5 期)：地图上的照实体判，虚拟族人看族谱；
+    // 即位那一刻才落成复核，没即位的当场并回人口(见 TryHandleVacancy)。以前子女全部落成、只用前几位，余下的都留在地图上
+    private static List<(Kingdom realm, PersonalClanIdentity heir, bool kept)> Shares(List<Kingdom> feudalRealms, PersonalClanIdentity identity)
+    {
+        var shares = new List<(Kingdom, PersonalClanIdentity, bool)>();
+        if (identity == null || feudalRealms.Count < 2 || feudalRealms[0].GetSuccessionLaw() != SuccessionLawType.分割继承法) return shares;
         List<PersonalClanIdentity> children = SpecificClanManager.getChildren(identity)
             .Select(item => item.Item2)
             .Where(person => person != null && person.is_alive &&
                              KinRoster.Counts(person, null, actor => !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule()))
             .Distinct().OrderBy(person => person.rank).Take(feudalRealms.Count).ToList();
-        if (children.Count == 0) return;
+        if (children.Count == 0) return shares;
         // 先君凭血缘新得的国头一回传位不拆，随长子女；下一代起照分(见 WesternRules.Allot)
         bool[] whole = feudalRealms.Select(realm => realm.GetOrCreate().union_blood_ruler == identity.id).ToArray();
         int[] allotted = WesternRules.Allot(whole, children.Count);
-        if (whole.Any(kept => kept))
-            LogService.LogInfo($"[EmpireCraft][共主] {ruler.Name} 身后 {feudalRealms.Count} 国，新得的 {whole.Count(kept => kept)} 国不拆，随 {children[0].name}");
-        for (int i = 0; i < feudalRealms.Count; i++)
-        {
-            PersonalClanIdentity heir = children[allotted[i]];
-            KingdomExtension.KingdomExtraData realmData = feudalRealms[i].GetOrCreate();
-            realmData.union_partition_heir_identity = heir.id;
-            realmData.union_partition_heir_id = KinRoster.OnMap(heir) ? heir._actor.id : -1L;
-            realmData.union_heir_parent_identity = identity.id;
-        }
+        for (int i = 0; i < feudalRealms.Count; i++) shares.Add((feudalRealms[i], children[allotted[i]], whole[i]));
+        return shares;
     }
+
+    // 他今日去世，名下各国照分割继承归谁(只看，见 HeirLine)
+    public static List<(Kingdom realm, PersonalClanIdentity heir, bool kept)> Forecast(PersonView ruler) =>
+        !ruler.Exists ? new List<(Kingdom, PersonalClanIdentity, bool)>()
+            : Shares(FeudalOrder(GetRealms(ruler), ruler.Body != null ? ruler.Body.kingdom : KingdomRulers.RealmOf(ruler)),
+                ruler.Identity ?? ruler.Body?.GetPersonalIdentity());
 
     // 记下的继承人即位不成(落成复核不过、已不在世)：按先君(union_heir_parent_identity)的子女长幼顺延——
     // 地图上的照 fit 判，虚拟族人按族谱名望先筛、落成复核，至多再试 SuccessorTries 位虚拟族人。
