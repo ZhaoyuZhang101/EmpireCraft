@@ -36,7 +36,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     君主制都按这套；共和与近代之国不讲血缘，但也不问鼎天下(NoHegemony)；
 //   · 雄主：十位君主里出一位(按人定，资质庸弱昏聩荒淫的、幼主不算)，在位时没有宣称也能开战、照常吞并割地；
 //     他硬打下来的城记在城上(west_force_*)，他一死，这些城旧主还在的复归旧主，不在的各自复国(YearlyConquests)。
-public static class WesternRealm
+public static partial class WesternRealm
 {
     // 攻占一座城记的恶名；收回本方法理的城减半
     public const float InfamyPerCity = 10f, ClaimedInfamyShare = 0.5f;
@@ -82,15 +82,13 @@ public static class WesternRealm
 
     private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild;
 
-    // 雄主：整个西方同时至多一位(用户 2026-12-12 "偶尔出现一个雄主就好了")。上一位身后要隔 ConquerorGapYears 年，
-    // 之后每年 1/ConquerorChanceOneIn 的机会从够格的君主(ConquerorOneIn 位里一位，或开国雄主)里出一位，见 YearlyConquerorSeat；
-    // 开战要实力不弱于对方
-    public const int ConquerorOneIn = 10, ConquerorGapYears = 60, ConquerorChanceOneIn = 8;
+    // 雄主：整个西方同时至多一位(用户 2026-12-12 "偶尔出现一个雄主就好了")。上一位身后要隔 conqueror_gap_years 年，
+    // 之后每年 1/conqueror_chance_one_in 的机会从够格的君主(conqueror_one_in 位里一位，或开国雄主)里出一位，见 YearlyConquerorSeat；
+    // 数值在 WesternRules.json，征战与身后见 WesternRealm.Conqueror.cs
     // 上一位雄主何时身后(国亡了记不到国上时用)
     private static double _conquerorEndedAt = -1d;
     // 上回年结时有没有雄主在位(他的国亡了、被并了，城上国上都记不到，靠它知道这一席刚空出来)
     private static bool _conquerorSeated;
-    public const float ConquerorStrength = 1f;
 
     // 适用西方规矩：本国(帝国按核心、附庸按宗主)行封建制，或是西方文化的君主国(集权了也照旧按血缘)
     public static bool Applies(Kingdom kingdom)
@@ -130,9 +128,9 @@ public static class WesternRealm
     // 够格当雄主的：开国雄主(志在一统，见 WarlordEraSystem.FounderDrive)，或十里挑一、资质不坏的那位
     private static bool ConquerorCandidate(Kingdom top)
     {
-        if (!Alive(top) || Top(top) != top || !Applies(top)) return false;
+        if (!Alive(top) || Top(top) != top || !Applies(top) || PapacySystem.ElectsRuler(top)) return false;
         long key = RulerKey(top);
-        if (key < 0) return false;
+        if (key < 0 || !Rules.InPrime(top.RulerPerson().Age)) return false;
         if (RulerTraitSystem.FounderReigns(top)) return true;
         if (!IsConquerorKey(key)) return false;
         return RulerQualitySystem.Of(top.RulerPerson()) is RulerQualitySystem.Grade.Average or RulerQualitySystem.Grade.Wise;
@@ -141,8 +139,8 @@ public static class WesternRealm
     // 守西方规矩、却不是雄主的开国之君不兴"志在一统"之兵(WarlordEraSystem.FounderDrive 用)
     public static bool HoldsFounderBack(Kingdom kingdom) => Alive(kingdom) && Applies(kingdom) && !Conqueror(kingdom);
 
-    // 每年：雄主一席。在位的那位换了君、身故、不再守西方规矩就空出来；空着且离上一位身后满 ConquerorGapYears 年，
-    // 每年 1/ConquerorChanceOneIn 的机会从够格的里出一位(开国雄主在先，其次城多的)
+    // 每年：雄主一席。在位的那位换了君、身故、不再守西方规矩就空出来；空着且离上一位身后满 conqueror_gap_years 年，
+    // 每年 1/conqueror_chance_one_in 的机会从够格、且有邻国打得动的里出一位(开国雄主在先，其次城多的)
     private static void YearlyConquerorSeat()
     {
         double now = World.world.getCurWorldTime();
@@ -160,6 +158,8 @@ public static class WesternRealm
                 {
                     data.west_conqueror_ruler = -1L;
                     data.west_conqueror_ended = now;
+                    FreeSatellites(kingdom, data.west_conqueror_since);
+                    data.west_conqueror_since = -1d;
                 }
             }
             if (data.west_conqueror_ended > ended) ended = data.west_conqueror_ended;
@@ -169,12 +169,13 @@ public static class WesternRealm
         _conquerorSeated = seated;
         _conquerorEndedAt = ended;
         if (seated) return;
-        if (ended >= 0d && Date.getYearsSince(ended) < ConquerorGapYears) return;
-        if (Randy.randomInt(0, ConquerorChanceOneIn) != 0) return;
+        if (ended >= 0d && Date.getYearsSince(ended) < Rules.conqueror_gap_years) return;
+        if (Randy.randomInt(0, Math.Max(1, Rules.conqueror_chance_one_in)) != 0) return;
         Kingdom chosen = World.world.kingdoms.list.Where(ConquerorCandidate)
-            .OrderByDescending(RulerTraitSystem.FounderReigns).ThenByDescending(kingdom => kingdom.countCities()).FirstOrDefault();
+            .OrderByDescending(RulerTraitSystem.FounderReigns).ThenByDescending(kingdom => kingdom.countCities()).FirstOrDefault(HasPrey);
         if (chosen == null) return;
         chosen.GetOrCreate().west_conqueror_ruler = RulerKey(chosen);
+        chosen.GetOrCreate().west_conqueror_since = now;
         _conquerorSeated = true;
         string text = string.Format(LM.Get("west_conqueror_rises"), chosen.GetKingdomName(), chosen.RulerPerson().Name);
         chosen.GetEmpire()?.RecordHistory(directContent: text, kingdomId: chosen.id);
@@ -183,7 +184,7 @@ public static class WesternRealm
     }
 
     private static bool IsConquerorKey(long key) =>
-        (unchecked((ulong)key * 0x9E3779B97F4A7C15UL) >> 33) % ConquerorOneIn == 0UL;
+        (unchecked((ulong)key * 0x9E3779B97F4A7C15UL) >> 33) % (ulong)Math.Max(1, Rules.conqueror_one_in) == 0UL;
 
     // 西方之国的宣称(WarGoalSystem.Claimed 对西方之国走这里)：cities 里不在本方手里、本方有宣称的城——
     // 失掉不满二十年的旧领地，或城的主人(或它的宗主)之君与本国君主是血亲
@@ -318,13 +319,14 @@ public static class WesternRealm
     {
         if (!HasCasusBelli(attacker, target))
         {
-            // 雄主在位：没有由头也打，但实力不能弱于对方
-            if (!Conqueror(attacker) || ours < theirs * ConquerorStrength) return false;
+            // 雄主在位：没有由头也打
+            if (!Conqueror(attacker) || !Rules.Dares(ours, theirs)) return false;
             // 雄主也受一代一块之限时：对方手里得有那一块里的城
             if (TakeOnceBindsConqueror && TakenTitle(attacker) >= 0 && !target.cities.Any(city => MayTake(attacker, city))) return false;
         }
         else if (ours < theirs * ClaimStrength) return false;
-        if (InCoalitionAgainst(target, attacker) && ours <= CoalitionPower(attacker)) return false;
+        // 雄主不怕反霸同盟
+        if (!Conqueror(attacker) && InCoalitionAgainst(target, attacker) && ours <= CoalitionPower(attacker)) return false;
         return true;
     }
 
@@ -384,12 +386,7 @@ public static class WesternRealm
         mark.west_force_by = mark.west_force_ruler = mark.west_force_from = -1L;
     }
 
-    // 没有宣称、凭雄主硬打的仗(战争目标、战后要价照常算，不限于宣称之地)
-    public static bool ByForce(Kingdom attacker, Kingdom defender) =>
-        Conqueror(attacker) && Alive(defender) && !RoyalMarriageSystem.HasClaim(Top(attacker), defender) &&
-        Claimed(attacker, defender.cities).Count == 0;
-
-    // 每年：雄主身后，他没有宣称硬打下来的城旧主还在的复归旧主，不在的(连成片的一起)各自复国；
+    // 每年：雄主身后，他没有宣称硬打下来的城旧主还在的复归旧主，不在的(连成片的一起)大片归部将、余下的各自复国；
     // 城已不在他那一家手里的销记
     private static void YearlyConquests()
     {
@@ -431,6 +428,8 @@ public static class WesternRealm
             }
             // 旧主不在了的：挨着的连成一片，由当地首领复国
             var seen = new HashSet<City>();
+            Queue<PersonView> marshals = orphans.Count >= Rules.marshal_cities ? Marshals(taker) : new Queue<PersonView>();
+            var partitioned = new List<string>();
             foreach (City seed in orphans)
             {
                 if (!seen.Add(seed) || seed.isRekt() || !Alive(seed.kingdom) || Top(seed.kingdom) != taker) continue;
@@ -438,7 +437,25 @@ public static class WesternRealm
                 for (int i = 0; i < cluster.Count; i++)
                     foreach (City next in (IEnumerable<City>)cluster[i].neighbours_cities ?? Array.Empty<City>())
                         if (next != null && orphans.Contains(next) && next.kingdom == seed.kingdom && seen.Add(next)) cluster.Add(next);
+                // 大片的由一位部将据有称王(亚历山大身后诸将分国)；立不成的照旧交当地首领
+                if (cluster.Count >= Rules.marshal_cities && marshals.Count > 0)
+                {
+                    PersonView marshal = marshals.Dequeue();
+                    Kingdom successor = AdministrativeControlSystem.ReleaseToLocal(seed.kingdom, cluster, _ => "marshal", out _, marshal);
+                    if (successor != null)
+                    {
+                        partitioned.Add(successor.RulerPerson().Name);
+                        continue;
+                    }
+                }
                 if (AdministrativeControlSystem.ReleaseToLocal(seed.kingdom, cluster, _ => "restore", out _) != null) restored += cluster.Count;
+            }
+            if (partitioned.Count > 0)
+            {
+                string divided = string.Format(LM.Get("west_conqueror_marshals"), taker.GetKingdomName(), string.Join(LM.Get("list_separator"), partitioned));
+                TranslateHelper.LogEventMessage(divided, taker);
+                EventRecorder.Record(taker, divided);
+                LogService.LogInfo($"[EmpireCraft][西方] {taker.GetKingdomName()} 雄主身后，部将 {partitioned.Count} 人分地称王");
             }
             if (returned + restored == 0) continue;
             string text = string.Format(LM.Get("west_conqueror_died"), taker.GetKingdomName(), returned, restored);
@@ -903,7 +920,9 @@ public static class WesternRealm
         {
             MonthlyCoalitionAid();
             HuaxiaClaims.ClearCache();
-            if (++_months % 12 != 0) return;
+            ++_months;
+            MonthlyCampaign();
+            if (_months % 12 != 0) return;
             YearlyInfamy();
             YearlyUnions();
             YearlyConquerorSeat();

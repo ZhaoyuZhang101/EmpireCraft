@@ -134,10 +134,10 @@ public static class WarGoalSystem
         float vassalAt = zhou ? ZhouVassalStrength : VassalStrength;
         // 西方之国(统一战争以外)：只取宣称之地——法理宣称收那一块法理，血亲宣称打继承之战，异教割边城，别的只求赔款；
         // 不整国吞并、不逼为附庸(用户 2026-12-10 选"要宣称、只取宣称地"，见 WesternRealm)
-        // 雄主没有宣称硬打的仗不在此限，照常定目标
-        if (WesternRealm.Applies(attacker) && !UnificationSystem.IsUnificationWar(war) && !WesternRealm.ByForce(attacker, defender))
+        // 雄主不在此限(见 WesternRealm.ConquerorGoal)
+        if (WesternRealm.Applies(attacker) && !UnificationSystem.IsUnificationWar(war))
         {
-            WarGoal western = WesternRealm.GoalFor(attacker, defender, strength, WesternRealm.Takeable(attacker, defender.cities).Count > 0);
+            WarGoal western = WesternRealm.Conqueror(attacker) ? WesternRealm.ConquerorGoal(attacker, defender, strength) : WesternRealm.GoalFor(attacker, defender, strength, WesternRealm.Takeable(attacker, defender.cities).Count > 0);
             if (war.GetEmpireWarType() == EmpireWarType.神圣 && Convertible(attacker, defender)) western = WarGoal.改宗;
             return western;
         }

@@ -210,7 +210,7 @@ public static class RulerTraitSystem
     // 开国雄主(中兴雄主)在位时本国各军的战力
     public const float FounderCombatFactor = 1.3f;
 
-    public static float FounderCombat(Kingdom kingdom) => FounderReigns(kingdom) ? FounderCombatFactor : 1f;
+    public static float FounderCombat(Kingdom kingdom) => FounderReigns(kingdom) ? FounderCombatFactor : WesternRealm.ConquerorCombat(kingdom);
 
     // 腐败增长(正数)在中兴之主治下减半；腐败下降不受影响
     public static double ScaleCorruptionGain(Kingdom kingdom, double addition) =>

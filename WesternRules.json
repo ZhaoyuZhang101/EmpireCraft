@@ -1,0 +1,22 @@
+{
+  "cognate_first": 0.5,
+  "cognate_steps": 4,
+  "heiress_bonus": 2.0,
+  "brotherless_bonus": 1.5,
+  "royal_matches": 3,
+  "frail_house": 0.3,
+  "frail_death": 0.95,
+  "child_death": 0.15,
+  "conqueror_one_in": 10,
+  "conqueror_gap_years": 60,
+  "conqueror_chance_one_in": 8,
+  "conqueror_from_age": 16,
+  "conqueror_until_age": 50,
+  "conqueror_strength": 0.6,
+  "conqueror_annex_strength": 1.2,
+  "conqueror_combat": 1.2,
+  "campaign_months": 6,
+  "campaign_wars": 4,
+  "marshal_cities": 2,
+  "most_marshals": 4
+}

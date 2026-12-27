@@ -767,6 +767,9 @@ public static class KingdomExtension
         public long union_partition_heir_identity = -1L;
         // 记下继承人的那位先君(族谱身份)：记下的继承人即位时落成复核不过，按他的子女长幼顺延
         public long union_heir_parent_identity = -1L;
+        // 凭血缘新得这一国的共主(族谱身份)：他身后头一回传位不拆，随长子女；上一回是随哪位共主身故一并传下来的(那就不算新得)
+        public long union_blood_ruler = -1L;
+        public long union_passed_from = -1L;
         // 西方恶名(攻占别国的城累加、每年衰减)与反霸同盟(本国加入的、针对哪国，何时)，见 WesternRealm
         public float west_infamy;
         // 上回年度结算见到的君主(族谱身份；见 WesternRealm.YearlySuccessions，看换没换君)
@@ -774,6 +777,8 @@ public static class KingdomExtension
         // 西方雄主一席(见 WesternRealm.YearlyConquerorSeat)：点中的君主(族谱身份；-1 = 不是)、本国上一位雄主何时身后
         public long west_conqueror_ruler = -1L;
         public double west_conqueror_ended = -1d;
+        // 这位雄主何时起的(他在位时收服的附庸，身后脱离)
+        public double west_conqueror_since = -1d;
         // 西方一代只取一块王国法理(见 WesternRealm.MayTake)：哪位君主(族谱身份)、取的哪一块；-1 = 还没取
         public long west_take_ruler = -1L;
         public long west_take_title = -1L;

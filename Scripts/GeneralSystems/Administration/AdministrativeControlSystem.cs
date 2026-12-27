@@ -834,7 +834,8 @@ public static class AdministrativeControlSystem
     // 交给当地首领：cluster 的头一座城由当地首领自立为国，其余仍属原国的城并入，再按 place 安置
     // (为空时按政体文化转为分封诸侯、羁縻州、朝贡国或附庸，见 Subordinate)。水土的出路也走这里(见 ShuiTuSystem)。
     // form 是安置的形式(admin_overreach_{form}_history)；自立不成返回 null
-    public static Kingdom ReleaseToLocal(Kingdom realm, List<City> cluster, Func<Kingdom, string> place, out string form)
+    public static Kingdom ReleaseToLocal(Kingdom realm, List<City> cluster, Func<Kingdom, string> place, out string form,
+        PersonView founder = default)
     {
         form = null;
         City seed = cluster?.FirstOrDefault();
@@ -844,7 +845,8 @@ public static class AdministrativeControlSystem
         Kingdom former = seed.kingdom;
         // 城主按人认(纯净地图下多是纯数据人，见 CityLeaders)：没有先补；按人立国，不落成(见 KingdomFounding.Found)
         if (!seed.HasLeaderPerson()) CityPopulationSystem.EnsureLeader(seed);
-        PersonView leader = LocalLeader(seed);
+        // founder：指定由谁立国(雄主的部将，见 WesternRealm.YearlyConquests)，没给就由当地首领
+        PersonView leader = founder.Exists ? founder : LocalLeader(seed);
         if (!leader.Exists) return null;
         Kingdom local;
         try

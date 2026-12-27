@@ -22,7 +22,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //      再收紧到邻近(用户 2026-12-17 "收紧到邻近国家"；群友"婚姻能结这么远")：接壤、隔一国，或隔着窄海相望；帝国与大国可以再远一步(见 Nearby)。
 //      没算好时照旧同宣战的远近(WarReach.Reachable：接壤、同一块陆地上相距不远且不隔着过不去的无人区，或隔海在水师辐射内)。
 //      一方是在位君主或储君的，另一方嫁(入赘)过去；两位在位君主联姻则各守其国，子女日后兼承两国；都不是的，
-//      女方嫁到男方的国家。两国结为姻亲：二十年内互不开战，一方遭外敌攻打另一方可能出兵相助。
+//      女方嫁到男方的国家。两国结为姻亲(西方只有一方是君主、储君的才算，见 Binds)：二十年内互不开战，一方遭外敌攻打另一方可能出兵相助。
 //   ② 宣称：在位君主与他国君主是隔四代以内的血亲(含外嫁女子的后代)，就对那国王位有继承宣称，可以为此开战
 //      (见 FeudalVassalService.CanDeclareExternalWar)。
 //   ③ 继承(见 EmpireCraftKingdomBehCheckHeir)：封建王国(阿拉伯按父系，不走这一条)本宗绝嗣，按血缘远近找外嫁宗亲的后代入继；
@@ -61,8 +61,25 @@ public static class RoyalMarriageSystem
     {
         // 议到一半立了「禁止AI和亲」的，剩下的不再议
         if (DiplomacyLaws.MarriageBlocked || !Applies(kingdom) || UnityEngine.Random.value >= ProposalChance) return null;
-        return TryArrange(kingdom).GetEnumerator();
+        return (WesternRealm.Applies(kingdom) ? ArrangeSeveral(kingdom) : TryArrange(kingdom)).GetEnumerator();
     }
+
+    // 西方王室子女多往外嫁娶(用户 2026-12-27)：以前一国一年只替排在最前的一位议，别国少有够格的血亲，绝嗣了也没有外家来继
+    private static IEnumerable<bool> ArrangeSeveral(Kingdom kingdom)
+    {
+        var asked = new HashSet<long>();
+        for (int i = 1; i <= WesternRules.Config.royal_matches && !DiplomacyLaws.MarriageBlocked && Applies(kingdom); i++)
+        {
+            foreach (bool step in TryArrange(kingdom, asked)) yield return step;
+            // 没有别的人可议了
+            if (asked.Count < i) yield break;
+        }
+    }
+
+    // 这门亲算不算两国结为姻亲(二十年不开战、可能出兵相助)：西方两国之间，只有一方是在位君主、储君的才算；
+    // 旁的王子公主嫁娶只留下血缘，不然婚事一多，邻国之间个个打不起仗
+    private static bool Binds(Kingdom home, Kingdom other, bool ruling) =>
+        ruling || !WesternRealm.Applies(home) || !WesternRealm.Applies(other);
 
     // 当月轮到的这几国：逐国议婚(先后、抽签同以前)，一国也分段议，做满一段的时限就留到下一帧
     private sealed class Round
@@ -170,23 +187,35 @@ public static class RoyalMarriageSystem
     private static PersonalClanIdentity IdentityOf(PersonView person) => person.Identity ?? person.Body?.GetPersonalIdentity();
 
     // 女王、女储君：西方王室议婚更看重她们(子女日后兼承两国，见 WesternRealm)
-    private static float HeiressBonus(Kingdom kingdom, float rank, bool female) =>
-        rank > 0f && female && WesternRealm.Applies(kingdom) ? 2f : 0f;
+    // 其次是没有在世兄弟的公主：储君一有意外就轮到她(用户 2026-12-27)
+    private static float HeiressBonus(Kingdom kingdom, float rank, PersonalClanIdentity person, bool female) =>
+        !female || !WesternRealm.Applies(kingdom) ? 0f : WesternRules.Config.Heiress(true, rank > 0f, rank <= 0f && Brotherless(person));
+
+    private static bool Brotherless(PersonalClanIdentity person)
+    {
+        if (person == null) return false;
+        PersonalClanIdentity parent = SpecificClanManager.getPerson(person.father) ?? SpecificClanManager.getPerson(person.mother);
+        return parent != null && !(parent.children ?? new List<long>()).Select(SpecificClanManager.getPerson)
+            .Any(child => child is { is_alive: true, disinherited: false } && child.sex == ActorSex.Male);
+    }
 
     private static bool Marriageable(PersonalClanIdentity person) =>
         KinRoster.Virtual(person) && person.age >= MinAge && person.age <= MaxAge && !person.is_concubine &&
         person.IsFreeToMarry(-2L);
 
     // 议一国的婚：挨国比各国王室，比一国停一停(分段议，见 Round)；比完定下来之前再看一遍两边还合不合格(见 StillOn)
-    private static IEnumerable<bool> TryArrange(Kingdom kingdom)
+    private static IEnumerable<bool> TryArrange(Kingdom kingdom, HashSet<long> asked = null)
     {
         // 储君在先(同 Royals)：没有实体的储君(立储不落成)按族谱比，定下来才落成
         PersonView ownHeir = kingdom.GetHeirPerson();
-        PersonalClanIdentity heirPerson = ownHeir.Virtual && Marriageable(ownHeir.Identity) ? ownHeir.Identity : null;
-        Actor royal = heirPerson != null ? null : Royals(kingdom).Distinct().FirstOrDefault(actor => Marriageable(actor, kingdom));
+        // asked：这一年已经替他议过的(见 ArrangeSeveral)
+        bool Fresh(PersonalClanIdentity person) => asked == null || person == null || !asked.Contains(person.id);
+        PersonalClanIdentity heirPerson = ownHeir.Virtual && Marriageable(ownHeir.Identity) && Fresh(ownHeir.Identity) ? ownHeir.Identity : null;
+        Actor royal = heirPerson != null ? null : Royals(kingdom).Distinct().FirstOrDefault(actor => Marriageable(actor, kingdom) && Fresh(actor.GetPersonalIdentity()));
         PersonalClanIdentity royalPerson = heirPerson ??
-                                           (royal != null ? royal.GetPersonalIdentity() : VirtualRoyals(kingdom).FirstOrDefault(person => Marriageable(person, kingdom)));
+                                           (royal != null ? royal.GetPersonalIdentity() : VirtualRoyals(kingdom).FirstOrDefault(person => Marriageable(person, kingdom) && Fresh(person)));
         if (royalPerson == null) yield break;
+        asked?.Add(royalPerson.id);
         ActorSex royalSex = royal != null ? royal.data.sex : royalPerson.sex;
         (Actor partner, PersonalClanIdentity person, Kingdom other) best = (null, null, null);
         float bestScore = float.MinValue;
@@ -253,7 +282,7 @@ public static class RoyalMarriageSystem
                 if (reach == null) reach = Liked() && Reach(kingdom, other, out contact);
                 if (reach == false) break;
                 float rank = KingdomRulers.IsRulerOf(PersonView.Of(candidate), other) ? 3f : other.HasHeir() && other.GetHeir() == candidate ? 2f : 0f;
-                float score = Score(rank + HeiressBonus(kingdom, rank, candidate.data.sex == ActorSex.Female));
+                float score = Score(rank + HeiressBonus(kingdom, rank, candidate.GetPersonalIdentity(), candidate.data.sex == ActorSex.Female));
                 if (score <= bestScore) continue;
                 bestScore = score;
                 best = (candidate, null, other);
@@ -266,7 +295,7 @@ public static class RoyalMarriageSystem
                 if (reach == false) break;
                 // 配君主、储君的更体面(没有实体的按族谱身份认)
                 float rank = KingdomRulers.IsRulerOf(PersonView.Of(candidate), other) ? 3f : other.IsHeir(candidate) ? 2f : 0f;
-                float score = Score(rank + HeiressBonus(kingdom, rank, candidate.sex == ActorSex.Female));
+                float score = Score(rank + HeiressBonus(kingdom, rank, candidate, candidate.sex == ActorSex.Female));
                 if (score <= bestScore) continue;
                 bestScore = score;
                 best = (null, candidate, other);
@@ -479,10 +508,14 @@ public static class RoyalMarriageSystem
             (mover, destination) = !royal.Male ? (royal, other) : (partner, home);
         if (mover.Exists && destination?.capital != null) Relocate(mover, destination);
         double now = World.world.getCurWorldTime();
-        home.GetOrCreate().marriage_pacts[other.id] = now;
-        other.GetOrCreate().marriage_pacts[home.id] = now;
+        bool bound = Binds(home, other, royalRules || partnerRules);
+        if (bound)
+        {
+            home.GetOrCreate().marriage_pacts[other.id] = now;
+            other.GetOrCreate().marriage_pacts[home.id] = now;
+        }
         if (!log) return true;
-        string text = string.Format(LM.Get("royal_marriage_history"), home.GetKingdomName(), royal.Name,
+        string text = string.Format(LM.Get(bound ? "royal_marriage_history" : "royal_marriage_cadet_history"), home.GetKingdomName(), royal.Name,
             other.GetKingdomName(), partner.Name);
         TranslateHelper.LogEventMessage(text, home);
         Empire otherEmpire = other.GetEmpire();
@@ -531,10 +564,14 @@ public static class RoyalMarriageSystem
             (mover, destination) = royal.isSexFemale() ? (royal, other) : (partner, home);
         if (mover != null && destination?.capital != null) Relocate(mover, destination);
         double now = World.world.getCurWorldTime();
-        home.GetOrCreate().marriage_pacts[other.id] = now;
-        other.GetOrCreate().marriage_pacts[home.id] = now;
+        bool bound = Binds(home, other, royalRules || partnerRules);
+        if (bound)
+        {
+            home.GetOrCreate().marriage_pacts[other.id] = now;
+            other.GetOrCreate().marriage_pacts[home.id] = now;
+        }
         if (!log) return;
-        string text = string.Format(LM.Get("royal_marriage_history"), home.GetKingdomName(), royal.getName(),
+        string text = string.Format(LM.Get(bound ? "royal_marriage_history" : "royal_marriage_cadet_history"), home.GetKingdomName(), royal.getName(),
             other.GetKingdomName(), partner.getName());
         TranslateHelper.LogEventMessage(text, home);
         Empire otherEmpire = other.GetEmpire();

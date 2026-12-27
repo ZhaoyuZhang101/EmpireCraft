@@ -222,7 +222,7 @@ public static class FamilyRoots
             {
                 double at = Born(elder, now);
                 if (double.IsNaN(at)) continue;
-                if (rules.CanFather(at / 60d, Died(elder), born / 60d)) fathers.Add(elder);
+                if (rules.CanFather(at / 60d, Died(elder), born / 60d) && !Childbound(elder)) fathers.Add(elder);
                 if (at / 60d + rules.parent_min <= born / 60d && (nearest == null || at > nearestBorn))
                 {
                     nearest = elder;
@@ -258,6 +258,11 @@ public static class FamilyRoots
             LogService.LogWarning($"[EmpireCraft][族谱] 接父祖失败({person.name}): {exception.Message}");
         }
     }
+
+    // 西方在位的君主有几个孩子是清楚的，来历不明的族人不认到他名下：下面认父先挑子女少的，
+    // 无子的国王会凭空多出儿子，绝嗣、外家入继都轮不上
+    private static bool Childbound(PersonalClanIdentity elder) =>
+        elder.is_alive && KingdomRulers.RealmOf(PersonView.Of(elder)) is Kingdom realm && WesternRealm.Applies(realm);
 
     // 补记一位已故的先人(只有姓名、生卒)
     private static PersonalClanIdentity Elder(SpecificClan clan, PersonalClanIdentity descendant, PersonalClanIdentity above, double born, double now)

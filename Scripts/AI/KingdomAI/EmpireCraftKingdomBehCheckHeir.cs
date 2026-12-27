@@ -291,6 +291,11 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
                 return sibling;
             }
         }
+        if (allowFallback)
+        {
+            var crowned = CrownedCognate(kingdom, parent, skip);
+            if (crowned.heir.Alive) return crowned;
+        }
         if (result.heir.Alive || !allowFallback) return result;
         // 宗室里一个可立的人都没有：先从族中远支记一位成年宗亲入谱(用户 2026-12-11 "至少皇室绝嗣是不合理的"——
         // 历代皇帝无子常有，整个皇族绝嗣几乎没有，总能从远支宗室里过继、入继大统)。以前旁支一空就"皇族绝嗣、天下无主"
@@ -834,6 +839,34 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
             if (person.is_virtual) counted++;
             PersonView view = Accept(kingdom, person, parent, skip);
             if (!view.Alive || ReignsAsEmperor(person)) continue;
+            return (view, LM.Get("heir_relation_cognatic").ColorString(pColor: new Color(0.3f, 0.6f, 0.9f)));
+        }
+        return (default, "");
+    }
+
+    // 西方之国的先君没有在世子女：外孙、外甥一类的外家近亲已是别国君主或储君的，有一定机会排到兄弟、孙辈前面，两国由此同奉一君
+    // (用户 2026-12-27"联姻之后好像很少有同时继承几个国家的君主"；机会按国与先君定死，见 WesternRules.CognateFirst)
+    private static (PersonView heir, string relation) CrownedCognate(Kingdom kingdom, PersonalClanIdentity parent, HashSet<long> skip)
+    {
+        WesternRules rules = WesternRules.Config;
+        if (kingdom.IsEmpire() || !WesternRealm.Applies(kingdom) || !PersonalUnionService.IsUnionRegime(kingdom) ||
+            ChildrenOf(parent).Any(child => child.is_alive && !child.disinherited) || !rules.CognateFirst(kingdom.id, parent.id)) return (default, "");
+        HashSet<long> heirs = null;
+        foreach ((PersonalClanIdentity person, int _) in RoyalMarriageSystem.Cognates(parent, rules.cognate_steps, true))
+        {
+            if (SpecificClanManager.SameLineage(person._specificClan, parent._specificClan)) continue;
+            Kingdom home = KingdomRulers.RealmOf(PersonView.Of(person));
+            if (home == null)
+            {
+                heirs ??= new HashSet<long>(World.world.kingdoms.list.Where(realm => realm?.data != null && !realm.isRekt() && realm != kingdom && !realm.IsEmpire())
+                    .Select(realm => realm.GetHeirPerson().Identity?.id ?? -1L));
+                if (!heirs.Contains(person.id)) continue;
+            }
+            else if (home == kingdom || PersonalUnionService.IsAtFeudalRealmLimit(PersonView.Of(person))) continue;
+            PersonView view = Accept(kingdom, person, parent, skip);
+            if (!view.Alive || ReignsAsEmperor(person)) continue;
+            NeoModLoader.services.LogService.LogInfo(
+                $"[EmpireCraft][继承] {kingdom.GetKingdomName()} 先君无子女，外家 {person.name}({(home != null ? home.GetKingdomName() + "之君" : "别国储君")})先于旁支入继");
             return (view, LM.Get("heir_relation_cognatic").ColorString(pColor: new Color(0.3f, 0.6f, 0.9f)));
         }
         return (default, "");

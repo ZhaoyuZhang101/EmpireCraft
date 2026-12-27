@@ -332,6 +332,9 @@ public static partial class VirtualGenealogySystem
         PersonalClanIdentity parent = SpecificClanManager.getPerson(birth.Parent);
         SpecificClan clan = parent?._specificClan;
         if (clan == null) return;
+        // 西方王室的孩子多夭折，夭折的不入谱(见 RoyalHouseSystem.WesternChildDeath)
+        if (IsRulingLineage(clan) &&
+            UnityEngine.Random.value < RoyalHouseSystem.WesternChildDeath(KinRoster.KingdomOf(parent), parent)) return;
         PersonalClanIdentity child = Newborn(clan, parent, birth.Year * 60d, birth.Son ? ActorSex.Male : ActorSex.Female);
         if (child != null) _born++;
     }

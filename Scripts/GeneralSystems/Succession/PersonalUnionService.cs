@@ -17,6 +17,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 城邦：分割继承法解锁前，只有影响力达到200的子嗣能续任共主，否则各城邦另立本地君主；
 //     解锁后，其余入盟城邦跟随盟主城邦选出的新君主；
 //   · 封建：共主去世后按长幼每人一国(不分男女)，长子女得最主要的王国，王国比子女多时多出的归长子女；
+//     先君在世时凭血缘(联姻、继承之战)新得的国头一回传位不拆，随长子女，下一代起才分(用户 2026-12-27)；
 //   · 封建王国的继承人本就是别国君主时，不再把两国合并，而是由他兼领(共主)；
 //   · 这两种政体下都不能用"统合治下王国"决议把几个王国并成一个。
 public static class PersonalUnionService
@@ -87,6 +88,7 @@ public static class PersonalUnionService
         if (KingdomRulers.IsRulerOf(PersonView.Of(ruler), kingdom)) return;
         if (kingdom.HasRulerPerson()) KingdomRulers.Vacate(kingdom);
         KingdomRulers.Appoint(kingdom, ruler);
+        NoteBloodGain(kingdom, PersonView.Of(ruler));
     }
 
     // 按人兼领(盟主之君是没有实体的纯数据君主时：只在这国的君位上挂名，见 KingdomRulers.Appoint)
@@ -101,6 +103,17 @@ public static class PersonalUnionService
         if (KingdomRulers.IsRulerOf(ruler, kingdom)) return;
         if (kingdom.HasRulerPerson()) KingdomRulers.Vacate(kingdom);
         KingdomRulers.Appoint(kingdom, ruler);
+        NoteBloodGain(kingdom, ruler);
+    }
+
+    // 新得的一国记下是谁得的(见 OnRulerDying：头一回传位不拆)。随先君一并传下来的不算新得
+    private static void NoteBloodGain(Kingdom kingdom, PersonView ruler)
+    {
+        if (!IsFeudal(kingdom) || !KingdomRulers.IsRulerOf(ruler, kingdom)) return;
+        KingdomExtension.KingdomExtraData data = kingdom.GetOrCreate();
+        PersonalClanIdentity identity = ruler.Identity ?? ruler.Body?.GetPersonalIdentity();
+        bool passed = data.union_passed_from > 0 && data.union_passed_from == data.last_ruler_identity_id;
+        data.union_blood_ruler = passed || identity == null ? -1L : identity.id;
     }
 
     // 某人名下有两个以上不在帝国里的共主政体王国时，保证它们同盟
@@ -199,6 +212,7 @@ public static class PersonalUnionService
             .OrderByDescending(realm => realm == home)
             .ThenByDescending(realm => realm.cities?.Count ?? 0).ThenBy(realm => realm.id)
             .ToList();
+        foreach (Kingdom realm in feudalRealms) realm.GetOrCreate().union_passed_from = self?.id ?? -1L;
         if (feudalRealms.Count < 2 || feudalRealms[0].GetSuccessionLaw() != SuccessionLawType.分割继承法) return;
         PersonalClanIdentity identity = self;
         if (identity == null) return;
@@ -210,9 +224,14 @@ public static class PersonalUnionService
                              KinRoster.Counts(person, null, actor => !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule()))
             .Distinct().OrderBy(person => person.rank).Take(feudalRealms.Count).ToList();
         if (children.Count == 0) return;
+        // 先君凭血缘新得的国头一回传位不拆，随长子女；下一代起照分(见 WesternRules.Allot)
+        bool[] whole = feudalRealms.Select(realm => realm.GetOrCreate().union_blood_ruler == identity.id).ToArray();
+        int[] allotted = WesternRules.Allot(whole, children.Count);
+        if (whole.Any(kept => kept))
+            LogService.LogInfo($"[EmpireCraft][共主] {ruler.Name} 身后 {feudalRealms.Count} 国，新得的 {whole.Count(kept => kept)} 国不拆，随 {children[0].name}");
         for (int i = 0; i < feudalRealms.Count; i++)
         {
-            PersonalClanIdentity heir = i < children.Count ? children[i] : children[0];
+            PersonalClanIdentity heir = children[allotted[i]];
             KingdomExtension.KingdomExtraData realmData = feudalRealms[i].GetOrCreate();
             realmData.union_partition_heir_identity = heir.id;
             realmData.union_partition_heir_id = KinRoster.OnMap(heir) ? heir._actor.id : -1L;

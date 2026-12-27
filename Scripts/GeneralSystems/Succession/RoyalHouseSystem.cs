@@ -221,7 +221,7 @@ public static class RoyalHouseSystem
         if (!CanBirth(royal) || UnityEngine.Random.value >= chance) return;
         // 这一胎算数(一年半内不再添丁)；夭折的不入谱
         royal.virtual_last_birth = World.world.getCurWorldTime();
-        if (UnityEngine.Random.value < ChildDeathChance(kingdom)) return;
+        if (UnityEngine.Random.value < ChildDeathChance(kingdom, royal)) return;
         VirtualGenealogySystem.AddRoyalChild(royal, lover, KinRoster.CityOf(royal) ?? kingdom.capital);
     }
 
@@ -279,16 +279,28 @@ public static class RoyalHouseSystem
     }
 
     // 古代幼儿夭折(出生时掷一次)，工业化、电气、计算机逐级降低
-    private static float ChildDeathChance(Actor royal) => ChildDeathChance(royal?.kingdom);
+    private static float ChildDeathChance(Actor royal) => ChildDeathChance(royal?.kingdom, royal?.GetPersonalIdentity());
 
-    private static float ChildDeathChance(Kingdom kingdom)
+    private static float ChildDeathChance(Kingdom kingdom, PersonalClanIdentity royal)
     {
-        float death = ChildhoodDeath;
-        if (Has(kingdom, "industrialization")) death *= 0.6f;
-        if (Has(kingdom, "electricity")) death *= 0.6f;
-        if (Has(kingdom, "computing")) death *= 0.5f;
-        return death;
+        float death = ChildhoodDeath * ChildDeathRelief(kingdom);
+        return 1f - (1f - death) * (1f - WesternChildDeath(kingdom, royal));
     }
+
+    private static float ChildDeathRelief(Kingdom kingdom)
+    {
+        float relief = 1f;
+        if (Has(kingdom, "industrialization")) relief *= 0.6f;
+        if (Has(kingdom, "electricity")) relief *= 0.6f;
+        if (Has(kingdom, "computing")) relief *= 0.5f;
+        return relief;
+    }
+
+    // 西方王室另加的夭折(2026-12-27 用户"要")：以前君主身后平均六个子女，绝嗣不到一成，联姻结不出共主。
+    // 按家分轻重(见 WesternRules.ChildDeath)；族谱年结给王室各房添的丁也过这一道(见 VirtualGenealogySystem.SettleBirth)
+    public static float WesternChildDeath(Kingdom kingdom, PersonalClanIdentity parent) =>
+        parent == null || !WesternRealm.Applies(kingdom) ? 0f
+            : WesternRules.Config.ChildDeath(parent.id) * ChildDeathRelief(kingdom);
 
     // 后宫添丁：每位妃嫔(活着、女子、16~45 岁、能生育)按自己的一年半一胎、每年 HaremBirthChance；正妻另算(见上)
     private static void TendHarem(Actor royal, int age, Actor wife)
@@ -308,7 +320,7 @@ public static class RoyalHouseSystem
             if (!KinRoster.OnMap(consortPerson))
             {
                 if (KinRoster.Virtual(consortPerson) && KinRoster.KingdomOf(consortPerson) == royal.kingdom &&
-                    VirtualConsortConceives(royal.kingdom, consortPerson, now) &&
+                    VirtualConsortConceives(royal.kingdom, royal.GetPersonalIdentity(), consortPerson, now) &&
                     VirtualGenealogySystem.AddRoyalChild(royal, consortPerson)) living++;
                 continue;
             }
@@ -336,7 +348,7 @@ public static class RoyalHouseSystem
         {
             if (living >= HaremMaxChildren) return;
             PersonalClanIdentity consort = SpecificClanManager.getPerson(id);
-            if (consort?.is_alive == true && KinRoster.KingdomOf(consort) == kingdom && VirtualConsortConceives(kingdom, consort, now) &&
+            if (consort?.is_alive == true && KinRoster.KingdomOf(consort) == kingdom && VirtualConsortConceives(kingdom, royal, consort, now) &&
                 VirtualGenealogySystem.AddRoyalChild(royal, consort, KinRoster.CityOf(royal) ?? kingdom.capital)) living++;
         }
     }
@@ -359,7 +371,7 @@ public static class RoyalHouseSystem
 
     // 没有实体的妃嫔这一年怀没怀上(按族谱：女子、16~45 岁、能生育、一年半一胎、每年 HaremBirthChance，同 TendHarem)：
     // 怀上了记下时间(记在族谱上)，出生夭折的不算
-    private static bool VirtualConsortConceives(Kingdom kingdom, PersonalClanIdentity consort, double now)
+    private static bool VirtualConsortConceives(Kingdom kingdom, PersonalClanIdentity royal, PersonalClanIdentity consort, double now)
     {
         if (consort.sex != ActorSex.Female || Infertile(consort)) return false;
         int consortAge = consort.age;
@@ -368,7 +380,7 @@ public static class RoyalHouseSystem
         if (last >= 0d && now >= last && Date.getYearsSince(last) < BirthIntervalYears) return false;
         if (UnityEngine.Random.value >= HaremBirthChance) return false;
         consort.virtual_last_birth = now;
-        return UnityEngine.Random.value >= ChildDeathChance(kingdom);
+        return UnityEngine.Random.value >= ChildDeathChance(kingdom, royal);
     }
 
     // 约一成二的人不育(按人定，不会每年重掷)
