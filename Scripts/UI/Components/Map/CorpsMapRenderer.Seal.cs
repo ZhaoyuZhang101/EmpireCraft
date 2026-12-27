@@ -190,7 +190,7 @@ public static partial class CorpsMapRenderer
     private static readonly string[] CrestNames =
     {
         null, "crest_huaxia", "crest_west", "crest_arabic", "crest_youmu", "crest_india", "crest_japan", "crest_aztec", "crest_ojibwe",
-        "crest_other", "crest_crusade", "crest_order", "crest_papal", "crest_islam"
+        "crest_other", "crest_crusade", "crest_order", "crest_papal", "crest_islam", null
     };
 
     // 各国的国徽，隔这么多秒重取(换旗、改朝)
@@ -203,6 +203,17 @@ public static partial class CorpsMapRenderer
         if (Badges.TryGetValue(kingdom.id, out var known) && ReferenceEquals(known.kingdom, kingdom) && known.badge != null && now - known.at < BadgeKeep) return known.badge;
         Sprite badge = KingdomFlagSystem.BadgeIcon(kingdom);
         Badges[kingdom.id] = (kingdom, badge, now);
+        return badge;
+    }
+
+    private static readonly Dictionary<long, (Sprite badge, float at)> HouseBadges = new();
+
+    private static Sprite HouseBadge(long house)
+    {
+        float now = Time.unscaledTime;
+        if (HouseBadges.TryGetValue(house, out var known) && known.badge != null && now - known.at < BadgeKeep) return known.badge;
+        Sprite badge = KingdomFlagSystem.HouseIcon(house);
+        HouseBadges[house] = (badge, now);
         return badge;
     }
 
@@ -362,7 +373,7 @@ public static partial class CorpsMapRenderer
     // heading：往左去 -1、往右去 1、不往哪去 0。返回印心左边、右边各伸出多宽
     private static (float left, float right) FillCounter(Counter counter, Pose pose, string tone, string plate, Sprite emblem, Kingdom kingdom,
         string label, float strength, float org, int heading, long face, CorpsIdentity.Crest crest = CorpsIdentity.Crest.None,
-        CorpsArmSystem.Arm main = default, float[] arms = null)
+        CorpsArmSystem.Arm main = default, float[] arms = null, long house = -1L)
     {
         counter.Bear(crest);
         Look look = Looks[pose];
@@ -378,7 +389,7 @@ public static partial class CorpsMapRenderer
         counter.Hoop = Cut("ring_" + tone);
         counter.CrestReel = Reel(CrestNames[(int)crest]);
         // 国徽还没画好的，印心照旧画兵种
-        Sprite badge = crest == CorpsIdentity.Crest.None ? null : BadgeOf(kingdom);
+        Sprite badge = crest == CorpsIdentity.Crest.None ? null : crest == CorpsIdentity.Crest.House ? HouseBadge(house) : BadgeOf(kingdom);
         if (crest != CorpsIdentity.Crest.None) counter.Badge.Set(badge, BadgeRadius);
         SeatArms(counter, tone, color, main, arms, badge != null);
         counter.Turn(counter.Emblem, badge != null ? null : emblem);

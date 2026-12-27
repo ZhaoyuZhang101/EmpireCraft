@@ -210,6 +210,9 @@ public static partial class CorpsMapRenderer
         public readonly List<Heading> Headings = new();
         // 兵最多那支军的来头(见 CorpsIdentity)；各兵种多少兵；有附编进来合成一股的
         public CorpsIdentity.Crest Crest;
+        // 伯爵军是哪一家(见 CorpsIdentity.Crest.House)；其中多少兵在回家的路上
+        public long House = -1L;
+        public float Leaving;
         public readonly float[] Arms = new float[ArmKinds];
         public bool Mixed;
         // 各在做什么的有多少兵(见 PoseOf)；兵最多那支军的编号(动画节拍按它错开)
@@ -429,10 +432,12 @@ public static partial class CorpsMapRenderer
             group.Arm = CorpsArmSystem.Of(corps);
             group.Face = corps.id;
             group.Crest = CorpsIdentity.Of(kingdom, corps);
+            group.House = corps.banner_house;
         }
         group.Arms[(int)CorpsArmSystem.Of(corps)] += corps.strength;
         group.Mixed |= CorpsAttachment.Attached(corps);
         group.Strength += corps.strength;
+        if (corps.task == CorpsSystem.Homeward) group.Leaving += corps.strength;
         group.Full += corps.full;
         group.Org += corps.org;
         // 进攻优先显示，其次防守
@@ -1184,10 +1189,10 @@ public static partial class CorpsMapRenderer
                     ? $"{CorpsSystem.ShortStrength(group.Strength)}<color=#E8BC55>×{group.Count}</color>"
                     : CorpsSystem.ShortStrength(group.Strength);
                 // 补给断绝的铭带换灰边
-                (float left, float right) = FillCounter(counter, PoseOf(group), null, !group.Embarked && group.MinSupply < 0.25f ? "ash" : null,
+                (float left, float right) = FillCounter(counter, PoseOf(group), group.Leaving > group.Strength * 0.5f ? "ash" : null, !group.Embarked && group.MinSupply < 0.25f ? "ash" : null,
                     ArmEmblem(group.Arm), group.Kingdom, label, group.Full <= 0f ? 0f : Mathf.Clamp01(group.Strength / group.Full),
                     Mathf.Clamp01(group.Org / group.Count / 100f), view.Facing = Toward(camera, group, view.Facing), group.Face,
-                    group.Crest, group.Arm, group.Crest != CorpsIdentity.Crest.None || group.Mixed ? group.Arms : null);
+                    group.Crest, group.Arm, group.Crest != CorpsIdentity.Crest.None || group.Mixed ? group.Arms : null, group.House);
                 counter.Root.localScale = pixelScale * counter.Scale;
                 float size = zoom * counter.Scale;
                 if (group.Located)
@@ -1427,11 +1432,13 @@ public static partial class CorpsMapRenderer
             into.Arm = group.Arm;
             into.Face = group.Face;
             into.Crest = group.Crest;
+            into.House = group.House;
         }
         for (int i = 0; i < into.Arms.Length; i++) into.Arms[i] += group.Arms[i];
         into.Mixed |= group.Mixed;
         for (int i = 0; i < into.Poses.Length; i++) into.Poses[i] += group.Poses[i];
         into.Strength += group.Strength;
+        into.Leaving += group.Leaving;
         into.Full += group.Full;
         into.Org += group.Org;
         if (group.Task == "attack" || group.Task == "defend" && into.Task != "attack") into.Task = group.Task;
@@ -1845,6 +1852,14 @@ public static partial class CorpsMapRenderer
             if (!string.IsNullOrEmpty(general))
                 tooltip.addLineText(LM.Get("corps_tip_general"), general + " " + BattleText.Change(FrontSystem.GeneralBonus(corps)), "#E8BC55", pPercent: false,
                     pLocalize: false, pLimitValue: 40);
+            // 伯爵军：服役还剩多久、奉谁的召
+            if (CorpsSystem.IsBanner(corps))
+            {
+                (string service, string serviceHex) = corps.task == CorpsSystem.Homeward ? (null, null) : FeudalService.Text(CorpsSystem.Home(corps));
+                if (service != null)
+                    tooltip.addLineText(LM.Get("fief_service"), service, serviceHex, pPercent: false, pLocalize: false, pLimitValue: 40);
+                tooltip.addLineText(LM.Get("corps_tip_liege"), kingdom.GetKingdomName(), "#C8C2B4", pPercent: false, pLocalize: false, pLimitValue: 40);
+            }
             tooltip.addLineText(LM.Get("corps_col_arm"), CorpsArmSystem.Name(CorpsArmSystem.Of(corps)) + " " + BattleText.Change(FrontSystem.Firepower(owners[corps], corps)), "#C9E6A8",
                 pPercent: false, pLocalize: false, pLimitValue: 40);
             City home = CorpsSystem.Home(corps);

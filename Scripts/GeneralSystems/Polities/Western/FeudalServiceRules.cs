@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NeoModLoader.services;
 using Newtonsoft.Json;
 
@@ -10,8 +12,8 @@ public sealed class FeudalServiceRules
 {
     // 服役到哪一步：没在征召、应召在营、领饷留营、期满回家
     public const int None = 0, Serving = 1, Staying = 2, Home = 3;
-    // 一家伯爵的表态
-    public const int Came = 1, Paid = 2, Refused = 3;
+    // 一家伯爵的表态(带自己旗号来的也是应召)
+    public const int Came = 1, Paid = 2, Refused = 3, Bannered = 4;
 
     public bool enabled = true;
     // 打着仗的月份满几个月回家、付饷再留几个月、歇几个月再征；圣战与雄主亲征的期限乘几倍
@@ -32,6 +34,25 @@ public sealed class FeudalServiceRules
     public float guard_power = 0.8f;
     // 上墙的不到这么多人就不单独记一笔
     public int guard_tell = 10;
+    // 带自己旗号出征的一国至多几家、至少出得起多少人；回家的路走这么多个月还没到的就地散了
+    public int banner_most = 3, banner_least = 100, banner_walk = 12;
+    // 伯爵军按国王眼下的兵征满了几成出人，至少这么多成
+    public float banner_fill = 0.3f;
+
+    // held 国王现有的兵，whole 各城全征能有多少
+    public float BannerFill(float held, float whole) => whole < 1f ? banner_fill : Math.Max(banner_fill, Clamp(held / whole, 1f));
+
+    public static bool Answered(int stance) => stance is Came or Bannered;
+
+    // 各家出多少人里挑哪几家单独成军：上回的军还没散的先(掉头就是，不再另起)，再出兵多的，一样多的照编号；
+    // 还在路上、这回不来的也占名额
+    public List<long> Banners(IReadOnlyCollection<KeyValuePair<long, float>> houses, ICollection<long> afield) => houses
+        .Where(house => house.Value >= banner_least || afield.Contains(house.Key))
+        .OrderByDescending(house => afield.Contains(house.Key)).ThenByDescending(house => house.Value).ThenBy(house => house.Key)
+        .Take(Math.Max(0, banner_most - afield.Count(seat => houses.All(house => house.Key != seat)))).Select(house => house.Key).ToList();
+
+    // 伯爵军还该不该在外：在营、留营，或有人打上门
+    public static bool Afield(int phase, int stance, bool threat) => stance == Bannered && (phase is Serving or Staying || phase == Home && threat);
 
     public float RefuseChance(float power, float privateShare, float control) => power >= RoyalPowerRules.Firm ? 0f
         : Clamp((refuse_power - power) / 100f + privateShare * refuse_private + (1f - Clamp(control, 1f)) * refuse_far, refuse_most);

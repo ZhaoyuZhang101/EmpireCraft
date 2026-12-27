@@ -64,7 +64,7 @@ public static class WarHonors
         }
         foreach ((Kingdom kingdom, CorpsData corps) in side)
         {
-            if (corps.militia || corps.order_id >= 0 || FrontSystem.Realm(kingdom) is not Kingdom realm) continue;
+            if (corps.militia || corps.order_id >= 0 && !CorpsSystem.IsBanner(corps) || FrontSystem.Realm(kingdom) is not Kingdom realm) continue;
             float share = Rules.Share(corps.strength, all);
             PersonView general = CorpsSystem.GeneralView(corps);
             if (general.Alive) Add(honors, realm, general, corps.id, amount * share, fault, false, false);

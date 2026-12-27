@@ -729,6 +729,8 @@ public static partial class FrontSystem
         // 没有交战提示、战线不结算，军团照旧推着上月的目标，国界来回翻(玩家日志 2026-10-17 连续三百多次)
         try
         {
+            // 收兵回家的伯爵军不再派活(见 CorpsSystem.Banners)
+            if (list.Exists(corps => corps.task == CorpsSystem.Homeward)) list = list.Where(corps => corps.task != CorpsSystem.Homeward).ToList();
             // 近处的会战先去(见 FrontSystem.Engagements)；在会战里的、附编的不另分派
             JoinEngagements(kingdom, list);
             Assign(kingdom, list.Any(corps => CorpsAttachment.Attached(corps) || InEngagement(corps))

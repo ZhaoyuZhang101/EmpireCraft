@@ -106,7 +106,7 @@ public static class CityExtension
         public long fief_feud = -1L;
         public bool fief_feud_lead;
         public double fief_feud_at = -1d;
-        // 国王征召时的表态：1 应召、2 交钱免役、3 抗命(见 FeudalService)
+        // 国王征召时的表态：1 应召、2 交钱免役、3 抗命、4 带自己的旗号应召(见 FeudalService)
         public int fief_service;
         // 王位之争里国王应下的特许(tax 减税、church 教会免税，见 ThroneWarSystem.CharterFactor)：哪一国给的、到何时
         public string throne_charter = "";

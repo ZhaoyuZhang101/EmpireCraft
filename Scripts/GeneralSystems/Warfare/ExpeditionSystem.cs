@@ -251,7 +251,8 @@ public static class ExpeditionSystem
 
     // 能点名的：在营的正规军。团练守土、边镇常驻、地方军不出远门、奉手令的、不奉诏的、正在打仗的都不点；不听调遣的成员只管自家
     private static bool Fit(Realm realm, Kingdom kingdom, CorpsData corps, HashSet<long> distant) =>
-        Able(corps) >= 1f && !Exempt(kingdom, corps) && !corps.vanguard && !corps.relief && corps.parent_id < 0 && corps.order_id < 0 && corps.pocket_months <= 0 &&
+        Able(corps) >= 1f && !Exempt(kingdom, corps) && !corps.vanguard && !corps.relief && corps.parent_id < 0 && (corps.order_id < 0 || CorpsSystem.IsBanner(corps)) &&
+        corps.task != CorpsSystem.Homeward && corps.pocket_months <= 0 &&
         corps.task is not ("attack" or "defend") && !ByCorps.ContainsKey(corps.id) && !FormationSystem.LocalCommand(corps) && !BorderPostSystem.Posted(corps) &&
         !PalaceArmySystem.Refuses(corps) && !FrontSystem.InEngagement(corps) &&
         (kingdom == realm.Core || !kingdom.IsFactionRebelling() && !kingdom.IsLocalRebelling() && EmpirePeacePatch.Obeys(realm.Core.GetEmpire(), kingdom) &&
@@ -269,7 +270,7 @@ public static class ExpeditionSystem
         List<ExpeditionArmy> armies = data.expeditions ??= new List<ExpeditionArmy>();
         foreach (ExpeditionArmy army in armies.ToList())
         {
-            army.army.RemoveAll(id => !standing.TryGetValue(id, out var troop) || ByCorps.ContainsKey(id) || CorpsDirectOrders.Has(troop.corps) || SuppressionSystem.Called(troop.corps) ||
+            army.army.RemoveAll(id => !standing.TryGetValue(id, out var troop) || troop.corps.task == CorpsSystem.Homeward || ByCorps.ContainsKey(id) || CorpsDirectOrders.Has(troop.corps) || SuppressionSystem.Called(troop.corps) ||
                                       !army.marching && FrontSystem.InEngagement(troop.corps));
             Keep(realm, army, standing, now);
             if (army.army.Count == 0) armies.Remove(army);

@@ -1491,7 +1491,7 @@ ml_navy:"舰队 {0}",ml_recruit:"组建新军",ml_recruit_title:"组建新军 ·
 ml_all:"全部",ml_out:"出征",ml_def:"驻防",ml_low:"缺额",ml_strength:"兵力",ml_org:"组织度",ml_general:"统领",ml_age:"{0} 岁",ml_see_map:"舆图上看",ml_disband:"裁撤…",
 ml_disband_confirm:"确认裁撤",ml_cannot:"{0}中，不能裁撤",ml_none:"没有这样的军团",ml_peace_none:"眼下没有仗",ml_loss:"伤亡",ml_lost:"失城",ml_table:"议和台",
 ml_front_map:"舆图上看战线",ml_vs_k:"共 {0} 国",ml_this_year:"今年",ml_ago:"{0} 年前",ml_att:"攻方",ml_def_side:"守方",ml_pocket:"被围 {0} 月",ml_home:"驻地 {0}",
-ml_not_on_map:"舆图上看不到这座城",ml_t_attack:"进攻",ml_t_march:"开拔",ml_t_defend:"驻防",ml_t_reserve:"预备",ml_t_retreat:"溃退",ml_t_embarked:"渡海"},
+ml_not_on_map:"舆图上看不到这座城",ml_t_attack:"进攻",ml_t_march:"开拔",ml_t_defend:"驻防",ml_t_reserve:"预备",ml_t_retreat:"溃退",ml_t_homeward:"期满回家",ml_t_embarked:"渡海"},
 ch:{ml_title:"軍務",ml_total:"總兵力",ml_full:"滿編",ml_pay_line:"一年軍餉 {0} · 缺額待補 {1}",ml_wars:"正在打的仗",ml_wars_n:"{0} 場",ml_goal:"目標 {0}/{1} 城",
 ml_years:"已打 {0} 年",ml_truce:"{0} 年後停戰",ml_ours:"本國",ml_settle:"分戰果 · 第 {0} 月",ml_won:"勝",ml_lost_war:"敗",ml_corps:"軍團",ml_corps_n:"{0} 支",
 ml_corps_low:"{0} 支缺額過半",ml_corps_out:"{0} 支出征",ml_gens:"將領",ml_gens_n:"{0} 位",ml_mix:"兵種建制",ml_log:"軍團紀事",ml_log_n:"今年 {0} 條",ml_log_none:"還沒有紀事",
@@ -1499,7 +1499,7 @@ ml_navy:"艦隊 {0}",ml_recruit:"組建新軍",ml_recruit_title:"組建新軍 ·
 ml_all:"全部",ml_out:"出征",ml_def:"駐防",ml_low:"缺額",ml_strength:"兵力",ml_org:"組織度",ml_general:"統領",ml_age:"{0} 歲",ml_see_map:"輿圖上看",ml_disband:"裁撤…",
 ml_disband_confirm:"確認裁撤",ml_cannot:"{0}中，不能裁撤",ml_none:"沒有這樣的軍團",ml_peace_none:"眼下沒有仗",ml_loss:"傷亡",ml_lost:"失城",ml_table:"議和台",
 ml_front_map:"輿圖上看戰線",ml_vs_k:"共 {0} 國",ml_this_year:"今年",ml_ago:"{0} 年前",ml_att:"攻方",ml_def_side:"守方",ml_pocket:"被圍 {0} 月",ml_home:"駐地 {0}",
-ml_not_on_map:"輿圖上看不到這座城",ml_t_attack:"進攻",ml_t_march:"開拔",ml_t_defend:"駐防",ml_t_reserve:"預備",ml_t_retreat:"潰退",ml_t_embarked:"渡海"},
+ml_not_on_map:"輿圖上看不到這座城",ml_t_attack:"進攻",ml_t_march:"開拔",ml_t_defend:"駐防",ml_t_reserve:"預備",ml_t_retreat:"潰退",ml_t_homeward:"期滿回家",ml_t_embarked:"渡海"},
 en:{ml_title:"Military",ml_total:"Total strength",ml_full:"Manned",ml_pay_line:"Pay {0}/yr · short {1}",ml_wars:"Wars under way",ml_wars_n:"{0}",ml_goal:"Goal {0}/{1} cities",
 ml_years:"{0} yrs in",ml_truce:"forced truce in {0} yrs",ml_ours:"(us)",ml_settle:"Settling · month {0}",ml_won:"Won",ml_lost_war:"Lost",ml_corps:"Corps",ml_corps_n:"{0} corps",
 ml_corps_low:"{0} under half strength",ml_corps_out:"{0} in the field",ml_gens:"Generals",ml_gens_n:"{0}",ml_mix:"Arms & formations",ml_log:"Corps log",ml_log_n:"{0} this year",ml_log_none:"Nothing logged yet",
@@ -1507,7 +1507,7 @@ ml_navy:"{0} fleets",ml_recruit:"Raise a new corps",ml_recruit_title:"Raise a co
 ml_all:"All",ml_out:"Field",ml_def:"Garrison",ml_low:"Short",ml_strength:"Strength",ml_org:"Organisation",ml_general:"General",ml_age:"age {0}",ml_see_map:"On the map",ml_disband:"Disband…",
 ml_disband_confirm:"Confirm disband",ml_cannot:"Busy ({0}), can't disband",ml_none:"No such corps",ml_peace_none:"At peace",ml_loss:"Casualties",ml_lost:"Cities lost",ml_table:"Peace table",
 ml_front_map:"Fronts on the map",ml_vs_k:"{0} realms",ml_this_year:"This year",ml_ago:"{0} yrs ago",ml_att:"Attacker",ml_def_side:"Defender",ml_pocket:"Encircled {0} mo",ml_home:"Seat {0}",
-ml_not_on_map:"That city isn't on the map",ml_t_attack:"Attack",ml_t_march:"Marching",ml_t_defend:"Garrison",ml_t_reserve:"Reserve",ml_t_retreat:"Routed",ml_t_embarked:"At sea"}
+ml_not_on_map:"That city isn't on the map",ml_t_attack:"Attack",ml_t_march:"Marching",ml_t_defend:"Garrison",ml_t_reserve:"Reserve",ml_t_retreat:"Routed",ml_t_homeward:"Heading home",ml_t_embarked:"At sea"}
 };for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
 // 国势总览(见 TerminalHost.Overview)
 (function(){var A={
@@ -8217,7 +8217,7 @@ function drawArmies(ctx,x,y,k,dpr,cv){
     var label=short(total)+(g.list.length>1?" ×"+g.list.length:""),u=dpr,one=g.list.length===1&&a.own&&a.full>0;
     ctx.font=plFont(dpr);ctx.textAlign="left";
     var pw=Math.round(Math.max(one?44*u:0,26*u+ctx.measureText(label).width)),L=Math.round(px-pw/2),T=Math.round(py-10*u);
-    var fr=a.task==="sea"?"pl_sea":a.own?(a.task==="attack"?"pl_lacquer":a.task==="defend"?"pl_azure":a.task==="retreat"?"pl_ash":"pl_olive"):a.foe?"pl_lacquer":"pl_olive";
+    var fr=a.task==="sea"?"pl_sea":a.own?(a.task==="attack"?"pl_lacquer":a.task==="defend"?"pl_azure":a.task==="retreat"||a.task==="homeward"?"pl_ash":"pl_olive"):a.foe?"pl_lacquer":"pl_olive";
     var face=a.own?state&&state.realm&&state.realm.color||"#c8a040":realm&&!mixed&&realm.color||"#8a8576";
     frame9(ctx,picked?"pl_gold":fr,L,T,pw,20*u,u,"#1c1a14");
     weaveFill(ctx,face,L+3*u,T+3*u,16*u,14*u,u);

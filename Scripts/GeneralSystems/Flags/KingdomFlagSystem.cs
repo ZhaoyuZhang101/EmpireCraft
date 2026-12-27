@@ -193,7 +193,7 @@ public static partial class KingdomFlagSystem
         return true;
     }
 
-    private static long LineageId(SpecificClan house) => house.parent_clan_id < 0 ? house.id : house.GetRootClan().id;
+    public static long LineageId(SpecificClan house) => house.parent_clan_id < 0 ? house.id : house.GetRootClan().id;
 
     // ───────── 常走的路：铭牌、城旗军旗、列表小图标、法理铭牌 ─────────
     // 亡了的国照亡前最后一面旗(本局见过的)：国的存档数据随亡国清掉，读档以后就只能照原版
@@ -246,6 +246,14 @@ public static partial class KingdomFlagSystem
         if (spec != null && Make(spec, true) != null && Generated.TryGetValue("i|" + spec.Key, out Sprite icon) && icon != null)
             return icon;
         return BadgePicture(kingdom);
+    }
+
+    // 一家的家徽(带旗号出征的伯爵军用，见 CorpsIdentity.Crest.House)：按家族编号抽一枚西方纹章，同一家到哪国都是这一枚
+    public static Sprite HouseIcon(long house)
+    {
+        if (house < 0L || !EnsureKit()) return null;
+        FlagSpec spec = new() { Civ = "西方", Stage = FlagStage.Ancient, Realm = house, Dynasty = house, Charge = FlagAncient.HouseCharge(house) };
+        return Make(spec, true) != null && Generated.TryGetValue("i|" + spec.Key, out Sprite icon) ? icon : null;
     }
 
     // 沿革里一面旗的小圆徽(亡国名录的列表行用)

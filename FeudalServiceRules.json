@@ -19,5 +19,9 @@
   "defy_power": 3.0,
   "guard": true,
   "guard_power": 0.8,
-  "guard_tell": 10
+  "guard_tell": 10,
+  "banner_most": 3,
+  "banner_least": 100,
+  "banner_walk": 12,
+  "banner_fill": 0.3
 }

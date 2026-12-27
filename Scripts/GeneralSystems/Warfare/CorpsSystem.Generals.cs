@@ -196,7 +196,7 @@ public static partial class CorpsSystem
             else
             {
                 PersonView general = PersonView.Of(person);
-                if (KeepsCommand(kingdom, general))
+                if (KeepsCommand(kingdom, corps, general))
                 {
                     NamedIndex[person.id] = (kingdom.id, corps.id);
                     // 驻地变了(改驻、并给本国别的军镇)：没有实体的随军搬过去
@@ -228,10 +228,10 @@ public static partial class CorpsSystem
         NamedRetryAt[corps.id] = now + NamedRetrySeconds * (1 << misses);
     }
 
-    // 还统着这支军：在世；不是君主、城主；没下狱；人在本国或本帝国(没有实体的看所在城现在的主人)
-    private static bool KeepsCommand(Kingdom kingdom, PersonView person)
+    // 还统着这支军：在世；不是君主、城主(带自己旗号出征的伯爵除外)；没下狱；人在本国或本帝国(没有实体的看所在城现在的主人)
+    private static bool KeepsCommand(Kingdom kingdom, CorpsData corps, PersonView person)
     {
-        if (!person.Alive || person.Identity == null || person.IsKing || person.IsCityLeader) return false;
+        if (!person.Alive || person.Identity == null || person.IsKing || person.IsCityLeader && !OwnBanner(corps, person)) return false;
         if (EmpireLawSystem.IsImprisoned(person.Identity)) return false;
         Kingdom realm = person.Kingdom;
         return realm != null && (realm == kingdom || realm.IsInSameEmpire(kingdom));
@@ -342,6 +342,8 @@ public static partial class CorpsSystem
     {
         City home = Home(corps);
         if (home == null || home.kingdom != kingdom) return default;
+        // 伯爵军归伯爵本人(死了由嗣子接)；他带不了兵才另挑
+        if (IsBanner(corps) && BannerLord(corps) is { Alive: true } lord) return lord;
         Empire empire = kingdom.GetEmpire();
         long heir = kingdom.GetHeirPerson().Identity?.id ?? -1L;
         HostageCache.Clear();

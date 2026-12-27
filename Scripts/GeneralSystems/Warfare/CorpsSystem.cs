@@ -2591,6 +2591,7 @@ public static partial class CorpsSystem
         Of(from).Remove(corps);
         FrontSystem.LeaveEngagement(corps);
         corps.kingdom_id = to.id;
+        Unbanner(corps);
         corps.attached_to = -1L;
         corps.absorbed = 0;
         corps.extra_posts = null;
@@ -3828,6 +3829,7 @@ public static partial class CorpsSystem
     public static string Name(CorpsData corps)
     {
         if (!string.IsNullOrWhiteSpace(corps.custom_name)) return corps.custom_name;
+        if (IsBanner(corps)) return BannerName(corps);
         if (corps.militia)
             return string.Format(LM.Get("corps_name_militia"), Home(corps)?.GetCityName() ?? "");
         // 有建制番号的按建制写(见 FormationSystem)；骑士团、旧档头一个月前退回旧写法

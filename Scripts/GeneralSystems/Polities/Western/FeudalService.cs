@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
+using EmpireCraft.Scripts.System;
 using NeoModLoader.General;
 using NeoModLoader.services;
 using UnityEngine;
@@ -14,6 +16,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 国王出征时各家或带兵应召、或交钱免役(要有封建契约)、或抗命不来；被夺了邑的听夺它的那家；
 //   · 应召的打满期限就回家，歇过了再征；立了契约、国库付得起的，加饷再留一阵；圣战、雄主亲征期限加倍；
 //   · 都城的兵归国王自己，不限期；有人打上门来，全国都守到底；军事革命以后有了常备军，不再论期限；
+//   · 应召的里头出兵最多的几家各自成军，伯爵亲自统领，兵不再归国王那一份；期满回本领解散(见 CorpsSystem.Banners)；
 //   · 收兵以后算账：王权够就追究抗命的，削其私兵；不够，他私兵更盛，王权再跌。
 // 随宗主出征的附庸国同此，期满后都城也只留几成兵。兵源在 CityPopulationSystem.LevyBackground 打折，回家与再征见 CorpsSystem.ScaleService
 public static class FeudalService
@@ -42,6 +45,8 @@ public static class FeudalService
     {
         if (_whole || city?.kingdom?.data == null) return 1f;
         var data = city.kingdom.GetOrCreate();
+        // 自己成了军的：兵都在他那支军里，国王不能再征一遍
+        if (city.GetOrCreate().fief_service == FeudalServiceRules.Bannered && CorpsSystem.BannerOf(city.kingdom, (RoyalPower.SeatOf(city) ?? city).id) != null) return 0f;
         return data.service_phase == FeudalServiceRules.None ? 1f
             : Rules.Levy(data.service_phase, city.GetOrCreate().fief_service, city == city.kingdom.capital, data.service_follows, data.service_threat);
     }
@@ -54,6 +59,7 @@ public static class FeudalService
             try
             {
                 Step(kingdom);
+                TendBanners(kingdom);
             }
             catch (Exception exception)
             {
@@ -90,24 +96,30 @@ public static class FeudalService
         data.service_follows = follows;
         data.service_threat = defending || kingdom.cities.Any(city => Alive(city) && FrontSystem.Battles.ContainsKey(city.id));
         bool cause = data.service_cause = holy || WesternRealm.Conqueror(kingdom);
-        if (data.service_phase == FeudalServiceRules.None) Call(kingdom);
+        bool called = data.service_phase == FeudalServiceRules.None;
+        if (called) Call(kingdom);
         else if (!data.service_threat)
         {
             // 在营的只数打着仗的月份：行军、对峙不算
             if (data.service_phase != FeudalServiceRules.Serving || CorpsSystem.Of(kingdom).Any(FrontSystem.EngagedLastMonth)) data.service_months++;
             bool canStay = data.service_phase is FeudalServiceRules.Serving or FeudalServiceRules.Staying && Has(kingdom, NodeContract) && PayStay(kingdom, data.service_phase);
             int next = Rules.Next(data.service_phase, data.service_months, cause, canStay);
-            if (next == FeudalServiceRules.None) Call(kingdom);
+            if (next == FeudalServiceRules.None)
+            {
+                Call(kingdom);
+                called = true;
+            }
             else if (next != data.service_phase)
             {
                 data.service_phase = next;
                 data.service_months = 0;
-                if (Counties(kingdom).Any(city => city.GetOrCreate().fief_service == FeudalServiceRules.Came))
+                if (Counties(kingdom).Any(city => FeudalServiceRules.Answered(city.GetOrCreate().fief_service)))
                     Tell(next == FeudalServiceRules.Home ? "fief_service_expired" : "fief_service_stayed", kingdom, kingdom.GetKingdomName());
             }
         }
         Scutage(kingdom);
         Muster(kingdom);
+        if (called) RaiseBanners(kingdom);
     }
 
     private static IEnumerable<City> Counties(Kingdom kingdom) => kingdom.cities.Where(city => Alive(city) && city != kingdom.capital);
@@ -134,8 +146,62 @@ public static class FeudalService
             }
             city.GetOrCreate().fief_service = stance;
         }
+        PickBanners(kingdom);
         if (stances.Count > 0)
             Tell("fief_service_called", kingdom, kingdom.GetKingdomName(), count[FeudalServiceRules.Came], count[FeudalServiceRules.Paid], count[FeudalServiceRules.Refused]);
+    }
+
+    private static IEnumerable<IGrouping<long, City>> Houses(Kingdom kingdom, int stance) => Counties(kingdom)
+        .Where(city => city.GetOrCreate().fief_service == stance).GroupBy(city => (RoyalPower.SeatOf(city) ?? city).id);
+
+    private static float _fill = 1f;
+
+    // 出兵最多、伯爵自己带得了兵的几家，各打各的旗号
+    private static void PickBanners(Kingdom kingdom)
+    {
+        List<IGrouping<long, City>> houses = Houses(kingdom, FeudalServiceRules.Came).Where(house => CorpsSystem.CanBanner(World.world.cities.get(house.Key))).ToList();
+        // 国王的兵是逐月征满的，还看养不养得起；伯爵按同样的成数出人，不然一开战就凭空多出一倍的兵
+        _fill = Rules.BannerFill(CorpsSystem.Of(kingdom).Where(corps => corps.order_id < 0 && !corps.militia).Sum(corps => corps.strength),
+            kingdom.cities.Where(Alive).Sum(Men));
+        List<long> afield = CorpsSystem.Of(kingdom).Where(CorpsSystem.IsBanner).Select(corps => corps.banner_city_id).ToList();
+        List<long> picked = Rules.Banners(houses.Select(house => new KeyValuePair<long, float>(house.Key, house.Sum(Men) * _fill)).ToList(), afield);
+        foreach (IGrouping<long, City> house in houses.Where(house => picked.Contains(house.Key)))
+            foreach (City city in house.ToList()) city.GetOrCreate().fief_service = FeudalServiceRules.Bannered;
+    }
+
+    // 国王那份先减下来(见 Muster)，再各自成军
+    private static void RaiseBanners(Kingdom kingdom)
+    {
+        foreach (IGrouping<long, City> house in Houses(kingdom, FeudalServiceRules.Bannered).ToList())
+        {
+            City seat = World.world.cities.get(house.Key);
+            PersonView lord = seat.LeaderPerson();
+            SpecificClan clan = lord.Identity == null ? null : SpecificClanManager.Get(lord.Identity.specific_clan_id);
+            CorpsData corps = CorpsSystem.RaiseBanner(kingdom, seat, clan == null ? seat.id : KingdomFlagSystem.LineageId(clan), house.Select(city => (city, Men(city) * _fill)).ToList());
+            if (corps != null) Tell("fief_banner_raised", kingdom, lord.Name, seat.GetCityName(), CorpsSystem.ShortStrength(corps.strength));
+        }
+    }
+
+    // 各伯爵军每月看一回：城易了主的另行安置；期满、收兵、变了卦的往家走，到家解散；半路上有人打上门的掉头回来
+    private static void TendBanners(Kingdom kingdom)
+    {
+        if (!CorpsSystem.Of(kingdom).Exists(CorpsSystem.IsBanner)) return;
+        var data = kingdom.GetOrCreate();
+        foreach (CorpsData corps in CorpsSystem.Of(kingdom).Where(CorpsSystem.IsBanner).ToList())
+        {
+            City seat = World.world.cities.get(corps.banner_city_id);
+            if (!Alive(seat) || seat.kingdom != kingdom || seat == kingdom.capital) CorpsSystem.SettleBanner(kingdom, corps, seat);
+            else if (corps.strength < 1f) CorpsSystem.DisbandBanner(kingdom, corps);
+            else if (FeudalServiceRules.Afield(data.service_phase, seat.GetOrCreate().fief_service, data.service_threat))
+            {
+                if (corps.task == CorpsSystem.Homeward) corps.task = "reserve";
+            }
+            else if (CorpsSystem.SendHome(corps, seat, Rules.banner_walk))
+            {
+                Tell("fief_banner_home", kingdom, CorpsSystem.Name(corps));
+                CorpsSystem.DisbandBanner(kingdom, corps);
+            }
+        }
     }
 
     private static float Men(City city)
@@ -169,7 +235,7 @@ public static class FeudalService
     // 留营的月饷；还在头一期的只看付不付得起
     private static bool PayStay(Kingdom kingdom, int phase)
     {
-        float men = Counties(kingdom).Where(city => city.GetOrCreate().fief_service == FeudalServiceRules.Came).Sum(Men);
+        float men = Counties(kingdom).Where(city => FeudalServiceRules.Answered(city.GetOrCreate().fief_service)).Sum(Men);
         int bill = Mathf.CeilToInt((float)(CityStabilityRules.CorpsAnnual(men, true) / 12d) * Rules.stay_pay);
         if (men < 1f || !TreasurySystem.Enabled(kingdom)) return false;
         return phase == FeudalServiceRules.Staying ? TreasurySystem.TrySpend(kingdom, bill, TreasuryCategory.War)

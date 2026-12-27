@@ -11,10 +11,11 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // "西方的话也要区分十字军""宗教的军和骑士团什么的")。只读，只给画图用：
 //   · 骑士团的军；教廷的军；正在打圣战的国家的军(伊斯兰的画新月，别的画十字)；
 //   · 帝国中央自己的军，照皇帝冠图的分法各文明一种(用户 2026-12-23 "稍微多点文明细节")，没有自己纹样的用素环。
-//     只守本地的地方军、民兵没有标识
+//     只守本地的地方军、民兵没有标识；
+//   · 带自己旗号出征的伯爵军：印心换家徽，不加外圈
 public static class CorpsIdentity
 {
-    public enum Crest { None, Huaxia, West, Arabic, Youmu, India, Japan, Aztec, Ojibwe, Other, Crusade, Order, Papal, Islam }
+    public enum Crest { None, Huaxia, West, Arabic, Youmu, India, Japan, Aztec, Ojibwe, Other, Crusade, Order, Papal, Islam, House }
 
     // 谱系(CultureDoctrines.SetOf，与皇帝的冠同一口径) → 中央军的标识；没列的(澳宋)用素环
     private static readonly Dictionary<string, Crest> Central = new(StringComparer.Ordinal)
@@ -37,6 +38,7 @@ public static class CorpsIdentity
     public static Crest Of(Kingdom kingdom, CorpsData corps)
     {
         if (kingdom?.data == null || corps == null || corps.militia) return Crest.None;
+        if (CorpsSystem.IsBanner(corps)) return Crest.House;
         if (corps.order_id >= 0) return corps.company_id >= 0 ? Crest.None : Crest.Order;
         Crest crest = OfRealm(kingdom);
         return crest != Crest.None && FormationSystem.LocalCommand(corps) ? Crest.None : crest;

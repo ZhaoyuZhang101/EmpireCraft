@@ -31,7 +31,7 @@ public static partial class PapacySystem
     private const float OrderStrength = 1.4f;
     private const float SuppressChance = 0.3f;
 
-    public static float OrderFactor(CorpsData corps) => corps != null && corps.order_id >= 0 ? OrderStrength : 1f;
+    public static float OrderFactor(CorpsData corps) => corps != null && corps.order_id >= 0 && !CorpsSystem.IsBanner(corps) ? OrderStrength : 1f;
 
     public static IEnumerable<KnightOrderData> Orders(Religion religion) =>
         religion?.data == null ? Enumerable.Empty<KnightOrderData>()

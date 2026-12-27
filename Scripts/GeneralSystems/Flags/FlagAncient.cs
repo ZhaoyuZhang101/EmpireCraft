@@ -501,9 +501,19 @@ public static class FlagAncient
     private static string JapanCharge(FlagArt f, double cx, double cy, double size, int ink, int ground, PyRandom rnd, string name) =>
         MonGen(f, cx, cy, 13 * size, ink, ground, rnd);
 
+    private static readonly string[] WestCharges = new[] { "fleur", "eagle", "eagle2", "wolf", "roundels", "mullets", "pattee", "couped", "tower", "keys", "sword", "lozenges" };
+
+    // 一家的徽记种子：避开三件分列的(圆、星、菱)，缩进圆徽里只剩个空底
+    public static long HouseCharge(long house)
+    {
+        long seed = house & 0x3FFFFFFF;
+        while (new PyRandom(seed).Choice(WestCharges) is "roundels" or "mullets" or "lozenges") seed++;
+        return seed;
+    }
+
     private static string WestCharge(FlagArt f, double cx, double cy, double size, int ink, int ground, PyRandom rnd, string name)
     {
-        string pick = rnd.Choice(new[] { "fleur", "eagle", "eagle2", "wolf", "roundels", "mullets", "pattee", "couped", "tower", "keys", "sword", "lozenges" });
+        string pick = rnd.Choice(WestCharges);
         double s = 24 * size;
         switch (pick)
         {

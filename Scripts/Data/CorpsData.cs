@@ -62,6 +62,12 @@ public sealed class CorpsData
     public long order_id = -1L;
     // 雇来的佣兵团(见 CorpsSystem.Companies)：团号，order_id 也记成它，各处照骑士团的军跳过；-1 = 不是
     public long company_id = -1L;
+    // 带自己旗号出征的伯爵军(见 CorpsSystem.Banners)：哪座城的领主、哪一家(家徽照它画)，往回走了几个月；-1 = 不是
+    public long banner_city_id = -1L, banner_house = -1L;
+    public int homeward_months;
+    public bool ShouldSerializebanner_city_id() => banner_city_id >= 0;
+    public bool ShouldSerializebanner_house() => banner_house >= 0;
+    public bool ShouldSerializehomeward_months() => homeward_months != 0;
     // 后勤(见 LogisticsSystem)：补给程度 0~1、上月口粮够了几成
     public float supply = 1f;
     // 本月陆上走过的地块数(月底按路程收行军费，见 CorpsSystem.PayUpkeep)

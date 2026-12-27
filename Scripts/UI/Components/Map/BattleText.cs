@@ -114,6 +114,7 @@ public static class BattleText
         string place = city?.data != null && !city.isRekt() ? city.GetCityName() : null;
         int eta = corps.task == "reserve" ? -1 : CorpsSystem.EtaMonths(corps);
         string doing = corps.task == "retreat" ? LM.Get("corps_say_retreat")
+            : corps.task == CorpsSystem.Homeward ? LM.Get("corps_say_homeward")
             : place == null || corps.task == "reserve" ? LM.Get("corps_say_reserve")
             : corps.embarked ? string.Format(LM.Get("corps_say_sea"), place)
             : eta > 0 && !FrontSystem.EngagedLastMonth(corps) ? string.Format(LM.Get("corps_say_march"), place, eta)

@@ -131,7 +131,7 @@ public static partial class FrontSystem
         {
             // 走不动的、只挪一两块地的不画
             if (arrived || goal?.centerTile == null || !CorpsSystem.OnTheMove(corps)) return view;
-            view.Kind = ArrowKind.March;
+            view.Kind = corps.task == CorpsSystem.Homeward ? ArrowKind.Retreat : ArrowKind.March;
             view.Target = goal;
             view.Route = CorpsSystem.RouteOf(corps);
             return view;

@@ -116,7 +116,8 @@ public static class BattleDrama
     {
         string place = city.GetCityName(), name = general.Name;
         bool sovereign = general.IsKing || Heir(kingdom, general);
-        bool loyal = sovereign || InOffice(general) || Titles(general) > 0;
+        // 有城的领主不会弃了封地投敌，只等着赎
+        bool loyal = sovereign || general.IsCityLeader || InOffice(general) || Titles(general) > 0;
         float roll = UnityEngine.Random.value;
         if (!loyal && roll < DefectShare && captor.capital?.data != null && !captor.isRekt())
         {
