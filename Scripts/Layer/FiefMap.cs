@@ -152,6 +152,8 @@ public static class FiefMap
             if (city.kingdom.capital == city) leader = city.kingdom.RulerPerson();
             if (leader.Exists) text += " " + leader.Name;
         }
+        // 国王在外打仗时，各家应召没有
+        if (mode != ClaimMode && FeudalService.Text(city).text is string service) text += " " + service;
         return _texts[(city.id, mode)] = text;
     }
 
@@ -248,6 +250,8 @@ public static class FiefMap
         if (leader.Exists) tooltip.addLineText(LM.Get("fief_count"), leader.Name, "#E6E0D0", pPercent: false, pLocalize: false);
         if (PrivateText(city) is string troops)
             tooltip.addLineText(LM.Get("fief_private"), troops, StateHex[PrivateState(city)], pPercent: false, pLocalize: false);
+        (string service, string serviceHex) = FeudalService.Text(city);
+        if (service != null) tooltip.addLineText(LM.Get("fief_service"), service, serviceHex, pPercent: false, pLocalize: false);
         if (RoyalPower.SeatOf(city) is City seat && seat != city)
             tooltip.addLineText(LM.Get("fief_over"), seat.GetCityName(), "#D0604C", pPercent: false, pLocalize: false);
         if (FiefFeud.Opponent(city) is City foe)

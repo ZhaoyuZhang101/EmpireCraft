@@ -37,7 +37,9 @@ public enum TreasuryCategory
     // 等级会议批给国王的款；国王不经会议强征的款(退还时也记它)(见 EstatesSystem)
     EstatesGrant, ForcedLevy,
     // 市镇买特许状的钱与每年的定额；向商盟钱庄借的与还的；雇佣兵的钱(见 TownCharterSystem、TradeLeagueSystem、MercenarySystem)
-    TownCharter, CityLoan, Mercenary
+    TownCharter, CityLoan, Mercenary,
+    // 封臣交的免役钱(见 FeudalService)
+    Scutage
 }
 
 public sealed class TreasuryReport

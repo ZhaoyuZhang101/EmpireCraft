@@ -516,6 +516,8 @@ public static class RoyalHouseSystem
             ThroneWarSystem.Monthly();
             // 西方王国的等级会议与贵族联盟(见 EstatesSystem)
             EstatesSystem.Monthly();
+            // 伯爵们应召服役、期满回家(见 FeudalService)
+            FeudalService.Monthly();
             // 圣战打下的地分完了，骑士团立国(见 PapacySystem.OrderCharter)
             PapacySystem.StepCharters();
             // 西方的市镇、商盟、佣兵(见 Merchants)

@@ -229,7 +229,10 @@ public class FiefWindow : ShellWindow<FiefWindow>, IShellRealm
         bool lost = lord != null && lord != city.kingdom;
         Stat(3, "calendar", L(lost ? "fief_occupied" : "fiefw_now"), Years((int)WesternTitles.OwnerYears(city)), lost ? ShellColors.Red : ShellColors.Text);
         bool under = seat != null && seat != city;
-        Stat(4, "chain", L("fiefw_under"), under ? seat.GetCityName() : L("fiefw_self"), under ? ShellColors.Red : ShellColors.Text, L("fief_over"),
+        (string service, string serviceHex) = FeudalService.Text(city);
+        // 国王征召时看服役，平时看听命于谁
+        if (service != null && !under) Stat(4, "chain", L("fief_service"), service, Hue(serviceHex), L("fief_service_tip"));
+        else Stat(4, "chain", L("fiefw_under"), under ? seat.GetCityName() : L("fiefw_self"), under ? ShellColors.Red : ShellColors.Text, L("fief_over"),
             under ? () => Open(seat) : null);
         City foe = FiefFeud.Opponent(city);
         Stat(5, "swords", L("fief_feud"), foe?.GetCityName() ?? L("fiefw_peace"), foe != null ? ShellColors.Red : ShellColors.Green, null,

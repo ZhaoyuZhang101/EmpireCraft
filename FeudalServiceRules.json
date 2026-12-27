@@ -1,0 +1,20 @@
+{
+  "enabled": true,
+  "serve_months": 3,
+  "stay_months": 6,
+  "rest_months": 9,
+  "cause_factor": 2.0,
+  "crown_keep": 0.3,
+  "refuse_power": 60.0,
+  "refuse_private": 0.4,
+  "refuse_far": 0.3,
+  "refuse_most": 0.5,
+  "pay_power": 45.0,
+  "pay_chance": 0.4,
+  "scutage_share": 0.8,
+  "stay_pay": 0.5,
+  "punish_power": 55.0,
+  "punish_private": 0.15,
+  "defy_private": 0.05,
+  "defy_power": 3.0
+}

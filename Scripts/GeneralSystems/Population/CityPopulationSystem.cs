@@ -393,7 +393,9 @@ public static class CityPopulationSystem
         : Mathf.Max(0f, GetBackgroundTotal(city) - SlaverySystem.Unfree(city)) *
           ReligiousTension.LevyFactor(city) * AdministrativeControlSystem.Yield(city) * ShuiTuSystem.LevyFactor(city) *
           // 伯爵领城主的私兵国王征不到(见 RoyalPower)
-          RoyalPower.LevyFactor(city);
+          RoyalPower.LevyFactor(city) *
+          // 抗命、交钱免役、期满回家的伯爵领(见 FeudalService)
+          FeudalService.LevyFactor(city);
 
     public static float KingdomLevyBackground(Kingdom kingdom) =>
         kingdom?.cities?.Sum(LevyBackground) ?? 0f;

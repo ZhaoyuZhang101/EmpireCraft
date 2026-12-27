@@ -845,6 +845,10 @@ public static class KingdomExtension
         // 封建王国的王权 0–100(见 RoyalPower；-1 = 没算过)、上回有大领主自成一国的时间
         public float royal_power = -1f;
         public double royal_split_at = -1d;
+        // 封臣服役(见 FeudalService)：到哪一步、过了几个月、眼下征得到几成兵；随宗主出征、有人打上门、圣战或雄主亲征
+        public int service_phase, service_months;
+        public float service_share = 1f;
+        public bool service_follows, service_threat, service_cause;
         // 弃权之约(对方国 id → 到期时间，见 ClaimRenunciation)
         public Dictionary<long, double> renounced_claims;
         // 王位之争(见 ThroneWarSystem)：正争着的、了结的旧案、为哪位先君掂量过(族谱身份)、上回了结的时间；本国之君正领兵去争的别国王位
