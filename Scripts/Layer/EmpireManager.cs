@@ -661,7 +661,8 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
         bool result = false;
         if (empire == null)
         {
-            empire = this.NewEmpire(pKingdom1);
+            // 神力合国新立的帝国：西方封建国也直接称帝，与「加冕称帝」一样(见 WesternTitles)
+            empire = this.NewEmpire(pKingdom1, crownedByGod: true);
             if (empire == null)
             {
                 return false;

@@ -301,7 +301,7 @@ public class EmpireData : MetaObjectData
     // 神力立的帝国(称帝、合国称帝，见 EmpireFormButton、CreateEmpireButton)：华夏定周室落选时不撤帝号，只算不服王化
     // (见 TribalFissionService.SettleRoyalHouse、ZhouEraSystem.GodMadeRival)
     public bool formed_by_god { get; set; }
-    // 「加冕称帝」神力立的帝国：西方封建制下也直接称帝，不按兼有几国定级(见 WesternTitles)；旧档没有这个标记，再点一次神力补上
+    // 「加冕称帝」「并入帝国」神力新立的帝国：西方封建制下也直接称帝，不按兼有几国定级(见 WesternTitles)；旧档没有这个标记，再点一次神力补上
     public bool crowned_by_god { get; set; }
     // 部落联盟的战功(部落之战每胜一场、每收一部记一分，见 TribalWarSystem.Concede)：换天命，进宗法分封时按资历定王室用
     // (见 TribalFissionService.SettleRoyalHouse)
