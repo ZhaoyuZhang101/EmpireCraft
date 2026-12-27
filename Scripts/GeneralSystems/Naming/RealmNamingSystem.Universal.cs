@@ -161,20 +161,37 @@ public static partial class RealmNamingSystem
         else TryGrantUniversal(empire, via);
     }
 
-    // 授普世之名；quiet = 读档追授，只记史册不上公告。护教承统(ViaControl)、教廷亲善(ViaFavor)、教宗自授(ViaSelf)与天授(ViaDecree)四途
-    public static bool TryGrantUniversal(Empire empire, int via, bool quiet = false)
+    // 眼下由教宗加冕，会不会顺带承普世之名(教廷页预告加冕后称不称帝用；条件同 TryGrantUniversal)
+    public static bool CrownBringsUniversal(Empire empire)
     {
+        Religion religion = PapacySystem.ReligionOf(empire);
+        Kingdom papacy = PapacySystem.Papacy(religion);
+        if (papacy == null || PapacySystem.SelfCrownOnly(empire, religion) || PapacySystem.FollowsAntipope(empire)) return false;
+        return CanGrantUniversal(empire, CoronationVia(empire, papacy, false), out _, out _);
+    }
+
+    private static bool CanGrantUniversal(Empire empire, int via, out PapalRelationState state, out EmpireCore lead)
+    {
+        state = null;
+        lead = null;
         if (via != ViaControl && via != ViaFavor && via != ViaDecree && via != ViaSelf || !Enabled || empire?.data == null || empire.CoreKingdom == null ||
             !IsWestern(empire)) return false;
         // 只有那个唯一的教廷授得了天下之名，别的教宗国授不了(见 PapacySystem.TheChurch)
         if (PapacySystem.ReligionOf(empire) != PapacySystem.TheChurch()) return false;
-        PapalRelationState state = Papal(empire);
-        EmpireCore lead = SeeLead(empire);
+        state = Papal(empire);
+        lead = SeeLead(empire);
         if (state == null || lead == null) return false;
         if (state.universal_lead_id >= 0 && !state.universal_suspended) return false;
         if (OtherUniversal(lead, empire) != null) return false;
         // 教宗只授堪当的(天授、教宗自授不论)
         if ((via == ViaControl || via == ViaFavor) && !Capable(empire, lead)) return false;
+        return true;
+    }
+
+    // 授普世之名；quiet = 读档追授，只记史册不上公告。护教承统(ViaControl)、教廷亲善(ViaFavor)、教宗自授(ViaSelf)与天授(ViaDecree)四途
+    public static bool TryGrantUniversal(Empire empire, int via, bool quiet = false)
+    {
+        if (!CanGrantUniversal(empire, via, out PapalRelationState state, out EmpireCore lead)) return false;
         string baseName = TianxiaBaseName(lead);
         if (string.IsNullOrWhiteSpace(baseName)) return false;
         Religion religion = PapacySystem.ReligionOf(empire);
@@ -198,6 +215,7 @@ public static partial class RealmNamingSystem
         if (quiet) empire.RecordHistory(directContent: text, actorId: empire.EmperorPerson.Id, kingdomId: empire.CoreKingdom.id);
         else RecordRename(empire, text);
         LogService.LogInfo($"[EmpireCraft][普世之名] {before} 经{via}得 {baseName}，称 {empire.GetEmpireFullName()}");
+        WesternTitles.Reassess(empire);
         return true;
     }
 

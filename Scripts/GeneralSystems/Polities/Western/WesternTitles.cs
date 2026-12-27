@@ -25,6 +25,7 @@ public class FiefEvent
 //     底下兼有两块王国法理的成员降称大公国(公爵封臣)，不再王下有王。
 //   · 兼有两个王国(各握过半的城)称"诸王之王"(Rank 1)：开帝国议会，可赴教廷加冕；还是王国称呼。
 //   · 兼有两个王国、且受了加冕(教廷或自行加冕的教派)，或握普世之名(罗马正统，见 RealmNamingSystem.Universal)，才称帝(Rank 2)；
+//     「加冕称帝」神力立的帝国直接称帝，不查兼有几国、加冕与名额，也不因丢地降级(见 EmpireData.crowned_by_god)；
 //     不奉教廷的封建国兼有两国即可称帝。西方至多 MaxEmperors 个帝号。称帝之后后继之君未加冕也照旧称帝；
 //     诸王国丢到不足两个(又没有普世之名)满 GraceYears 年才复称王国。
 //   · 伯爵领：一座城归同一国满 LordYears 年，这国就是它的领主；被别国夺去后 ClaimYears 年内旧领主对这座城有宣称，
@@ -36,7 +37,7 @@ public static class WesternTitles
     public const int GraceYears = 10;
     public const int LordYears = 20, ClaimYears = 20;
 
-    public const int RankKing = 0, RankHighKing = 1, RankEmperor = 2;
+    public const int RankKing = WesternRankRule.King, RankHighKing = WesternRankRule.HighKing, RankEmperor = WesternRankRule.Emperor;
 
     private static Dictionary<long, int> _coreTotals;
     private static double _totalsAt = -1d;
@@ -75,7 +76,7 @@ public static class WesternTitles
         Kingdom core = empire?.CoreKingdom;
         if (!FeudalCore(core)) return;
         var data = core.GetOrCreate();
-        if (data.west_destined_emperor)
+        if (Granted(empire, data))
         {
             data.west_rank = RankEmperor;
             data.west_rank_known = true;
@@ -83,6 +84,44 @@ public static class WesternTitles
             return;
         }
         data.west_rank_known = false;
+    }
+
+    // 不论兼有几国都称帝：剧本注定的，或神力加冕的
+    private static bool Granted(Empire empire, KingdomExtension.KingdomExtraData data) =>
+        data.west_destined_emperor || empire?.data?.crowned_by_god == true;
+
+    // 「加冕称帝」神力点在只称王的封建帝国上：当场改称帝国；本来就称帝的返回 false
+    public static bool CrownByGod(Empire empire)
+    {
+        if (empire?.data == null || !StyledAsKingdom(empire)) return false;
+        empire.data.crowned_by_god = true;
+        Reassess(empire);
+        return true;
+    }
+
+    // 加冕之后当场重新定级，不等年结(见 PapacySystem.Crown、RealmNamingSystem.TryGrantUniversal)
+    public static void Reassess(Empire empire)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        if (!FeudalCore(core)) return;
+        Rank(core);
+        // 读档途中城还没齐：留给下一次查等级时定
+        if (!core.GetOrCreate().west_rank_known) return;
+        _coreTotals = null;
+        Evaluate(empire, World.world.getCurWorldTime(), initial: false);
+    }
+
+    // 加冕了仍不称帝的缘由(教廷页加冕按钮用)；加冕即可称帝、本来就称帝的返回 null
+    public static string CrownShortfall(Empire empire)
+    {
+        if (empire == null || !StyledAsKingdom(empire)) return null;
+        int held = KingdomsHeld(empire, World.world.getCurWorldTime());
+        int target = WesternRankRule.Target(held, true, RealmNamingSystem.HoldsUniversal(empire) || RealmNamingSystem.CrownBringsUniversal(empire),
+            false, Rank(empire.CoreKingdom), EmperorCount(empire.CoreKingdom), MaxEmperors, out bool capped);
+        if (target == RankEmperor) return null;
+        return capped
+            ? string.Format(LM.Get("west_crown_short_cap"), MaxEmperors)
+            : string.Format(LM.Get("west_crown_short_few"), held, WesternRankRule.KingdomsNeeded);
     }
 
     // 剧本开局授过普世之名(见 WorldMapScenario.Hallow)：不再靠"注定称帝"撑着，往后照常定级
@@ -98,7 +137,7 @@ public static class WesternTitles
     public static bool FoundsAsKingdom(Empire empire, Kingdom founder)
     {
         if (founder?.GetRegime()?.type != RegimeType.Feudalism) return false;
-        if (founder.GetOrCreate().west_destined_emperor) return false;
+        if (Granted(empire, founder.GetOrCreate())) return false;
         if (FeudalCore(founder) && founder.GetEmpire() == empire) return StyledAsKingdom(empire);
         bool universal = empire != null && RealmNamingSystem.HoldsUniversal(empire);
         return !universal || EmperorCount(founder) >= MaxEmperors;
@@ -217,12 +256,7 @@ public static class WesternTitles
         bool universal = RealmNamingSystem.HoldsUniversal(empire);
         bool crowned = PapacySystem.IsCrowned(empire) || !PapacySystem.Applies(empire);
 
-        int target;
-        if (universal || data.west_destined_emperor) target = RankEmperor;
-        else if (held >= 2) target = crowned || current >= RankEmperor ? RankEmperor : RankHighKing;
-        else target = RankKing;
-        bool capped = target == RankEmperor && current < RankEmperor && EmperorCount(core) >= MaxEmperors;
-        if (capped) target = RankHighKing;
+        int target = WesternRankRule.Target(held, crowned, universal, Granted(empire, data), current, EmperorCount(core), MaxEmperors, out bool capped);
 
         int next = current;
         if (initial || target > current)
@@ -261,7 +295,7 @@ public static class WesternTitles
         }
         LogService.LogInfo($"[EmpireCraft][西方] {name} 兼有 {held} 国，由{RankText(before)}改为{RankText(next)}");
         if (next == RankEmperor)
-            Chronicle(empire, "west_emperor_proclaimed", name, held.ToString());
+            Chronicle(empire, held >= WesternRankRule.KingdomsNeeded ? "west_emperor_proclaimed" : "west_emperor_granted", name, held.ToString());
         else if (before == RankEmperor)
             Chronicle(empire, "west_emperor_lapsed", name, held.ToString(), GraceYears.ToString());
     }

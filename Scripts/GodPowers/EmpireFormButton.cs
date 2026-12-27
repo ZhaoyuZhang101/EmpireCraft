@@ -33,6 +33,13 @@ public static class EmpireFormButton
 
         if (kingdom.IsEmpire())
         {
+            // 西方封建制的"帝国"多只称王(见 WesternTitles)：再点一次就正式称帝
+            if (!modern && WesternTitles.CrownByGod(kingdom.GetEmpire()))
+            {
+                ActionLibrary.showWhisperTip("empire_form");
+                Refresh();
+                return true;
+            }
             if (!modern) return PowerTip.Fail("empire_form_already", kingdom.GetKingdomName());
             Empire existing = kingdom.GetEmpire();
             if (!MakeNormalGovernment(existing)) return true;
@@ -50,7 +57,7 @@ public static class EmpireFormButton
 
         Empire empire = modern
             ? ModernStateFormationSystem.FormGovernment(kingdom, byGod: true)
-            : ModClass.EMPIRE_MANAGER.NewEmpire(kingdom, allowCultureRival: true);
+            : ModClass.EMPIRE_MANAGER.NewEmpire(kingdom, allowCultureRival: true, crownedByGod: true);
         if (empire == null)
         {
             ActionLibrary.showWhisperTip("empire_form_failed");

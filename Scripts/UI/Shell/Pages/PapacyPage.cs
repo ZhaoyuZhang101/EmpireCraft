@@ -195,7 +195,7 @@ public sealed class PapacyPage
         bool holy = PapacySystem.HasHolyName(_empire), banned = PapacySystem.IsExcommunicated(_empire), named = RealmNamingSystem.Holder(_empire) != null;
         var deeds = new List<(string key, string icon, string blocked, Func<string> act)>
         {
-            ("papacy_act_crown", "crown", Blocked(PapacySystem.CrownBlocker(_empire)), () => PapacySystem.ActCrown(_empire) ? null : Blocked(PapacySystem.CrownBlocker(_empire)) ?? L("diet_act_failed")),
+            ("papacy_act_crown", "crown", Blocked(PapacySystem.CrownBlocker(_empire)), () => PapacySystem.ActCrown(_empire) ? WesternTitles.CrownShortfall(_empire) : Blocked(PapacySystem.CrownBlocker(_empire)) ?? L("diet_act_failed")),
             (banned ? "papacy_act_lift" : "papacy_act_ban", "furnace", Blocked(PapacySystem.BanBlocker(_empire)),
                 () => PapacySystem.ActToggleBan(_empire) ? null : Blocked(PapacySystem.BanBlocker(_empire)) ?? L("diet_act_failed")),
             ("papacy_act_crusade", "swords", PapacySystem.ActiveCrusade(religion) != null ? L("papacy_crusade_running") : null, () => PapacySystem.ActCrusade(_empire) ? null : L("papacy_no_target")),
@@ -221,7 +221,7 @@ public sealed class PapacyPage
                 string said = act();
                 if (!string.IsNullOrEmpty(said)) WorldTip.showNow(said, false, "top", 3f);
                 _redraw();
-            }, blocked);
+            }, blocked ?? (key == "papacy_act_crown" ? WesternTitles.CrownShortfall(_empire) : null));
         }
     }
 

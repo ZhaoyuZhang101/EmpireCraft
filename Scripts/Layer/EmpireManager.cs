@@ -424,7 +424,7 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
 
     public Empire NewEmpire(Kingdom pKingdom, bool isSplit = false,
         bool allowCultureRival = false, bool forceNewCore = false, Empire replacingEmpire = null,
-        bool suppressFoundingLog = false, EmpireCore bindCore = null)
+        bool suppressFoundingLog = false, EmpireCore bindCore = null, bool crownedByGod = false)
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.BlocksEmpireFormation(pKingdom)) return null;
         if (pKingdom == null || !pKingdom.isAlive())
@@ -452,6 +452,8 @@ public class EmpireManager : MetaSystemManager<Empire, EmpireData>
             ? JapanCourt.SeatHouse(pKingdom, out freshLord) : null;
         long id = OverallHelperFunc.IdGenerator.NextId();
         var empire = newObjectFromID(id);
+        // 要在开国记史之前记下：史册、提示写"称帝"还是"称王"看它
+        empire.data.crowned_by_god = crownedByGod;
         empire.CreateNewEmpire(pKingdom, isSplit, replacingEmpire);
         if (empire.CoreKingdom == null)
         {

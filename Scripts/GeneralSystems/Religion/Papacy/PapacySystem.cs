@@ -442,6 +442,8 @@ public static partial class PapacySystem
         // 封建制帝国的帝国权威：教宗加冕、自行加冕都是 +8(每位皇帝一次)
         HolyRomanSystem.OnCrowned(empire, emperor, self);
         MonarchyLegitimacy.Invalidate(empire);
+        // 兼有两国的，受了加冕当场称帝(见 WesternTitles)
+        WesternTitles.Reassess(empire);
     }
 
     // 什一税：年度经常收入的 6%，按叙任权档位上缴教廷(教廷就是本帝国的不缴；大分裂中交给自己服从的那边，见 PapacySystem.Antipope)
