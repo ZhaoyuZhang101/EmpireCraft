@@ -2135,10 +2135,12 @@ public static partial class FrontSystem
         // 终端模式里君主御驾亲征的加成(见 TerminalHost.CampaignFactor；没开终端、没人亲征时是 1)
         // 手令里定的打法(见 CorpsTactics)
         // 各军统领的才能(见 GeneralFactor)
-        // 兵种合不合地形(见 BattleRules.Match)
+        // 兵种合不合地形(见 BattleRules.Match)；搭配得齐不齐、克不克对面(见 FrontSystem.Pairing)
+        Dictionary<string, float> attackKinds = MakeUp(attackers), holdKinds = MakeUp(holders);
+        float attackMix = TroopRules.Config.Mix(attackKinds), holdMix = TroopRules.Config.Mix(holdKinds);
         float attack = attackers.Sum(entry => Effective(entry.corps) * MatchFactor(entry.corps, field) * CorpsTactics.Power(entry.corps, true) * GeneralFactor(entry.corps) * Firepower(entry.kingdom, entry.corps) *
                                               WarCommandSystem.Factor(entry.kingdom) * LogisticsSystem.AttackFactor(entry.corps) *
-                                              MercenarySystem.Factor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
+                                              PairFactor(entry.corps, attackMix, holdKinds) * MercenarySystem.Factor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
                                               TransmigrantSystem.CombatFactor(entry.kingdom) *
                                               BannerSystem.CombatFactor(entry.kingdom, entry.corps) *
                                               ShuiTuSystem.CombatFactor(entry.kingdom, dryGround) *
@@ -2157,7 +2159,7 @@ public static partial class FrontSystem
         float remnant = RemnantFactor(city);
         float defend = holders.Sum(entry => Effective(entry.corps) * MatchFactor(entry.corps, field) * CorpsTactics.Power(entry.corps, false) * GeneralFactor(entry.corps) * Firepower(entry.kingdom, entry.corps) *
                                             WarCommandSystem.Factor(entry.kingdom) * LogisticsSystem.AttackFactor(entry.corps) *
-                                            MercenarySystem.Factor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
+                                            PairFactor(entry.corps, holdMix, attackKinds) * MercenarySystem.Factor(entry.corps) * RulerTraitSystem.FounderCombat(entry.kingdom) * EmpireCraft.Scripts.Terminal.TerminalHost.CampaignFactor(entry.kingdom) *
                                             TransmigrantSystem.CombatFactor(entry.kingdom) *
                                             BannerSystem.CombatFactor(entry.kingdom, entry.corps) *
                                             ShuiTuSystem.CombatFactor(entry.kingdom, dryGround) *
@@ -2273,15 +2275,15 @@ public static partial class FrontSystem
         foreach (var entry in attackers)
         {
             // 先锋营是敢死之士，伤亡加倍
-            CorpsSystem.Casualties(entry.corps, entry.corps.strength * attackLoss * CorpsTactics.OwnLoss(entry.corps) *
-                                                (entry.corps.vanguard ? VanguardLoss : 1f));
+            CorpsSystem.BattleLosses(entry.kingdom, entry.corps, entry.corps.strength * attackLoss * CorpsTactics.OwnLoss(entry.corps) *
+                                                (entry.corps.vanguard ? VanguardLoss : 1f), ratio);
             if (!idle) entry.corps.org = Mathf.Max(0f, entry.corps.org - (8f + 20f * (1f - ratio) + ground.AttackerOrg + routAttackers) * orgPace * BattleRules.FrontTire(attackFront) * CorpsVeterancy.OrgLossFactor(entry.corps));
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, ratio);
             EngagedNow.Add(entry.corps.id);
         }
         foreach (var entry in holders)
         {
-            CorpsSystem.Casualties(entry.corps, entry.corps.strength * holdLoss * CorpsTactics.OwnLoss(entry.corps));
+            CorpsSystem.BattleLosses(entry.kingdom, entry.corps, entry.corps.strength * holdLoss * CorpsTactics.OwnLoss(entry.corps), 1f - ratio);
             entry.corps.org = Mathf.Max(0f, entry.corps.org - (6f + 20f * ratio + ground.DefenderOrg + (vanguard ? VanguardHarass : 0f) + routHolders) * orgPace * BattleRules.FrontTire(holdFront) *
                                                 CorpsVeterancy.OrgLossFactor(entry.corps));
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, 1f - ratio);

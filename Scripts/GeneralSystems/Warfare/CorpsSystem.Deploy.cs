@@ -72,6 +72,8 @@ public static partial class CorpsSystem
             if (urgent == null) return;
             PersonView old = GeneralView(urgent);
             int need = (old.Alive ? old.Stat("warfare") : 0) + rules.deploy_gain;
+            // 换将要重新磨合：算上兵将相习还是新的强才换(见 CorpsSystem.Bond)
+            float bond = Bond(urgent), standing = old.Alive ? BattleRules.Config.General(old.Stat("warfare")) * TroopRules.Config.Bond(bond) : 0f;
             long heir = kingdom.GetHeirPerson().Identity?.id ?? -1L;
             HostageCache.Clear();
             PersonView best = default;
@@ -83,7 +85,8 @@ public static partial class CorpsSystem
                 if (!person.Alive || person.Identity == null || person.Identity.id == urgent.border_dismissed ||
                     EmpireCraft.Scripts.Terminal.TerminalHost.Played(person.Id)) continue;
                 int warfare = person.Stat("warfare");
-                if (warfare < need || best.Alive && warfare <= best.Stat("warfare")) continue;
+                if (warfare < need || best.Alive && warfare <= best.Stat("warfare") ||
+                    BattleRules.Config.General(warfare) * TroopRules.Config.Bond(TroopRules.Config.Start(bond, warfare)) <= standing) continue;
                 CorpsData held = NamedCorps(person.Identity.id);
                 if (held != null)
                 {

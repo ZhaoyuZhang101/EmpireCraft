@@ -83,6 +83,19 @@ public sealed class CorpsData
     public float rations = 1f;
     // 老兵经验 0~100(见 CorpsVeterancy)：打仗涨，补新兵冲淡，太平久了回落
     public float veterancy;
+    // 与现任统领相习 0~100(见 CorpsSystem.Bond)，-1 = 旧档还没算过；bond_general 是与谁相习(同 CorpsSystem.GeneralKey)
+    public float bond = -1f;
+    public long bond_general = -1L;
+    // 随军的伤兵(见 CorpsSystem.Wounded)：多少人、从哪来；不算在兵力里
+    public float wounded_men;
+    public List<LegionPopulationContribution> wounded;
+    public bool ShouldSerializewounded_men() => wounded_men > 0f;
+    public bool ShouldSerializewounded() => wounded is { Count: > 0 };
+    // 奉着的手令(见 CorpsDirectOrders)：去哪座城；定的打法(见 CorpsTactics)
+    public long order_city_id = -1L;
+    public string order_tactic;
+    public bool ShouldSerializeorder_city_id() => order_city_id >= 0;
+    public bool ShouldSerializeorder_tactic() => !string.IsNullOrEmpty(order_tactic);
     // 被围了几个月(见 EncirclementSystem)；0 = 没被围
     public int pocket_months;
     // 跨海运兵(见 CorpsSystem.Embark/Sail)：在船上、航线(海区 id)、走到第几段、计步

@@ -60,6 +60,8 @@ public static class ThroneSuspicion
                          _ => 1f
                      } *
                      (ruler.HasTrait("paranoid") ? 1.5f : 1f) * (CorpsSystem.IsGeneral(actor) ? 1.3f : 1f) *
+                     // 带久了兵只认将(见 CorpsSystem.Bond)
+                     PrivateArmy(actor) *
                      // 姓应了谶语(见 ProphecySystem)
                      ProphecySystem.SuspicionFactor(empire, actor);
         record.suspicion += gain;
@@ -102,6 +104,7 @@ public static class ThroneSuspicion
             _ => (0.3f, 0.5f, 0.1f, 0.1f)
         };
         if (Wants(actor, AmbitionSystem.Throne) || actor.HasTrait("ambitious")) rebel *= 2f;
+        rebel *= PrivateArmy(actor);
         float roll = UnityEngine.Random.value * (retire + dismiss + execute + rebel);
         string name = actor.Name, rulerName = ruler.getName();
         PersonView lord = PersonView.Of(ruler);
@@ -137,6 +140,9 @@ public static class ThroneSuspicion
             }
         }
     }
+
+    private static float PrivateArmy(PersonView person) =>
+        CorpsSystem.CorpsOf(person) is { } corps ? TroopRules.Config.Private(CorpsSystem.Bond(corps)) : 1f;
 
     private static bool Wants(PersonView person, string ambition) =>
         person.Body != null ? AmbitionSystem.Wants(person.Body, ambition)

@@ -30,6 +30,7 @@ public sealed partial class MilitaryPage
         BattleAccount.Factor.Tactics or BattleAccount.Factor.Stratagem => "edict",
         BattleAccount.Factor.Terrain => "peaks",
         BattleAccount.Factor.Match => "compass",
+        BattleAccount.Factor.Mix => "scales",
         BattleAccount.Factor.Front => "people",
         BattleAccount.Factor.Landing => "sailboat",
         BattleAccount.Factor.Dug => "shield",

@@ -46,6 +46,9 @@ public static partial class FrontSystem
         account.Note(BattleAccount.Factor.Stratagem, attackPlan, holdPlan);
         account.Note(BattleAccount.Factor.Terrain, ground, 1f);
         Both(BattleAccount.Factor.Match, entry => MatchFactor(entry.corps, field));
+        Dictionary<string, float> attackKinds = MakeUp(attackers), holdKinds = MakeUp(holders);
+        float attackMix = TroopRules.Config.Mix(attackKinds), holdMix = TroopRules.Config.Mix(holdKinds);
+        account.Note(BattleAccount.Factor.Mix, Mean(attackers, entry => PairFactor(entry.corps, attackMix, holdKinds)), Mean(holders, entry => PairFactor(entry.corps, holdMix, attackKinds)));
         account.Note(BattleAccount.Factor.Front, attackFront, holdFront);
         if (walled) account.Note(BattleAccount.Factor.Wall, WallAttackFactor(breach) * (vanguard ? VanguardWall : 1f), 1f);
         if (landing) account.Note(BattleAccount.Factor.Landing, LandingAttack, 1f);

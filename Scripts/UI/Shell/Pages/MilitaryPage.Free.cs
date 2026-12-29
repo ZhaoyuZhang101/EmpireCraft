@@ -25,13 +25,16 @@ public sealed partial class MilitaryPage
     {
         const float pen = 24f, value = 62f;
         float width = card.W - pen;
+        string men = CorpsSystem.ShortStrength(corps.strength) + " / " + CorpsSystem.ShortStrength(corps.full);
+        // 随军养着的伤兵(见 CorpsSystem.Wounded)
+        if (corps.wounded_men >= 1f) men += "\n" + TextOf("corps_tip_wounded", CorpsSystem.ShortStrength(corps.wounded_men));
         card.Meter(0f, at, width, "helmet", LM.Get("corps_col_strength"), corps.full <= 0f ? 0f : corps.strength / corps.full, ShellArt.Nation(kingdom),
-            CorpsSystem.ShortStrength(corps.strength), 62f, value, CorpsSystem.ShortStrength(corps.strength) + " / " + CorpsSystem.ShortStrength(corps.full));
-        card.NumberPen(width - value, at, value + pen, 28f, Mathf.RoundToInt(corps.strength).ToString(), men =>
+            CorpsSystem.ShortStrength(corps.strength), 62f, value, men);
+        card.NumberPen(width - value, at, value + pen, 28f, Mathf.RoundToInt(corps.strength).ToString(), wanted =>
         {
-            if (CorpsSystem.SetMen(kingdom, corps, men)) _redraw();
+            if (CorpsSystem.SetMen(kingdom, corps, wanted)) _redraw();
             else Say("mil_failed");
-        }, LM.Get("mil_edit_men"), CorpsSystem.ShortStrength(corps.strength) + " / " + CorpsSystem.ShortStrength(corps.full) + "\n" + LM.Get("mil_edit_men_tip"));
+        }, LM.Get("mil_edit_men"), men + "\n" + LM.Get("mil_edit_men_tip"));
         card.Meter(0f, at += step, width, "sun", LM.Get("corps_col_org"), corps.org / 100f, OrgColor(corps.org), Mathf.RoundToInt(corps.org).ToString(), 62f, value);
         float might = MightPercent(corps);
         string veteran = TextOf("corps_tip_veterancy_format", CorpsVeterancy.TierName(corps), Mathf.RoundToInt((CorpsVeterancy.CombatFactor(corps) - 1f) * 100f));

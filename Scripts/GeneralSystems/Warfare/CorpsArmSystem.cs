@@ -98,6 +98,7 @@ public static class CorpsArmSystem
     private static Arm Pick(CorpsData corps)
     {
         var (_, mix, total) = Mix(Culture(corps));
+        (mix, total) = Weigh(corps, mix, total);
         ulong hash = (ulong)corps.id * 11400714819323198485UL;
         // 君主兼领着草原这类共主之号(见 CoTitleSystem)：新成的军里有一份是从臣服诸部征来的骑兵；已经摩托化的不征
         float levy = CoTitleSystem.CavalryLevy(World.world?.kingdoms?.get(corps.kingdom_id));
@@ -110,6 +111,61 @@ public static class CorpsArmSystem
             roll -= weight;
         }
         return mix[0].Item1;
+    }
+
+    // 照本国缺什么、驻地什么地形、跟谁打挪一挪各兵种的分量(见 TroopRules.Want)。只看别的军已经定下的兵种，不替它们定
+    private static (List<(Arm, int)> mix, int total) Weigh(CorpsData corps, List<(Arm arm, int weight)> mix, int total)
+    {
+        TroopRules rules = TroopRules.Config;
+        Kingdom kingdom = World.world?.kingdoms?.get(corps.kingdom_id);
+        if (!rules.use_pick || kingdom?.data == null) return (mix, total);
+        Dictionary<string, float> own = Standing(new[] { kingdom }, corps), foes = Standing(Rivals(kingdom), null), plan = new();
+        foreach ((Arm arm, int weight) in mix)
+            plan[Class(arm)] = (plan.TryGetValue(Class(arm), out float had) ? had : 0f) + weight / (float)total;
+        TileZone ground = CorpsSystem.Home(corps)?.getTile()?.zone ?? CorpsSystem.Zone(corps);
+        string terrain = ground == null ? null : TerrainSystem.Of(ground).ToString();
+        var result = new List<(Arm, int)>();
+        int sum = 0;
+        foreach ((Arm arm, int weight) in mix)
+        {
+            string kind = Class(arm);
+            // 本国还没有别的军：没有缺不缺的
+            float want = rules.Want(kind, plan[kind], own.Count == 0 ? plan[kind] : own.TryGetValue(kind, out float have) ? have : 0f,
+                BattleRules.Config.Match(Kind(arm), terrain), foes);
+            int scaled = Math.Max(1, (int)Math.Round(weight * 100f * want));
+            result.Add((arm, scaled));
+            sum += scaled;
+        }
+        return (result, sum);
+    }
+
+    // 跟谁打：交战的各国；太平时看接壤的
+    private static IEnumerable<Kingdom> Rivals(Kingdom kingdom)
+    {
+        var result = new HashSet<Kingdom>();
+        foreach (War war in kingdom.getWars())
+        {
+            if (war?.data == null || war.hasEnded()) continue;
+            foreach (Kingdom other in war.getAttackers().Concat(war.getDefenders()))
+                if (other?.data != null && !other.isRekt() && kingdom.isInWarWith(other)) result.Add(other);
+        }
+        if (result.Count > 0 || kingdom.cities == null) return result;
+        foreach (City city in kingdom.cities)
+        {
+            if (city?.neighbours_kingdoms == null) continue;
+            foreach (Kingdom other in city.neighbours_kingdoms)
+                if (other?.data != null && !other.isRekt() && FrontSystem.Realm(other) != FrontSystem.Realm(kingdom)) result.Add(other);
+        }
+        return result;
+    }
+
+    private static Dictionary<string, float> Standing(IEnumerable<Kingdom> kingdoms, CorpsData except)
+    {
+        var men = new List<(string, float)>();
+        foreach (Kingdom kingdom in kingdoms)
+            foreach (CorpsData corps in CorpsSystem.Of(kingdom))
+                if (corps != except && !corps.militia && corps.arm >= 0 && corps.arm <= (int)Arm.HeavyArtillery) men.Add((Class((Arm)corps.arm), corps.strength));
+        return TroopRules.Shares(men);
     }
 
     private static string Culture(CorpsData corps)
@@ -218,7 +274,23 @@ public static class CorpsArmSystem
     public static float Speed(Arm arm) => Specs[arm].Speed;
 
     // 地形相性分的几类(见 BattleRules.match)；民兵、火炮、飞机不分地形
-    public static string Kind(CorpsData corps) => corps == null || corps.militia ? null : Of(corps) switch
+    public static string Kind(CorpsData corps) => corps == null || corps.militia ? null : Kind(Of(corps));
+
+    // 配伍、相克分的几类(见 TroopRules)：骑兵与装甲分开，火炮、飞机、义军各自一类
+    public static string Class(CorpsData corps) => corps == null ? null : corps.militia ? "rabble" : Class(Of(corps));
+
+    public static string Class(Arm arm) => arm switch
+    {
+        Arm.Cavalry or Arm.Chariot => "horse",
+        Arm.Mechanized or Arm.Tank => "armor",
+        Arm.Archer => "missile",
+        Arm.Artillery or Arm.HeavyArtillery => "guns",
+        Arm.Helicopter or Arm.Fighter or Arm.Bomber => "air",
+        Arm.Militia => "rabble",
+        _ => "foot"
+    };
+
+    private static string Kind(Arm arm) => arm switch
     {
         Arm.Cavalry or Arm.Chariot or Arm.Mechanized or Arm.Tank => "mounted",
         Arm.Infantry or Arm.Musket or Arm.Rifle => "foot",

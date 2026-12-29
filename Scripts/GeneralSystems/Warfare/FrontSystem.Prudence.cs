@@ -105,7 +105,7 @@ public static partial class FrontSystem
         float lost = BattleRules.Config.Chase(riders, cover, gone.Sum(entry => entry.corps.strength), field) * share;
         if (lost <= 0f) return;
         foreach (var entry in gone)
-            if (entry.corps.pocket_months <= 0) CorpsSystem.Casualties(entry.corps, entry.corps.strength * lost);
+            if (entry.corps.pocket_months <= 0) CorpsSystem.BattleLosses(entry.kingdom, entry.corps, entry.corps.strength * lost, 0f, chased: true);
     }
 
     // 退开后在哪落脚：脚下是自己人的地就地待命，不然退到就近的险要之城

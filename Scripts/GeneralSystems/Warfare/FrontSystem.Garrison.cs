@@ -94,17 +94,20 @@ public static partial class FrontSystem
     }
 
     // 溃退的被追上又折了多少人。被围的走不脱，另有规矩(见 EncirclementSystem)
-    private static float Pursue(List<(Kingdom kingdom, CorpsData corps)> won, List<(Kingdom kingdom, CorpsData corps)> routed, string terrain)
+    private static float Pursue(List<(Kingdom kingdom, CorpsData corps)> won, List<(Kingdom kingdom, CorpsData corps)> routed, string terrain,
+        out float scattered)
     {
         float Riders(List<(Kingdom kingdom, CorpsData corps)> side) =>
             side.Where(entry => CorpsArmSystem.Kind(entry.corps) == "mounted").Sum(entry => entry.corps.strength);
         float share = BattleRules.Config.Chase(Riders(won), Riders(routed), routed.Sum(entry => entry.corps.strength), terrain), lost = 0f;
+        scattered = 0f;
         if (share <= 0f) return 0f;
         foreach (var entry in routed)
         {
             if (entry.corps.pocket_months > 0) continue;
             float before = entry.corps.strength;
-            CorpsSystem.Casualties(entry.corps, before * share);
+            scattered += CorpsSystem.BattleLosses(entry.kingdom, entry.corps, before * share, 0f, chased: true);
+            CorpsSystem.AbandonWounded(entry.corps);
             lost += before - entry.corps.strength;
         }
         return lost;

@@ -270,6 +270,7 @@ public static partial class CorpsSystem
         }
         // 禁军记着的统领从单位编号换成族谱身份，上任时间照旧(私兵化不归零，见 PalaceArmySystem)
         if (corps.commander_seen == entityKey) corps.commander_seen = corps.general_identity_id;
+        if (corps.bond_general == entityKey) corps.bond_general = corps.general_identity_id;
         corps.general_id = -1L;
         if (actor.isFavorite()) return;
         City home = Home(corps) ?? actor.city;

@@ -101,6 +101,15 @@ public static class TroopConduct
         foreach ((City city, float level, CorpsData corps) in worst.Values) Abuse(kingdom, city, level, corps, Mathf.Max(1, months));
     }
 
+    // 打散的兵在这座城周围抢掠(见 FrontSystem.Stragglers)：只记扰了多凶，忠诚、安定跟着掉
+    internal static void Rout(City city, float level)
+    {
+        if (!Rules.enabled || level <= 0f || !Alive(city) || city.kingdom == null || ModernStability.IsModern(city.kingdom)) return;
+        var data = city.GetOrCreate();
+        data.troop_abuse = Mathf.Max(Level(city), level);
+        data.troop_abuse_at = World.world.getCurWorldTime();
+    }
+
     private static void Abuse(Kingdom kingdom, City city, float level, CorpsData corps, int months)
     {
         var data = city.GetOrCreate();

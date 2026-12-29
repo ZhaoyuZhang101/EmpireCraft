@@ -330,7 +330,8 @@ public static partial class FrontSystem
         // 城外打输了，站得住的退进城里守着；破了城的无处可退
         HashSet<long> inside = attackersWon && !storm ? Withdraw(battle, city, beaten) : null;
         List<(Kingdom kingdom, CorpsData corps)> routed = inside == null || inside.Count == 0 ? beaten : beaten.Where(entry => !inside.Contains(entry.corps.id)).ToList();
-        float chased = Pursue(won, routed, terrain);
+        float chased = Pursue(won, routed, terrain, out float scattered);
+        Stragglers(city, scattered);
         if (attackersWon) battle.LostDefend += chased;
         else battle.LostAttack += chased;
         if (attackersWon && !storm && battle.Shut.Count > 0)
@@ -427,7 +428,7 @@ public static partial class FrontSystem
     private static float GeneralFactor(CorpsData corps)
     {
         PersonView general = CorpsSystem.GeneralView(corps);
-        // 编在大军里的另乘主将的加成(见 HostCommand)
-        return (general.Alive ? BattleRules.Config.General(general.Stat("warfare")) : 1f) * HostCommand.Factor(corps);
+        // 编在大军里的另乘主将的加成(见 HostCommand)；与这支军相习多深也算(见 CorpsSystem.Bond)
+        return (general.Alive ? BattleRules.Config.General(general.Stat("warfare")) * CorpsSystem.BondFactor(corps) : 1f) * HostCommand.Factor(corps);
     }
 }

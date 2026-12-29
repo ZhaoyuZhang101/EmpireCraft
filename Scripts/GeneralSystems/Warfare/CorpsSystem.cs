@@ -546,6 +546,9 @@ public static partial class CorpsSystem
             {
                 Recover(kingdom);
                 CorpsVeterancy.Monthly(kingdom, Of(kingdom));
+                // 伤兵归队、兵将相习(见 CorpsSystem.Wounded、CorpsSystem.Bond)
+                TendWounded(kingdom);
+                TendBonds(kingdom);
             }
         using (FrameProfiler.Measure("征召·军饷"))
             for (int month = 0; month < span; month++) PayUpkeep(kingdom);
@@ -1898,6 +1901,7 @@ public static partial class CorpsSystem
             if (origin != null && origin.size > 0f) parent.AddContribution(origin);
         part.population.Clear();
         part.strength = 0f;
+        MergeWounded(parent, part);
         RemoveGeneral(part);
         ReleaseNamed(part);
         Paths.Remove(part.id);
@@ -2119,6 +2123,7 @@ public static partial class CorpsSystem
     {
         if (corps == null) return;
         if (kingdom?.data != null && !kingdom.isRekt()) Demobilize(kingdom, corps, corps.strength);
+        DischargeWounded(kingdom, corps);
         RemoveGeneral(corps);
         ReleaseNamed(corps);
         Of(kingdom).Remove(corps);
@@ -2571,6 +2576,8 @@ public static partial class CorpsSystem
         if (corps == null || from == null || captor?.data == null) return;
         // 佣兵被俘就换主顾(见 MercenarySystem)
         if (corps.company_id >= 0L && MercenarySystem.Captured(from, corps, captor)) return;
+        // 被围着投降的，伤兵一并落在敌手(见 DischargeWounded)
+        DischargeWounded(from, corps);
         RemoveGeneral(corps);
         ReleaseNamed(corps);
         corps.full = corps.strength;
@@ -2588,6 +2595,8 @@ public static partial class CorpsSystem
     {
         if (corps == null || from == null || to == null || from == to) return;
         string former = Name(corps);
+        DischargeWounded(from, corps);
+        CorpsDirectOrders.Clear(corps);
         Of(from).Remove(corps);
         FrontSystem.LeaveEngagement(corps);
         corps.kingdom_id = to.id;

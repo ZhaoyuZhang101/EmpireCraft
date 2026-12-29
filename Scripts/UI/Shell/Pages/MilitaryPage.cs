@@ -346,6 +346,9 @@ public sealed partial class MilitaryPage
         card.Text(CorpsArmSystem.Name(CorpsArmSystem.Of(corps)) + (def == null ? "" : " · " + FormationSystem.DisplayName(def)), left + 27f, 65f, room - 27f, 22f,
             ShellColors.Text, 14f);
         card.Hit(left, 62f, room, 28f, null, CorpsSystem.Name(corps), FormationTip(kingdom, corps));
+        // 统领与这支军相习多深(见 CorpsSystem.Bond)
+        if (led) card.Hit(left, 0f, room, 24f, null, LM.Get("corps_tip_bond"), TextOf("corps_tip_bond_format", Mathf.RoundToInt(CorpsSystem.Bond(corps)),
+            EditParts.Signed((CorpsSystem.BondFactor(corps) - 1f) * 100f)));
         // 编在大军里的：悬停看主将(见 HostCommand)
         if (HostCommand.Line(corps) is { } marshal) card.Hit(left, 24f, room, 20f, null, LM.Get("corps_tip_marshal"), marshal);
 
@@ -421,7 +424,13 @@ public sealed partial class MilitaryPage
             else Say("mil_failed");
         }, idle, LM.Get(!corps.manual ? "mil_disband_standing" : idle ? "mil_disband_tip" : "mil_disband_fighting"));
         bool reorganize = FormationSystem.ReorganizeCandidates(kingdom).Contains(corps);
-        Put(6, "banners", LM.Get("corps_reorganize_title"), () =>
+        // 奉着手令的军可以定打法，点一下换一种；没有手令时这一格是整编
+        if (ordered != null) Put(6, "swords", TacticName(CorpsTactics.Of(corps)), () =>
+        {
+            CorpsTactics.Set(corps, NextTactic(CorpsTactics.Of(corps)));
+            _redraw();
+        }, true, TacticTip(corps), CorpsTactics.Of(corps) != null);
+        else Put(6, "banners", LM.Get("corps_reorganize_title"), () =>
         {
             if (FormationSystem.Reorganize(kingdom, corps, FormationSystem.Fubo)) _redraw();
             else Say("mil_failed");
@@ -434,6 +443,23 @@ public sealed partial class MilitaryPage
             _dispatch = false;
             _redraw();
         }, ordered != null, LM.Get(ordered != null ? "mil_recall_tip" : "mil_recall_none"));
+    }
+
+    private static string TacticName(string tactic) => LM.Get("mil_tactic_" + (tactic ?? "none"));
+
+    // 照规则里的先后轮着换，轮完回到不定
+    private static string NextTactic(string now)
+    {
+        List<string> all = StateAffairsRules.Config.tactics.Keys.ToList();
+        return all.ElementAtOrDefault(now == null ? 0 : all.IndexOf(now) + 1);
+    }
+
+    private static string TacticTip(CorpsData corps)
+    {
+        string text = LM.Get("mil_tactic_tip");
+        if (StateAffairsRules.Tactic(StateAffairsRules.Config, CorpsTactics.Of(corps)) is not { } rule) return text;
+        return text + "\n" + TextOf("mil_tactic_effect", EditParts.Signed((rule.attack - 1f) * 100f), EditParts.Signed((rule.defend - 1f) * 100f),
+            EditParts.Signed((rule.own_loss - 1f) * 100f), EditParts.Signed((rule.foe_loss - 1f) * 100f));
     }
 
     // 调兵：给这支军下手令。本国或同一帝国里的城去驻守，交战敌国的城去攻打；别国的城不接

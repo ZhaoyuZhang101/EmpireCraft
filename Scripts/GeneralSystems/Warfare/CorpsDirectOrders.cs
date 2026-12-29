@@ -11,47 +11,40 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 交战敌国的城(帝国的仗成员国的军也算，见 FrontSystem.Hostile)：去打它。城就是战线的投那一段，在敌境深处的投离它最近的一段；
 //   · 手令一直管到撤销、这支军没了、城没了、或那座城既不是自家的也不是敌国的(仗打完了、转给了别国)。
 // 溃退休整、被围、组织度不够上阵的照旧(见 FrontSystem.Assign)，缓过来再接着奉令。
-// 与军令(CorpsCommandSystem，管全国出征的军往哪集中)各管各的：手令在先。手令不存档，只有终端下得了
+// 与军令(CorpsCommandSystem，管全国出征的军往哪集中)各管各的：手令在先。手令、打法记在军上随存档走(order_city_id、order_tactic)；军事页、终端都下得了
 public static class CorpsDirectOrders
 {
-    private static readonly Dictionary<long, long> Orders = new();
-
-    public static void ResetWorldState()
-    {
-        Orders.Clear();
-        CorpsTactics.ResetWorldState();
-    }
-
-    public static bool Has(CorpsData corps) => corps != null && Orders.Count > 0 && Orders.ContainsKey(corps.id);
+    public static bool Has(CorpsData corps) => corps != null && corps.order_city_id >= 0L;
 
     public static void Set(CorpsData corps, City city)
     {
         if (corps == null || city?.data == null) return;
-        Orders[corps.id] = city.data.id;
+        corps.order_city_id = city.data.id;
     }
 
     public static void Clear(CorpsData corps)
     {
-        if (corps != null) Orders.Remove(corps.id);
+        if (corps == null) return;
+        corps.order_city_id = -1L;
+        corps.order_tactic = null;
     }
 
     // 君主不在位了(席位腾空)：这一国的手令都撤掉，交还给朝廷自己调度
     public static void ClearKingdom(Kingdom kingdom)
     {
-        if (Orders.Count == 0) return;
         List<CorpsData> list = kingdom?.data == null ? null : kingdom.GetOrCreate().corps;
         if (list == null) return;
-        foreach (CorpsData corps in list) Orders.Remove(corps.id);
+        foreach (CorpsData corps in list) Clear(corps);
     }
 
     // 这支军奉令去的城；作废的手令顺手清掉
     public static City Target(Kingdom kingdom, CorpsData corps)
     {
-        if (corps == null || Orders.Count == 0 || !Orders.TryGetValue(corps.id, out long id)) return null;
-        City city = World.world.cities.get(id);
+        if (!Has(corps)) return null;
+        City city = World.world.cities.get(corps.order_city_id);
         if (kingdom != null && city?.data != null && !city.isRekt() && city.kingdom != null &&
             (Ours(kingdom, city.kingdom) || FrontSystem.Hostile(kingdom, city.kingdom))) return city;
-        Orders.Remove(corps.id);
+        Clear(corps);
         return null;
     }
 
@@ -62,8 +55,7 @@ public static class CorpsDirectOrders
     // 一国里奉着手令的军
     public static int Count(Kingdom kingdom)
     {
-        if (Orders.Count == 0) return 0;
         List<CorpsData> list = kingdom?.data == null ? null : kingdom.GetOrCreate().corps;
-        return list?.Count(corps => Orders.ContainsKey(corps.id)) ?? 0;
+        return list?.Count(Has) ?? 0;
     }
 }
