@@ -158,6 +158,7 @@ public static class AnimalHusbandrySystem
         {
             if (zone?.tiles == null) continue;
             trees += zone.getHashset(BuildingList.Trees)?.Count ?? 0;
+            float keep = NomadCampSystem.Keep(zone);
             foreach (WorldTile tile in zone.tiles)
             {
                 if (tile?.Type == null || tile.Type.liquid) continue;
@@ -165,12 +166,20 @@ public static class AnimalHusbandrySystem
                 // 可放牧：能耕(草地、荒漠、稀树草原……)又没开成田、没盖房的空地；山石(连同岩地、冰封丘陵)不算，同 LandKinds。
                 // 按水草算：草地一整格，稀树草原、林地八成，沼泽四成，荒原两成五，沙漠一成五，沙地一成
                 // 高寒高原不能耕，是草甸牧场(牦牛)，照样算可放牧
-                bool alpine = PlateauTerrain.IsAlpine(tile) && !tile.Type.farm_field;
-                if ((tile.Type.can_be_farm || alpine) && !tile.Type.farm_field && !tile.hasBuilding() && !LandKinds.Is(tile.Type, LandKinds.Rough))
-                    open += Grazing(alpine ? tile.main_type : tile.Type);
+                // 啃薄了的草场养得少(见 NomadCampSystem)
+                open += Fodder(tile) * keep;
             }
         }
         return (tiles == 0 ? 0f : open / tiles, Mathf.Clamp01(trees / (city.zones.Count * 8f)));
+    }
+
+    // 一格地有多少草(0~1)，开成田、盖了房、山石、水面都是 0
+    internal static float Fodder(WorldTile tile)
+    {
+        if (tile?.Type == null || tile.Type.liquid) return 0f;
+        bool alpine = PlateauTerrain.IsAlpine(tile) && !tile.Type.farm_field;
+        return (tile.Type.can_be_farm || alpine) && !tile.Type.farm_field && !tile.hasBuilding() && !LandKinds.Is(tile.Type, LandKinds.Rough)
+            ? Grazing(alpine ? tile.main_type : tile.Type) : 0f;
     }
 
     private static float Grazing(TileTypeBase type)

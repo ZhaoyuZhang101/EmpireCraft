@@ -312,7 +312,8 @@ public static class CultureRadiation
         var ports = new List<(City city, HashSet<int> basins)>();
         foreach (City city in Cities)
         {
-            if (NavySystem.Port(city) == null) continue;
+            // 连线是分段算的，算到这里有的城可能已经撤了
+            if (!Valid(city) || NavySystem.Port(city) == null) continue;
             var basins = new HashSet<int>(SeaRegionSystem.RegionsAround(city).Select(region => region.Basin));
             if (basins.Count > 0) ports.Add((city, basins));
         }
@@ -336,6 +337,7 @@ public static class CultureRadiation
         var lengths = new Dictionary<string, float>(StringComparer.Ordinal);
         foreach (City city in Cities)
         {
+            if (!Valid(city)) continue;
             string culture = CultureService.GetMainCulture(city, false);
             if (!CultureService.IsValidCulture(culture)) continue;
             float strength = Mathf.Sqrt(Mathf.Max(1, CityPopulationSystem.Households(city)));

@@ -99,6 +99,8 @@ public static class EmpireCraftStrategicScheduler
         FrameJobs.Run("异族之地", FrameJobs.Priority.Low, ForeignLandSystem.Tick);
         // 独立的游牧国换君后诸子分帐(见 NomadAppanageSystem)
         FrameJobs.Run("游牧分帐", FrameJobs.Priority.Low, NomadAppanageSystem.Tick, measure: false);
+        // 牙帐四季转场、草场消长、牙帐遭袭、举国西迁(每月，各国排队，见 NomadCampSystem)
+        FrameJobs.Run("游牧转场", FrameJobs.Priority.Low, NomadCampSystem.Tick);
         // 一两城的小国被大国包着、国力悬殊时称臣(每年，见 SmallStateSubmissionSystem)
         FrameJobs.Run("小国归附", FrameJobs.Priority.Low, SmallStateSubmissionSystem.Tick);
         // 整片被宗主一家围住的朝贡国、附庸纳土并入(每年，见 EnclosedSubjects)

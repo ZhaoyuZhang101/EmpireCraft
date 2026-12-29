@@ -210,7 +210,7 @@ public static class CityMarkers
     }
 
     // 1080 高的屏幕一比一，更高的屏幕按比例放大
-    private static float Zoom => Mathf.Max(0.75f, Screen.height / 1080f);
+    internal static float Zoom => Mathf.Max(0.75f, Screen.height / 1080f);
 
     // 城市图层自己有城名牌
     private static bool Plates => World.world.nameplate_manager?.getCurrentMode() == MetaType.City || CityViewMap.Active;
@@ -246,7 +246,7 @@ public static class CityMarkers
     }
 
     // 把名字写在 foot(图标底边中点，屏幕像素)下面
-    private static void Write(Text label, string name, Color32 color, Vector2 foot)
+    internal static void Write(Text label, string name, Color32 color, Vector2 foot)
     {
         float scale = Mathf.Max(0.01f, MapOverlayCanvas.Current.scaleFactor), letters = Letters * Zoom;
         label.text = name;
@@ -614,10 +614,10 @@ public static class CityMarkers
         return view;
     }
 
-    private static Text Label(Transform parent)
+    internal static Text Label(Transform parent)
     {
         var label = new GameObject("Name", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text), typeof(Outline)).GetComponent<Text>();
-        label.gameObject.layer = _root.gameObject.layer;
+        label.gameObject.layer = parent.gameObject.layer;
         label.transform.SetParent(parent, false);
         Font font = MapOverlayCanvas.NameplateFont();
         label.font = font != null ? font : Resources.GetBuiltinResource<Font>("Arial.ttf");

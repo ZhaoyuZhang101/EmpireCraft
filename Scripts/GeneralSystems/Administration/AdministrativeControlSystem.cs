@@ -657,6 +657,8 @@ public static class AdministrativeControlSystem
         if (home != null)
             foreach (bool _ in Linked(home, ports, radius, linked)) yield return true;
         var seats = new List<(TileZone zone, float offset)>();
+        TileZone court = NomadCampSystem.Seat(realm);
+        if (court != null && !(court.city != null && cities.Contains(court.city) && (linked == null || linked.Contains(court.id)))) court = null;
         foreach (City city in cities)
         {
             // 都城连片是分段走的，走完时这座城可能已经没了、易主了
@@ -666,8 +668,10 @@ public static class AdministrativeControlSystem
             TileZone zone = CenterZone(city);
             if (zone == null || owner != realm && linked != null && !linked.Contains(zone.id)) continue;
             // 成员国(行政区、封国)的治所比都城远一截：至少 MemberSeatOffset，半径大时按半径的四成
-            seats.Add((zone, owner == realm ? 0 : Mathf.Max(MemberSeatOffset, 0.4f * Reach(realm))));
+            // 逐水草的国家政令出自牙帐，都城退一步(见 NomadCampSystem)
+            seats.Add((zone, owner == realm ? court != null ? NomadCampSystem.Rules.capital_offset : 0 : Mathf.Max(MemberSeatOffset, 0.4f * Reach(realm))));
         }
+        if (court != null) seats.Add((court, 0));
         // 陪京(见 MultiCapitalSystem)：与都城同起点
         foreach (City jing in MultiCapitalSystem.AuxiliaryCities(realm))
         {

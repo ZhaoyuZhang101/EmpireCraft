@@ -47,6 +47,8 @@ public static class LateDynasty
         Add(TroopConduct.StabilityLoss(city), "troop_abuse_stability_detail");
         Add(MiningCommissioners.StabilityLoss(city), "mine_envoy_stability_detail");
         Add(PirateSystem.StabilityLoss(city), "pirate_stability_detail");
+        Add(NomadCampSystem.FarLoss(city), "nomad_far_stability_detail");
+        Add(NomadCampSystem.StruckLoss(city), "nomad_struck_stability_detail");
         detail = text;
         return total;
     }

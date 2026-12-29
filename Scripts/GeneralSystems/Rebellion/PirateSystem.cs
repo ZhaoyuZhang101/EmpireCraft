@@ -134,7 +134,7 @@ public static class PirateSystem
         men < Rules.start_men || LostAt.TryGetValue(band, out double at) && Date.getYearsSince(at) < Rules.cornered_years;
 
     // 城里的官军：驻在城中各块的军，加不留实体的治安守兵
-    private static float TroopsAt(Kingdom kingdom, City city)
+    internal static float TroopsAt(Kingdom kingdom, City city)
     {
         if (kingdom?.data == null || city?.zones == null) return 0f;
         float total = CorpsSystem.VirtualGarrison(city);

@@ -2389,7 +2389,8 @@ public static partial class CorpsSystem
         if (TerrainSystem.SlowsMarch(zone) || WarWeather.SlowsMarch(zone) &&
             WarWeather.SlowsMarch(zone, World.world.kingdoms.get(kingdom))) value *= CorpsArmSystem.Rough(arm);
         if (!CorpsArmSystem.Flies(arm) && !RoadNetwork.IsRoad(zone)) value *= CorpsArmSystem.OffRoad(arm);
-        return value;
+        // 牙帐周围兵马召得快(见 NomadCampSystem)
+        return value * NomadCampSystem.MarchFactor(kingdom, zone);
     }
 
     // 附编的军(见 CorpsAttachment)碰上大军就并成一股走：大军到哪它到哪，不再自己寻路、自己算行军(用户 2026-12-16 "寻路也合并")。

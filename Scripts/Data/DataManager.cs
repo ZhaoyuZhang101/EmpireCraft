@@ -394,6 +394,7 @@ public static class DataManager
         EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Load(saveData.decisions);
         PrivyPurse.Load(saveData.privy_purse);
         Merchants.Load(saveData.merchants);
+        NomadCampSystem.Load(saveData.nomad_camps);
         EmpireCraft.Scripts.Terminal.PrinceBook.Load(saveData.terminal_princes);
         EmpireCraft.Scripts.Terminal.GentryBook.Load(saveData.terminal_gentry);
         EmpireCraft.Scripts.Terminal.OfficialBook.Load(saveData.terminal_official);
@@ -682,6 +683,7 @@ public static class DataManager
         saveData.decisions = EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Save();
         saveData.privy_purse = PrivyPurse.Save();
         saveData.merchants = Merchants.Save();
+        saveData.nomad_camps = NomadCampSystem.Save();
         saveData.terminal_princes = EmpireCraft.Scripts.Terminal.PrinceBook.Save();
         saveData.terminal_gentry = EmpireCraft.Scripts.Terminal.GentryBook.Save();
         saveData.terminal_official = EmpireCraft.Scripts.Terminal.OfficialBook.Save();

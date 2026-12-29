@@ -256,6 +256,13 @@ public static class EmpireCraftTooltipLibrary
             callback = UI.Components.AiRulerBadge.ShowTooltip
         });
 #if !EC_SERVER
+        // 地图上的牙帐(见 NomadCampMarkers)
+        AddOrReplace(tl, new TooltipAsset
+        {
+            id = UI.Components.NomadCampMarkers.TooltipType,
+            prefab_id = "tooltips/tooltip_normal",
+            callback = UI.Components.NomadCampMarkers.ShowTooltip
+        });
         // 地图上的城堡(见 CityMarkers)
         AddOrReplace(tl, new TooltipAsset
         {

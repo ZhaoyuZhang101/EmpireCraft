@@ -230,6 +230,8 @@ public partial class PureMapPatch : GamePatch
         UI.Components.MapInkWash.Update();
         UI.Components.CityMarkers.Update();
         UI.Components.CastleStripes.Update();
+        UI.Components.NomadPastures.Update();
+        UI.Components.NomadCampMarkers.Update();
         UI.Components.CityPick.Update();
         UI.Components.MapDeskScene.Update();
 #endif

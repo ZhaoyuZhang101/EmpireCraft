@@ -83,7 +83,8 @@ public sealed partial class EmpireSummaryPage
         SteppeState state = NomadRaidSystem.State(_realm);
         bool assessed = state.pressure_at >= 0d;
         WorldAgeAsset age = World.world_era;
-        side.Add(56f + 34f + (assessed ? 30f : 0f) + 60f + (age != null ? 30f : 0f), (pane, y, width, height) =>
+        NomadCamp camp = NomadCampSystem.Of(_realm);
+        side.Add(56f + 34f + (assessed ? 30f : 0f) + 60f + (age != null ? 30f : 0f) + (camp != null ? 30f : 0f), (pane, y, width, height) =>
         {
             float pressure = assessed ? state.pressure : 0f;
             Pane card = pane.Card(0f, y, width, height, LM.Get("steppe_card_title"), "farmland", null);
@@ -112,6 +113,12 @@ public sealed partial class EmpireSummaryPage
                 string key = age.flag_winter ? "steppe_era_winter" : !age.flag_crops_grow ? "steppe_era_dark" : "steppe_era_calm";
                 card.IconText("sun", string.Format(LM.Get(key), LocalizedTextManager.getText(age.getLocaleID())), 0f, at,
                     SteppeRules.HardEra(age.flag_winter, age.flag_crops_grow) ? ShellColors.Cyan : ShellColors.Text, 14f, card.W - 34f);
+                at += 30f;
+            }
+            if (camp != null)
+            {
+                // 牙帐在做什么、圈里的草还剩几成
+                card.Line(0f, at, card.W, "wheat", LM.Get(UI.Components.NomadCampMarkers.StateKey(camp)), $"{NomadCampSystem.Grass(camp) * 100f:0}%", null, LM.Get("nomad_court_rule"));
                 at += 30f;
             }
             int attached = SteppeOrderSystem.AttachedCount(_empire);
