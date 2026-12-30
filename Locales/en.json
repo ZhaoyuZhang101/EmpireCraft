@@ -6026,6 +6026,8 @@
   "map_style_old_map": "Old Map",
   "map_relief_toggle": "Terrain relief",
   "map_relief_toggle Description": "Shows how mountains and hills run beneath the realm colors; Scroll, Ink Wash and Old Map also draw the mountains themselves. Dark Ink has no relief. Requires Pure Map Mode.",
+  "night_effect_toggle": "Night effect",
+  "night_effect_toggle Description": "When on, night falls on screen during the ages of Dark, Despair and Moon: terrain and buildings darken and cities light up. When off, it always looks like day; the effects of these ages on crops and sleep remain.",
   "map_desk_toggle": "Desk around the map",
   "map_desk_toggle Description": "The map lies framed on a desk whose trim and objects change with the age. The camera zooms out only far enough to show the whole map. Turn off for a plain background.",
   "Interface_Layout_Text": "Interface layout",

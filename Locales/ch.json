@@ -6103,6 +6103,8 @@
   "map_style_old_map": "古輿圖",
   "map_relief_toggle": "地形起伏",
   "map_relief_toggle Description": "在國色上顯出山地丘陵的走勢，畫卷、水墨、古輿圖還會畫出山形。沉墨沒有起伏。需開著純淨地圖模式。",
+  "night_effect_toggle": "夜晚效果",
+  "night_effect_toggle Description": "開著時，黑暗、絕望、月之紀元裡畫面會入夜：地形與建築變暗，城裡點燈。關掉後畫面一直是白天；紀元對作物與作息的影響照舊。",
   "map_desk_toggle": "圖外場景",
   "map_desk_toggle Description": "地圖裱起來擺在案上，裱邊與陳設隨時代更換；鏡頭最遠收到剛好看全整張圖。關掉後圖外是一片底色。",
   "Interface_Layout_Text": "介面版式",

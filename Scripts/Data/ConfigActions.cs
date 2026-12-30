@@ -154,6 +154,13 @@ namespace EmpireCraft.Scripts.Data
             EmpireCraft.Scripts.UI.Components.MapDeskScene.Set(on);
 #endif
         }
+        // 夜晚效果：黑暗纪元时画面入夜(见 NightMapLayerPatch)；设置里没有这一项时默认关
+        public static void NightEffectCallBack(bool on)
+        {
+#if !EC_SERVER
+            EmpireCraft.Scripts.GamePatches.NightMapLayerPatch.Shown = on;
+#endif
+        }
         // 地图风格：第几种(见 MapStyleRules.json)；设置里没有这一项时按 MapStyleRules.Default
         public static void MapStyleCallBack(string index)
         {

@@ -6026,6 +6026,8 @@
   "map_style_old_map": "Mapa antiguo",
   "map_relief_toggle": "Relieve del terreno",
   "map_relief_toggle Description": "Muestra el trazado de montañas y colinas bajo los colores de los reinos; Rollo, Aguada y Mapa antiguo también dibujan las montañas. Tinta oscura no tiene relieve. Requiere el Modo Mapa puro.",
+  "night_effect_toggle": "Efecto nocturno",
+  "night_effect_toggle Description": "Si está activado, en las eras de la oscuridad, la desesperación y la luna anochece en pantalla: el terreno y los edificios se oscurecen y las ciudades se iluminan. Si se desactiva, siempre parece de día; los efectos de esas eras sobre los cultivos y el sueño se mantienen.",
   "map_desk_toggle": "Escritorio alrededor del mapa",
   "map_desk_toggle Description": "El mapa reposa enmarcado sobre un escritorio cuyos adornos y objetos cambian con la época. La cámara se aleja solo lo justo para mostrar el mapa entero. Desactivar para un fondo liso.",
   "Interface_Layout_Text": "Disposición de la interfaz",

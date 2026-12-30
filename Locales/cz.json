@@ -6103,6 +6103,8 @@
   "map_style_old_map": "古舆图",
   "map_relief_toggle": "地形起伏",
   "map_relief_toggle Description": "在国色上显出山地丘陵的走势，画卷、水墨、古舆图还会画出山形。沉墨没有起伏。需开着纯净地图模式。",
+  "night_effect_toggle": "夜晚效果",
+  "night_effect_toggle Description": "开着时，黑暗、绝望、月之纪元里画面会入夜：地形与建筑变暗，城里点灯。关掉后画面一直是白天；纪元对作物与作息的影响照旧。",
   "map_desk_toggle": "图外场景",
   "map_desk_toggle Description": "地图裱起来摆在案上，裱边与陈设随时代更换；镜头最远收到刚好看全整张图。关掉后图外是一片底色。",
   "Interface_Layout_Text": "界面版式",

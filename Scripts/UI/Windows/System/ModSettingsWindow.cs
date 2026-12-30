@@ -82,6 +82,7 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
                         Switch("smooth_borders_toggle", true),
                         Choose("Map_Style_Text", MapStyleRules.Default, "map_style_ink_dark", "map_style_ink_light", "map_style_bright", "map_style_scroll", "map_style_wash_ink", "map_style_old_map"),
                         Switch("map_relief_toggle", true),
+                        Switch("night_effect_toggle", false),
                         Switch("map_desk_toggle", true),
                         Switch("city_marker_toggle", true),
                         Number("City_Marker_Size_Text", 100, CityMarkers.SizeLeast, CityMarkers.SizeMost, 10, "mod_settings_unit_percent"),
@@ -486,7 +487,7 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
     // 图标照设置的内容挑；没列的用所在分类的
     private static readonly Dictionary<string, string> Icons = new()
     {
-        ["pure_map_toggle"] = "people", ["smooth_borders_toggle"] = "title", ["Map_Style_Text"] = "calligraphy", ["map_relief_toggle"] = "peaks", ["map_desk_toggle"] = "edict", ["city_marker_toggle"] = "city", ["City_Marker_Size_Text"] = "city", ["Corps_Plate_Size_Text"] = "swords", ["real_portrait_toggle"] = "people", ["Interface_Layout_Text"] = "tablet", ["performance_stable_framerate_toggle"] = "calendar",
+        ["pure_map_toggle"] = "people", ["smooth_borders_toggle"] = "title", ["Map_Style_Text"] = "calligraphy", ["map_relief_toggle"] = "peaks", ["night_effect_toggle"] = "bulb", ["map_desk_toggle"] = "edict", ["city_marker_toggle"] = "city", ["City_Marker_Size_Text"] = "city", ["Corps_Plate_Size_Text"] = "swords", ["real_portrait_toggle"] = "people", ["Interface_Layout_Text"] = "tablet", ["performance_stable_framerate_toggle"] = "calendar",
         ["performance_high_population_toggle"] = "houses", ["performance_adaptive_throughput_toggle"] = "locomotive",
         ["performance_hidden_visuals_toggle"] = "sun", ["performance_nameplate_overlap_toggle"] = "tablet", ["performance_diagnostics_toggle"] = "book",
         ["save_freeze_toggle_Text"] = "lock", ["realm_name_rules_toggle"] = "calligraphy", ["multi_capital_toggle"] = "palace",
