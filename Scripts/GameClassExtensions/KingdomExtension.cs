@@ -830,6 +830,9 @@ public static class KingdomExtension
         public double serf_rose_at = -1d;
         // 姻亲之国(见 RoyalMarriageSystem)：对方国家 id → 联姻时间，二十年内互不开战
         public Dictionary<long, double> marriage_pacts = new();
+        // 婚姻官司；本家女子被判婚姻无效，记恨哪国、何时(见 WedlockSystem)
+        public EmpireCraft.Scripts.Data.WedlockCase wedlock;
+        public Dictionary<long, double> wedlock_grievance;
         // 移民的积怨(见 MigrationRelations)：哪国(帝国按核心)抽走本国人口、往本国驱逐人口，何时
         public Dictionary<long, double> migration_drained = new();
         public Dictionary<long, double> migration_expelled = new();

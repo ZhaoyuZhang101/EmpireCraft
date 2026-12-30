@@ -163,6 +163,10 @@ public static class RoyalHouseSystem
         Actor king = kingdom.RulerBody();
         if (king != null) Tend(kingdom, king);
         else if (kingdom.RulerPerson() is { Virtual: true, Identity: not null } bodiless) TendVirtual(kingdom, bodiless.Identity);
+        // 西方君主的外遇所出(见 WedlockSystem)：生母是外人，只照寻常幼儿夭折，不带正室那一家的体弱
+        PersonView ruler = kingdom.RulerPerson();
+        if (WedlockSystem.Strays(kingdom, ruler) && UnityEngine.Random.value >= ChildhoodDeath * ChildDeathRelief(kingdom))
+            VirtualGenealogySystem.AddRoyalChild(ruler.Identity, null, KinRoster.CityOf(ruler.Identity) ?? kingdom.capital);
         Actor heir = kingdom.HasHeir() ? kingdom.GetHeir() : null;
         if (heir != null && heir != king) Tend(kingdom, heir);
         // 没有实体的储君(立储不落成)：按族谱婚配添丁，不落成(见 TendVirtual)
@@ -218,6 +222,7 @@ public static class RoyalHouseSystem
         if (!queen && lover != null && lover.age > RoyalBirthAgeMax && LivingChildren(royal) == 0) lover = null;
         if (queen ? age > RoyalBirthAgeMax : lover != null ? lover.age > RoyalBirthAgeMax : age > RoyalFatherAgeMax) return;
         float chance = age >= HeirlessAge && LivingChildren(royal) == 0 ? RoyalBirthChance * 2f : RoyalBirthChance;
+        if (lover == null && WedlockSystem.Enough(kingdom, royal)) return;
         if (!CanBirth(royal) || UnityEngine.Random.value >= chance) return;
         // 这一胎算数(一年半内不再添丁)；夭折的不入谱
         royal.virtual_last_birth = World.world.getCurWorldTime();
@@ -259,6 +264,9 @@ public static class RoyalHouseSystem
         {
             lover = FindConsort(kingdom, royal);
             if (lover != null) royal.becomeLoversWith(lover);
+            // 西方王室没有正室，所出都是私生(见 WedlockSystem)：眼下挑不出人的，照没有实体的储君从京城大族里说一位
+            else if (WedlockSystem.Applies(kingdom) && royal.GetPersonalIdentity() is { } self && FindVirtualConsort(kingdom, self) is { } bride &&
+                     VirtualGenealogySystem.Wed(self, bride)) lover = PresentSpouse(royal);
         }
         // 添丁：记入族谱为虚拟子嗣。生母的年龄：君主是女子看她自己，否则看配偶；没有配偶的按宫人所出，
         // 父亲不过 RoyalFatherAgeMax 岁
@@ -271,6 +279,7 @@ public static class RoyalHouseSystem
         if (queen ? age > RoyalBirthAgeMax : lover != null ? lover.getAge() > RoyalBirthAgeMax : age > RoyalFatherAgeMax) return;
         // 无子求嗣：三十岁以上还没有在世的子女，添丁的机会加倍
         float chance = age >= HeirlessAge && LivingChildren(royal) == 0 ? RoyalBirthChance * 2f : RoyalBirthChance;
+        if (lover == null && WedlockSystem.Enough(kingdom, royal.GetPersonalIdentity())) return;
         if (!CanBirth(royal) || lover != null && !CanBirth(lover) || UnityEngine.Random.value >= chance) return;
         // 这一胎算数(一年半内不再添丁)；夭折的不入谱
         NoteBirth(royal, lover);
@@ -562,6 +571,11 @@ public static class RoyalHouseSystem
         .Then(PersonalTieSystem.Yearly)
         .Each(AmbitionSystem.Units, AmbitionSystem.YearlyOne)
         .Each(AmbitionSystem.VirtualPeople, person => AmbitionSystem.YearlyVirtualOne(person, seen))
+        // 婚姻无效、准正(见 WedlockSystem)
+        .Each(Kingdoms, kingdom =>
+        {
+            if (Alive(kingdom)) WedlockSystem.Yearly(kingdom);
+        })
         .Each(() => CityPopulationSystem.AbstractPopulationEnabled || PureMapMode.Enabled ? Kingdoms() : new List<Kingdom>(), RoyalFamily);
     }
 

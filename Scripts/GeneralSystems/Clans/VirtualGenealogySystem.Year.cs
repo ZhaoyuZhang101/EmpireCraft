@@ -364,6 +364,12 @@ public static partial class VirtualGenealogySystem
         };
         if (parent.isMale()) child.father = parent.id;
         else child.mother = parent.id;
+        // 私生子的后人照旧不在次序里(见 WedlockSystem)
+        if (parent.Natural)
+        {
+            child.birth_status = PersonalClanIdentity.NaturalBorn;
+            child.disinherited = true;
+        }
         child.name = ChildName(clan, child, parent);
         clan.Upsert(child);
         SpecificClanManager._globalPersonLookup[child.id] = child;

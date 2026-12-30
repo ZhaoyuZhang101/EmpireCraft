@@ -1708,6 +1708,13 @@ public class PersonalClanIdentity
     public bool disinherited;
     public bool stripped_royal;
     public bool ShouldSerializedisinherited() => disinherited;
+    // 出身(见 WedlockSystem)：私生的(连同后人)同时记 disinherited，准正后去掉；前妻判了婚姻无效入修道院，不再嫁
+    public const int Lawful = 0, NaturalBorn = 1, Legitimated = 2;
+    public int birth_status;
+    public bool cloistered;
+    [JsonIgnore] public bool Natural => birth_status == NaturalBorn;
+    public bool ShouldSerializebirth_status() => birth_status != Lawful;
+    public bool ShouldSerializecloistered() => cloistered;
     // 丁忧守制到何时(世界时间，见 QingyiSystem)：守制期间不出仕
     public double mourning_until = -1d;
     public bool ShouldSerializemourning_until() => mourning_until > 0d;
@@ -1925,6 +1932,7 @@ public class PersonalClanIdentity
     // 能否与 partnerId 结为夫妻/纳为妾：没有配偶，或配偶已去世(丧偶)，或本来就是这个人
     public bool IsFreeToMarry(long partnerId)
     {
+        if (cloistered) return false;
         if (!hasLover() || lover.identity == partnerId) return true;
         PersonalClanIdentity current = SpecificClanManager.getPerson(lover.identity);
         return current == null || !current.is_alive;

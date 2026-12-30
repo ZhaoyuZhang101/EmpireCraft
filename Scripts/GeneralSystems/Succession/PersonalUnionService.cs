@@ -237,7 +237,7 @@ public static class PersonalUnionService
         if (identity == null || feudalRealms.Count < 2 || feudalRealms[0].GetSuccessionLaw() != SuccessionLawType.分割继承法) return shares;
         List<PersonalClanIdentity> children = SpecificClanManager.getChildren(identity)
             .Select(item => item.Item2)
-            .Where(person => person != null && person.is_alive &&
+            .Where(person => person != null && person.is_alive && !person.disinherited &&
                              KinRoster.Counts(person, null, actor => !actor.isRekt() && actor.isAlive() && actor.isUnitFitToRule()))
             .Distinct().OrderBy(person => person.rank).Take(feudalRealms.Count).ToList();
         if (children.Count == 0) return shares;

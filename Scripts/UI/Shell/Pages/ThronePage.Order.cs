@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
@@ -114,6 +115,22 @@ public sealed partial class ThronePage
         if (held.Count == 0) held.Add(_realm);
         stage.Text(held.Count > 1 ? H("holds", held.Count) : _realm.GetKingdomName(), 4f, y + 12f, width - 8f, 24f, ShellColors.Gold, 16f, TextAnchor.MiddleCenter);
         DrawFlags(stage, held, 0f, y + 44f, width, held.Count > 1 ? 40f : 60f);
+        if (!WedlockSystem.Applies(_realm)) return;
+        DrawSuit(stage, WedlockCase.Annul, "annul", y + 102f, width);
+        DrawSuit(stage, WedlockCase.Legitimate, "legit", y + 138f, width);
+    }
+
+    // 君主座下的两个按钮：求判婚姻无效、替私生子求准正(见 WedlockSystem)。悬停写几成准，或为什么递不上去
+    private void DrawSuit(Pane stage, int kind, string name, float y, float width)
+    {
+        string blocked = WedlockSystem.Blocker(_realm, kind), title = LM.Get("wedlock_" + name);
+        bool waiting = WedlockSystem.Pending(_realm)?.kind == kind;
+        string body = LM.Get("wedlock_" + name + "_tip") + "\n" + (blocked != null ? LM.Get(blocked)
+            : string.Format(LM.Get("wedlock_odds"), WedlockSystem.Court(_realm), Percent(WedlockSystem.Odds(_realm, kind, true))));
+        stage.Button(waiting ? LM.Get("wedlock_waiting") : title, 8f, y, width - 16f, 30f, () =>
+        {
+            if (WedlockSystem.Ask(_realm, kind)) _redraw();
+        }, true, blocked == null, title, body, 14f);
     }
 
     // 居中的一排旗，至多三面，余下的写 +N

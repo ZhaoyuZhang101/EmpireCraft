@@ -68,6 +68,8 @@ public static partial class ThroneWarSystem
     {
         if (!person.Alive || !Alive(kingdom)) return false;
         PersonalClanIdentity identity = person.Identity ?? person.Body?.GetPersonalIdentity();
+        // 坐上王位的私生子就此有了名分
+        WedlockSystem.Legitimate(identity);
         PersonView Now() => identity != null ? PersonView.Of(identity) : person;
         if (KingdomRulers.IsRulerOf(person, kingdom)) return true;
         Kingdom home = KingdomRulers.RealmOf(person);
@@ -263,6 +265,7 @@ public static partial class ThroneWarSystem
         else
         {
             if (kingdom.HasRulerPerson()) KingdomRulers.Vacate(kingdom);
+            WedlockSystem.Legitimate(SpecificClanManager.getPerson(claimant.identity));
             // 他眼下是自立那一国之君：离了那边来即位(见 KingdomFounding.Crown)
             KingdomFounding.Crown(kingdom, person, kingdom.capital);
             crowned = KingdomRulers.IsRulerOf(Person(claimant), kingdom);

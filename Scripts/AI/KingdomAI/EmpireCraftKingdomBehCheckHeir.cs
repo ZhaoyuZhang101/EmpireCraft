@@ -753,7 +753,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
                 if (selection == EmpireHeirLawType.eldest_child && law == SuccessionLawType.嫡长子继承法)
                 {
                     PersonalClanIdentity first = ChildrenOf(parent).Where(person => Preferred(person) && !person.is_concubine)
-                        .OrderByDescending(person => InLine(person, parent))
+                        .OrderByDescending(person => InLine(person, parent)).ThenBy(person => person.birth_status)
                         .ThenByDescending(person => IsBornOfPrimarySpouse(parent, person)).ThenBy(BirthKey).FirstOrDefault();
                     // 早该寿终、族谱还没结到的嫡长子同已故
                     if (first != null && (!first.is_alive || RealisticAgeSystem.Overdue(first)))
@@ -773,7 +773,9 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
                 bool hasAdult = children.Any(person => person.age >= GrownAge);
                 // 嫡子优先，嫡系没有合适儿子时仍在自己的子嗣中接续，不提前跳到叔伯。
                 // 本宗世系里的子女先于生在别的宗族的(见 InLine)
-                var ordered = children.OrderByDescending(person => InLine(person, parent)).ThenByDescending(Preferred)
+                // 准正的排在嫡出之后(见 WedlockSystem)
+                var ordered = children.OrderByDescending(person => InLine(person, parent))
+                    .ThenBy(person => person.birth_status == PersonalClanIdentity.Legitimated).ThenByDescending(Preferred)
                     .ThenByDescending(person => !hasAdult || person.age >= TenderAge)
                     .ThenByDescending(person => law == SuccessionLawType.嫡长子继承法 && IsBornOfPrimarySpouse(parent, person));
                 // 幼子继承：成年的儿子里挑最小的，都没成年才挑最小的
@@ -958,6 +960,7 @@ public class EmpireCraftKingdomBehCheckHeir : GameAIKingdomBase
     // 近亲为什么不在次序里(文案键的后半截)；说不出缘由的写不合格
     public static string BarredWhy(Kingdom kingdom, PersonalClanIdentity person)
     {
+        if (person.Natural) return "natural";
         if (person.disinherited) return "deposed";
         if (InJail(person)) return "jailed";
         if (person.sex != ActorSex.Male && MaleOnlyThrone(kingdom)) return "female";

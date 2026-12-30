@@ -232,7 +232,7 @@ public sealed partial class ThronePage
     private static string Kind(ThroneClaimant claimant)
     {
         PersonView person = ThroneWarSystem.Person(claimant);
-        string kind = L(claimant.kind switch { ThroneClaimant.Direct => "kind_direct", ThroneClaimant.Agnate => "kind_agnate", _ => "kind_cognate" });
+        string kind = L(claimant.kind switch { ThroneClaimant.Direct => "kind_direct", ThroneClaimant.Agnate => "kind_agnate", ThroneClaimant.Natural => "kind_natural", _ => "kind_cognate" });
         return F("kind_age", kind, person.Age);
     }
 

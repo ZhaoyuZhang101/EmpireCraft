@@ -1597,6 +1597,12 @@ public static partial class VirtualGenealogySystem
             child.father = parent.id;
             if (other != null) child.mother = other.id;
         }
+        // 西方王室不是正室所出的，不在继承次序里(见 WedlockSystem)
+        if (WedlockSystem.Illegitimate(parent, other, city))
+        {
+            child.birth_status = PersonalClanIdentity.NaturalBorn;
+            child.disinherited = true;
+        }
         child.name = ChildName(clan, child, parent);
         clan.Upsert(child);
         SpecificClanManager._globalPersonLookup[child.id] = child;

@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "affair_chance": 0.04, "affair_vice": 2.5, "affair_from": 18, "affair_until": 55, "affair_most": 3,
+  "wife_age": 34, "ruler_until": 58, "ask_childless": 0.1, "ask_daughters": 0.03, "retry_years": 6, "verdict_years": 1,
+  "grant_base": 0.5, "own_church": 0.85, "kin_bonus": 0.25, "opinion_weight": 0.004, "authority_weight": 0.003,
+  "strong_in_laws": 0.25, "in_laws_hold_see": 0.6, "unpaid": 0.2, "gift_share": 0.12,
+  "defy_chance": 0.35, "grievance_years": 20, "grievance_opinion": -50,
+  "legit_age": 45, "legit_ask": 0.08, "legit_base": 0.45, "legit_gift": 0.06
+}

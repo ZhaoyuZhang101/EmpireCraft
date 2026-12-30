@@ -23,7 +23,7 @@ public sealed class ThroneWarState
 
 public sealed class ThroneClaimant
 {
-    public const int Direct = 0, Agnate = 1, Cognate = 2;
+    public const int Direct = 0, Agnate = 1, Cognate = 2, Natural = 3;
     // 眼下如何：还在争、让位、赎买弃权、判其弃权、败、分国、得位、身故
     public const int Standing = 0, Yielded = 1, Bought = 2, Barred = 3, Beaten = 4, Parted = 5, Crowned = 6, Dead = 7;
 

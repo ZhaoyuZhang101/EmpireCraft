@@ -93,7 +93,7 @@ public static partial class ThroneWarSystem
         // 先君的子女(未成年的也算)：儿子在前，年长的在前。继承法只找到遗孀、外姓城主，或谁也没找到的，由子女自己的名分来争
         List<PersonalClanIdentity> children = (dead.children ?? new List<long>()).Select(SpecificClanManager.getPerson)
             .Where(child => child is { is_alive: true, disinherited: false } && !EmpireCraftKingdomBehCheckHeir.InJail(child))
-            .OrderByDescending(child => child.sex == ActorSex.Male).ThenByDescending(child => child.age).ThenBy(child => child.id).ToList();
+            .OrderBy(child => child.birth_status).ThenByDescending(child => child.sex == ActorSex.Male).ThenByDescending(child => child.age).ThenBy(child => child.id).ToList();
         Dictionary<long, int> ancestors = EmpireCraftKingdomBehCheckHeir.Ancestors(dead);
         if (lawful == null || Consort(dead, lawful) || !Related(dead, lawful, ancestors)) lawful = children.FirstOrDefault();
         // 传子的国里子女还小、挑到了旁支头上：名分仍在子女，旁支来争(兄终弟及的国旁支才是该立的人)
@@ -127,6 +127,8 @@ public static partial class ThroneWarSystem
         }
         // 继承法立了旁支、先君却有子女在：子女也是一家
         if (!descendant && children.Count > 0) Add(children[0], ThroneClaimant.Direct, 1, false);
+        // 先君的成年私生子：没有名分，凭血缘来争(见 WedlockSystem)
+        if (WedlockSystem.Pretender(dead, Rules.adult_age) is { } natural) Add(natural, ThroneClaimant.Natural, 2, false);
         // 本宗一家：成年的叔伯兄弟里亲的在前，手里有城的在前；远支排在外家之后
         List<(PersonalClanIdentity person, int kinship)> house = EmpireCraftKingdomBehCheckHeir.CollateralPool(kingdom, dead)
             .Where(item => item.person.id != lawful?.id && item.person.age >= Rules.adult_age && !Descends(item.person, dead) &&

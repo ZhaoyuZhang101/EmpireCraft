@@ -39,6 +39,7 @@ public static class LineageKinship
         if (a == 0)
             return b switch
             {
+                1 when person.Natural => Text(female ? "lineage_rel_natural_daughter" : "lineage_rel_natural_son"),
                 1 => Text(female ? "lineage_rel_daughter" : "lineage_rel_son"),
                 2 => Text(maternalB ? "lineage_rel_maternal_grandson" : "lineage_rel_grandson"),
                 3 => Text("lineage_rel_great_grandson"),

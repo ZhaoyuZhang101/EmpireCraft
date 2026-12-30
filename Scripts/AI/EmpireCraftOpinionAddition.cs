@@ -150,6 +150,13 @@ public static class EmpireCraftOpinionAddition
             translation_key_negative = "opinion_migration_grievance",
             calc = EmpireCraft.Scripts.GeneralSystems.MigrationRelations.Opinion
         });
+        // 本家女子被判婚姻无效，记恨二十年(见 WedlockSystem)
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_wedlock_grievance",
+            translation_key_negative = "opinion_wedlock_grievance",
+            calc = EmpireCraft.Scripts.GeneralSystems.WedlockSystem.Opinion
+        });
         // 跨文明通好：互认称号、互不侵犯的帝国好感 +40(见 GreatPowerDiplomacy)
         opl.add(new OpinionAsset
         {
