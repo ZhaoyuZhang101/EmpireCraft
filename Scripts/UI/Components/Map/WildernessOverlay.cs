@@ -664,6 +664,7 @@ public static class WildernessOverlay
     {
         Sprite reference = source.sprite;
         float ppu = reference.pixelsPerUnit;
+        Vector2 anchor = MapSheetOrder.Anchor(MapBox.width, MapBox.height, MapSheetOrder.Wild);
         foreach (Chunk chunk in Chunks.Values)
         {
             if (!chunk.Dirty) continue;
@@ -679,11 +680,13 @@ public static class WildernessOverlay
             {
                 chunk.Object = new GameObject("EmpireCraftWilderness");
                 chunk.Renderer = chunk.Object.AddComponent<SpriteRenderer>();
-                chunk.Renderer.sprite = Sprite.Create(chunk.Texture, new Rect(0f, 0f, chunk.W, chunk.H), Vector2.zero, ppu);
+                // 与纸底同一级，要排在它上面(见 MapSheetOrder)
+                chunk.Renderer.sprite = Sprite.Create(chunk.Texture, new Rect(0f, 0f, chunk.W, chunk.H), MapSheetOrder.Pivot(anchor, chunk.X0, chunk.Y0, chunk.W, chunk.H), ppu);
+                chunk.Renderer.spriteSortPoint = SpriteSortPoint.Pivot;
             }
             if (chunk.Object.transform.parent != source.transform) chunk.Object.transform.SetParent(source.transform, false);
             chunk.Object.transform.localPosition =
-                new Vector3((chunk.X0 - reference.pivot.x) / ppu, (chunk.Y0 - reference.pivot.y) / ppu, 0f);
+                new Vector3((anchor.x - reference.pivot.x) / ppu, (anchor.y - reference.pivot.y) / ppu, 0f);
         }
     }
 

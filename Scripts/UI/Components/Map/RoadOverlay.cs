@@ -44,7 +44,10 @@ public static class RoadOverlay
     private static readonly Color32 Silk = new(208, 96, 76, 250);
 
     // 各级路的颜色、描边(城池全图的预览照这个画，见 CityPlanWorks.DrawOverPreview)
-    internal static Color32 GradeColor(int grade) => Grades[Mathf.Clamp(grade, 1, Grades.Length - 1)];
+    internal static Color32 GradeColor(int grade) => MapTone.Road(Grades[Mathf.Clamp(grade, 1, Grades.Length - 1)]);
+    // 换了地图风格：路色跟着变，下一帧整张重画
+    public static void Restyled() => _restyled = true;
+    private static bool _restyled;
     internal static Color32 CasingColor => Casing;
     private static object _layer;
     private static int _layerOption = -1;
@@ -80,6 +83,17 @@ public static class RoadOverlay
             if (_trunk?.Renderer != null) _trunk.Renderer.enabled = false;
             RoadFineOverlay.Update(source, 0f, 0, 0);
             return;
+        }
+        if (_restyled)
+        {
+            // 远景那张空白处填着路色(透明)，跟着换：整套重建
+            _restyled = false;
+            if (_major?.Object != null) Object.Destroy(_major.Object);
+            if (_trunk?.Object != null) Object.Destroy(_trunk.Object);
+            if (_major?.Texture != null) Object.Destroy(_major.Texture);
+            if (_trunk?.Texture != null) Object.Destroy(_trunk.Texture);
+            _major = _trunk = null;
+            RoadFineOverlay.ResetWorldState();
         }
         if (!Ensure(zones, source)) return;
         // 国旗图层开着「隐藏铭牌」：拉近到城市才显示(见 MapZoomTier.FlagCityFade)
@@ -164,7 +178,7 @@ public static class RoadOverlay
                 name = name, filterMode = scale > 1 ? FilterMode.Bilinear : FilterMode.Point, wrapMode = TextureWrapMode.Clamp
             },
             Pixels = new Color32[width * height],
-            Empty = scale > 1 ? new Color32(TrunkColor.r, TrunkColor.g, TrunkColor.b, 0) : Clear
+            Empty = scale > 1 ? Faint(MapTone.Road(TrunkColor)) : Clear
         };
         if (scale > 1)
             for (int i = 0; i < sheet.Pixels.Length; i++) sheet.Pixels[i] = sheet.Empty;
@@ -179,6 +193,8 @@ public static class RoadOverlay
         return sheet;
     }
 
+    private static Color32 Faint(Color32 color) => new(color.r, color.g, color.b, 0);
+
     private static void Redraw()
     {
         Clean(_major);
@@ -189,7 +205,7 @@ public static class RoadOverlay
         {
             if (!Outside(tiles, pair.Key)) continue;
             if (RoadPaintSystem.IsSilk(pair.Key)) Paint(_major, pair.Key, Silk);
-            else if (pair.Value >= MajorGrade) Paint(_major, pair.Key, Grades[Mathf.Clamp(pair.Value, 1, Grades.Length - 1)]);
+            else if (pair.Value >= MajorGrade) Paint(_major, pair.Key, GradeColor(pair.Value));
         }
         // 远景干线图：官道以上与丝路，每格落到半分辨率的那一格(穿城也画，远看城只是一个点，路不该在城下断开)
         int trunkWidth = _trunk.Texture.width;
@@ -199,7 +215,7 @@ public static class RoadOverlay
             if (pair.Value < 3 && !silk) continue;
             WorldTile tile = tiles[pair.Key];
             int cell = tile.y / TrunkScale * trunkWidth + tile.x / TrunkScale;
-            Color32 color = silk ? TrunkSilk : TrunkColor;
+            Color32 color = silk ? TrunkSilk : MapTone.Road(TrunkColor);
             if (silk || _trunk.Pixels[cell].a < color.a) Paint(_trunk, cell, color);
         }
         _uploads = 2;

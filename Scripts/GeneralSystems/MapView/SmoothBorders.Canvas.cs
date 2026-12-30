@@ -434,6 +434,13 @@ public static partial class SmoothBorders
         int stamp = PaletteStamp(calc);
         if (stamp == _paletteStamp) return;
         _paletteStamp = stamp;
+        if (_toneVersion != MapTone.Version)
+        {
+            // 换了地图风格(见 MapStyle)：明暗照新的国色重错开
+            _toneVersion = MapTone.Version;
+            OwnerTones.Clear();
+            SeparateTones(false);
+        }
         BeginCanvasColors();
         // 显卡上色：各方的颜色(选中变淡等)重取，CPU 不整张重涂
         _gpuOwnerAll = true;
@@ -463,6 +470,7 @@ public static partial class SmoothBorders
                 ? global::System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(calc._selected_nano_object) : 0);
             stamp = stamp * 31 + (SelectedUnit.isSet() ? global::System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(SelectedUnit.unit) : 0);
             stamp = stamp * 31 + (PureMapMode.Enabled ? 1 : 0) + (CorpsSystem.Enabled ? 2 : 0) + (_flagFill ? 4 : 0);
+            stamp = stamp * 31 + MapTone.Version;
             return stamp;
         }
     }
@@ -1380,6 +1388,8 @@ public static partial class SmoothBorders
         // 国界往里几格加深(见 SmoothBorders.Tones)；近看清空内部时没有底色可加深
         bool glow = !flags && !_canvasLegend && MeasureGlow(zx, zy);
         float[] depths = Mine.GlowZone;
+        // 国色只在边界一带晕开的风格(水墨、古舆图)：离国界越远越透
+        float core = flags || _canvasLegend || !PureMapMode.Enabled ? 1f : MapTone.Style.core, darken = MapTone.Style.glow;
         for (int y = zy * ZoneSize; y < zy * ZoneSize + ZoneSize; y++)
         for (int x = zx * ZoneSize; x < zx * ZoneSize + ZoneSize; x++)
         {
@@ -1430,7 +1440,9 @@ public static partial class SmoothBorders
                     }
                     if (color.a != 0)
                     {
-                        float depth = glow ? depths[(y - zy * ZoneSize) * ZoneSize + x - zx * ZoneSize] : 0f;
+                        float near = glow ? depths[(y - zy * ZoneSize) * ZoneSize + x - zx * ZoneSize] : 0f;
+                        if (core < 1f) color.a = (byte)(color.a * (core + (1f - core) * near));
+                        float depth = core < 1f ? 0f : near * GlowDepth[0] * darken;
                         if (_canvasSeams && CitySeam(t, x, y)) depth = Mathf.Max(depth, 0.24f);
                         if (depth > 0f) color = MapTone.Scale(color, 1f - depth);
                     }

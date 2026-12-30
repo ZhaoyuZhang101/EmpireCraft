@@ -60,6 +60,9 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
     private static Setting Number(string id, int value, int min, int max, int step, string unit = null, string zero = null) =>
         new() { Id = id, Kind = Kind.Number, DefaultValue = value, Min = min, Max = max, Step = step, Unit = unit, Zero = zero };
 
+    // 一排至多并着几个选项
+    private const int MaxChoices = 3;
+
     private static Setting Choose(string id, int value, params string[] options) =>
         new() { Id = id, Kind = Kind.Choice, DefaultValue = value, Max = options.Length - 1, Options = options };
 
@@ -77,6 +80,8 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
                     {
                         Switch("pure_map_toggle", true, restart: true),
                         Switch("smooth_borders_toggle", true),
+                        Choose("Map_Style_Text", MapStyleRules.Default, "map_style_ink_dark", "map_style_ink_light", "map_style_bright", "map_style_scroll", "map_style_wash_ink", "map_style_old_map"),
+                        Switch("map_relief_toggle", true),
                         Switch("map_desk_toggle", true),
                         Switch("city_marker_toggle", true),
                         Number("City_Marker_Size_Text", 100, CityMarkers.SizeLeast, CityMarkers.SizeMost, 10, "mod_settings_unit_percent"),
@@ -481,7 +486,7 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
     // 图标照设置的内容挑；没列的用所在分类的
     private static readonly Dictionary<string, string> Icons = new()
     {
-        ["pure_map_toggle"] = "people", ["smooth_borders_toggle"] = "title", ["map_desk_toggle"] = "edict", ["city_marker_toggle"] = "city", ["City_Marker_Size_Text"] = "city", ["Corps_Plate_Size_Text"] = "swords", ["real_portrait_toggle"] = "people", ["Interface_Layout_Text"] = "tablet", ["performance_stable_framerate_toggle"] = "calendar",
+        ["pure_map_toggle"] = "people", ["smooth_borders_toggle"] = "title", ["Map_Style_Text"] = "calligraphy", ["map_relief_toggle"] = "peaks", ["map_desk_toggle"] = "edict", ["city_marker_toggle"] = "city", ["City_Marker_Size_Text"] = "city", ["Corps_Plate_Size_Text"] = "swords", ["real_portrait_toggle"] = "people", ["Interface_Layout_Text"] = "tablet", ["performance_stable_framerate_toggle"] = "calendar",
         ["performance_high_population_toggle"] = "houses", ["performance_adaptive_throughput_toggle"] = "locomotive",
         ["performance_hidden_visuals_toggle"] = "sun", ["performance_nameplate_overlap_toggle"] = "tablet", ["performance_diagnostics_toggle"] = "book",
         ["save_freeze_toggle_Text"] = "lock", ["realm_name_rules_toggle"] = "calligraphy", ["multi_capital_toggle"] = "palace",
@@ -505,7 +510,9 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
         string name = LM.Get(setting.Id), detail = Detail(setting);
         row.Icon(Icons.TryGetValue(setting.Id, out string icon) ? icon : "list", 10f, (RowHeight - 28f) / 2f);
         bool isSwitch = setting.Kind == Kind.Switch, isChoice = setting.Kind == Kind.Choice;
-        float control = isSwitch ? 60f : isChoice ? setting.Options.Sum(key => Pane.TextWidth(LM.Get(key), 15f) + 31f) + 12f : 186f, badge = setting.Restart ? Pane.TextWidth(LM.Get("mod_settings_restart"), 13f) + 8f : 0f;
+        // 选项多的一排放不下：左右翻着选
+        bool isCycle = isChoice && setting.Options.Length > MaxChoices;
+        float control = isSwitch ? 60f : isChoice && !isCycle ? setting.Options.Sum(key => Pane.TextWidth(LM.Get(key), 15f) + 31f) + 12f : 186f, badge = setting.Restart ? Pane.TextWidth(LM.Get("mod_settings_restart"), 13f) + 8f : 0f;
         float room = width - 48f - control - badge, wide = Mathf.Min(room, Pane.TextWidth(name) + 2f);
         row.Text(name, 48f, 0f, wide, RowHeight);
         if (badge > 0f) row.Text(LM.Get("mod_settings_restart"), 48f + wide + 8f, 0f, badge, RowHeight, ShellColors.Orange, 13f);
@@ -517,6 +524,15 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
             return;
         }
         int value = ValueOf(setting);
+        if (isCycle)
+        {
+            float square = (RowHeight - 26f) / 2f, from = width - control + 4f;
+            int last = setting.Options.Length - 1;
+            row.Square(from, square, "‹", () => SetNumber(setting, value <= 0 ? last : value - 1));
+            row.Text(LM.Get(setting.Options[Mathf.Clamp(value, 0, last)]), from + 28f, 0f, 118f, RowHeight, ShellColors.Gold, 15f, TextAnchor.MiddleCenter);
+            row.Square(from + 148f, square, "›", () => SetNumber(setting, value >= last ? 0 : value + 1));
+            return;
+        }
         if (isChoice)
         {
             row.Choice(width - 10f, (RowHeight - 30f) / 2f, setting.Options.Select((key, i) =>

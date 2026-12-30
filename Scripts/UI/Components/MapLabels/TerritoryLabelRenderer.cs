@@ -1316,6 +1316,12 @@ public static class TerritoryLabelRenderer
             if (!_sub_text.gameObject.activeSelf) _sub_text.gameObject.SetActive(true);
         }
 
+        // 纸底的地图风格(见 MapStyle)：白字的国名改成墨字、纸色描边；渐变、带色标签、带小字行的照旧
+        private bool DarkName(TerritoryLabelStyle style) =>
+            GeneralSystems.MapTone.Style.dark_names && GeneralSystems.PureMapMode.Enabled && !style.use_gold_gradient && !style.rich_text &&
+            style.rim_color.a <= 0f && Mathf.Min(style.text_color.r, Mathf.Min(style.text_color.g, style.text_color.b)) > 0.95f &&
+            (_sub_text == null || !_sub_text.gameObject.activeSelf);
+
         public void Hide()
         {
             _render_requested = false;
@@ -1546,7 +1552,7 @@ public static class TerritoryLabelRenderer
             }
             else
             {
-                Color textColor = style.text_color;
+                Color textColor = DarkName(style) ? (Color)GeneralSystems.MapTone.Ink : style.text_color;
                 textColor.a = textAlpha;
                 _text.color = textColor;
                 _gold_gradient.DisableGradient();
@@ -1555,6 +1561,11 @@ public static class TerritoryLabelRenderer
             Color outlineColor = containsLatin
                 ? new Color(0f, 0f, 0f, style.outline_color.a)
                 : style.outline_color;
+            if (DarkName(style))
+            {
+                Color paper = GeneralSystems.MapTone.Paper;
+                outlineColor = new Color(paper.r, paper.g, paper.b, outlineColor.a);
+            }
             if (fullyOpaque && outlineColor.a > 0f) outlineColor.a = 1f;
             // 小字行的颜色写在 <color> 标签里，改 Text.color 的透明度淡不下去：字、描边按不淡的颜色画，
             // 整行透明度交给 CanvasRenderer(画完再乘)，在下面算完占屏淡出后一并设
@@ -1606,7 +1617,7 @@ public static class TerritoryLabelRenderer
                     _gold_gradient.Configure(style.gold_top, style.gold_bottom, textAlpha, style.rich_text);
                 else
                 {
-                    Color textColor = style.text_color;
+                    Color textColor = DarkName(style) ? (Color)GeneralSystems.MapTone.Ink : style.text_color;
                     textColor.a = textAlpha;
                     _text.color = textColor;
                 }

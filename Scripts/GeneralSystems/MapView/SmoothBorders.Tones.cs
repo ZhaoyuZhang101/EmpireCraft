@@ -11,7 +11,9 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 国界往里几格逐渐加深；国家、帝国图层上城界是淡虚线。
 public static partial class SmoothBorders
 {
-    private const int GlowReach = 4, GlowSide = ZoneSize + GlowReach * 2;
+    // 平常往里加深 4 格；国色只在边界晕开的风格伸到 8 格(至多一块地：国界变了只重涂周围一圈块)
+    private const int GlowNear = 4, GlowFar = ZoneSize, GlowSide = ZoneSize + GlowFar * 2;
+    private static int _toneVersion;
     private const float ToneSeconds = 15f, ToneClash = 46f;
     private static readonly float[] ToneSteps = { 0f, 0.1f, -0.09f, 0.18f };
     // 离国界(正交 2、斜 3 为一步)越远越淡；0 是界上没画线的那一侧
@@ -141,6 +143,8 @@ public static partial class SmoothBorders
     // 这块地各格离国界多近(写进本线程的 Scratch.GlowZone，0 = 不加深)；周围全归一方(大多数块)返回 false，不用算
     private static bool MeasureGlow(int zx, int zy)
     {
+        bool wash = MapTone.Style.core < 1f;
+        int GlowReach = wash ? GlowFar : GlowNear, GlowSide = ZoneSize + GlowReach * 2;
         int x0 = zx * ZoneSize - GlowReach, y0 = zy * ZoneSize - GlowReach;
         int only = -1;
         bool mixed = false;
@@ -198,7 +202,8 @@ public static partial class SmoothBorders
         for (int x = 0; x < ZoneSize; x++)
         {
             int step = window[(y + GlowReach) * GlowSide + x + GlowReach];
-            depths[y * ZoneSize + x] = step < GlowDepth.Length ? GlowDepth[step] : 0f;
+            // 0~1：1 是挨着国界
+            depths[y * ZoneSize + x] = wash ? MapReliefBaker.Ease(Mathf.Clamp01(1f - step / (GlowFar * 2f))) : step < GlowDepth.Length ? GlowDepth[step] / GlowDepth[0] : 0f;
         }
         return true;
     }

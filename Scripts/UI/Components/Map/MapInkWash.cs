@@ -9,6 +9,7 @@ public static class MapInkWash
 {
     // 拉得很近、色块淡下去时，墨色只略淡一点：近看时底下的地形一格一个颜色，不压住就斑斑驳驳
     private const float NearShare = 0.9f;
+    private const byte WaitAlpha = 168;
     private static GameObject _object;
     private static SpriteRenderer _renderer;
 
@@ -17,8 +18,10 @@ public static class MapInkWash
 
     public static void Update()
     {
+        // 要逐格画底图的风格(见 MapStyle)归 MapReliefOverlay；底图铺好之前先垫一层颜色
+        MapReliefOverlay.Update();
         SpriteRenderer source = World.world?.zone_calculator?.sprRnd;
-        bool on = PureMapMode.Enabled && source?.sprite != null && source.enabled;
+        bool on = PureMapMode.Enabled && source?.sprite != null && source.enabled && !MapReliefOverlay.SheetReady;
         if (!on)
         {
             if (_renderer != null && _renderer.enabled) _renderer.enabled = false;
@@ -27,12 +30,15 @@ public static class MapInkWash
         Ensure(source);
         Bounds bounds = source.sprite.bounds;
         Transform at = _object.transform;
-        // 小地图模式下地形是同一排序层的一张图(序号 0)，垫在它上面；同序号的无人区贴图离镜头更近，盖在墨色上
+        // 小地图模式下地形是同一排序层的一张图(序号 0)，垫在它上面；同序号的无人区贴图排在它上面(见 MapSheetOrder)
         at.localPosition = new Vector3(bounds.min.x, bounds.min.y, 0.5f);
         at.localScale = new Vector3(bounds.size.x, bounds.size.y, 1f);
         _renderer.sortingLayerID = source.sortingLayerID;
         _renderer.sortingOrder = source.sortingOrder - (MapBox.isRenderMiniMap() ? 1 : 3);
-        Color color = MapTone.Wash;
+        Color32 wash = MapTone.Wash;
+        // 纸底是不透明的：整张先盖上会看不见水陆，等底图时淡一些
+        if (wash.a > WaitAlpha) wash.a = WaitAlpha;
+        Color color = wash;
         color.a *= Mathf.Lerp(NearShare, 1f, source.color.a / 0.78f);
         if (_renderer.color != color) _renderer.color = color;
         if (!_renderer.enabled) _renderer.enabled = true;

@@ -1,0 +1,53 @@
+{
+  "styles": [
+    { "id": "ink_dark" },
+    {
+      "id": "ink_light",
+      "wash": "#282E2C", "wash_alpha": 128, "fill_alpha": 214,
+      "floor": 0.42, "span": 0.34, "saturation": 0.9, "saturation_cap": 0.64, "low": 0.3, "high": 0.86,
+      "city_gain": 1.0, "city_bend": 0.16, "city_warm": 0.1,
+      "water": "#426880", "water_deep": "#284460", "water_alpha": 214, "shore": "#628A96",
+      "gold": "#DEBA6C",
+      "slope_shade": 0.36, "slope_light": 0.16, "highland": "#28221C", "highland_alpha": 0.2
+    },
+    {
+      "id": "bright",
+      "wash": "#787A68", "wash_alpha": 96, "fill_alpha": 218,
+      "floor": 0.62, "span": 0.28, "saturation": 0.9, "saturation_cap": 0.58, "low": 0.45, "high": 0.95,
+      "city_gain": 1.04, "city_bend": 0.06, "city_warm": 0.05,
+      "water": "#7EB6D6", "water_deep": "#548CBE", "water_alpha": 226, "shore": "#B2D6E2",
+      "ink": "#342A22", "gold": "#FFE296", "glow": 0.6,
+      "slope_shade": 0.32, "slope_light": 0.22, "highland": "#60503E", "highland_alpha": 0.24
+    },
+    {
+      "id": "scroll",
+      "paper": "#DEC89E", "paper_grain": 1.0, "wash": "#DEC89E", "wash_alpha": 255, "fill_alpha": 150,
+      "floor": 0.58, "span": 0.24, "saturation": 0.75, "saturation_cap": 0.52, "low": 0.45, "high": 0.92,
+      "city_gain": 1.0, "city_bend": 0.08, "city_warm": 0.12,
+      "water": "#96B8B2", "water_deep": "#62929A", "water_alpha": 255, "shore": "#46686A",
+      "ink": "#3A2A1E", "gold": "#A83626", "copper": "#B4623A", "glow": 0.45,
+      "road": "#6E4C2E", "road_share": 0.72, "dark_names": true,
+      "slope_shade": 0.2, "slope_light": 0.12, "peaks": "green", "waves": true
+    },
+    {
+      "id": "wash_ink",
+      "paper": "#EEEBE2", "paper_grain": 0.7, "wash": "#EEEBE2", "wash_alpha": 255, "fill_alpha": 176, "core": 0.5,
+      "floor": 0.64, "span": 0.22, "saturation": 0.7, "saturation_cap": 0.42, "low": 0.5, "high": 0.94,
+      "city_gain": 1.0, "city_bend": 0.08, "city_warm": 0.04,
+      "water": "#CED4D4", "water_deep": "#9EAAB0", "water_alpha": 255, "shore": "#60686E",
+      "ink": "#1C1C20", "gold": "#AA2C22", "copper": "#A8603E", "glow": 0.3,
+      "road": "#55504A", "road_share": 0.8, "dark_names": true,
+      "slope_shade": 0.2, "slope_light": 0.04, "peaks": "ink"
+    },
+    {
+      "id": "old_map",
+      "paper": "#E2CEA0", "paper_grain": 1.6, "wash": "#E2CEA0", "wash_alpha": 255, "fill_alpha": 206, "core": 0.34,
+      "floor": 0.56, "span": 0.26, "saturation": 0.8, "saturation_cap": 0.58, "low": 0.42, "high": 0.92,
+      "city_gain": 1.0, "city_bend": 0.08, "city_warm": 0.12,
+      "water": "#BEC4A6", "water_deep": "#9CAE9E", "water_alpha": 255, "shore": "#625438",
+      "ink": "#4A321C", "gold": "#962E22", "copper": "#A8603E", "glow": 0.35,
+      "road": "#7A5430", "road_share": 0.72, "dark_names": true,
+      "slope_shade": 0.18, "slope_light": 0.14, "highland": "#785630", "highland_alpha": 0.3, "peaks": "hatch", "rings": true
+    }
+  ]
+}

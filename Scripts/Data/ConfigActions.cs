@@ -154,6 +154,21 @@ namespace EmpireCraft.Scripts.Data
             EmpireCraft.Scripts.UI.Components.MapDeskScene.Set(on);
 #endif
         }
+        // 地图风格：第几种(见 MapStyleRules.json)；设置里没有这一项时按 MapStyleRules.Default
+        public static void MapStyleCallBack(string index)
+        {
+#if !EC_SERVER
+            EmpireCraft.Scripts.UI.Components.MapReliefOverlay.SetStyle(
+                int.TryParse(index, out int value) ? value : EmpireCraft.Scripts.GeneralSystems.MapStyleRules.Default);
+#endif
+        }
+        // 地形起伏：国色上叠山地的明暗、纸底上画山(见 MapReliefOverlay)；设置里没有这一项时默认开
+        public static void MapReliefCallBack(bool on)
+        {
+#if !EC_SERVER
+            EmpireCraft.Scripts.UI.Components.MapReliefOverlay.SetRelief(on);
+#endif
+        }
         // 城市显示：地图拉远后城市改画成小城标(见 CityMarkers)；设置里没有这一项时默认开
         public static void CityMarkersCallBack(bool on)
         {

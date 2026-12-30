@@ -67,6 +67,13 @@ public static partial class SmoothBorders
         return restored;
     }
 
+    // 换了地图风格(见 MapStyle)：存着的各图层旧画面作废，眼下的图层下一帧重涂(见 CanvasPalette)
+    internal static void Restyled()
+    {
+        Snapshots.Clear();
+        DropLayerImages();
+    }
+
     private static void DropLayerImages()
     {
         LayerImages.Clear();

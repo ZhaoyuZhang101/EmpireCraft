@@ -161,7 +161,8 @@ public static partial class SmoothBorders
     {
         // 国旗图层铺的是旗面，不是按表查的纯色：照 CPU 画
         // 照图例涂的图层(热力图、AI 势力)界线另有画法，着色器里没有，也照 CPU 画
-        bool want = _gpuWanted && !FlagFillShown && _canvasCityKeyed && !_canvasLegend && _canvasReady && _gpuShader != null && calc?.sprRnd?.sprite != null &&
+        // 着色器里的界线颜色是沉墨那一种，别的风格也照 CPU 画
+        bool want = _gpuWanted && MapTone.Index == 0 && !FlagFillShown && _canvasCityKeyed && !_canvasLegend && _canvasReady && _gpuShader != null && calc?.sprRnd?.sprite != null &&
                     calc.texture != null;
         if (!want)
         {

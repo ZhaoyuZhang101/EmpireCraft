@@ -56,7 +56,7 @@
 | `Population` | 人口、阶层、就业、移民；按产粮定人口上限(`LandGrainSystem`，规则在根目录 `LandGrainRules.json`) |
 | `Cities` | 城市、村镇、城主、建筑台账、安定 |
 | `Terrain` | 高原、荒地、无人区、通达、地形阻力 |
-| `MapView` | 平滑国界、图层、配色、图层城墙；路网远近浓淡等显示数值(规则在根目录 `MapViewRules.json`) |
+| `MapView` | 平滑国界、图层、配色、图层城墙；路网远近浓淡等显示数值(规则在根目录 `MapViewRules.json`)；地图风格(`MapStyle`、`MapTone`，规则在根目录 `MapStyleRules.json`)与底图、起伏的画法(`MapReliefBaker`) |
 | `WorldMap` | 世界地图、剧本 |
 | `Flags` | 国旗国徽 |
 | `Culture` | 文化 |

@@ -242,12 +242,12 @@ public static class RoadFineOverlay
                 if (lower)
                 {
                     if (LowerPixels[index].a == 0) lowerCount++;
-                    LowerPixels[index] = RoadFineGeometry.Inks[kind];
+                    LowerPixels[index] = InkOf(kind);
                 }
                 else
                 {
                     if (UpperPixels[index].a == 0) upperCount++;
-                    UpperPixels[index] = RoadFineGeometry.Inks[kind];
+                    UpperPixels[index] = InkOf(kind);
                 }
             }
         Upload(chunk, chunk.Upper, UpperPixels, upperCount, source, "EmpireCraftRoadsFine");
@@ -274,6 +274,10 @@ public static class RoadFineOverlay
         TileState[index] = state;
         return state;
     }
+
+    // 纸底的地图风格里路往深色靠(见 MapTone.Road)；丝路、影子、栏杆照旧
+    private static Color32 InkOf(byte kind) =>
+        kind is RoadFineGeometry.Silk or RoadFineGeometry.Shadow or RoadFineGeometry.Rail ? RoadFineGeometry.Inks[kind] : MapTone.Road(RoadFineGeometry.Inks[kind]);
 
     private static void Upload(Chunk chunk, Layer layer, Color32[] pixels, int count, SpriteRenderer source, string name)
     {
