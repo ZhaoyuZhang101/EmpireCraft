@@ -306,6 +306,8 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
         {
             Key = HomeCategory, Icon = "palace", Cards = Array.Empty<Card>()
         });
+        // 贡献：只列名字(见 .Credits)
+        _categories.Add(new Category { Key = CreditsCategory, Icon = "people", Cards = Array.Empty<Card>() });
         _categories.AddRange(Categories);
         // 史官：不是加载器里的设置项，自成一页(见 .Scribe)
         _categories.Add(new Category { Key = ScribeCategory, Icon = "brush", Cards = Array.Empty<Card>() });
@@ -348,7 +350,7 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
         }, _search.Length > 0 ? null : Current.Key, _categories.Select((category, index) => new RailNavItem
         {
             Id = category.Key, Label = LM.Get(category.Key), Icon = ShellArt.Icon(category.Icon), Open = () => Select(index),
-            Count = category.Key is HomeCategory or ScribeCategory ? null : Present(category).Count().ToString()
+            Count = category.Key is HomeCategory or CreditsCategory or ScribeCategory ? null : Present(category).Count().ToString()
         }));
     }
 
@@ -385,6 +387,11 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
         if (Current.Key == HomeCategory)
         {
             DrawHome(body);
+            return;
+        }
+        if (Current.Key == CreditsCategory)
+        {
+            DrawCredits(body);
             return;
         }
         if (Current.Key == ScribeCategory)
@@ -446,17 +453,14 @@ public partial class ModSettingsWindow : ShellWindow<ModSettingsWindow>
         ShellMap.Realms(map, 0f, 0f, map.W, map.H, "mod_settings", Array.Empty<Kingdom>(), "", kingdom => kingdom.GetKingdomFullName(), null);
     }
 
-    // 主页：简介与致谢在左，赞赏码(微信，图在 GameResources/ui/DonateWeChat.png)在右
+    // 主页：简介在左(致谢在贡献页)，赞赏码(微信，图在 GameResources/ui/DonateWeChat.png)在右
     private static void DrawHome(Pane body)
     {
         const float side = 330f, gap = 8f;
         float width = body.W - side - gap;
-        string intro = LM.Get("mod_settings_home_intro"), thanks = LM.Get("mod_settings_thanks");
-        float tall = Mathf.Min(body.H - 200f, ShellText.HeightOf(intro, width - 36f) + 60f);
-        Pane about = body.Card(0f, 0f, width, tall, LM.Get("mod_settings_card_about"), "palace");
+        string intro = LM.Get("mod_settings_home_intro");
+        Pane about = body.Card(0f, 0f, width, body.H, LM.Get("mod_settings_card_about"), "palace");
         about.Scroll(0f, 0f, about.W, about.H, ShellText.HeightOf(intro, width - 36f)).Paragraph(0f, 0f, width - 36f, intro);
-        Pane praise = body.Card(0f, tall + gap, width, body.H - tall - gap, LM.Get("mod_settings_card_thanks"), "people");
-        praise.Scroll(0f, 0f, praise.W, praise.H, ShellText.HeightOf(thanks, width - 36f)).Paragraph(0f, 0f, width - 36f, thanks);
         Pane support = body.Card(width + gap, 0f, side, body.H, LM.Get("mod_settings_card_support"), "cash_coins", null, true);
         support.Paragraph(0f, 2f, support.W, LM.Get("mod_settings_support_label"), ShellColors.Gold);
         Sprite code = SpriteTextureLoader.getSprite("ui/DonateWeChat");

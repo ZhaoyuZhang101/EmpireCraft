@@ -28,6 +28,7 @@ public static class WarReadinessSystem
         WarMuster.ResetWorldState();
         WarPointRules.ResetWorldState();
         WarMerit.ResetWorldState();
+        WarCampaigns.ResetWorldState();
         WarSettlement.ResetWorldState();
     }
 

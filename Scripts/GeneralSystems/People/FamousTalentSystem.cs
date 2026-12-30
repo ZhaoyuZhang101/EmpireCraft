@@ -307,7 +307,7 @@ public static class FamousTalentSystem
             if (general.Alive)
             {
                 Credit(general, TalentKind.General, fame, deed, cityName);
-                if (deed != "campaign") LifeEvents.Battle(general, cityName, deed);
+                if (deed != "campaign") LifeEvents.Battle(general, cityName, deed, winnerStrength, loserStrength);
                 // 战功也是名望(见 RenownSystem)
                 if (general.Body != null) RenownSystem.OnBattle(general.Body, fame);
                 else general.AddRenown(Mathf.RoundToInt(fame));

@@ -123,6 +123,12 @@ public sealed class BattleRules
 
     public float General(int warfare) => 1f + Math.Min(general_max, Math.Max(0, warfare) * general_per_warfare);
 
+    // 战役档案(见 WarCampaigns)：歇了几个月没打算收场；逐月兵力至多几格；双方合起来不到多少人的小仗只留摘要；
+    // 赢的一边不到对面几成算以少胜多；一场仗至多几役、天下至多几场仗、几役留逐月兵力；战报摘几条
+    public int campaign_gap = 3, campaign_months = 36, campaign_detail_men = 1500;
+    public float campaign_few = 0.67f;
+    public int campaign_per_war = 60, campaign_wars = 160, campaign_details = 240, campaign_log = 24;
+
     public const string FileName = "BattleRules.json";
     private static BattleRules _config;
 

@@ -36,5 +36,13 @@
   "landing_share": 0.35,
   "landing_small_share": 0.5,
   "landing_vanguard": 1000,
-  "landing_reinforce": 200
+  "landing_reinforce": 200,
+  "campaign_gap": 3,
+  "campaign_months": 36,
+  "campaign_detail_men": 1500,
+  "campaign_few": 0.67,
+  "campaign_per_war": 60,
+  "campaign_wars": 160,
+  "campaign_details": 240,
+  "campaign_log": 24
 }

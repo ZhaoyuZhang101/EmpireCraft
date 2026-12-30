@@ -668,6 +668,7 @@ public static partial class FrontSystem
         // 上一轮收尾出过错的从头来；两轮之间先打起来的那个月(见 BattleTick)正结到一半的不动它
         if (_ending) ResetResolve();
         PruneEngagements(now);
+        WarCampaigns.Sweep(now);
         IndexJoin();
         // 上月各城受到的攻势(哪国、多少兵力)：守方只按敌军的攻势分兵
         Dictionary<long, List<(Kingdom attacker, float strength)>> pressure = MonthPressure;
@@ -1963,6 +1964,7 @@ public static partial class FrontSystem
             using (FrameProfiler.Measure("战线·交战结算"))
             {
                 PruneEngagements(now);
+                WarCampaigns.Sweep(now);
                 BeginBattles(WarMonths.Next(_battleAt, now));
             }
             return;
@@ -2249,6 +2251,7 @@ public static partial class FrontSystem
         // 伤亡与组织度
         float attackStrength = attackers.Sum(entry => entry.corps.strength);
         float holdStrength = holders.Sum(entry => entry.corps.strength);
+        WarCampaigns.Before(attackers, holders);
         // 账面载具按本月伤亡比例折损
         // 打法：各军自己的伤亡增减，对面的伤亡随这一边的打法增减；诱敌得手的另折对面的组织度
         float byAttackers = CorpsTactics.FoeLoss(attackers.Select(entry => entry.corps)), byHolders = CorpsTactics.FoeLoss(holders.Select(entry => entry.corps));
@@ -2359,6 +2362,8 @@ public static partial class FrontSystem
         List<BattleMonth> history = HistoryOf(city, attacker, months, month);
         Record(city, attacker, owner, ratio, attackStrength, holdStrength + militia, taken, World.world.getCurWorldTime(), terrain, walled, breach, landing,
             battleZone);
+        // 战役档案：照抄这个月的兵力、折损与胜负(见 WarCampaigns)
+        WarCampaigns.Month(city, attacker, owner, attackers, holders, militia, battle != null, core, verdict, field);
         if (Battles.TryGetValue(city.id, out BattleView view))
         {
             view.attack_corps = attackers.Count;

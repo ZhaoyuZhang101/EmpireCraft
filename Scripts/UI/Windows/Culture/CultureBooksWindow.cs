@@ -40,7 +40,7 @@ public partial class CultureBooksWindow : ShellWindow<CultureBooksWindow>
     private string _shelf = "", _search = "";
     private int _page;
     private long _selected = -1L;
-    private bool _listed, _fresh, _choosing, _world;
+    private bool _listed, _fresh, _choosing, _world, _wars;
     private readonly ScribeDesk _desk = new();
     private List<Book> _books = new();
 
@@ -84,7 +84,7 @@ public partial class CultureBooksWindow : ShellWindow<CultureBooksWindow>
         _pending = null;
         _shelf = _search = "";
         _page = _volume = _leaf = 0;
-        _fresh = _choosing = _world = false;
+        _fresh = _choosing = _world = _wars = false;
         _burning = -1L;
         _selected = _scope.Book;
         _reading = _scope.Reading;
@@ -167,21 +167,26 @@ public partial class CultureBooksWindow : ShellWindow<CultureBooksWindow>
             Id = ScribeSources.WorldKey, Label = LM.Get("scribe_world"), Icon = ShellArt.Icon("globe"), Tip = LM.Get("scribe_world_tip"), Visible = whole, Open = () =>
             {
                 _world = true;
-                _reading = _choosing = false;
+                _reading = _choosing = _wars = false;
                 Refresh();
             }
+        });
+        // 历次战争：打完的仗也查得到战役、写得成战史(见 .Wars)
+        items.Add(new RailNavItem
+        {
+            Id = WarsKey, Label = LM.Get("library_wars"), Icon = ShellArt.Icon("swords"), Tip = LM.Get("library_wars_tip"), Visible = whole, Count = WarCampaigns.All.Count().ToString(), Open = OpenWars
         });
         Shell.DrawRail(new RealmShell.RailHead
         {
             Centered = true, Icon = ShellArt.Icon("open_book"), Nation = ShellArt.DefaultNation, Name = name, Line = string.Format(LM.Get("library_count"), _books.Count), Foot = foot
-        }, _reading ? null : _world ? ScribeSources.WorldKey : _shelf, items);
+        }, _reading ? null : _wars ? WarsKey : _world ? ScribeSources.WorldKey : _shelf, items);
     }
 
     private void Pick(string shelf)
     {
         _shelf = shelf;
         _page = 0;
-        _reading = _choosing = _world = false;
+        _reading = _choosing = _world = _wars = false;
         Refresh();
     }
 
@@ -195,6 +200,11 @@ public partial class CultureBooksWindow : ShellWindow<CultureBooksWindow>
             return;
         }
         _reading = false;
+        if (_wars)
+        {
+            DrawWars(page);
+            return;
+        }
         if (_world)
         {
             DrawWorld(page);

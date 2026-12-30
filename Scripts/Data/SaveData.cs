@@ -97,6 +97,8 @@ public class SaveData
     public EmpireCraft.Scripts.GeneralSystems.FaithLedger faith_affairs;
     public List<EmpireCraft.Scripts.Terminal.PrinceRecord> terminal_princes = new List<EmpireCraft.Scripts.Terminal.PrinceRecord>();
     // 史官写成的史书、列传(见 ScribeArchive)；旧存档没有这一项，读出来是空表
+    // 战役档案(见 WarCampaigns)；旧存档没有就是空的
+    public List<CampaignWar> campaign_wars = new List<CampaignWar>();
     public List<EmpireCraft.Scripts.GeneralSystems.ScribeDraft> scribe_drafts = new List<EmpireCraft.Scripts.GeneralSystems.ScribeDraft>();
     // 交给 AI 执政的国家(见 AiRulerBook)；旧存档没有就是一国也没有
     public List<EmpireCraft.Scripts.GeneralSystems.AiRulerSeat> ai_rulers;

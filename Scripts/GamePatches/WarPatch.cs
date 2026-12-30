@@ -339,6 +339,8 @@ public class WarPatch: GamePatch
             RememberDefeatedWarHouses(pWar, pWinner);
             RecordWarEnded(pWar, pWinner);
             WarChronicle.Ended(pWar, pWinner);
+            // 战役档案收场(见 WarCampaigns)：要在割地之前
+            WarCampaigns.OnWarEnded(pWar, pWinner);
             // 西方封建：附庸起兵的结局、宗主胜败与王权、俘君、弃权之约作废
             ClaimRenunciation.OnWarEnded(pWar);
             VassalLoyalty.OnWarEnded(pWar, pWinner);

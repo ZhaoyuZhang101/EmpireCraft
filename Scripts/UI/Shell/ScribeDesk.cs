@@ -62,6 +62,8 @@ public sealed class ScribeDesk
     public string Culture;
     // 没填接口时那句话
     public string Fallback;
+    // 重写那一钮换个叫法(仗还在打的叫续写)：语言键，空 = 重写
+    public string Again;
     public Action Redraw;
 
     private int _page;
@@ -218,7 +220,8 @@ public sealed class ScribeDesk
             return kept != null ? BookEpub.Build(kept, vertical) : BookEpub.Draft(Title, draft.text, vertical, Culture);
         }), true, true, LM.Get("scribe_export"), LM.Get("scribe_export_tip"));
         string why = HistoryScribe.WhyNot(Key);
-        pane.Button(LM.Get("scribe_rewrite"), right - 148f, y, 68f, Bar, Write, true, why == null, LM.Get("scribe_rewrite"), LM.Get(why ?? "scribe_rewrite_tip"));
+        string again = Again ?? "scribe_rewrite";
+        pane.Button(LM.Get(again), right - 148f, y, 68f, Bar, Write, true, why == null, LM.Get(again), LM.Get(why ?? again + "_tip"));
         string facts = string.Format(LM.Get("scribe_facts"), draft.facts);
         float space = right - 154f - x;
         if (space > Pane.TextWidth(facts, 14f) + 32f) pane.IconText("bamboo", facts, x, y + 2f, ShellColors.Muted, 14f);

@@ -211,11 +211,12 @@ public static class LifeEvents
 
     // ───────── 已发生的事记到本人名下 ─────────
     // 战场胜败：capture 克城、defend 守住、underdog 以寡破众、defeat 兵败。同一种隔几年才再记(克城每座都记)
-    public static void Battle(PersonView general, string place, string deed)
+    public static void Battle(PersonView general, string place, string deed, float men = 0f, float foes = 0f)
     {
         if (!general.Alive || general.Identity == null || string.IsNullOrWhiteSpace(place)) return;
         string key = deed == "capture" ? "war_capture" : Prefix + "war_" + deed;
-        string text = string.Format(LM.Get("lifeev_war_" + deed), place);
+        // 以寡击众的写明多少人对多少人
+        string text = string.Format(LM.Get("lifeev_war_" + deed), place, CorpsSystem.ShortStrength(men), CorpsSystem.ShortStrength(foes));
         List<PersonalHistoryRecord> history = general.Identity.personal_history;
         double now = World.world.getCurWorldTime();
         for (int i = (history?.Count ?? 0) - 1; i >= 0; i--)

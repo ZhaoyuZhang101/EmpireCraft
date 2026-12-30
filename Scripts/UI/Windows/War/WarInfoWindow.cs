@@ -24,7 +24,7 @@ namespace EmpireCraft.Scripts.UI.Windows;
 //   · 结算、战功(WarInfoWindow.Settlement.cs)：分出胜负后按战功点数分战果，三个月了结；点数价目
 public partial class WarInfoWindow : ShellWindow<WarInfoWindow>, IShellRealm
 {
-    public enum Page { Overview, Fronts, Sides, Chronicle, Peace, Settlement, Prices }
+    public enum Page { Overview, Fronts, Sides, Chronicle, Peace, Settlement, Prices, Campaigns, Annals }
 
     private const float Left = 586f, Gap = 8f;
     private static readonly Color32 AttackTone = new(141, 53, 38, 255), DefendTone = new(63, 90, 134, 255), GoalTone = new(232, 188, 85, 255);
@@ -37,6 +37,8 @@ public partial class WarInfoWindow : ShellWindow<WarInfoWindow>, IShellRealm
     private int _logKind = -1;
     // 目标卡：0 目标城、1 门槛、2 改目标
     private int _goalTab;
+    // 战役、战史两页(见 CampaignView)
+    private CampaignView _campaigns;
 
     public Kingdom ShellRealm => WarDisplay.Alive(_war) && _war.main_attacker?.data != null ? _war.main_attacker : null;
 
@@ -114,6 +116,8 @@ public partial class WarInfoWindow : ShellWindow<WarInfoWindow>, IShellRealm
         // 分出胜负、正在分战果的仗才有结算
         if (WarSettlement.Find(war) is WarSettlementData settling) Add(Page.Settlement, "ding", "war_page_settlement", Math.Min(3, WarSettlement.Months(settling) + 1) + "/3");
         Add(Page.Chronicle, "book", "war_page_chronicle", Log().Count.ToString());
+        Add(Page.Campaigns, "tower", "war_page_campaigns", (WarCampaigns.Of(war.data.id)?.battles.Count ?? 0).ToString());
+        Add(Page.Annals, "brush", "war_page_annals");
         Add(Page.Prices, "ingots", "war_rail_merit");
         Shell.DrawRail(new RealmShell.RailHead
         {
@@ -144,9 +148,13 @@ public partial class WarInfoWindow : ShellWindow<WarInfoWindow>, IShellRealm
             case Page.Peace: DrawPeace(page); break;
             case Page.Settlement: DrawSettlement(page); break;
             case Page.Prices: DrawPrices(page); break;
+            case Page.Campaigns: Campaigns.Draw(page, WarCampaigns.Of(_war.data.id)); break;
+            case Page.Annals: Campaigns.DrawAnnals(page, WarCampaigns.Of(_war.data.id)); break;
             default: DrawOverview(page); break;
         }
     }
+
+    private CampaignView Campaigns => _campaigns ??= new CampaignView { Redraw = Refresh, Turn = annals => Go(annals ? Page.Annals : Page.Campaigns) };
 
     // 页首：同 RealmShell.Head，右侧读数的悬停拆成题目(第一行)与说明
     private static float Head(Pane page, (string text, bool on, UnityAction action)[] chips, params (string icon, string text, Color32 color, string tip)[] facts)

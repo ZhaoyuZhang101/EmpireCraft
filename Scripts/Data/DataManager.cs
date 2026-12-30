@@ -416,6 +416,7 @@ public static class DataManager
         RealmLedger.Load(saveData.realm_ledger);
         ScribeArchive.Load(saveData.scribe_drafts);
         AiRulerBook.Load(saveData.ai_rulers);
+        WarCampaigns.Load(saveData.campaign_wars);
         AudienceBook.Load(saveData.audiences);
         if (PlayerConfig.dict.TryGetValue("switch_real_num", out PlayerOptionData realNumOption))
         {
@@ -710,6 +711,7 @@ public static class DataManager
         saveData.scribe_drafts = ScribeArchive.Save();
         saveData.ai_rulers = AiRulerBook.Save();
         saveData.audiences = AudienceBook.Save();
+        saveData.campaign_wars = WarCampaigns.Save();
         saveData.specificClans = SpecificClanManager._specificClans;
         saveData.people = People.Save();
         saveData.switch_real_num = ModClass.REAL_NUM_SWITCH;

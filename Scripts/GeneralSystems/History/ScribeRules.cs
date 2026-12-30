@@ -41,7 +41,7 @@ public sealed class ScribeProvider
 // 要写的一篇：写谁、史料有哪些。只有真实记录，不掺推测
 public sealed class ScribeSource
 {
-    // annals 一国通史、summary 一国总论、reign 一朝本纪、life 个人列传、world 天下大势
+    // annals 一国通史、summary 一国总论、reign 一朝本纪、life 个人列传、world 天下大势、war 一场仗的始末、campaign 一役
     public string Kind = "life";
     // 存稿用的编号(见 ScribeArchive)
     public string Key = "", Title = "";
@@ -114,7 +114,7 @@ public sealed class ScribeRules
         var text = new StringBuilder();
         text.Append(string.Format(Of(tasks, source.Kind) ?? "{0}", source.Title));
         int target = lengths.TryGetValue(length ?? "", out int found) ? found : 600;
-        if (source.Kind is "annals" or "world") target = (int)(target * annals_scale);
+        if (source.Kind is "annals" or "world" or "war") target = (int)(target * annals_scale);
         text.Append(string.Format(length_line, target)).Append("\n\n");
         if (source.Basics.Count > 0)
         {
