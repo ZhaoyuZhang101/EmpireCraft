@@ -142,6 +142,9 @@ public static class EdificationMap
         if (CultureService.IsValidCulture(main))
             tooltip.addLineText(LM.Get("edification_main_culture"), main.GetCultureTranslate(),
                 "#" + ColorUtility.ToHtmlStringRGB(main.GetCultureColor()), pPercent: false, pLocalize: false);
+        // 文艺复兴：文风、名家、藏品(见 RenaissanceSystem)
+        foreach ((string label, string text, bool great) in RenaissanceSystem.Lines(city))
+            tooltip.addLineText(label, text, great ? "#E8BC55" : "#D8D2B8", pPercent: false, pLocalize: false);
         IReadOnlyDictionary<string, float> shares = CultureRadiation.SharesOf(city);
         if (shares == null)
         {

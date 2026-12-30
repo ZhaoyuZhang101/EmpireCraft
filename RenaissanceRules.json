@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "from_era": 6, "until_era": 8, "begin_towns": 2, "begin_chance": 0.05,
+  "school_appeal": 2.0, "charter_appeal": 1.5, "classical_appeal": 1.8, "port_appeal": 1.3, "exile_boost": 3.0, "exile_years": 30,
+  "seed": 0.25, "spread": 0.1, "spread_most": 0.25, "spread_from": 0.35, "school_factor": 1.5, "print_factor": 1.5,
+  "grow": 0.02, "grow_master": 0.05, "fade": 0.02, "war_loss": 0.03, "plague_loss": 0.06,
+  "hire_from": 0.1, "hire_chance": 0.35, "hire_cost": 150, "stipend": 60, "reserve": 4, "lure_chance": 0.02,
+  "work_chance": 0.2, "great_chance": 0.1, "work_cost": 80, "great_cost": 300, "works_most": 8,
+  "renown": 12, "great_renown": 50, "see_authority": 2.0,
+  "loot_most": 3, "taken_loss": 0.2,
+  "burn_from": 0.5, "burn_chance": 0.005, "burn_most": 3, "burn_loss": 0.2,
+  "doubt": 0.25, "spark_weight": 1.0
+}

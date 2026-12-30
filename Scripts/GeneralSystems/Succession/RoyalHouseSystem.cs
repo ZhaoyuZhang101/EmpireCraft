@@ -533,6 +533,8 @@ public static class RoyalHouseSystem
             SerfdomSystem.Monthly();
             // 修道院与大学：捐建、扩建、没收、出学者(见 AbbeySystem)；维京出海：劫掠、买平安、越冬落脚(见 VikingSystem)
             AbbeySystem.Monthly();
+            // 文艺复兴与赞助：兴起、延揽名家、作品(见 RenaissanceSystem)
+            RenaissanceSystem.Monthly();
             VikingSystem.Monthly();
             // 蛮族迁徙：熬不住就往帝国边上走，受安置当同盟军或硬闯，坐大了自立(见 WandererSystem)
             WandererSystem.Monthly();

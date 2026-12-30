@@ -120,6 +120,7 @@ public class SaveData
     public WandererWorld wanderers;
     // 异端与宗教裁判(见 HeresySystem)
     public HeresyWorld heresies;
+    public RenaissanceWorld renaissance;
     public List<AbbeyData> abbeys = new List<AbbeyData>();
     public bool abbeys_seeded;
     // 列强均势(见 PowerBalance)

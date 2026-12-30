@@ -683,6 +683,9 @@ public class CityPatch : GamePatch
             WarChronicle.CityTaken(__instance, oldKingdom, joinAfterCapture);
             // 统一战争里破城：积弊消、正统长(调用时城还在原主手里，见 UnifyMerit)
             UnifyMerit.OnCityTaken(joinAfterCapture, oldKingdom, oldKingdom?.capital == __instance);
+            // 藏的画、像、书被掳走；古典之都陷落，学者西奔(见 RenaissanceSystem)
+            EmpireCraft.Scripts.GeneralSystems.RenaissanceSystem.OnCityTaken(__instance, joinAfterCapture, oldKingdom,
+                isEmpireCapital || oldKingdom?.capital == __instance);
             __instance.joinAnotherKingdom(joinAfterCapture, true);
         }
 

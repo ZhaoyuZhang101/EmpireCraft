@@ -188,7 +188,7 @@ public static partial class PapacySystem
                 if (city?.data == null || city.isRekt() || city.religion != religion || city == holy) continue;
                 float far = holy != null ? Vector2.Distance(city.city_center, holy.city_center) / mapSize * 2f : 0f;
                 float score = Mathf.Sqrt(Mathf.Max(1, city.CountLivingPopulation())) * (enacted ? 2f : 1f) * (1f + far) *
-                              HeresySystem.SparkWeight(city) * UnityEngine.Random.Range(0.5f, 1.5f);
+                              HeresySystem.SparkWeight(city) * RenaissanceSystem.SparkWeight(city) * UnityEngine.Random.Range(0.5f, 1.5f);
                 if (score <= bestScore) continue;
                 best = city;
                 bestScore = score;

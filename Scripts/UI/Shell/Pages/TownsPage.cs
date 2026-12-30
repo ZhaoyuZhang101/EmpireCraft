@@ -214,7 +214,8 @@ public sealed partial class TownsPage
             float dues = Pane.TextWidth(due, 14f) + 4f;
             cell.Text(deal, 9f, 118f, wide - 20f - dues, 24f, ShellColors.Text, 15f);
             cell.Text(due, wide - dues - 8f, 118f, dues, 24f, ShellColors.Green, 14f, TextAnchor.MiddleRight);
-            cell.Hit(0f, 0f, wide, height, () => Pick(city), city.GetCityName(), F("town_tip", Mathf.RoundToInt(town.autonomy), town.refused, town.forced));
+            cell.Hit(0f, 0f, wide, height, () => Pick(city), city.GetCityName(), F("town_tip", Mathf.RoundToInt(town.autonomy), town.refused, town.forced) +
+                string.Concat(RenaissanceSystem.Lines(city).Select(line => "\n" + line.label + LM.Get("punct_colon") + line.text)));
         }
     }
 
