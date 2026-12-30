@@ -48,6 +48,7 @@ public static class LateDynasty
         Add(MiningCommissioners.StabilityLoss(city), "mine_envoy_stability_detail");
         Add(PirateSystem.StabilityLoss(city), "pirate_stability_detail");
         Add(SerfdomSystem.StabilityLoss(city), "serf_stability_detail");
+        Add(HeresySystem.StabilityLoss(city), "heresy_stability_detail");
         Add(VikingSystem.StabilityLoss(city), "viking_stability_detail");
         Add(NomadCampSystem.FarLoss(city), "nomad_far_stability_detail");
         Add(NomadCampSystem.StruckLoss(city), "nomad_struck_stability_detail");

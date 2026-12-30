@@ -162,6 +162,8 @@ public static class ReligiousTension
         Once("宗教·哈里发国定教", "哈里发国定教", CaliphateFaith.YearlyPass),
         ("宗教·统治者皈依", "统治者皈依", ReligionConversionSystem.StepYearly, ReligionConversionSystem.AbortYearly),
         Once("宗教·迫害与驱逐", "迫害与驱逐", ReligiousPersecution.YearlyPass),
+        // 异端与宗教裁判(见 HeresySystem)：在改革者发端之前
+        Once("宗教·异端与宗教裁判", "异端与宗教裁判", HeresySystem.YearlyPass),
         Once("宗教·宗教分裂", "宗教分裂", ReligionSchismSystem.YearlyPass),
         ("宗教·民间教门", "民间教门", SectUprisingSystem.StepYearly, SectUprisingSystem.AbortYearly),
         Once("宗教·历代教首", "历代教首", ReligionHeads.YearlyPass),

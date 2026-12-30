@@ -21,6 +21,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //       收复圣地——圣地不在本教手里(不论教权，号召者在打别的仗也发)；再是另记的那处圣战目标(CrusadeCity，如耶路撒冷)被异教国家占着(教权 30 以上)；
 //       援救同教——同宗教国家被异教国家攻打、已经丢了城(教权 50 以上)，讨伐攻方；
 //       讨伐异端——被绝罚满两年、拒不悔罪的帝国(教权 50 以上)；
+//       庇护异端、境内异端又多的国家(教权 50 以上，见 HeresySystem)，排在另记的那处圣战目标之前；
 //       东征异教——教权 80 以上、号召者太平无事时，打与本宗教国家接壤的异教国家里城最多的一个。
 //   · 响应：同宗教各国(帝国按中央，被绝罚的、大分裂中奉对立教宗的除外，见 PapacySystem.Antipope)按 35%、教宗加冕过 +25%、西方文化 +10%、离号召者每 20 块地 -5% 检定加入攻方，最多八国；
 //     被讨伐方的同教国家(异教时)按三成检定加入守方，最多五国(护教圣战)。攻下的城改信攻方宗教(见 CityPatch)。
@@ -90,6 +91,8 @@ public static partial class PapacySystem
     {
         // 圣地丢了先收复圣地，教权再低也号召得动；再轮到另记的那处
         if (LostHolySite(religion) is { } site) return (Realm(site.kingdom), CrusadeHolyLand);
+        // 庇护异端的国家(见 HeresySystem)：先于另记的那处，那处往往长年在异教手里，排在后面就永远轮不到
+        if (HeresySystem.CrusadeTarget(religion, authority) is Kingdom shelter && shelter != caller) return (shelter, CrusadeHeretic);
         City holy = CrusadeCity(religion);
         if (authority >= 30f && HolyLandLost(religion, holy)) return (Realm(holy.kingdom), CrusadeHolyLand);
         // 讨伐异端：宗教改革分出去的国教会
@@ -125,7 +128,7 @@ public static partial class PapacySystem
         return (best, CrusadeInfidel);
     }
 
-    private static Kingdom Realm(Kingdom kingdom) => kingdom?.GetEmpire()?.CoreKingdom ?? kingdom;
+    internal static Kingdom Realm(Kingdom kingdom) => kingdom?.GetEmpire()?.CoreKingdom ?? kingdom;
 
     // 本宗教最强的国家(帝国按中央)
     private static Kingdom Strongest(Religion religion) =>
@@ -258,6 +261,7 @@ public static partial class PapacySystem
             if (snapshot.crusade_kind == CrusadeHeretic) ReligiousPeace(religion);
             bool won = winner == WarWinner.Attackers || winner == WarWinner.Peace && attackerGain >= defenderGain + 1;
             Kingdom caller = war.main_attacker;
+            if (snapshot.crusade_kind == CrusadeHeretic) HeresySystem.OnCrusadeEnded(religion, Realm(war.main_defender), war._list_attackers.ToList(), won);
             if (won)
             {
                 AddAuthority(religion, 15f);

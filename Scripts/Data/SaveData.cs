@@ -116,6 +116,8 @@ public class SaveData
     public NomadCampWorld nomad_camps;
     // 蛮族迁徙与同盟军(见 WandererSystem)
     public WandererWorld wanderers;
+    // 异端与宗教裁判(见 HeresySystem)
+    public HeresyWorld heresies;
     public List<AbbeyData> abbeys = new List<AbbeyData>();
     public bool abbeys_seeded;
     // 列强均势(见 PowerBalance)

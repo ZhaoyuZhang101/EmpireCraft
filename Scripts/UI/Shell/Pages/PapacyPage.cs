@@ -208,7 +208,10 @@ public sealed class PapacyPage
             {
                 RealmNamingSystem.DecreeRevoke(_empire);
                 return null;
-            })
+            }),
+            // 宗教裁判：设、撤(见 HeresySystem)
+            (HeresySystem.Stance(_core) == HeresyRealm.Trial ? "heresy_act_close" : "heresy_act_open", "sentencing", Blocked(HeresySystem.DecreeBlocker(_core)),
+                () => HeresySystem.Decree(_core) ? null : Blocked(HeresySystem.DecreeBlocker(_core)))
         };
         Pane card = page.Card(x, y, width, height, L("papacy_actions_title"), "edict", $"{deeds.Count(deed => deed.blocked == null)} / {deeds.Count}", true);
         float wide = (card.W - 6f) / 2f, tall = (card.H - 18f) / 4f;
@@ -286,6 +289,11 @@ public sealed class PapacyPage
             ("furnace", L("papacy_ban"), ban, banned, null), ("ingots", L("papacy_tithe"), MoneyDisplay.Format(state.tithe_paid), ShellColors.Gold, null),
             ("title", L("papacy_universal_name"), RealmNamingSystem.UniversalStatus(_empire), ShellColors.Text, RealmNamingSystem.UniversalStatus(_empire))
         };
+        // 异端：境内占几成、本国怎么对待(见 HeresySystem)
+        float heresy = HeresySystem.Share(_core);
+        int stance = HeresySystem.Stance(_core);
+        if (heresy > 0f || stance != HeresyRealm.None)
+            rows.Add(("furnace", L("heresy_tip"), $"{heresy:P0} · {L("heresy_stance_" + stance)}", stance == HeresyRealm.Trial ? ShellColors.Red : ShellColors.Orange, L("heresy_stance_hint_" + stance)));
         if (state.national_church_id >= 0 || own != religion) rows.Add(("temple", L("papacy_national_church"), own.name, ShellColors.Cyan, null));
         for (int i = 0; i < rows.Count; i++) realm.Line(0f, i * 33f, realm.W, rows[i].icon, rows[i].label, rows[i].value, rows[i].color, rows[i].tip);
         float at = rows.Count * 33f;

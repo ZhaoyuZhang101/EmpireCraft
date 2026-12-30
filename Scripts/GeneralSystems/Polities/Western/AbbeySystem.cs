@@ -202,7 +202,7 @@ public static class AbbeySystem
     private static void Yearly(Kingdom kingdom, City city, bool applies)
     {
         AbbeyData site = In(city), school = School(city);
-        if (school != null && UnityEngine.Random.value < Rules.graduate_chance)
+        if (school != null && UnityEngine.Random.value < Rules.graduate_chance * HeresySystem.ScholarFactor(city))
         {
             PersonView scholar = OfficePeople.Recruit(city, PersonRecruit.Kind.Scholar, UnityEngine.Random.Range(Rules.graduate_least, Rules.graduate_most + 1));
             if (scholar.Exists) scholar.Note(string.Format(LM.Get("abbey_graduate_bio"), Name(school)));

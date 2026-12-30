@@ -18,7 +18,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // (BreakWithRome)；选帝制帝国由一位诸侯另立新教会、诸侯陆续改宗(HolyRomanSystem.Leagues)。现在从一城一人起，逐城逐国传开：
 //   · 发端(TrySpark，每个有教廷的本土普世教会)：奉它的国里，制度文化已施行宗教改革的，每年 SparkChance 有一位改革者；没施行的，
 //     教权低于 EarlyReformAuthority 且圣战失利满 2 次(见 ReligionSchismSystem.EarlyReformation)、或对立教宗之争已满 SchismSparkYears 年，
-//     每年 EarlySparkChance(原型威克里夫、胡斯)。同一母教两次发端至少隔 SparkGapYears 年(从最近一支分出的教会算，剧本带的也算)，
+//     每年 EarlySparkChance(原型威克里夫、胡斯)；异端传得久、占城多的也算(见 HeresySystem)。同一母教两次发端至少隔 SparkGapYears 年(从最近一支分出的教会算，剧本带的也算)，
 //     宗教改革分出的(连同剧本里带的新教，即圣地所在文化施行了宗教改革的分支)至多 MaxReformations 支。
 //     改革者在一座城(不是圣地，不在教廷所在国、教宗国、主教领；施行了宗教改革的、人口多的、离圣地远的优先)：城里有教士特质的成年人
 //     就是他(原型路德)，没有就是城主；都城里没有教士、城主时由君主出面(诸侯改革)。立新教会(记母宗教，圣地在那座城)，那城改奉；
@@ -167,6 +167,9 @@ public static partial class PapacySystem
         PapalSchismData schism = ActiveSchism(religion);
         bool early = ReligionSchismSystem.EarlyReformation(religion) ||
                      schism != null && Date.getYearsSince(schism.started_at) >= SchismSparkYears;
+        // 单凭异端传得久、占城多催出来的，机会小得多(见 HeresySystem)
+        bool alone = !early && HeresySystem.Ripe(religion);
+        early |= alone;
         bool settled = ReformedSee(religion);
         Kingdom see = Realm(Papacy(religion));
         City holy = HolyCity(religion);
@@ -185,13 +188,13 @@ public static partial class PapacySystem
                 if (city?.data == null || city.isRekt() || city.religion != religion || city == holy) continue;
                 float far = holy != null ? Vector2.Distance(city.city_center, holy.city_center) / mapSize * 2f : 0f;
                 float score = Mathf.Sqrt(Mathf.Max(1, city.CountLivingPopulation())) * (enacted ? 2f : 1f) * (1f + far) *
-                              UnityEngine.Random.Range(0.5f, 1.5f);
+                              HeresySystem.SparkWeight(city) * UnityEngine.Random.Range(0.5f, 1.5f);
                 if (score <= bestScore) continue;
                 best = city;
                 bestScore = score;
             }
         }
-        if (best == null || UnityEngine.Random.value >= (anyEnacted ? SparkChance : EarlySparkChance)) return;
+        if (best == null || UnityEngine.Random.value >= (anyEnacted ? SparkChance : EarlySparkChance) * HeresySystem.SparkBoost(religion, alone && !anyEnacted)) return;
         Kingdom host = best.kingdom;
         int kind = OriginPriest;
         Actor reformer = (best.units ?? new List<Actor>()).ToList()
@@ -218,7 +221,7 @@ public static partial class PapacySystem
     }
 
     // 能起改革、改宗的国：不是教宗国、主教领，不握圣地
-    private static bool ReformableRealm(Kingdom kingdom) =>
+    internal static bool ReformableRealm(Kingdom kingdom) =>
         kingdom.GetKingdomType() != KingdomType.Feudalism_papal_state && !HolyRomanSystem.IsChurchEstate(kingdom) && !HoldsHolyCity(kingdom);
 
     // 立新教会：改革者在一城张贴论纲，或诸侯在本国另立(HolyRomanSystem.SeedReformation 也走这里)
@@ -256,6 +259,7 @@ public static partial class PapacySystem
         ReligionChronicle.Record(old, church, ReligionChronicle.KindSchism, text);
         LogService.LogInfo($"[EmpireCraft][宗教改革] {founder.getName()}({(kind == OriginPrince ? "诸侯" : "教士")})在 {city.GetCityName()} " +
                            $"立{church.name}，分自{old.name}");
+        HeresySystem.OnReformed(old, church, city);
         return church;
     }
 

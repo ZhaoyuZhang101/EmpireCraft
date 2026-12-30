@@ -322,6 +322,7 @@ public class SaveManagerPatch : GamePatch
         VikingSystem.ResetWorldState();
         NomadCampSystem.ResetWorldState();
         WandererSystem.ResetWorldState();
+        HeresySystem.ResetWorldState();
         PowerBalance.ResetWorldState();
         AbbeySystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.FactorySystem.ResetWorldState();

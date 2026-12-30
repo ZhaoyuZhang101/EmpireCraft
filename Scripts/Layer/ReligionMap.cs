@@ -155,6 +155,10 @@ public static class ReligionMap
                 if (policy != ReligiousTension.Policy.Tolerant && ReligiousTension.CanRevolt(city))
                     Line(tooltip, "religion_tip_risk", LM.Get("religion_tip_revolt"), Bad);
             }
+            // 异端几成、这一国怎么对待(见 HeresySystem)
+            if (HeresySystem.Text(city) is { } heresy) Line(tooltip, "heresy_tip", heresy, "#D9934A");
+            if (HeresySystem.Stance(kingdom) is var stance && stance != Data.HeresyRealm.None)
+                Line(tooltip, "heresy_stance", LM.Get("heresy_stance_" + stance), stance == Data.HeresyRealm.Trial ? Bad : "#D9934A");
             if (SectUprisingSystem.AtRisk(city)) Line(tooltip, "religion_tip_folk", LM.Get("religion_tip_sect"), "#D9934A");
         }
         if (faith != null) tooltip.addBottomDescription(string.Format(LM.Get("religion_tip_click"), faith.name));
