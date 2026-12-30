@@ -517,7 +517,7 @@ public static class CastleSystem
                 WorldTile tile = World.world.GetTile(middle.x + dx, middle.y + dy);
                 if (tile == null) continue;
                 float far = Mathf.Sqrt((tile.x - center.x) * (tile.x - center.x) + (tile.y - center.y) * (tile.y - center.y));
-                if (far < least || far > 26f || !Open(tile, CastleRules.Wood) || Near(tile.x, tile.y, 12)) continue;
+                if (far < least || far > 26f || !Open(tile, CastleRules.Wood) || Near(tile.x, tile.y, 12) || AbbeySystem.Near(tile.x, tile.y, 6)) continue;
                 float score = ground + (Hilly(tile) ? 4f : 0f) + (Open(tile, CastleRules.Great) ? 0.5f : 0f) + UnityEngine.Random.value * 2f - far * 0.03f;
                 if (score <= bestScore || FactorySystem.Near(tile.x, tile.y, 5) || Crowded(tile)) continue;
                 bestScore = score;
@@ -528,9 +528,12 @@ public static class CastleSystem
     }
 
     // 放得下这一级的城堡：占地里没有水、城墙、高山
-    private static bool Open(WorldTile tile, int level)
+    private static bool Open(WorldTile tile, int level) => Clear(tile, Reach(level));
+
+    // 这一格四近没有水、城墙、高山(修道院、大学选址也用)
+    internal static bool Clear(WorldTile tile, int reach)
     {
-        int reach = Reach(level);
+        if (tile == null) return false;
         for (int dx = -reach; dx <= reach; dx++)
         for (int dy = -reach; dy <= reach; dy++)
         {
@@ -540,7 +543,7 @@ public static class CastleSystem
         return true;
     }
 
-    private static bool Crowded(WorldTile tile)
+    internal static bool Crowded(WorldTile tile)
     {
         foreach (TileZone zone in new[] { tile.zone }.Concat(tile.zone.neighbours_all ?? Array.Empty<TileZone>()))
             foreach (RuralSettlement settlement in RuralSettlementSystem.InZone(zone))

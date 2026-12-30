@@ -317,6 +317,8 @@ public static partial class WesternRealm
     // 要有由头、实力不弱于对方八成；对方在针对本国的反霸同盟里，实力还得压过整个同盟
     public static bool MayDeclare(Kingdom attacker, Kingdom target, double ours, double theirs)
     {
+        // 和会约定的太平年月里列强互不开战(见 PowerBalance)；雄主不理会
+        if (PowerBalance.Truce(attacker, target) && !Conqueror(attacker)) return false;
         if (!HasCasusBelli(attacker, target))
         {
             // 雄主在位：没有由头也打
@@ -358,7 +360,7 @@ public static partial class WesternRealm
     // 城易主之前调(AdministrativeControlSystem.MarkConquered)：西方之国从别家手里打下一座城，记恶名
     public static void OnConquered(City city, Kingdom receiver)
     {
-        if (city?.data == null || !Alive(receiver) || !Applies(receiver)) return;
+        if (city?.data == null || PowerBalance.Sharing || !Alive(receiver) || !Applies(receiver)) return;
         Kingdom from = city.kingdom;
         if (!Alive(from)) return;
         Kingdom taker = Top(receiver), loser = Top(from);
@@ -517,7 +519,7 @@ public static partial class WesternRealm
         foreach (var pair in targets)
         {
             Kingdom foe = World.world.kingdoms.get(pair.Key);
-            bool keep = Alive(foe) && Top(foe) == foe && foe.GetOrCreate().west_infamy >= DissolveInfamy;
+            bool keep = Alive(foe) && Top(foe) == foe && (foe.GetOrCreate().west_infamy >= DissolveInfamy || PowerBalance.Dominant(foe));
             if (keep)
             {
                 // 自己成了它的附庸、同一帝国的，退出
@@ -536,10 +538,12 @@ public static partial class WesternRealm
         // 结成：恶名到了的西方一家之主，够得着它、跟它没有姻亲同盟这类关系、还没入别的同盟的西方诸国结盟
         foreach (Kingdom foe in World.world.kingdoms.list.ToList())
         {
-            if (!Alive(foe) || Top(foe) != foe || !Applies(foe) || foe.GetOrCreate().west_infamy < CoalitionInfamy) continue;
+            if (!Alive(foe) || Top(foe) != foe || !Applies(foe) || foe.GetOrCreate().west_infamy < CoalitionInfamy && !PowerBalance.Dominant(foe)) continue;
+            // 只是独大、恶名没到的，只有别的列强联手
+            bool peers = foe.GetOrCreate().west_infamy < CoalitionInfamy;
             List<Kingdom> existing = CoalitionAgainst(foe);
             List<Kingdom> joiners = World.world.kingdoms.list
-                .Where(kingdom => Alive(kingdom) && kingdom != foe && Top(kingdom) == kingdom && Applies(kingdom) &&
+                .Where(kingdom => Alive(kingdom) && kingdom != foe && Top(kingdom) == kingdom && Applies(kingdom) && (!peers || PowerBalance.Seated(kingdom)) &&
                                   kingdom.GetOrCreate().west_coalition_against < 0 && !kingdom.IsInSameEmpire(foe) &&
                                   !WarGate.Forbidden(kingdom, foe) && WarReach.Reachable(kingdom, foe))
                 .ToList();
@@ -921,11 +925,13 @@ public static partial class WesternRealm
         try
         {
             MonthlyCoalitionAid();
+            PowerBalance.Monthly();
             HuaxiaClaims.ClearCache();
             ++_months;
             MonthlyCampaign();
             ModernEmpires.Monthly();
             if (_months % 12 != 0) return;
+            PowerBalance.Yearly();
             YearlyInfamy();
             YearlyUnions();
             YearlyConquerorSeat();

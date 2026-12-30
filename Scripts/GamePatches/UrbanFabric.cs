@@ -74,6 +74,8 @@ public static class UrbanFabric
         public readonly List<(int x, int y, int level)> Forts = new();
         // 城堡(见 CastleSystem，另存一份，不在村镇里)
         public readonly List<Data.CastleData> Castles = new();
+        // 修道院与大学(见 AbbeySystem)
+        public readonly List<Data.AbbeyData> Abbeys = new();
         public int SettlementHash;
         // 这回重算时城郊的镇、村都已够数(能添的都添了；打仗、没地方而不够数的不算)、城郊档位也不等着升降：
         // 再算一回多半还是这样，镜头外的城可以隔得久些再算(见 PureMapPatch.RefreshUrbanSlice)
@@ -464,6 +466,12 @@ public static class UrbanFabric
                                    GeneralSystems.CastleSystem.State(castle) * 37 + (int)(GeneralSystems.CastleSystem.OwnerOf(castle)?.id ?? 0L) * 101 +
                                    (int)castle.watcher_id * 211;
             }
+            foreach (Data.AbbeyData site in GeneralSystems.AbbeySystem.InCity(g.City))
+            {
+                g.Abbeys.Add(site);
+                g.SettlementHash = g.SettlementHash * 31 + site.id * 43 + site.kind * 7 + (site.seized_at >= 0d ? 3 : 1) +
+                                   (GeneralSystems.VikingSystem.Burning(g.City) ? 59 : 0) + (int)(g.City.kingdom?.id ?? 0L) * 103;
+            }
         }
         // 彻底抹去的镇村占着原处(见 RuralSettlementSystem.Erase)，不在那里另建
         bool Taken(int x, int y, int room) =>
@@ -471,7 +479,7 @@ public static class UrbanFabric
             g.Villages.Exists(v => Mathf.Abs(v.x - x) + Mathf.Abs(v.y - y) < room) ||
             g.Ruins.Exists(r => Mathf.Abs(r.x - x) + Mathf.Abs(r.y - y) < room) ||
             g.Forts.Exists(f => Mathf.Abs(f.x - x) + Mathf.Abs(f.y - y) < room + 4) ||
-            RuralSettlementSystem.ClearedNear(x, y, room) || FactorySystem.Near(x, y, 3) || GeneralSystems.CastleSystem.Near(x, y, room);
+            RuralSettlementSystem.ClearedNear(x, y, room) || FactorySystem.Near(x, y, 3) || GeneralSystems.CastleSystem.Near(x, y, room) || GeneralSystems.AbbeySystem.Near(x, y, room / 2);
         int reach = 14 + 8 * tier;
         float far = 12f + reach - 2f;
         // 本城地上没地方时，城外紧挨着本城、离城心 far 格以内的无主空地上也可以新建一处，建了就把四周划进本城
@@ -538,7 +546,7 @@ public static class UrbanFabric
             if (RuralSettlementSystem.ClearedNear(x, y, 9)) return false;
             // 关城方城 5×5：村(三格见方)离它与村离村差不多远
             if (g.Forts.Exists(f => Mathf.Abs(f.x - x) + Mathf.Abs(f.y - y) < 10)) return false;
-            if (FactorySystem.Near(x, y, 3) || GeneralSystems.CastleSystem.Near(x, y, 6)) return false;
+            if (FactorySystem.Near(x, y, 3) || GeneralSystems.CastleSystem.Near(x, y, 6) || GeneralSystems.AbbeySystem.Near(x, y, 3)) return false;
             // 离路太近的不要(会压在路上)
             int best = 15;
             foreach (Road road in g.Roads)
@@ -1034,6 +1042,8 @@ public static class UrbanFabric
             if (Mathf.Abs(x - fx) <= 2 && Mathf.Abs(y - fy) <= 2) return true;
         foreach (Data.CastleData castle in g.Castles)
             if (Mathf.Max(Mathf.Abs(x - castle.x), Mathf.Abs(y - castle.y)) <= GeneralSystems.CastleSystem.Reach(castle.level)) return true;
+        foreach (Data.AbbeyData site in g.Abbeys)
+            if (Mathf.Max(Mathf.Abs(x - site.x), Mathf.Abs(y - site.y)) <= GeneralSystems.AbbeySystem.Reach(site)) return true;
         return false;
     }
 
@@ -1841,7 +1851,7 @@ public static class UrbanFabric
     // 城郊一格：出城大路 > 关厢 > 镇 > 村 > 小路 > 林子 > 田块；其余照原样
     internal sealed class Rural
     {
-        public readonly List<int> Roads = new(), Towns = new(), Villages = new(), Paths = new(), Ruins = new(), Forts = new(), Castles = new();
+        public readonly List<int> Roads = new(), Towns = new(), Villages = new(), Paths = new(), Ruins = new(), Forts = new(), Castles = new(), Abbeys = new();
         // 地块里离主城、镇、村最近的距离(格)：远了既没有田也没有林子
         public float Near;
     }
@@ -1902,6 +1912,12 @@ public static class UrbanFabric
             int r = GeneralSystems.CastleSystem.Reach(castle.level) + 4;
             if (Overlaps(castle.x - r, castle.y - r, castle.x + r, castle.y + r)) rural.Castles.Add(i);
         }
+        for (int i = 0; i < g.Abbeys.Count; i++)
+        {
+            Data.AbbeyData site = g.Abbeys[i];
+            int r = GeneralSystems.AbbeySystem.Reach(site);
+            if (site.kind != Data.AbbeyData.School && Overlaps(site.x - r, site.y - r, site.x + r, site.y + r)) rural.Abbeys.Add(i);
+        }
         for (int i = 0; i < g.Paths.Count; i++)
         {
             Vector2[] trail = g.Paths[i];
@@ -1959,6 +1975,29 @@ public static class UrbanFabric
     private static readonly Color32 CastleWall = new(166, 160, 150, 255), CastleRoof = new(96, 98, 112, 255), CastleYard = new(206, 200, 184, 255),
         CastleWood = new(110, 76, 46, 255), CastleThatch = new(206, 150, 74, 255), CastleMoat = new(82, 134, 186, 255), CastleTrench = new(104, 80, 54, 255);
 
+    // 修道院粗图的一格：十字形教堂，南边一方回廊院；大的外面一圈墙。没收的只剩一座大屋
+    private static bool AbbeyCell(Data.AbbeyData site, Color32 color, int dx, int dy, out Color32 result)
+    {
+        result = color;
+        bool great = site.kind == Data.AbbeyData.Great;
+        int k = great ? 2 : 1, d = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)), wall = GeneralSystems.AbbeySystem.Reach(site) - 1;
+        if (d > wall) return false;
+        Color32 paint;
+        if (site.seized_at >= 0d)
+        {
+            if (Mathf.Abs(dx) > 1 || dy is < 0 or > 1) return false;
+            paint = CastleThatch;
+        }
+        else if (dy >= 1 && dy <= k && Mathf.Abs(dx) <= 2 * k || dx == 1 && dy >= 0 && dy <= 2 * k) paint = AbbeyTile;
+        else if (dy < 1 && dy >= -2 * k && dx >= -2 * k && dx <= 0) paint = dy == -k && dx == -k ? AbbeyLawn : CastleYard;
+        else if (great && d == wall) paint = CastleWall;
+        else return false;
+        result = Mix(color, paint, 0.9f);
+        return true;
+    }
+
+    private static readonly Color32 AbbeyTile = new(150, 92, 72, 255), AbbeyLawn = new(132, 168, 104, 255);
+
     // 城堡粗图的一格：木堡一圈木栅一座木楼，石堡四角圆塔、中间主楼，大堡外面多一道水壕；被围、被看住的外面一圈断续的壕沟
     private static bool CastleCell(Geometry g, Data.CastleData castle, Color32 color, int dx, int dy, out Color32 result)
     {
@@ -2004,7 +2043,7 @@ public static class UrbanFabric
     {
         Rural rural = RuralOf(g, zone);
         return rural.Roads.Count == 0 && rural.Towns.Count == 0 && rural.Villages.Count == 0 && rural.Paths.Count == 0 &&
-               rural.Ruins.Count == 0 && rural.Forts.Count == 0 && rural.Castles.Count == 0;
+               rural.Ruins.Count == 0 && rural.Forts.Count == 0 && rural.Castles.Count == 0 && rural.Abbeys.Count == 0;
     }
 
     // 粗图上的干道颜色(景观地块里过路的那几格)
@@ -2015,7 +2054,7 @@ public static class UrbanFabric
         if (g == null || tile?.zone == null || g.Built.Contains(tile.zone.id) && InTown(g, tile)) return false;
         Rural rural = RuralOf(g, tile.zone);
         if (rural.Roads.Count == 0 && rural.Towns.Count == 0 && rural.Villages.Count == 0 && rural.Paths.Count == 0 &&
-            rural.Ruins.Count == 0 && rural.Forts.Count == 0 && rural.Castles.Count == 0) return false;
+            rural.Ruins.Count == 0 && rural.Forts.Count == 0 && rural.Castles.Count == 0 && rural.Abbeys.Count == 0) return false;
         return Countryside(g, tile, new Color32(128, 128, 128, 255), out _, true);
     }
 
@@ -2027,6 +2066,11 @@ public static class UrbanFabric
         {
             Data.CastleData castle = g.Castles[index];
             if (CastleCell(g, castle, color, tile.x - castle.x, tile.y - castle.y, out result)) return true;
+        }
+        foreach (int index in rural.Abbeys)
+        {
+            Data.AbbeyData site = g.Abbeys[index];
+            if (AbbeyCell(site, color, tile.x - site.x, tile.y - site.y, out result)) return true;
         }
         foreach (int index in rural.Roads)
         {

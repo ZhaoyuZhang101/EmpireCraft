@@ -298,7 +298,10 @@
         {
           "type": "open_private_land_market"
         }
-      ]
+      ],
+      "features": {
+        "serfdom_abolished": 1
+      }
     },
     {
       "id": "western_conscription",
@@ -749,7 +752,8 @@
         }
       ],
       "features": {
-        "slavery_abolished": 1
+        "slavery_abolished": 1,
+        "serfdom": 1
       }
     },
     {

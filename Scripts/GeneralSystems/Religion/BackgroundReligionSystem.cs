@@ -241,7 +241,7 @@ public static class BackgroundReligionSystem
                 if (Anchored(city, current)) return;
                 pressure.TryGetValue(current, out float support);
                 // 本城惯性乘宗教的惰性：多神、萨满易改，犹太教最难(见 ReligionFaith)；本天下的宗教再乘本土加成(见 ReligionTenets)
-                float hold = own * ReligionFaith.Inertia(current) * ReligionTenets.HomeFactor(current, sphere) + support;
+                float hold = own * ReligionFaith.Inertia(current) * ReligionTenets.HomeFactor(current, sphere) * AbbeySystem.DoubtFactor(city) + support;
                 KeyValuePair<Religion, float> rival = pressure.Where(pair => pair.Key != current)
                     .OrderByDescending(pair => pair.Value).FirstOrDefault();
                 if (rival.Key == null || rival.Value <= hold) return;

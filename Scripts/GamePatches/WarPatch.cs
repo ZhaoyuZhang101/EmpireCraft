@@ -351,6 +351,8 @@ public class WarPatch: GamePatch
             // 市镇闭城自立：同上(见 TownCharterSystem)；打久了的仗散下来的兵聚成佣兵团
             TownCharterSystem.OnWarEnded(pWar, pWinner);
             MercenarySystem.OnWarEnded(pWar);
+            // 几家列强卷进来的大战：记下胜败，下个月开和会(见 PowerBalance)
+            PowerBalance.OnWarEnded(pWar, pWinner);
             // 按开战目标结算和约(赔款、割地、吞并，见 WarGoalSystem)
             EmpireCraft.Scripts.GeneralSystems.WarGoalSystem.Settle(pWar, pWinner);
             // 凯旋受赏：胜方统帅记功，十万之师的赐爵、册为名将(见 WarCommandSystem.OnWarEnded)

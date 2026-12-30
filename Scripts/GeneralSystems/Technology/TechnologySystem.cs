@@ -1744,6 +1744,8 @@ public static partial class TechnologySystem
             using (FrameProfiler.Measure("科技·研究点")) income = CollectIncome(culture, pair.Value);
             // 国民教育：各国教育档按城数加权(见 ModernPolicySystem)
             float points = income.Values.Sum() * (1f + GetResearchBonus(culture) + ModernPolicySystem.ResearchBonus(pair.Value) +
+                                                  // 修道院藏书、大学(见 AbbeySystem)
+                                                  AbbeySystem.ResearchBonus(pair.Value) +
                                                   // 末代的学术精进
                                                   RepeatPerLevel * RepeatLevel(culture, "science")) *
                            GetEraOutputMultiplier(culture);

@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "from_era": 6,
+  "most_seats": 5,
+  "least_seats": 3,
+  "seat_share": 0.2,
+  "dominant_share": 0.45,
+  "dominant_lead": 1.4,
+  "calm_share": 0.38,
+  "great_war_seats": 3,
+  "great_war_years": 2,
+  "congress_truce": 12,
+  "buffer_cities": 3,
+  "partition_power": 0.25,
+  "partition_chance": 0.06,
+  "partition_gap": 10,
+  "partition_share": 0.34,
+  "partition_last": 3
+}

@@ -1394,7 +1394,7 @@ public static class CityPopulationSystem
         // 近代科技：死得少，后来生得也少(见 UrbanizationSystem)
         UrbanizationSystem.Demography demography = UrbanizationSystem.Of(city);
         float birth = BaseBirthRate * foodFactor * (1f - ProsperityBirthReduction * prosperity) * housingFactor *
-                      employmentFactor * demography.Birth;
+                      employmentFactor * demography.Birth * SerfdomSystem.BirthFactor(city);
         float death = BaseDeathRate * (1f - ProsperityDeathReduction * prosperity) * demography.Death +
                       (famine ? FamineDeathRate : 0f) + (war ? WarDeathRate : 0f);
         return new GrowthFactors(total, capacity, foodPerCapita, prosperity, birth, death, famine, war);

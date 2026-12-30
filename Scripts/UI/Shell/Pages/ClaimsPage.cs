@@ -156,6 +156,7 @@ public sealed class ClaimsPage
         {
             long taken = WesternRealm.TakenTitle(kingdom);
             rule += "\n" + (taken >= 0 ? string.Format(LM.Get("kcl_taken"), NameOf(ModClass.KINGDOM_TITLE_MANAGER.get(taken))) : LM.Get("kcl_take_free"));
+            if (PowerBalance.Text(kingdom) is { } powers) rule += "\n" + powers;
         }
         int live = _mine.Count(row => !row.Denied);
         float top = RealmShell.Head(page, new (string, bool, UnityAction)[]

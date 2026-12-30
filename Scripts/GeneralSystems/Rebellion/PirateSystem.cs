@@ -144,10 +144,10 @@ public static class PirateSystem
         return total;
     }
 
-    private static HashSet<int> Waters(City city) => new(SeaRegionSystem.RegionsAround(city).Select(region => region.Id));
+    internal static HashSet<int> Waters(City city) => new(SeaRegionSystem.RegionsAround(city).Select(region => region.Id));
 
     // 这几国停在这几片海上的战船
-    private static int Warships(IEnumerable<Kingdom> navies, HashSet<int> waters)
+    internal static int Warships(IEnumerable<Kingdom> navies, HashSet<int> waters)
     {
         int total = 0;
         foreach (Kingdom kingdom in navies)
@@ -169,7 +169,7 @@ public static class PirateSystem
             }
     }
 
-    private static List<Kingdom> Navies(Kingdom kingdom)
+    internal static List<Kingdom> Navies(Kingdom kingdom)
     {
         var list = new List<Kingdom>();
         if (kingdom?.data == null) return list;

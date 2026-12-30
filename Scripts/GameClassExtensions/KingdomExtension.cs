@@ -818,6 +818,9 @@ public static class KingdomExtension
         public double west_rank_short_since = -1d;
         // 日耳曼人东迁本国已经记过一笔(见 WesternSpheres)
         public bool west_settlers_came;
+        // 农奴逃进市镇报过没有、上回农奴起事(见 SerfdomSystem)
+        public bool serf_fled;
+        public double serf_rose_at = -1d;
         // 姻亲之国(见 RoyalMarriageSystem)：对方国家 id → 联姻时间，二十年内互不开战
         public Dictionary<long, double> marriage_pacts = new();
         // 移民的积怨(见 MigrationRelations)：哪国(帝国按核心)抽走本国人口、往本国驱逐人口，何时

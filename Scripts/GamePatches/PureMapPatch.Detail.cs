@@ -331,6 +331,7 @@ public partial class PureMapPatch
         foreach ((int x, int y, int townSize, _) in g.Towns) Grow(x, y, townSize + 4);
         foreach ((int x, int y, _) in g.Forts) Grow(x, y, RuralSettlementSystem.FortReach + 3);
         foreach (Data.CastleData castle in g.Castles) Grow(castle.x, castle.y, CastleSystem.Reach(castle.level) + (CastleSystem.HoldsOut(castle) ? 7 : 3));
+        foreach (Data.AbbeyData site in g.Abbeys) Grow(site.x, site.y, AbbeySystem.Reach(site) + 2);
         foreach (FactorySite site in plan.factories) Grow(site.x, site.y, FactorySystem.Side(site.size) / 2 + 2);
         // 出城的大路、岔路一直画到路的尽头(连同关厢)，不在图边上从精细的路断成粗图上一格一格的路
         foreach (UrbanFabric.Road road in g.Roads)
@@ -370,6 +371,8 @@ public partial class PureMapPatch
         }
         // 厂区：营地、原始聚落里手动放的也画(见 FactorySystem.Place)
         DrawFactories(c, plan);
+        // 修道院与大学(见 PureMapPatch.Abbey)：大学嵌在城区里，最后画
+        DrawAbbeys(c, g);
         if (!raw)
             for (int i = 0; i < c.Pixels.Length; i++) c.Pixels[i] = MapTone.City(c.Pixels[i]);
         List<DetailLabel> labels = ReduceLabels(c.Labels);

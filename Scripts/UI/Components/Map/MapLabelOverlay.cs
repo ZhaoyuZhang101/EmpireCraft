@@ -344,6 +344,8 @@ public static class MapLabelOverlay
             if (settlement == null) continue;
             specs.Add(new Spec(at, NameOf(settlement, settlement.town, city, used, 0L), SettlementColor, TownSize, false, 1, backdrop: true));
         }
+        foreach ((Vector2 at, Data.AbbeyData site) in plan.Abbeys)
+            specs.Add(new Spec(at, AbbeySystem.Name(site), SettlementColor, site.kind == Data.AbbeyData.Small ? VillageSize : TownSize, false, 2, backdrop: true));
         foreach ((Vector2 at, Data.CastleData castle) in plan.Castles)
         {
             bool ruin = castle.ruined_at >= 0d;

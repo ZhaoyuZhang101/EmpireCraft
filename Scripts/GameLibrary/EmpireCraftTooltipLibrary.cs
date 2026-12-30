@@ -263,6 +263,13 @@ public static class EmpireCraftTooltipLibrary
             prefab_id = "tooltips/tooltip_normal",
             callback = UI.Components.NomadCampMarkers.ShowTooltip
         });
+        // 地图上的长船(见 LongshipMarkers)
+        AddOrReplace(tl, new TooltipAsset
+        {
+            id = UI.Components.LongshipMarkers.TooltipType,
+            prefab_id = "tooltips/tooltip_normal",
+            callback = UI.Components.LongshipMarkers.ShowTooltip
+        });
         // 地图上的城堡(见 CityMarkers)
         AddOrReplace(tl, new TooltipAsset
         {

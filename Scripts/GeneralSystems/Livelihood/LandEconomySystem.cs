@@ -1006,6 +1006,31 @@ public static class LandEconomySystem
             data.last_land_rebellion_timestamp = World.world.getCurWorldTime();
             return city.kingdom;
         }
+        // 灾级在分城之前读(分出去以后本城就不归原国了)
+        int level = disaster ? DisasterSystem.RecentLevel(city) : 0;
+        string cause = level >= DisasterSystem.Moderate
+            ? string.Format(LM.Get("disaster_rebellion_cause"), city.GetCityName(), DisasterSystem.KindName(city), years)
+            : string.Format(LM.Get("famine_rebellion_cause"), city.GetCityName(), years);
+        return LaunchCommoners(city, "famine", cause, 0.2f + 0.05f * years + 0.1f * Mathf.Max(0, level - 1), famine: true);
+    }
+
+    // 农奴起事(见 SerfdomSystem)：门槛与饥民起义相同，只是安定度另有一条线，打着仗也会起；头上压得住就反不起来
+    public static Kingdom StartSerfRebellion(City city, float fervor)
+    {
+        if (city == null || city.isRekt() || city.kingdom == null || city.kingdom.isRekt() || city == city.kingdom.capital ||
+            !RisenRealms.CanRise(city.kingdom) || !SerfdomSystem.Loose(city) ||
+            !ClassMovementSystem.CommonersCanRise(city.kingdom, SerfdomSystem.Anger(city)) ||
+            !ModernStability.PassRebellionGate(city.kingdom)) return null;
+        CityExtension.CityExtraData data = EnsureData(city);
+        if (data.last_land_rebellion_timestamp >= 0d &&
+            Date.getYearsSince(data.last_land_rebellion_timestamp) < RebellionCooldownYears) return null;
+        return LaunchCommoners(city, "serf", string.Format(LM.Get("serf_rebellion_cause"), city.GetCityName()), fervor, famine: false);
+    }
+
+    // 饥民、农奴起事的后半段：出带头的人、分城立国、宣战、武装。kind 定起因、国名、战争名的文案键
+    private static Kingdom LaunchCommoners(City city, string kind, string cause, float fervor, bool famine)
+    {
+        CityExtension.CityExtraData data = EnsureData(city);
         PersonView leader = PersonView.Of(city.units?.Where(actor => IsLivingResident(actor) && IsAgrarianCommoner(actor) &&
                                                   actor.CanFoundCivKingdom())
             .OrderByDescending(actor => actor.data?.renown ?? 0).FirstOrDefault());
@@ -1013,13 +1038,9 @@ public static class LandEconomySystem
         if (!leader.Exists) leader = RoleRecruit.Rebel(city);
         if (!leader.Exists) return null;
         Kingdom origin = city.kingdom;
-        // 民怨、灾级在分城之前读(分出去以后本城就不归原国了)
+        // 民怨在分城之前读
         float grievance = FamineUnrestSystem.FervorFactor(origin);
-        int level = disaster ? DisasterSystem.RecentLevel(city) : 0;
-        string cause = level >= DisasterSystem.Moderate
-            ? string.Format(LM.Get("disaster_rebellion_cause"), city.GetCityName(), DisasterSystem.KindName(city), years)
-            : string.Format(LM.Get("famine_rebellion_cause"), city.GetCityName(), years);
-        RebellionCauseData rebellionCause = RebellionSystem.Capture(origin, city, "rebellion_reason_famine", cause);
+        RebellionCauseData rebellionCause = RebellionSystem.Capture(origin, city, "rebellion_reason_" + kind, cause);
         Kingdom rebel = KingdomFounding.Found(city, leader, rebellion: true);
         if (rebel == null) return null;
         if (!rebel.StartLocalRebelling(EmpireWarType.地方叛乱))
@@ -1027,7 +1048,7 @@ public static class LandEconomySystem
             RebellionStartupService.RollbackCitySplit(city, origin, rebel);
             return null;
         }
-        rebel.data.name = string.Format(LM.Get("famine_rebel_kingdom_name"), city.GetCityName());
+        rebel.data.name = string.Format(LM.Get(kind + "_rebel_kingdom_name"), city.GetCityName());
         War war = World.world.diplomacy.startWar(rebel, origin, WarTypeLibrary.rebellion);
         if (war == null)
         {
@@ -1035,13 +1056,12 @@ public static class LandEconomySystem
             return null;
         }
         war.SetEmpireWarType(EmpireWarType.地方叛乱);
-        war.data.name = LM.Get("famine_rebellion_war_name");
+        war.data.name = LM.Get(kind + "_rebellion_war_name");
         float ratio = CalculateLandlessPopulationRatio(city);
         MarkPeasantSocialRebellion(war, rebel, origin, city, ratio, cause);
-        rebel.GetOrCreate().is_famine_rebellion = true;
+        rebel.GetOrCreate().is_famine_rebellion = famine;
         RebellionSystem.Record(rebel, war, rebellionCause);
-        float fervor = Mathf.Max(ratio, 0.2f + 0.05f * years + 0.1f * Mathf.Max(0, level - 1));
-        RebellionStartupService.RaiseUprisingMilitia(rebel, fervor * grievance);
+        RebellionStartupService.RaiseUprisingMilitia(rebel, Mathf.Max(ratio, fervor) * grievance);
         data.last_land_rebellion_timestamp = World.world.getCurWorldTime();
         RecordRebellionHistory(origin, cause, leader);
         EmpireCraft.Scripts.HelperFunc.TranslateHelper.LogEventMessage(cause, origin);

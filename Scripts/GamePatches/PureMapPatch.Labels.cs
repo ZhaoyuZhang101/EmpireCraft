@@ -38,6 +38,7 @@ public partial class PureMapPatch
         public readonly List<(Vector2 at, int x, int y)> Forts = new();
         // 城堡(见 CastleSystem)：名字写在南面
         public readonly List<(Vector2 at, Data.CastleData castle)> Castles = new();
+        public readonly List<(Vector2 at, Data.AbbeyData site)> Abbeys = new();
         public readonly List<(Vector2 at, int x, int y)> Ruins = new();
     }
 
@@ -84,6 +85,8 @@ public partial class PureMapPatch
             }
             foreach ((int x, int y, _) in plan.fabric.Forts)
                 result.Forts.Add((new Vector2(x + 0.5f, y + GeneralSystems.RuralSettlementSystem.FortReach + 2.5f), x, y));
+            foreach (Data.AbbeyData site in plan.fabric.Abbeys)
+                result.Abbeys.Add((new Vector2(site.x + 0.5f, site.y - GeneralSystems.AbbeySystem.Reach(site) - 1.5f), site));
             foreach (Data.CastleData castle in plan.fabric.Castles)
                 result.Castles.Add((new Vector2(castle.x + 0.5f, castle.y - GeneralSystems.CastleSystem.Reach(castle.level) - 1.5f), castle));
             foreach ((int x, int y, bool town) in plan.fabric.Ruins)

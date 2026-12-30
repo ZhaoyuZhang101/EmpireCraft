@@ -203,6 +203,16 @@ public static class CityExtension
         public bool ShouldSerializeplague() => plague > 0f;
         public bool ShouldSerializeplague_months() => plague > 0f;
         public bool ShouldSerializeplague_immune_until() => plague_immune_until >= 0d;
+        // 农奴(见 SerfdomSystem)：占几成、算过没有、怨气、人手缺多少、历次减租收紧攒下的、上回拿主意；旧档没有，头一年按应有之数补
+        public float serf_share, serf_anger, serf_short, serf_bond;
+        public bool serf_known;
+        public double serf_decided_at = -1d;
+        public bool ShouldSerializeserf_share() => serf_share > 0f;
+        public bool ShouldSerializeserf_anger() => serf_anger > 0f;
+        public bool ShouldSerializeserf_short() => serf_short > 0f;
+        public bool ShouldSerializeserf_bond() => serf_bond != 0f;
+        public bool ShouldSerializeserf_known() => serf_known;
+        public bool ShouldSerializeserf_decided_at() => serf_decided_at >= 0d;
         // 官军扰民(见 TroopConduct)：上回扰得多凶(0~1)、那时候；旧档没有，按没扰过
         public float troop_abuse;
         public double troop_abuse_at = -1d;

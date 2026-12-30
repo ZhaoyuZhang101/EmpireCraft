@@ -520,6 +520,11 @@ public static class RoyalHouseSystem
             FeudalService.Monthly();
             // 城堡：城丢了照样守，围困、献堡、筑与拆(见 CastleSystem)
             CastleSystem.Monthly();
+            // 农奴：劳役代金、逃进市镇、疫后松紧、起事(见 SerfdomSystem)
+            SerfdomSystem.Monthly();
+            // 修道院与大学：捐建、扩建、没收、出学者(见 AbbeySystem)；维京出海：劫掠、买平安、越冬落脚(见 VikingSystem)
+            AbbeySystem.Monthly();
+            VikingSystem.Monthly();
             // 圣战打下的地分完了，骑士团立国(见 PapacySystem.OrderCharter)
             PapacySystem.StepCharters();
             // 西方的市镇、商盟、佣兵(见 Merchants)

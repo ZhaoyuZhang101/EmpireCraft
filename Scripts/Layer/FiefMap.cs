@@ -252,6 +252,8 @@ public static class FiefMap
             tooltip.addLineText(LM.Get("fief_private"), troops, StateHex[PrivateState(city)], pPercent: false, pLocalize: false);
         (string service, string serviceHex) = FeudalService.Text(city);
         if (service != null) tooltip.addLineText(LM.Get("fief_service"), service, serviceHex, pPercent: false, pLocalize: false);
+        (string serfs, string serfHex) = SerfdomSystem.Text(city);
+        if (serfs != null) tooltip.addLineText(LM.Get("serf_label"), serfs, serfHex, pPercent: false, pLocalize: false);
         if (RoyalPower.SeatOf(city) is City seat && seat != city)
             tooltip.addLineText(LM.Get("fief_over"), seat.GetCityName(), "#D0604C", pPercent: false, pLocalize: false);
         if (FiefFeud.Opponent(city) is City foe)

@@ -235,7 +235,10 @@ public class FiefWindow : ShellWindow<FiefWindow>, IShellRealm
         else Stat(4, "chain", L("fiefw_under"), under ? seat.GetCityName() : L("fiefw_self"), under ? ShellColors.Red : ShellColors.Text, L("fief_over"),
             under ? () => Open(seat) : null);
         City foe = FiefFeud.Opponent(city);
-        Stat(5, "swords", L("fief_feud"), foe?.GetCityName() ?? L("fiefw_peace"), foe != null ? ShellColors.Red : ShellColors.Green, null,
+        // 没在私战时，这一格看农奴
+        (string serfs, string serfHex) = SerfdomSystem.Text(city);
+        if (foe == null && serfs != null) Stat(5, "chain", L("serf_label"), serfs, Hue(serfHex), L("serf_tip"));
+        else Stat(5, "swords", L("fief_feud"), foe?.GetCityName() ?? L("fiefw_peace"), foe != null ? ShellColors.Red : ShellColors.Green, null,
             foe != null ? () => Open(foe) : null);
     }
 
