@@ -243,7 +243,8 @@ public static class FeudalVassalService
             return;
         }
         Kingdom lord = GetOverlord(subject);
-        if (!CanHoldVassals(lord) ||
+        // 帝国收容的同盟军不靠封建制(见 WandererSystem)
+        if (!CanHoldVassals(lord) && !WandererSystem.Hosts(lord, subject) ||
             !RealmDiplomacySystem.CanChooseOverlord(subject) ||
             (subject.IsEmpire() && subject.GetRegime()?.type != RegimeType.Modern) ||
             SameRuler(subject, lord) ||

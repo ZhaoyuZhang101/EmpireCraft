@@ -45,6 +45,8 @@ public sealed class NomadTrek
     public int zone_id = -1;
     public float men;
     public int tries;
+    // 一个月走几块；0 = 按游牧的走法(见 NomadCampRules.trek_speed)
+    public float speed;
     // 逼走他们的那一国
     public long rival_id = -1L;
 }

@@ -70,24 +70,9 @@ public static partial class NomadCampSystem
         if (CorpsSystem.ZoneById(camp.zone) is not { } from) return false;
         Kingdom rival = Merchants.Realm(trek.rival_id);
         TileZone threat = rival?.capital?.getTile()?.zone;
-        // 一圈圈往外找走得到的地，不穿强邻的国境
-        var far = new Dictionary<TileZone, int> { [from] = 0 };
-        var came = new Dictionary<TileZone, TileZone> { [from] = null };
-        var queue = new Queue<TileZone>();
-        queue.Enqueue(from);
-        while (queue.Count > 0)
-        {
-            TileZone zone = queue.Dequeue();
-            if (far[zone] >= Rules.trek_reach) continue;
-            foreach (TileZone next in zone.neighbours ?? Array.Empty<TileZone>())
-            {
-                if (next == null || far.ContainsKey(next) || !Ground(next) || !TerrainSystem.Crossable(zone, next)) continue;
-                if (rival != null && next.city?.kingdom is { } lord && FrontSystem.Realm(lord) == rival) continue;
-                far[next] = far[zone] + 1;
-                came[next] = zone;
-                queue.Enqueue(next);
-            }
-        }
+        // 不穿强邻的国境
+        Flood(from, Rules.trek_reach, zone => rival != null && zone.city?.kingdom is { } lord && FrontSystem.Realm(lord) == rival,
+            out Dictionary<TileZone, int> far, out Dictionary<TileZone, TileZone> came);
         float Away(TileZone zone) => threat == null ? 0f : Mathf.Clamp((Far(zone, threat) - Far(from, threat)) / Rules.trek_reach, -1f, 1f);
         float Pasture(TileZone center) => Around(center, 3).Average(Fodder);
         TileZone goal = null;
@@ -119,12 +104,79 @@ public static partial class NomadCampSystem
         if (goal == null) return false;
         trek.city_id = prize?.data.id ?? -1L;
         trek.zone_id = goal.id;
-        camp.path = new List<int>();
-        for (TileZone zone = goal; zone != null; zone = came[zone]) camp.path.Insert(0, zone.id);
+        camp.path = Route(came, goal);
         camp.at = 0f;
         camp.at_time = Now;
         return true;
     }
+
+    #region 走路与搬家(蛮族迁徙也用，见 WandererSystem)
+
+    // 一圈圈往外找走得到的地，barred 的不进；far 走几块，came 从哪一块来
+    internal static void Flood(TileZone from, int reach, Func<TileZone, bool> barred, out Dictionary<TileZone, int> far, out Dictionary<TileZone, TileZone> came)
+    {
+        far = new Dictionary<TileZone, int> { [from] = 0 };
+        came = new Dictionary<TileZone, TileZone> { [from] = null };
+        var queue = new Queue<TileZone>();
+        queue.Enqueue(from);
+        while (queue.Count > 0)
+        {
+            TileZone zone = queue.Dequeue();
+            if (far[zone] >= reach) continue;
+            foreach (TileZone next in zone.neighbours ?? Array.Empty<TileZone>())
+            {
+                if (next == null || far.ContainsKey(next) || !Ground(next) || !TerrainSystem.Crossable(zone, next) || barred(next)) continue;
+                far[next] = far[zone] + 1;
+                came[next] = zone;
+                queue.Enqueue(next);
+            }
+        }
+    }
+
+    internal static List<int> Route(Dictionary<TileZone, TileZone> came, TileZone goal)
+    {
+        var path = new List<int>();
+        for (TileZone zone = goal; zone != null; zone = came[zone]) path.Add(zone.id);
+        path.Reverse();
+        return path;
+    }
+
+    private static float Pace(NomadTrek trek) => trek.speed > 0f ? trek.speed : Rules.trek_speed;
+
+    // 往前走一个月；到头了返回 true
+    internal static bool Advance(NomadCamp camp)
+    {
+        int last = camp.path.Count - 1;
+        camp.at = Mathf.Min(last, camp.at + Pace(camp.trek));
+        camp.at_time = Now;
+        if (last >= 0) camp.zone = camp.path[Mathf.Clamp((int)camp.at, 0, last)];
+        return camp.at >= last;
+    }
+
+    // 旧城的人和牲畜搬几成到新城
+    internal static void Carry(City from, City to, float people, float herd)
+    {
+        CityPopulationSystem.TransferBackground(from, to, people);
+        if (CityPopulationSystem.Get(from) is not { } left || CityPopulationSystem.Get(to) is not { } here) return;
+        here.herd += left.herd * herd;
+        left.herd *= 1f - herd;
+    }
+
+    internal static void MoveCorps(Kingdom realm, City seat)
+    {
+        if (seat.getTile()?.zone is not { } ground) return;
+        foreach (CorpsData corps in CorpsSystem.Of(realm))
+        {
+            if (corps == null || corps.embarked) continue;
+            FrontSystem.LeaveEngagement(corps);
+            corps.home_city_id = seat.data.id;
+            corps.zone_id = corps.target_zone_id = ground.id;
+            corps.sector_city_id = -1L;
+            corps.task = "reserve";
+        }
+    }
+
+    #endregion
 
     // 四周五块内没有城的平地
     private static bool Vacant(TileZone zone) => zone.city == null && Ground(zone) && !TerrainSystem.Mountainous(zone) && Around(zone, 5).All(other => other.city == null);
@@ -145,11 +197,7 @@ public static partial class NomadCampSystem
     private static void Trek(Kingdom realm, NomadCamp camp)
     {
         NomadTrek trek = camp.trek;
-        int last = camp.path.Count - 1;
-        camp.at = Mathf.Min(last, camp.at + Rules.trek_speed);
-        camp.at_time = Now;
-        if (last >= 0) camp.zone = camp.path[Mathf.Clamp((int)camp.at, 0, last)];
-        if (camp.at < last) return;
+        if (!Advance(camp)) return;
         City prize = Merchants.CityOf(trek.city_id);
         bool open = trek.city_id < 0L;
         if (open)
@@ -227,23 +275,9 @@ public static partial class NomadCampSystem
         TileZone ground = seat.getTile()?.zone;
         for (int i = 0; i < old.Count; i++)
         {
-            City to = fresh[i % fresh.Count];
-            CityPopulationSystem.TransferBackground(old[i], to, Rules.trek_people);
-            if (CityPopulationSystem.Get(old[i]) is { } left && CityPopulationSystem.Get(to) is { } here)
-            {
-                here.herd += left.herd * Rules.trek_herd;
-                left.herd *= 1f - Rules.trek_herd;
-            }
+            Carry(old[i], fresh[i % fresh.Count], Rules.trek_people, Rules.trek_herd);
         }
-        foreach (CorpsData corps in CorpsSystem.Of(realm))
-        {
-            if (corps == null || corps.embarked || ground == null) continue;
-            FrontSystem.LeaveEngagement(corps);
-            corps.home_city_id = seat.data.id;
-            corps.zone_id = corps.target_zone_id = ground.id;
-            corps.sector_city_id = -1L;
-            corps.task = "reserve";
-        }
+        MoveCorps(realm, seat);
         int ceded = 0, waste = 0;
         // 先把挨着强邻的交出去(交了一座，后面的也就挨着了)，剩下的才荒废
         for (bool again = true; again;)

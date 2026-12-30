@@ -234,7 +234,7 @@ public sealed partial class RealmSummaryPage
             if (note != null) line.Text(note, line.W - Pane.TextWidth(note, 14f) - 12f, 0f, Pane.TextWidth(note, 14f) + 4f, tall, ShellColors.Muted, 14f, TextAnchor.MiddleRight);
             else if (shown.Count > 0) line.Text(shown.Count.ToString(), line.W - 40f, 0f, 32f, tall, color, 16f, TextAnchor.MiddleRight);
         }
-        Line("imperial_seal", LM.Get("empire_overlord"), new[] { lord }, lord == null ? LM.Get("kov_standing_independent") : mood, ShellColors.Gold);
+        Line("imperial_seal", LM.Get("empire_overlord"), new[] { lord }, lord == null ? LM.Get("kov_standing_independent") : WandererSystem.Note(_realm) ?? mood, ShellColors.Gold);
         Line("token", LM.Get("empire_rail_dependencies"), subjects, null, ShellColors.Text);
         Line("envoy", LM.Get("empire_rail_alliance"), allies, null, ShellColors.Green);
         Line("swords", LM.Get("empire_rail_wars"), foes, null, ShellColors.Red);

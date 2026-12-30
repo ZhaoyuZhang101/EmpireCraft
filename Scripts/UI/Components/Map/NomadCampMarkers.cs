@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GamePatches;
@@ -14,7 +15,7 @@ namespace EmpireCraft.Scripts.UI.Components;
 
 // 地图上的牙帐与转场(见 NomadCampSystem，照 2026-12-30 认可的参考图)：牙帐插本国颜色的旗，四周散着牛羊，外面一圈细点是牙帐管得到的地方，
 // 只点在本国地上；转场、西迁时换成牛拉帐车，走一条虚线；走空的冬营留一片踩过的地，迁走的旧地留废营；刚遭袭的着火。
-// 点牙帐开汗国总览。图集由 Tools/IconForge/nomad_camp_forge.py 生成
+// 蛮族迁徙(见 WandererSystem)走在路上的也用这套车队。点牙帐开汗国总览。图集由 Tools/IconForge/nomad_camp_forge.py 生成
 public static class NomadCampMarkers
 {
     private const string Picture = "ui/citymap/nomad_camp", Tip = "empirecraft_nomad_camp";
@@ -51,7 +52,7 @@ public static class NomadCampMarkers
         {
             Camera camera = World.world?.camera;
             NomadCampWorld book = NomadCampSystem.Book;
-            if (camera == null || !NomadCampSystem.Rules.enabled || book.camps.Count == 0 && book.ruins.Count == 0 || MapZoomTier.Current < Least ||
+            if (camera == null || book.camps.Count == 0 && book.ruins.Count == 0 && !WandererSystem.Marches.Any() || MapZoomTier.Current < Least ||
                 SmoothBorders.FlagLabelsHidden || !Load() || !Ensure())
             {
                 Hide();
@@ -81,7 +82,7 @@ public static class NomadCampMarkers
             Put(camera.WorldToScreenPoint(at), icon * size, scale, cell, cloth, color, flip, name);
         if (near)
             foreach (NomadRuin ruin in book.ruins) Mark(NomadCampSystem.Point(ruin.zone), Ruin, 0.8f);
-        foreach (NomadCamp camp in book.camps.Values)
+        foreach (NomadCamp camp in book.camps.Values.Concat(WandererSystem.Marches))
         {
             Kingdom kingdom = World.world.kingdoms.get(camp.kingdom_id);
             if (kingdom?.data == null || kingdom.isRekt() || camp.zone < 0) continue;
@@ -218,9 +219,16 @@ public static class NomadCampMarkers
     {
         if (_hover is not { } camp || World.world.kingdoms.get(camp.kingdom_id) is not { data: not null } kingdom) return;
         tooltip.clear();
-        tooltip.setTitle(string.Format(LM.Get("nomad_mark_court"), kingdom.GetKingdomName()), "", "#E8BC55");
+        tooltip.setTitle(string.Format(LM.Get(camp.trek != null ? "nomad_mark_trek" : "nomad_mark_court"), kingdom.GetKingdomName()), "", "#E8BC55");
         void Line(string key, string value, string hex = "#F0E8D2") => tooltip.addLineText(LM.Get(key), value, hex, pPercent: false, pLocalize: false, pLimitValue: 40);
         Line("nomad_tip_state", LM.Get(StateKey(camp)));
+        if (camp.trek != null)
+        {
+            if (Merchants.CityOf(camp.trek.city_id) is { } goal) Line("trek_tip_goal", goal.GetCityName());
+            Line("trek_tip_men", CorpsSystem.ShortStrength(camp.trek.men));
+        }
+        // 蛮族不靠草场
+        if (!NomadCampSystem.Book.camps.ContainsValue(camp)) return;
         float grass = NomadCampSystem.Grass(camp);
         Line("nomad_tip_grass", $"{grass * 100f:0}%", grass < 0.6f ? "#E07A5A" : "#9CCB7A");
         if (camp.struck_at >= 0d && NomadCampSystem.StruckLoss(kingdom.capital) > 0f)

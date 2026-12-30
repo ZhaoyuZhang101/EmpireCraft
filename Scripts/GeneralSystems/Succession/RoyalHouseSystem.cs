@@ -525,6 +525,8 @@ public static class RoyalHouseSystem
             // 修道院与大学：捐建、扩建、没收、出学者(见 AbbeySystem)；维京出海：劫掠、买平安、越冬落脚(见 VikingSystem)
             AbbeySystem.Monthly();
             VikingSystem.Monthly();
+            // 蛮族迁徙：熬不住就往帝国边上走，受安置当同盟军或硬闯，坐大了自立(见 WandererSystem)
+            WandererSystem.Monthly();
             // 圣战打下的地分完了，骑士团立国(见 PapacySystem.OrderCharter)
             PapacySystem.StepCharters();
             // 西方的市镇、商盟、佣兵(见 Merchants)

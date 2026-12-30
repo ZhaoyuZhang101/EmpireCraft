@@ -396,6 +396,7 @@ public static class DataManager
         Merchants.Load(saveData.merchants);
         VikingSystem.Load(saveData.vikings);
         NomadCampSystem.Load(saveData.nomad_camps);
+        WandererSystem.Load(saveData.wanderers);
         PowerBalance.Load(saveData.powers);
         AbbeySystem.Load(saveData.abbeys, saveData.abbeys_seeded);
         EmpireCraft.Scripts.Terminal.PrinceBook.Load(saveData.terminal_princes);
@@ -688,6 +689,7 @@ public static class DataManager
         saveData.merchants = Merchants.Save();
         saveData.vikings = VikingSystem.Save();
         saveData.nomad_camps = NomadCampSystem.Save();
+        saveData.wanderers = WandererSystem.Save();
         saveData.powers = PowerBalance.Save();
         saveData.abbeys = AbbeySystem.Save();
         saveData.abbeys_seeded = AbbeySystem.Seeded;

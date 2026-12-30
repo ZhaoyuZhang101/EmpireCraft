@@ -433,7 +433,7 @@ public class KingdomOverviewWindow : AbstractWideWindow<KingdomOverviewWindow>, 
             return string.Format(LM.Get(ColonySystem.Of(kingdom)?.kind == ColonyState.Company ? "kov_standing_company" : "kov_standing_colony"),
                 metropole.GetKingdomName());
         Kingdom lord = FeudalVassalService.GetOverlord(kingdom);
-        if (Alive(lord)) return string.Format(LM.Get("kov_standing_vassal"), lord.GetKingdomName());
+        if (Alive(lord)) return string.Format(LM.Get(WandererSystem.Federate(kingdom) != null ? "kov_standing_federate" : "kov_standing_vassal"), lord.GetKingdomName());
         return LM.Get("kov_standing_independent");
     }
 

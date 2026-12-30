@@ -140,7 +140,7 @@ public static partial class NomadCampSystem
         int last = camp.path.Count - 1;
         if (last < 1) return Point(camp.zone);
         float at = camp.at;
-        if (Now > camp.at_time) at += (camp.trek != null ? Rules.trek_speed : Rules.court_speed) * Mathf.Min(1f, (float)(Now - camp.at_time) / WorldPace.MonthSeconds);
+        if (Now > camp.at_time) at += (camp.trek != null ? Pace(camp.trek) : Rules.court_speed) * Mathf.Min(1f, (float)(Now - camp.at_time) / WorldPace.MonthSeconds);
         at = Mathf.Clamp(Mathf.Min(at, last) - back, 0f, last);
         int i = Mathf.Min((int)at, last - 1);
         Vector2 a = Point(camp.path[i]), b = Point(camp.path[i + 1]);

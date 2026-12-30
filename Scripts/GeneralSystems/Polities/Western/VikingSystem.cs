@@ -429,24 +429,10 @@ public static class VikingSystem
     // 落脚多年：先改奉当地的教，再随当地文化；随了就算完
     private static bool Blend(Kingdom kingdom, float years)
     {
-        if (CultureService.GetRealmCulture(kingdom) != Culture) return true;
-        Religion local = LocalFaith(kingdom);
-        if (local != null && local != kingdom.religion && Rules.Converts(years, UnityEngine.Random.value))
-        {
-            ReligionConversionSystem.Convert(kingdom, local, kingdom.religion);
-            return false;
-        }
-        if (local != null && local != kingdom.religion || !Rules.Blends(years, UnityEngine.Random.value)) return false;
-        string culture = CultureService.GetMainCulture(kingdom.capital, initialize: false);
-        if (!CultureService.IsValidCulture(culture) || culture == Culture || !CultureService.SetRealmCulture(kingdom, culture, updatePoliticalSystem: true)) return false;
-        Tell(kingdom, "viking_blend_log", kingdom.GetKingdomName(), culture.GetCultureTranslate());
-        return true;
+        bool done = SettledFolk.Blend(kingdom, Culture, () => Rules.Converts(years, UnityEngine.Random.value), () => Rules.Blends(years, UnityEngine.Random.value), out string local);
+        if (local != null) Tell(kingdom, "viking_blend_log", kingdom.GetKingdomName(), local.GetCultureTranslate());
+        return done;
     }
-
-    // 四邻与本国各城里奉得最多的教
-    private static Religion LocalFaith(Kingdom kingdom) => kingdom.cities.Concat(kingdom.cities.SelectMany(city => city.neighbours_cities ?? Enumerable.Empty<City>()))
-        .Where(city => Merchants.Alive(city) && city != kingdom.capital && city.religion?.data != null).GroupBy(city => city.religion)
-        .OrderByDescending(group => group.Count()).FirstOrDefault()?.Key;
 
     #endregion
 

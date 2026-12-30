@@ -112,6 +112,8 @@ public class SaveData
     public VikingWorld vikings;
     // 游牧转场(见 NomadCampSystem)
     public NomadCampWorld nomad_camps;
+    // 蛮族迁徙与同盟军(见 WandererSystem)
+    public WandererWorld wanderers;
     public List<AbbeyData> abbeys = new List<AbbeyData>();
     public bool abbeys_seeded;
     // 列强均势(见 PowerBalance)
