@@ -100,7 +100,6 @@
   },
 
 
-  "premodern_max_tier": 5,
   "culture_level_max_tier": { "1": 3, "2": 5, "3": 7, "4": 11 },
   "mod_gates": [
     { "type": "WarMobilization.NuclearStrikeSystem", "method": "CanStart", "tech": "nuclear_fission" },

@@ -150,7 +150,7 @@ public class SaveData
     public List<float[]> world_map_walls;
     // 剧本世界的日历，科技按年代封顶(见 TechCalendarRules；不是剧本开局的世界、旧档为 null)
     public EmpireCraft.Scripts.GeneralSystems.TechCalendarSave world_map_tech_calendar;
-    // 时代锁定：科技至多到这一档时代，0 不锁(终端管理员定，见 TechnologySystem.EraLock)
+    // 时代锁定：科技至多到这一档时代，0 不锁(见 TechnologySystem.EraLock)
     public int era_lock_tier;
     // 纯净地图下旧版留下的朝堂实体已按 7.6 口径并回(见 CourtBodies)：有这个标记的档读档时不再转换、不再备份；旧档为假
     public bool court_bodies_converted;

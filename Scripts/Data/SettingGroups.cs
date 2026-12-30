@@ -74,7 +74,7 @@ public static class SettingGroups
         }),
         ("law_group_tech", new[]
         {
-            "empirecraft_law_tech_tree", "empirecraft_law_premodern", "empirecraft_law_tech_calendar", "empirecraft_law_transmigrant_arrival"
+            "empirecraft_law_tech_tree", "empirecraft_law_tech_calendar", "empirecraft_law_transmigrant_arrival"
         }),
         ("law_group_display", new[] { "empirecraft_law_simplify_nameplates" })
     };

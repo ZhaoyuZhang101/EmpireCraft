@@ -393,7 +393,7 @@ public static partial class InstitutionSystem
         if (node.features.ContainsKey(EmpireFormationService.ImperialFeature)) return false;
         if (target?.shunned_node_ids?.Contains(node.id) == true) return false;
         if (!InstitutionDefinitionRegistry.FitsCulture(node, targetCulture)) return false;
-        if (TechnologySystem.ModernInstitutionBlocked(node) || OutdatedTier(node) <= TechnologySystem.GetEraTier(targetCulture)) return false;
+        if (TechnologySystem.InstitutionBeyondEraLock(node) || OutdatedTier(node) <= TechnologySystem.GetEraTier(targetCulture)) return false;
         if (HasEquivalentEnacted(target, node)) return false;
         return !InstitutionDefinitionRegistry.GetForLine(targetLine).Any(own =>
             string.Equals(own.equivalence_key, node.equivalence_key, StringComparison.Ordinal));
@@ -542,8 +542,7 @@ public static partial class InstitutionSystem
         string line = culture.GetInstitutionLine();
         if (!InstitutionDefinitionRegistry.HasLine(line)) return false;
         // 本文化已废除君主制：此后新建、归化、分裂出来的本文化政权一律是现代政体，不会再出现皇帝
-        if (!TechnologySystem.PremodernLocked &&
-            GetFeature(culture, RepublicSystem.FeatureAbolishMonarchy) > 0f &&
+        if (GetFeature(culture, RepublicSystem.FeatureAbolishMonarchy) > 0f &&
             RegimeManager.regimes != null && RegimeManager.regimes.ContainsKey(RegimeType.Modern))
         {
             regime = RegimeType.Modern;
@@ -997,10 +996,10 @@ public static partial class InstitutionSystem
             reason = "institution_reform_missing_requirement";
             return false;
         }
-        // 禁止近代化：只能走到君主立宪；时代锁定：锁定时代以后的制度不再新行(见 TechnologySystem.EraLock)
-        if (TechnologySystem.ModernInstitutionBlocked(node))
+        // 时代锁定：锁定时代以后的制度不再新行(见 TechnologySystem.EraLock)
+        if (TechnologySystem.InstitutionBeyondEraLock(node))
         {
-            reason = TechnologySystem.ModernInstitutionReason(node);
+            reason = "institution_reform_era_lock";
             return false;
         }
         // 技术是制度的物质基础：没有对应技术，这项制度推不动(强制也不行，只有上帝模式直接点亮)。
@@ -1766,7 +1765,7 @@ public static partial class InstitutionSystem
         if (IsOutdated(culture, node)) return false;
         if (!InstitutionDefinitionRegistry.ArePrerequisitesMet(node, id => IsPrerequisiteHeld(state, id) || IsOutdated(culture, id))) return false;
         if (node.exclusive_with.Any(state.enacted_node_ids.Contains)) return false;
-        if (TechnologySystem.ModernInstitutionBlocked(node)) return false;
+        if (TechnologySystem.InstitutionBeyondEraLock(node)) return false;
         return TechnologySystem.AreInstitutionTechsMet(culture, node, out _);
     }
 
@@ -3461,10 +3460,10 @@ public static partial class InstitutionSystem
                 view.Status = InstitutionNodeStatus.Locked;
                 view.Reason = "institution_reform_missing_requirement";
             }
-            else if (TechnologySystem.ModernInstitutionBlocked(node))
+            else if (TechnologySystem.InstitutionBeyondEraLock(node))
             {
                 view.Status = InstitutionNodeStatus.Locked;
-                view.Reason = TechnologySystem.ModernInstitutionReason(node);
+                view.Reason = "institution_reform_era_lock";
             }
             else if (!TechnologySystem.AreInstitutionTechsMet(culture, node, out _))
             {

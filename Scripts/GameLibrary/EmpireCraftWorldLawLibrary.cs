@@ -28,7 +28,8 @@ public static class EmpireCraftWorldLawLibrary
     public static WorldLawAsset empirecraft_law_ban_vanilla_alliance;
     public static WorldLawAsset empirecraft_law_tech_tree;
     public static WorldLawAsset empirecraft_law_combine_houses;
-    public static WorldLawAsset empirecraft_law_premodern;
+    // 以前的「禁止近代化」，已并进时代锁定；只用来认旧档(见 TechnologySystem.ImportEraLock)
+    public const string LegacyPremodern = "empirecraft_law_premodern";
     public static WorldLawAsset empirecraft_law_tech_calendar;
     public static WorldLawAsset empirecraft_law_no_commoners;
     public static WorldLawAsset empirecraft_law_fixed_settlements;
@@ -193,14 +194,6 @@ public static class EmpireCraftWorldLawLibrary
             group_id = "EmpireCraftCommonSetting",
             icon_path = "ui/icons/iconKnowledge",
             default_state = true
-        });
-        // 禁止近代化(默认关闭)：打开后世界停在君主立宪与中古技术，不出现政党政治、共和、工业与各模组的现代内容
-        AssetManager.world_laws_library.add(empirecraft_law_premodern = new WorldLawAsset()
-        {
-            id = nameof(empirecraft_law_premodern),
-            group_id = "EmpireCraftCommonSetting",
-            icon_path = "ui/icons/iconBooks",
-            default_state = false
         });
         // 科技依年代(默认开启)：只对剧本开局的世界起作用，各时代的科技要到相应的年代才能研究(见 TechCalendarRules)
         AssetManager.world_laws_library.add(empirecraft_law_tech_calendar = new WorldLawAsset()

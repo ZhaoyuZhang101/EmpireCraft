@@ -263,7 +263,6 @@ public class EmpireCraftKingdomBehCheckEmpire:GameAIKingdomBase
 
     // 按制度文化看(旧制犹存的看旧制所属的文化，见 LegacyInstitutionSystem)
     private static bool CultureAbolishedMonarchy(Kingdom kingdom) =>
-        !TechnologySystem.PremodernLocked &&
         InstitutionSystem.GetFeature(CultureService.GetInstitutionCulture(kingdom), RepublicSystem.FeatureAbolishMonarchy) > 0f;
 
     // 称帝资格：基础条件 + 不在失败冷却期 + 至少满足一条称帝路线(见 EmpireFormationService)

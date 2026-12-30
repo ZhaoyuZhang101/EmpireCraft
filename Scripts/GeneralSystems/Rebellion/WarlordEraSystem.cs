@@ -173,7 +173,6 @@ public static partial class WarlordEraSystem
     // 不倾向统一的(联邦派、军阀、保守派)照旧用王国称号
     private static bool UsesProvinceName(Kingdom kingdom)
     {
-        if (TechnologySystem.PremodernLocked) return false;
         string culture = CultureService.GetRealmCulture(kingdom);
         if (InstitutionSystem.GetFeature(culture, RepublicSystem.FeatureAbolishMonarchy) <= 0f) return false;
         PartyIdeology ideology = ModernStateFormationSystem.NonGovernmentIdeology(kingdom);

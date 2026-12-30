@@ -446,9 +446,6 @@ public static class WorldMapScenario
             }
         }
         TechnologySystem.BeginCalendar(_era.year, cultures.Count == 0 ? 0 : cultures.Max(key => _era.TechTier(key)));
-        // 近代以后开局(1937 日军侵华)：上一局开着的"禁止近代化"会把开局给的科技、政党、共和全锁死，这里关掉
-        if (cultures.Count > 0 && cultures.Max(key => _era.TechTier(key)) > TechnologySystem.PremodernMaxTier)
-            SetLaw("empirecraft_law_premodern", false);
     }
 
     #endregion

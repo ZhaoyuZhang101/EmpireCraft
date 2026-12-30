@@ -141,7 +141,7 @@ public static class RepublicSystem
 
     // 万世一系的日本皇室不废(用户 10-29 "天皇不应该是万世一系的吗"；以前废君压力照样把日本改成共和，见 ConstitutionalSuccessionSystem.Unbroken)
     public static bool CanAbolish(Empire empire) =>
-        !TechnologySystem.NoNewModern &&
+        !TechnologySystem.EraLockBlocksModern &&
         empire?.CoreKingdom != null && !IsRepublic(empire) &&
         RegimeManager.IsMonarchy(empire.CoreKingdom.GetRegime()?.type) &&
         InstitutionSystem.GetFeature(empire, FeatureAbolishMonarchy) > 0f &&
@@ -1178,8 +1178,8 @@ public static class RepublicSystem
         if (!ConstitutionalSuccessionSystem.IsProtected(empire) ||
             ConstitutionalSuccessionSystem.HasLivingDynasty(empire) || World.world == null) return false;
         if (empire.EmperorPerson.Alive) return false;
-        // 世界法则「停在近代以前」不改共和(调用处另立新君，见 ConstitutionalSuccessionSystem.TryHandleVacancy)
-        if (TechnologySystem.PremodernLocked) return false;
+        // 时代锁在工业时代以前的不改共和(调用处另立新君，见 ConstitutionalSuccessionSystem.TryHandleVacancy)
+        if (TechnologySystem.EraLockBlocksModern) return false;
         PersonView leader = ParliamentSystem.GetHeadOfGovernmentPerson(empire);
         FixedFaction party = leader.Exists ? FactionPeople.FactionOf(leader) : null;
         if (party?.IsParty != true)

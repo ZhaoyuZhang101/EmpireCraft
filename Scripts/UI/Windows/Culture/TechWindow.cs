@@ -110,18 +110,20 @@ public partial class TechWindow : ShellWindow<TechWindow>, IShellRealm
     private void DrawFacts(Pane page, CultureTechState state)
     {
         float right = page.W;
-        void Fact(Sprite icon, string text, Color32 color, string title, string tip)
+        void Fact(Sprite icon, string text, Color32 color, string title, string tip, UnityAction open = null)
         {
             float wide = Pane.TextWidth(text) + 33f;
             right -= wide;
             page.IconText(icon, text, right, 1f, color);
-            page.Hit(right, 0f, wide, 30f, null, title, tip);
+            page.Hit(right, 0f, wide, 30f, open, title, tip);
             right -= 12f;
         }
         TechEraConfig next = TechnologySystem.GetNextEra(_culture, out int have, out int need, out bool node);
         string era = TechnologySystem.GetEraName(_culture), ahead = next == null ? null : string.Format(LM.Get("tech_next_era"), LM.Get(next.key),
             string.Join(LM.Get("tech_next_era_or"), next.node.Select(TechnologySystem.GetTechName)), LM.Get(node ? "tech_next_era_done" : "tech_next_era_todo"), have, need);
-        Fact(ShellArt.Icon("calendar"), era, ShellColors.Orange, era, ahead);
+        // 点开调时代锁定；锁着的换成锁的图标
+        string held = TechnologySystem.EraLocked ? string.Format(LM.Get("tech_requires_era_lock"), TechnologySystem.EraNameOfTier(TechnologySystem.EraLockTier)) : LM.Get("era_lock_open");
+        Fact(ShellArt.Icon(TechnologySystem.EraLocked ? "lock" : "calendar"), era, ShellColors.Orange, era, ahead == null ? held : ahead + "\n" + held, LawsWindow.OpenEraLock);
         float output = TechnologySystem.GetEraOutputMultiplier(_culture);
         Fact(ShellArt.Icon("bulb"), $"+{state.last_yearly_points:0.#}", TechnologySystem.IsStagnant(_culture) ? ShellColors.Red : ShellColors.Cyan, LM.Get("tech_stat_points"),
             string.Format(LM.Get("tech_points_per_year"), state.last_yearly_points.ToString("0.#"), (TechnologySystem.GetResearchBonus(_culture) * 100f).ToString("0")) +

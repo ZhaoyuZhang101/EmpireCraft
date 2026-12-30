@@ -61,7 +61,7 @@ public static class ColonySystem
     private static bool TakesMetropoleCulture(int kind) => kind is ColonyState.Governorate or ColonyState.Company;
 
     // 近代殖民列强：能当宗主国(远洋航海)，又是近代国家(见 StateModernization.IsModernPower)；立保护国、租借港口的战争要求只有它们提
-    public static bool ColonialPower(Kingdom kingdom) => !TechnologySystem.PremodernLocked &&
+    public static bool ColonialPower(Kingdom kingdom) =>
         CanColonize(kingdom) && StateModernization.IsModernPower(kingdom);
 
     // 可租的港口城：有船坞或临海、不是都城，挑户数最多的

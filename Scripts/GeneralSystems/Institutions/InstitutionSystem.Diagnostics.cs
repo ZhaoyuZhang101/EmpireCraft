@@ -61,7 +61,7 @@ public static partial class InstitutionSystem
         "institution_reform_already_active",
         "institution_reform_already_enacted",
         "institution_reform_missing_requirement",
-        "institution_reform_premodern",
+        "institution_reform_era_lock",
         "institution_reform_requires_composite_empire",
         "institution_reform_requires_cities",
         "institution_reform_exclusive"
@@ -154,7 +154,7 @@ public static partial class InstitutionSystem
         !state.enacted_node_ids.Contains(node.id) && !IsSuperseded(state, node.id) &&
         InstitutionDefinitionRegistry.ArePrerequisitesMet(node, id => IsPrerequisiteHeld(state, id)) &&
         !node.exclusive_with.Any(state.enacted_node_ids.Contains) &&
-        !TechnologySystem.ModernInstitutionBlocked(node);
+        !TechnologySystem.InstitutionBeyondEraLock(node);
 
     // 每年每个文化一行(见 TryYearlyCultureDrift)，记过的数随即清零
     private static void LogCultureProgress(string culture)

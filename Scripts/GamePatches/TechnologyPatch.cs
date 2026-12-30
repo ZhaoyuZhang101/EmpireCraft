@@ -182,8 +182,8 @@ public class TechnologyPatch : GamePatch
             if (AncientWarfareCompatibility.OwnsObject(pCity)) return;
             string culture = TechnologySystem.GetCultureOf(pActor);
             if (!CultureService.IsValidCulture(culture)) culture = TechnologySystem.GetCultureOf(pCity);
-            // 没有模组文化的(野外、原版文化)只受"禁止近代化"约束
-            if (!CultureService.IsValidCulture(culture) && !TechnologySystem.PremodernLocked) return;
+            // 没有模组文化的(野外、原版文化)只受时代锁定约束
+            if (!CultureService.IsValidCulture(culture) && !TechnologySystem.EraLocked) return;
             var filtered = new List<EquipmentAsset>(pItemList.Count);
             foreach (EquipmentAsset asset in pItemList)
                 if (asset != null && TechnologySystem.CanCraft(culture, asset)) filtered.Add(asset);

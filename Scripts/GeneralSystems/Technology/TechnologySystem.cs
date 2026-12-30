@@ -218,7 +218,6 @@ public sealed class TechTreeConfig
 {
     public List<TechContentSourceConfig> content_sources = new();
     // "禁止近代化"世界规则打开时，技术最多到哪个时代(tier)；更高时代解锁的武器/载具/建筑一律锁死
-    public int premodern_max_tier = 5;
     // 进下一时代：除节点科技外，此前各时代的科技要研究几成(见 TechnologySystem.GetEraTier)
     public float era_prior_share = 2f / 3f;
     // 文明等级(制度树的 1~4 级) → 能研究到的最高技术时代(tier)。制度落后，技术也上不去
@@ -297,17 +296,8 @@ public static partial class TechnologySystem
     public static IEnumerable<TechNodeConfig> Techs => Config.techs;
     public static IEnumerable<TechMaterialConfig> Materials => Config.materials;
 
-    // "禁止近代化"：不管科技树开没开，都锁死近代以后的技术、制度和兼容模组的现代内容
-    public static bool PremodernLocked =>
-        EmpireCraftWorldLawLibrary.empirecraft_law_premodern?.isEnabled() == true;
-
-    public static int PremodernMaxTier => Config.premodern_max_tier;
-
-    // 卡口是否需要工作：科技树开着，或者禁止近代化开着
-    public static bool GatesActive => IsEnabled || PremodernLocked;
-
-    public static bool IsBeyondPremodern(string techId) =>
-        PremodernLocked && TryGetTech(techId, out TechNodeConfig tech) && tech.tier > PremodernMaxTier;
+    // 卡口是否需要工作：科技树开着，或者锁了时代(见 TechnologySystem.EraLock)
+    public static bool GatesActive => IsEnabled || EraLocked;
 
     // 近代制度：政党政治、普选、废除君主制、各理念、机械化生产
     public static bool IsModernInstitution(InstitutionNodeConfig node) =>
@@ -627,7 +617,7 @@ public static partial class TechnologySystem
         _states.TryGetValue(culture, out CultureTechState state) && state.bootstrapped;
 
     public static bool CanUse(string culture, string techId) =>
-        techId == null || !IsBeyondPremodern(techId) && (!IsActiveFor(culture) || HasTech(culture, techId));
+        techId == null || !LockedOut(culture, techId) && (!IsActiveFor(culture) || HasTech(culture, techId));
 
     // ---- 国家采纳 ----
     // 科技由文化发明(研究进度归文化)，但每个国家(在帝国里按帝国算)要自己采纳才算拥有：
@@ -674,7 +664,7 @@ public static partial class TechnologySystem
         techIds?.Where(id => !RealmHasTech(kingdom, id)).ToList() ?? new List<string>();
 
     public static bool CanUseIn(Kingdom kingdom, string techId) =>
-        techId == null || !IsBeyondPremodern(techId) && RealmHasTech(kingdom, techId);
+        techId == null || !LockedOut(GetCultureOf(kingdom), techId) && RealmHasTech(kingdom, techId);
 
     // 某国的制度科技前提：本文化要发明，本国要采纳
     public static bool AreRealmInstitutionTechsMet(Kingdom kingdom, InstitutionNodeConfig node, out List<string> missing)
@@ -785,7 +775,7 @@ public static partial class TechnologySystem
         bool realm = city.kingdom != null && !city.kingdom.isRekt();
         string culture = realm ? GetCultureOf(city.kingdom) : GetCultureOf(city);
         if (IsNewcomer(culture) && !Compatibility.AncientWarfareCompatibility.OwnsObject(city))
-            return !IsBeyondPremodern(tech) && HasTech(culture, tech);
+            return HasTech(culture, tech);
         return realm ? CanUseIn(city.kingdom, tech) : CanUse(culture, tech);
     }
 
@@ -816,7 +806,6 @@ public static partial class TechnologySystem
 
     // 文化制度对技术的约束(科技树关闭时不限制)
     public static bool AreCultureRequirementsMet(string culture, TechNodeConfig tech) =>
-        !(PremodernLocked && tech.tier > PremodernMaxTier) &&
         // 时代锁定(见 TechnologySystem.EraLock)：锁定时代以后的不再研究
         !BeyondEraLock(tech) &&
         !BeyondCalendar(culture, tech) &&

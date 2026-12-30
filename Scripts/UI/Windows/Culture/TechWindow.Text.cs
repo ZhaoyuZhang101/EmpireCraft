@@ -62,7 +62,7 @@ public partial class TechWindow
         if (TechnologySystem.Config.culture_level_max_tier.Count > 0)
             requires.Add(Mark(tech.tier <= TechnologySystem.GetMaxTierForCulture(_culture)) +
                          string.Format(LM.Get("tech_requires_culture_level"), needLevel));
-        // 时代锁定(终端管理员定，见 TechnologySystem.EraLock)：锁定时代以后的才写
+        // 时代锁定(见 TechnologySystem.EraLock)：锁定时代以后的才写
         if (TechnologySystem.BeyondEraLock(tech))
             requires.Add(Mark(false) + string.Format(LM.Get("tech_requires_era_lock"),
                 TechnologySystem.EraNameOfTier(TechnologySystem.EraLockTier)));

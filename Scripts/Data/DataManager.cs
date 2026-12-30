@@ -115,7 +115,8 @@ public static class DataManager
         InstitutionSystem.ImportCultureStates(saveData?.cultureInstitutionStates);
         TechnologySystem.ImportStates(saveData?.cultureTechStates);
         TechnologySystem.ImportCalendar(saveData?.world_map_tech_calendar);
-        TechnologySystem.ImportEraLock(saveData?.era_lock_tier ?? 0);
+        TechnologySystem.ImportEraLock(saveData?.era_lock_tier ?? 0, saveData?.empirecraft_world_laws != null &&
+            saveData.empirecraft_world_laws.TryGetValue(EmpireCraft.Scripts.GameLibrary.EmpireCraftWorldLawLibrary.LegacyPremodern, out bool premodern) && premodern);
         FamousTalentSystem.Import(saveData?.famousTalents);
         if (FactionRatioConverter.DiscardedLegacyEntryCount > 0)
         {

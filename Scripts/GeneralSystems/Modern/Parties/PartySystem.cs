@@ -197,7 +197,7 @@ public static class PartySystem
     // 按帝国缓存 2 个游戏秒(制度、理念不会在这么短里变)
     public static bool IsActive(Empire empire)
     {
-        if (TechnologySystem.PremodernLocked || empire?.CoreKingdom == null || empire.data == null) return false;
+        if (empire?.CoreKingdom == null || empire.data == null) return false;
         double now = World.world?.getCurWorldTime() ?? 0d;
         if (ActiveCache.TryGetValue(empire.data.id, out var hit) && now >= hit.at && now - hit.at < ActiveCacheSeconds)
             return hit.active;

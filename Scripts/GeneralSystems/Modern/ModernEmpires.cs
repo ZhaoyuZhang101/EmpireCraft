@@ -208,7 +208,7 @@ public static class ModernEmpires
     // 改行共和：立国理念取国中信众最多的共和理念
     private static bool ToRepublic(Empire empire)
     {
-        if (TechnologySystem.PremodernLocked) return false;
+        if (TechnologySystem.EraLockBlocksModern) return false;
         PartyIdeology ideology = IdeologyPopulationSystem.GetEmpireCounts(empire).Where(pair => ModernizationRules.Republican(pair.Key))
             .OrderByDescending(pair => pair.Value).Select(pair => pair.Key).DefaultIfEmpty(PartyIdeology.Centrism).First();
         return RepublicSystem.EstablishByLiberation(empire, ideology, "republic_imperial_defeat_history");

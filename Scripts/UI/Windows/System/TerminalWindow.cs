@@ -399,7 +399,7 @@ public class TerminalWindow : ShellWindow<TerminalWindow>
 
     // ───────── 管理 ─────────
     // 管理员码只在这张卡上显示——二维码、扫码卡(设置页里也有一张)、大厅都不带它。换码后已登入的管理员一并作废；
-    // 席位上限在这里也能调(同设置里那一项)；时代锁定由管理员在手机上定、跟着存档走(见 TechnologySystem.EraLock)，这里看得到、解得开
+    // 席位上限在这里也能调(同设置里那一项)；时代锁定由管理员在手机上或在世界法则里定、跟着存档走(见 TechnologySystem.EraLock)，这里看得到、解得开
     private void DrawAdmin(Pane body, List<TerminalHost.Seat> seats)
     {
         float width = body.W - Side - Gap;

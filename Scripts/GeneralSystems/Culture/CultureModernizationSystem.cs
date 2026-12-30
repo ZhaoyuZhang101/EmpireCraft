@@ -59,8 +59,8 @@ public static class CultureModernizationSystem
         if (!CultureService.IsValidCulture(culture) || World.world == null)
             return new CultureModernizationResult(0, 0, 0, 0);
 
-        if (TechnologySystem.PremodernLocked)
-            EmpireCraftWorldLawLibrary.empirecraft_law_premodern?.toggle(false);
+        // 时代锁在工业时代以前的话立宪、共和都立不起来，先解开
+        if (TechnologySystem.EraLockBlocksModern) TechnologySystem.SetEraLock(0);
 
         InstitutionSystem.ForceEnactAll(culture);
         var cultureState = InstitutionSystem.GetOrCreateCultureState(culture);
@@ -129,7 +129,7 @@ public static class CultureModernizationSystem
     // 不论有无法理，都走理念对应的地方武装命名。纯行政区不参与。
     public static void TryYearlyRealmTransitionScan()
     {
-        if (World.world == null || ModClass.IS_CLEAR || TechnologySystem.PremodernLocked) return;
+        if (World.world == null || ModClass.IS_CLEAR) return;
         // 军阀时期的年度扫描是分帧做的，平时靠各政府的更新每帧推进；全图一个政府也没有时只有这里调用，
         // 以前一年才调一次，只做得完第一片，到期重排又从头开始，后面的核心永远轮不到。这里每轮都推进一片
         WarlordEraSystem.UpdateWorld();
