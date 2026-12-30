@@ -140,4 +140,4 @@
 ## 相关链接
 
 - 仓库地址: [EmpireCraft](https://github.com/ZhaoyuZhang101/EmpireCraft)
-- 许可证: [LICENSE](/D:/Application/Steam/steamapps/common/worldbox/Mods/EmpireCraft/LICENSE)
+- 许可协议：[LICENSE](LICENSE)。改版、转载、取用内容须事先得到作者许可并署名；游玩、直播、制作剧本不用申请。

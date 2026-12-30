@@ -1,3 +1,131 @@
+帝国盒子（EmpireCraft）许可协议 / EmpireCraft License
+
+Copyright (c) 2025-2026 长明火_CHM (Zhaoyu Zhang). 保留所有权利 / All rights reserved.
+仓库 / Repository: https://github.com/ZhaoyuZhang101/EmpireCraft
+
+中英文有出入时，以中文为准。
+If the two versions differ, the Chinese text prevails.
+
+
+一、中文
+
+1. 范围
+   本协议适用于本仓库及其发布包里由作者享有权利的内容：代码、文本、数据、
+   图片、音频和文档（下称“本模组”）。第 6 条列出的内容除外。
+
+2. 不用另外申请就可以做的事
+   (1) 下载、安装、运行本模组，单人或联机游玩。
+   (2) 录像、直播、截图、写攻略和评测，可以有收益。
+   (3) 用模组自带的设置和编辑器调整游戏，制作并分享自己的剧本和存档。
+   (4) 分享本仓库、官方发布页的链接。
+   (5) 在 GitHub 上 fork 本仓库，并且只为了向本仓库提交合并请求而修改。
+
+3. 须事先得到作者书面许可的事
+   (1) 除第 2 条第 (3)、(5) 项外，修改本模组，或以它为基础制作改版、移植、
+       整合包和其他衍生作品。
+   (2) 在别处重新上传、转载或分发本模组，不论原样还是改过，不论全部还是部分。
+   (3) 把本模组的代码、文本、数据或美术用进其他项目。
+   (4) 出售本模组，或收费提供下载。
+   书面许可指作者在 GitHub 或其他能确认是作者本人的渠道里的文字答复。
+   许可只对答复里写明的人、内容和用途有效。没有答复不算同意。
+   申请请在仓库提 Issue。
+
+4. 署名
+   得到许可后，须在发布页和模组说明的显眼处写明：
+   (1) 原作：帝国盒子（EmpireCraft），作者：长明火_CHM，并附本仓库链接；
+   (2) 改动了什么，以及“非官方版本”。
+   不得删除或改动本模组里的作者名、贡献者名单、版权声明和本协议，
+   不得让人以为改版出自原作者或得到原作者认可。
+
+5. 违反与免责
+   违反本协议的，依本协议取得的许可自动终止，须停止使用并撤下相关内容。
+   本模组按现状提供，不作任何明示或默示的保证。在法律允许的范围内，
+   作者不对使用本模组造成的任何损失负责。
+   本协议不限制法律直接给予使用者的权利，也不限制 GitHub 服务条款
+   给予其用户的权利。
+
+6. 不受本协议约束的内容
+   (1) 第三方内容，按各自的协议使用，见第三部分。
+   (2) 贡献者提供的内容，权利仍归贡献者本人。
+   (3) 改用本协议之前已按 MIT 协议公开的版本，仍适用 MIT 协议。
+       此后新增和改动的内容适用本协议。
+
+
+二、English
+
+1. Scope
+   This license covers the code, text, data, images, audio and documents in
+   this repository and its release packages to which the author holds the
+   rights (the "Mod"), except for the material listed in section 6.
+
+2. Allowed without asking
+   (1) Download, install, run and play the Mod, alone or with others.
+   (2) Record, stream, take screenshots of, and write guides or reviews about
+       the Mod, including for revenue.
+   (3) Adjust the game with the Mod's own settings and editors, and make and
+       share your own scenarios and saves.
+   (4) Share links to this repository and to the official release pages.
+   (5) Fork this repository on GitHub, and change the fork solely in order to
+       submit pull requests to this repository.
+
+3. Requires the author's prior written permission
+   (1) Except under 2(3) and 2(5), modifying the Mod, or making altered
+       versions, ports, mod packs or other derivative works based on it.
+   (2) Re-uploading, reposting or distributing the Mod elsewhere, changed or
+       unchanged, in whole or in part.
+   (3) Using the Mod's code, text, data or art in another project.
+   (4) Selling the Mod or charging for downloads of it.
+   Written permission means a written reply from the author on GitHub or
+   through another channel that can be confirmed as the author's own. It
+   covers only the person, material and use it names. Silence is not consent.
+   To ask, open an issue in the repository.
+
+4. Attribution
+   When permission is given, the release page and the mod description must
+   prominently state:
+   (1) the original work, EmpireCraft (帝国盒子) by 长明火_CHM, with a link to
+       this repository; and
+   (2) what was changed, and that it is an unofficial version.
+   Do not remove or alter author names, contributor lists, copyright notices
+   or this license, and do not suggest that an altered version comes from or is
+   endorsed by the original author.
+
+5. Termination and disclaimer
+   Breaking this license automatically ends the permissions it gives; you must
+   then stop using the Mod and take down the material concerned.
+   The Mod is provided "as is", without warranty of any kind, express or
+   implied. To the extent the law allows, the author is not liable for any
+   loss arising from its use.
+   Nothing here limits rights the law gives users directly, or rights the
+   GitHub Terms of Service give GitHub users.
+
+6. Not covered by this license
+   (1) Third-party material, which stays under its own terms; see part III.
+   (2) Material provided by contributors, whose rights remain with them.
+   (3) Versions already published under the MIT License before this license was
+       adopted, which remain under the MIT License. Material added or changed
+       afterwards is covered by this license.
+
+
+三、第三方内容 / III. Third-party material
+
+- WorldMaps/administrative_boundaries.json
+  罗马行省边界 / Roman provincial boundaries: Matthew Polk / DARMC, Harvard
+  University; after R. J. A. Talbert (ed.), Barrington Atlas (2000).
+  CC BY-NC-SA 4.0: https://creativecommons.org/licenses/by-nc-sa/4.0/
+- Assets/Fonts, RegimeEditor/assets/fonts, Terminal/host, Tools/IconForge/source/fonts
+  字体及其派生字形，按各目录所附的协议或说明 / Fonts and glyph data derived from
+  them, under the license or notes in each folder (mainly SIL OFL 1.1; the CNS11643
+  Shuowen font is under the Open Government Data License, version 1.0).
+- Assets/Fonts/OpenCC/STCharacters.txt
+  OpenCC, Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+- GameResources/sounds/battle, Music/civ
+  录音与乐曲的作者、出处和条款见 Docs/CREDITS.md / Authors, sources and terms are
+  listed in Docs/CREDITS.md.
+- 模组模板 / Mod template (WorldBoxOpenMods)
+  本模组最初由此模板建立，模板部分适用下面的 MIT 协议 / The Mod was started from
+  this template, whose portions remain under the MIT License below:
+
 MIT License
 
 Copyright (c) 2023 WorldBoxOpenMods

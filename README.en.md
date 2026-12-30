@@ -145,4 +145,4 @@ It expands the base game with interconnected systems for **empires, legitimacy, 
 ## Links
 
 - Repository: [EmpireCraft](https://github.com/ZhaoyuZhang101/EmpireCraft)
-- License: [LICENSE](/D:/Application/Steam/steamapps/common/worldbox/Mods/EmpireCraft/LICENSE)
+- License: [LICENSE](LICENSE). Modifying, reposting or reusing the mod requires the author's prior permission and credit. Playing, streaming and making scenarios are free to do.

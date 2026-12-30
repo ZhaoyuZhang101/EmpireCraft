@@ -4,7 +4,7 @@
   "description": "EmpireCraft editors: regimes, cultures, tech and institution nodes.",
   "main": "main.js",
   "author": "Codex",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "scripts": {
     "start": "node node_modules/electron/cli.js .",
     "dist": "node node_modules/electron-builder/cli.js --win portable"
