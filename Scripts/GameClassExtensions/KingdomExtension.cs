@@ -461,6 +461,8 @@ public static class KingdomExtension
         public string sub_tianxia_entered = "";
         public bool sub_tianxia_by_land;
         public long sub_tianxia_home = -1L;
+        // 主天下的朝廷上回定都在哪片帝国法理：日后播迁到按地设的子天下(蜀汉退守滇池)仍是主天下的一家；-1 = 没记
+        public long sub_tianxia_main_seat = -1L;
         // 扶它称帝、脱离朝贡的列强与从何时起(见 SubTianxia.Severance)；-1 = 没有
         public long sub_tianxia_sponsor = -1L;
         public double sub_tianxia_sponsored_at = -1d;

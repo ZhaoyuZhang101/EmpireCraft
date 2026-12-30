@@ -148,8 +148,7 @@ public static partial class SubTianxia
     }
 
     // 这一国受着 main 这个主天下的天命
-    internal static bool HoldsMain(Kingdom kingdom, string main) => kingdom != null && !string.IsNullOrEmpty(main) &&
-        TianxiaSystem.MandateOf(kingdom) is EmpireCore lead && TianxiaSystem.TianxiaId(lead) == main;
+    internal static bool HoldsMain(Kingdom kingdom, string main) => TianxiaSystem.MandateIn(kingdom, main) != null;
 
     // 宗主为藩属出兵不论自己忙不忙、打不打得过：攻方是这个子天下以外的国家(子天下里自家相争照常规)，或宗主派了官驻在那里
     public static bool Defends(Kingdom tributary, Kingdom lord, Kingdom attacker) =>
@@ -238,7 +237,7 @@ public static partial class SubTianxia
             data.leave_taken_alliance_preference = 0f;
             kingdom.JoinTakenAlliance(empire, pForce: true);
             if (kingdom.GetTakenAllianceEmpire() != empire) return;
-            if (TianxiaSystem.MandateOf(lord) is EmpireCore lead) data.tianxia_tributary_lead = lead.id;
+            if (TianxiaSystem.MandateIn(lord, MainOf(kingdom)) is EmpireCore lead) data.tianxia_tributary_lead = lead.id;
             EventRecorder.Record(empire, string.Format(LM.Get("sub_tianxia_reseated_history"), lord.GetKingdomName(), kingdom.GetKingdomName(),
                 kingdom.RulerPerson().Name), logKingdom: kingdom);
         });
@@ -299,7 +298,8 @@ public static partial class SubTianxia
         PersonView resident = Resident(kingdom);
         if (stationed && !resident.Alive) data.resident_id = -1L;
         if (lord == null) return;
-        bool peace = IsFief(kingdom) && TierOf(kingdom) != Far && HoldsMain(lord, MainOf(kingdom)) && TianxiaSystem.PhaseOf(lord) == TianxiaSystem.Peace;
+        bool peace = IsFief(kingdom) && TierOf(kingdom) != Far && TianxiaSystem.MandateIn(lord, MainOf(kingdom)) is EmpireCore realm &&
+                     TianxiaSystem.Phase(realm) == TianxiaSystem.Peace;
         double ours = WarSituation.Power(lord), theirs = WarSituation.Power(kingdom);
         if (resident.Alive)
         {
@@ -351,6 +351,7 @@ public static partial class SubTianxia
         if (kingdom?.data == null || kingdom.isRekt()) return;
         if (!Subordinate(kingdom))
         {
+            NoteSeat(kingdom);
             Cross(kingdom);
             if (Sever(kingdom)) return;
             Descend(kingdom);

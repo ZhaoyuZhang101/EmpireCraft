@@ -159,6 +159,8 @@ public static class VikingSystem
     {
         if (!Merchants.Alive(owner) || owner == raider || owner.IsInSameEmpire(raider) || Compatibility.AncientWarfareCompatibility.Owns(owner)) return false;
         if (Alliance.isSame(raider.getAlliance(), owner.getAlliance()) || CultureService.GetRealmCulture(owner) == Culture && !Book.settled.ContainsKey(owner.id)) return false;
+        // 宗主、封臣、同奉一主的不抢
+        if (WesternRealm.TopOf(owner) == WesternRealm.TopOf(raider)) return false;
         return Toll(owner).taker != raider;
     }
 

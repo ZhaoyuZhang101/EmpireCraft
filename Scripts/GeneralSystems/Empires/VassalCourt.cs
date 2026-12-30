@@ -270,8 +270,8 @@ public static class VassalCourt
         bool modern = StateModernization.IsModernPower(kingdom) || kingdom.GetRegime()?.type == RegimeType.Modern;
         // 乱世里国势撑不起帝号的接着称王(见 ThroneClaims)
         if (!modern && (UnityEngine.Random.value >= Rules.proclaim_chance || ThroneClaims.Short(kingdom) ||
-                        // 入了主的照主天下的规矩：共主的朝廷还立着，不称帝(见 SubTianxia.Standing)
-                        SubTianxia.Entered(kingdom) && EmpireFormationService.StandingCourt(kingdom) != null)) return false;
+                        // 共主的朝廷还镇得住四方的，断了朝贡、去过帝号的也只称王(见 EmpireFormationService.StandingCourt)
+                        EmpireFormationService.StandingCourt(kingdom) != null)) return false;
         Empire empire = kingdom.GetEmpire();
         string before = empire.GetEmpireFullName();
         data.vassal_court = false;

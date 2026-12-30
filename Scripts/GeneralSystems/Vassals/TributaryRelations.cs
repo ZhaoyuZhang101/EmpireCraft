@@ -104,7 +104,8 @@ public static class TributaryRelations
         if (attacker?.data == null || attacker.isRekt() || EmpirePeacePatch.HasLeft(core, war, joiningAttackers: false)) return;
         bool bound = SubTianxia.Defends(tributary, core, attacker);
         if (core.hasEnemies() && !bound) return;
-        if (WarSituation.TooBusyForWar(core) || CorpsSystem.CannotFundWar(core) ||
+        // 子天下的藩属只在宗主自己存亡关头才不救：手上仗多、正集结着别的仗都不推辞
+        if ((bound ? WarGoalSystem.FightingForSurvival(core) : WarSituation.TooBusyForWar(core)) || CorpsSystem.CannotFundWar(core) ||
             !bound && WarSituation.Power(empire) <= WarSituation.Power(attacker) || !WarGate.CanDeclare(core, attacker)) return;
         war.joinDefenders(core);
         if (!war._list_defenders.Contains(core)) return;

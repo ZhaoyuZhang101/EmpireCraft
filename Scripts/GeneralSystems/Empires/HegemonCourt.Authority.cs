@@ -64,6 +64,8 @@ public static partial class HegemonCourt
     // 同天下另称帝的。对方也是一朝霸府(东西两个朝廷并立)照样算
     private static bool Pretender(Empire empire, Empire other, Kingdom holder) =>
         other?.data != null && other != empire && !other.isRekt() && !other.IsArchived() && Alive(other.CoreKingdom) &&
+        // 自立朝堂的国公(连同权臣自己)、只称王的诸侯没有僭号
+        !VassalCourt.IsCourt(other) &&
         other.kingdoms_list.Any(member => Alive(member) && member.cities?.Count > 0) &&
         UnificationSystem.SameSphere(other.CoreKingdom, empire.CoreKingdom) && SameWorld(other, holder);
 

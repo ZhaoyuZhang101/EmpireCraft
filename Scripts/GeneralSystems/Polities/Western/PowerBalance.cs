@@ -41,6 +41,10 @@ public static class PowerBalance
     public static bool Seated(Kingdom kingdom) => Rules.enabled && kingdom?.data != null && Book.seats.Contains(WesternRealm.TopOf(kingdom).id);
     public static bool Dominant(Kingdom kingdom) => Rules.enabled && kingdom?.data != null && Book.dominant == kingdom.id;
 
+    // 眼下独大，或几年前还独大(仗打输了国力先掉下来)
+    private static bool Overbearing(Kingdom kingdom) => Rules.Overbearing(Dominant(kingdom),
+        Book.last_dominant == kingdom.id && Book.last_dominant_at >= 0d && Book.last_dominant_at <= Now ? Date.getYearsSince(Book.last_dominant_at) : -1);
+
     // 和会约定的太平年月
     public static bool Truce(Kingdom attacker, Kingdom target)
     {
@@ -82,6 +86,11 @@ public static class PowerBalance
         Book.seats = ranked.Take(seats).Select(entry => entry.kingdom.id).ToList();
         long before = Book.dominant;
         Book.dominant = seats > 0 && Rules.Dominant(powers, seats, ranked[0].kingdom.id == before) ? ranked[0].kingdom.id : -1L;
+        if (Book.dominant >= 0)
+        {
+            Book.last_dominant = Book.dominant;
+            Book.last_dominant_at = Now;
+        }
         if (Book.dominant >= 0 && Book.dominant != before) Tell(ranked[0].kingdom, "powers_dominant_log", ranked[0].kingdom.GetKingdomName());
         foreach (long id in Book.partitioned.Keys.Where(id => Merchants.Realm(id) == null).ToList()) Book.partitioned.Remove(id);
         if (seats > 0) Partition();
@@ -113,7 +122,7 @@ public static class PowerBalance
         if (won.Count == 0 || lost.Count == 0 || SecessionGate.Forbids()) return;
         Kingdom host = won.OrderByDescending(Power).First();
         int returned = 0;
-        Kingdom buffer = null;
+        Kingdom buffer = null, humbled = null;
         Sharing = true;
         try
         {
@@ -126,7 +135,9 @@ public static class PowerBalance
                     city.joinAnotherKingdom(lord);
                     if (city.kingdom == lord) returned++;
                 }
-                if (buffer == null && Dominant(loser)) buffer = Buffer(loser, won);
+                if (buffer != null || !Overbearing(loser)) continue;
+                buffer = Buffer(loser, won);
+                humbled = loser;
             }
         }
         finally
@@ -137,7 +148,7 @@ public static class PowerBalance
         Book.signed = Book.seats.Union(won.Concat(lost).Select(kingdom => kingdom.id)).ToList();
         Book.truce_until = Now + Rules.congress_truce * (double)WorldPace.YearSeconds;
         Tell(host, "powers_congress_log", host.capital?.GetCityName() ?? host.GetKingdomName(), returned, Rules.congress_truce);
-        if (buffer != null) Tell(buffer, "powers_buffer_log", lost[0].GetKingdomName(), buffer.GetKingdomName());
+        if (buffer != null) Tell(buffer, "powers_buffer_log", humbled.GetKingdomName(), buffer.GetKingdomName());
     }
 
     // 从独大之国挨着战胜国的一侧割出几座连着的城，另立一国

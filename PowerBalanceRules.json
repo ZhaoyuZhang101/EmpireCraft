@@ -11,6 +11,7 @@
   "great_war_years": 2,
   "congress_truce": 12,
   "buffer_cities": 3,
+  "buffer_memory": 6,
   "partition_power": 0.25,
   "partition_chance": 0.06,
   "partition_gap": 10,

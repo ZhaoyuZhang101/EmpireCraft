@@ -22,10 +22,12 @@ public static partial class HegemonCourt
     private static void Guard(Empire empire, List<(Kingdom seat, List<Kingdom> bloc, double power)> blocs)
     {
         var wars = new HashSet<War>();
-        foreach (Kingdom member in empire.kingdoms_list)
+        // 自立朝堂的国公照旧是一朝之臣：他受外敌攻打也来救，他与别镇火并不算外敌
+        foreach (Kingdom member in Realm(empire))
             if (Alive(member))
                 foreach (War war in member.getWars())
-                    if (war?.data != null && !war.hasEnded() && EmpirePeacePatch.IsForeignAttack(war, empire)) wars.Add(war);
+                    if (war?.data != null && !war.hasEnded() && EmpirePeacePatch.IsForeignAttack(war, member.GetEmpire()) &&
+                        CourtOf(war.main_defender) == empire && CourtOf(war.main_attacker) != empire) wars.Add(war);
         if (wars.Count == 0) return;
         Kingdom holder = HolderOf(empire);
         float authority = holder == null ? 0f : empire.data.hegemon_authority;

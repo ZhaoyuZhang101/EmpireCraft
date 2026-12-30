@@ -17,8 +17,8 @@ public sealed class PowerBalanceRules
     public float seat_share = 0.2f;
     // 占各席国力之和几成、又比第二名强几倍算独大；掉到几成以下算平复
     public float dominant_share = 0.45f, dominant_lead = 1.4f, calm_share = 0.38f;
-    // 几席卷进来、打了几年的仗算大战；和会后各席几年互不开战；从战败的独大之国割出几座城立缓冲国
-    public int great_war_seats = 3, great_war_years = 2, congress_truce = 12, buffer_cities = 3;
+    // 几席卷进来、打了几年的仗算大战；和会后各席几年互不开战；从战败的独大之国割出几座城立缓冲国，几年前还独大的也算
+    public int great_war_seats = 3, great_war_years = 2, congress_truce = 12, buffer_cities = 3, buffer_memory = 6;
     // 瓜分：弱国国力不到最弱一家瓜分者的几成；每年几成机会；同一国隔几年再分；一回分几成；剩几座城时分完
     public float partition_power = 0.25f, partition_chance = 0.06f, partition_share = 0.34f;
     public int partition_gap = 10, partition_last = 3;
@@ -42,6 +42,9 @@ public sealed class PowerBalanceRules
     }
 
     public bool GreatWar(int winners, int losers, float years) => winners > 0 && losers > 0 && winners + losers >= great_war_seats && years >= great_war_years;
+
+    // 几年前还独大的，和会上照独大论处
+    public bool Overbearing(bool now, int yearsSince) => now || yearsSince >= 0 && yearsSince <= buffer_memory;
 
     public bool Prey(double victim, double weakest, float roll) => victim < weakest * partition_power && roll < partition_chance;
 

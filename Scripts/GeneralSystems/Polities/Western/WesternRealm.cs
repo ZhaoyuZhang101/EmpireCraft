@@ -730,7 +730,7 @@ public static partial class WesternRealm
                           (empire != null ? KinRoster.KingdomOf(son)?.GetEmpire() == empire : KinRoster.KingdomOf(son) == kingdom))
             .Distinct().OrderBy(son => son.rank).ToList();
         if (sons.Count == 0) return;
-        if (Divide(kingdom, empire, late, sons, regime)) return;
+        if (WesternThroneRules.Splits(WesternThrones.Of(kingdom)) && Divide(kingdom, empire, late, sons, regime)) return;
         long seatTitle = kingdom.capital.GetTitle()?.id ?? -1L;
         // 先君在位时取来的那块王国法理(见 MayTake)先分出去：一代打下一块，身后封给次子
         var extra = kingdom.GetOrCreate();

@@ -95,6 +95,9 @@ public static partial class PapacySystem
         ChildChurches(old).Where(child => IsReformedChurch(child) || LegacyProtestant(child))
             .OrderBy(child => child.GetOrCreate().SplitAt).ToList();
 
+    // 新教：宗教改革分出的，或剧本带的
+    public static bool IsProtestant(Religion religion) => religion?.data != null && (IsReformedChurch(religion) || LegacyProtestant(religion));
+
     private static bool LegacyProtestant(Religion religion)
     {
         var data = religion.GetOrCreate();

@@ -50,8 +50,18 @@ public static partial class SubTianxia
     {
         string main = MainOf(CultureService.GetRealmCulture(kingdom));
         if (main.Length > 0) return main;
-        EmpireCore lead = MainLeadOf(SeatCore(kingdom));
-        return lead == null ? "" : TianxiaSystem.TianxiaId(lead);
+        EmpireCore seat = SeatCore(kingdom), lead = MainLeadOf(seat);
+        if (lead == null) return "";
+        // 本是主天下的朝廷，播迁到了这里，不因此成了藩国；原地被法理台设成子天下的照算
+        long from = Core(kingdom).GetOrCreate().sub_tianxia_main_seat;
+        return from >= 0 && from != seat.id ? "" : TianxiaSystem.TianxiaId(lead);
+    }
+
+    // 每月：主天下的朝廷记下定都的那片法理(见 BirthMain)
+    private static void NoteSeat(Kingdom kingdom)
+    {
+        if (kingdom?.data == null || kingdom.isRekt() || Core(kingdom) != kingdom || Entered(kingdom) || SeatCore(kingdom) is not EmpireCore seat || MainLeadOf(seat) != null) return;
+        if (kingdom.GetOrCreate().sub_tianxia_main_seat != seat.id) kingdom.GetOrCreate().sub_tianxia_main_seat = seat.id;
     }
 
     // 子天下的帝国法理(文化定的朝鲜、越南，或法理台、剧本设的大理)：不作天下之首，不然整个天下的标识都成了它的，共主也认不出来

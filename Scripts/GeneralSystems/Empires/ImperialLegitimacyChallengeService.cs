@@ -50,7 +50,8 @@ public static class ImperialLegitimacyChallengeService
         string culture = CultureService.GetRealmCulture(kingdom);
         if (!CultureService.IsValidCulture(culture) || ModClass.EMPIRE_MANAGER == null) return false;
         List<Empire> sameCultureEmpires = ModClass.EMPIRE_MANAGER
-            .Where(empire => IsActiveEmpire(empire) &&
+            // 只称王的藩国朝堂没有帝号可争，也不占同文化帝国的名额
+            .Where(empire => IsActiveEmpire(empire) && !VassalCourt.IsCourt(empire) &&
                              string.Equals(CultureService.GetEmpireDefaultCulture(empire), culture,
                                  StringComparison.Ordinal))
             .ToList();
@@ -175,7 +176,7 @@ public static class ImperialLegitimacyChallengeService
     // 天命在称帝路线的初始值(CompleteFormation 刚定下)上打折扣，见 EmpireFormationService.GetUsurpationMandate
     public static void DeclareUsurpation(Empire usurper, Empire incumbent)
     {
-        if (!IsActiveEmpire(usurper) || !IsActiveEmpire(incumbent) || usurper == incumbent) return;
+        if (!IsActiveEmpire(usurper) || !IsActiveEmpire(incumbent) || usurper == incumbent || VassalCourt.IsCourt(incumbent)) return;
         MarkRivalry(usurper, incumbent, challengerIsClaimant: true);
         EmpireCore falseCore = EmpireCoreManager.Get(usurper);
         if (falseCore != null) falseCore.false_core_against_empire_id = incumbent.id;

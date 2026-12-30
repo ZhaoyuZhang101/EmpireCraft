@@ -15,7 +15,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 修道院与大学(用户 2026-12-28 选定，图与表 12-30 认可；数值见 AbbeyRules.json)：
 //   · 修道院：奉普世教会的西方封建国家，君主、领主捐地捐钱而建，年头久了扩成大修道院；替城里垦荒(收成多)、藏书(研究点多)，
-//     占的地免税；王权高而国库空的国王会没收，改作王室庄园；维京人专抢它；
+//     占的地免税；王权高而国库空的国王会没收，改作王室庄园；改了新教的国家不再建，旧有的陆续解散；维京人专抢它；
 //   · 大学：受过特许的大城办，常出学者候补做官，研究点多；议论也多，城里人守旧教的惯性弱，别的教派容易传进来。
 // 一城至多一座修道院、一所大学。每月一次，只在主线程；各城错开月份，一年轮一回
 public static class AbbeySystem
@@ -128,6 +128,9 @@ public static class AbbeySystem
     // 奉普世教会的西方封建国家
     private static bool Applies(Kingdom kingdom) => Merchants.Western(kingdom) && kingdom.hasReligion() && ReligionFaith.IsPapal(kingdom.religion);
 
+    // 改了新教(宗教改革分出的教会，含国教会)：不设修道院，大学照办
+    private static bool Reformed(Kingdom kingdom) => PapacySystem.IsProtestant(kingdom.religion);
+
     public static void Monthly()
     {
         if (!Rules.enabled || World.world == null || !CityPopulationSystem.AbstractPopulationEnabled) return;
@@ -180,6 +183,7 @@ public static class AbbeySystem
             if (!Applies(kingdom)) continue;
             any = true;
             realms++;
+            if (Reformed(kingdom)) continue;
             foreach (City city in kingdom.cities.ToList())
             {
                 if (!Merchants.Alive(city)) continue;
@@ -204,16 +208,18 @@ public static class AbbeySystem
             if (scholar.Exists) scholar.Note(string.Format(LM.Get("abbey_graduate_bio"), Name(school)));
         }
         if (!applies || kingdom.hasEnemies()) return;
+        bool reformed = Reformed(kingdom);
         if (site == null)
         {
-            if (InCity(city).All(other => other.kind == AbbeyData.School) && UnityEngine.Random.value < Rules.found_chance && Fund(kingdom, city, Rules.cost) && Found(city, AbbeyData.Small))
+            if (!reformed && InCity(city).All(other => other.kind == AbbeyData.School) && UnityEngine.Random.value < Rules.found_chance && Fund(kingdom, city, Rules.cost) && Found(city, AbbeyData.Small))
             {
                 Spend(kingdom, city, Rules.cost);
                 Tell(kingdom, "abbey_founded_log", city.GetCityName(), Name(In(city)));
             }
         }
-        else if (Rules.Seizes(RoyalPower.Applies(kingdom) ? RoyalPower.Of(kingdom) : 0f, kingdom.GetMoney(), UnityEngine.Random.value)) Seize(kingdom, city, site);
-        else if (site.kind == AbbeyData.Small && Date.getYearsSince(site.built_at) >= Rules.grow_years && UnityEngine.Random.value < Rules.grow_chance &&
+        else if (Rules.Dissolves(reformed, UnityEngine.Random.value)) Seize(kingdom, city, site);
+        else if (!reformed && Rules.Seizes(RoyalPower.Applies(kingdom) ? RoyalPower.Of(kingdom) : 0f, kingdom.GetMoney(), UnityEngine.Random.value)) Seize(kingdom, city, site);
+        else if (!reformed && site.kind == AbbeyData.Small && Date.getYearsSince(site.built_at) >= Rules.grow_years && UnityEngine.Random.value < Rules.grow_chance &&
                  Fund(kingdom, city, Rules.grow_cost) && Open(World.world.GetTile(site.x, site.y), Ground(AbbeyData.Great)))
         {
             Spend(kingdom, city, Rules.grow_cost);

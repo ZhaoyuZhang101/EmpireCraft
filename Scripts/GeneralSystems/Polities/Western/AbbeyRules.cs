@@ -14,8 +14,8 @@ public sealed class AbbeyRules
     public int cost = 60, grow_cost = 160, grow_years = 20;
     // 垦荒：本城收成多几成；占的地免税：本城税少几成(大的加倍)；藏书：大修道院按占全文化的城几成算，研究点多几成
     public float harvest = 0.08f, tax_exempt = 0.06f, book_research = 0.15f;
-    // 没收：王权到多少、每年几成机会、国王得多少钱、教廷权威减多少；遭劫后几个月里不顶用
-    public float seize_power = 70f, seize_chance = 0.015f, authority_loss = 3f;
+    // 没收：王权到多少、每年几成机会、国王得多少钱、教廷权威减多少；改了新教的不看王权、国库，每年几成机会解散；遭劫后几个月里不顶用
+    public float seize_power = 70f, seize_chance = 0.015f, reformed_chance = 0.25f, authority_loss = 3f;
     public int seize_gain = 90, plunder_months = 24;
     // 大学：受过特许的城，几口人以上、每年几成机会、花多少，一国至多几所(每几座城一所)
     public int school_people = 8000, school_cost = 260, school_most = 3, school_cities = 8;
@@ -30,6 +30,7 @@ public sealed class AbbeyRules
     public float Research(int abbeys, int schools, int cities) =>
         cities <= 0 ? 0f : book_research * Math.Min(1f, abbeys / (float)cities) + school_research * Math.Min(1f, schools / (float)cities);
     public bool Seizes(float power, int treasury, float roll) => power >= seize_power && treasury < seize_gain * 4 && roll < seize_chance;
+    public bool Dissolves(bool reformed, float roll) => reformed && roll < reformed_chance;
     public int Schools(int cities) => Math.Min(school_most, cities / Math.Max(1, school_cities) + 1);
     public bool Opens(bool charter, int people, int have, int cities, float roll) =>
         charter && people >= school_people && have < Schools(cities) && roll < school_chance;

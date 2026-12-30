@@ -168,6 +168,8 @@ public static class EmpireFormationService
             if (!string.Equals(CultureService.GetRealmCulture(empire.CoreKingdom), culture, StringComparison.Ordinal)) continue;
             // 西方只称王的封建国不算帝国，不挡同文化的别国立国
             if (WesternTitles.StyledAsKingdom(empire)) continue;
+            // 只称王的诸侯朝堂也不算帝国(子天下本就以称王的朝堂为首，照旧算)
+            if (VassalCourt.IsCourt(empire) && !SubTianxia.Is(empire.CoreKingdom)) continue;
             // 古典罗马：已有皇帝在，地方主将只是僭称，打下他的都城才算数(见 WesternThrones.Settle)
             if (empire.IsPrincipate() && kingdom.GetRegime()?.type == EmpireCraft.Scripts.Regimes.RegimeType.ClassicalRepublic) return true;
             // 哈里发国只算本国与行省：世袭的埃米尔各行其是，不替哈里发挡着(用户 2026-10-21 选"空壳可取代"：
@@ -492,9 +494,11 @@ public static class EmpireFormationService
         bool reigning = court?.data != null && !court.isRekt() && !court.IsArchived() && court != kingdom.GetEmpire() && !SubTianxia.Is(kingdom);
         if (!reigning) return null;
         List<City> realm = TianxiaSystem.Cities(lead);
+        // 立了朝堂的连同各道、附庸一起算
+        Kingdom own = EmpireCoreControl.Sovereign(kingdom) ?? kingdom;
         return EmpireFormationRules.CourtStands(true, HegemonCourt.Figurehead(court),
             ProvincialCollapseSystem.Active(court) || SouthernGarrisonSystem.Active(court), HegemonCourt.CanSplit(court),
-            TianxiaSystem.Phase(lead) == TianxiaSystem.Peace, realm.Count(city => city.kingdom == kingdom), realm.Count,
+            TianxiaSystem.Phase(lead) == TianxiaSystem.Peace, realm.Count(city => city.kingdom != null && EmpireCoreControl.Sovereign(city.kingdom) == own), realm.Count,
             HegemonRules.Config.proclaim_share) ? court : null;
     }
 

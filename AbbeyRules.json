@@ -12,6 +12,7 @@
   "book_research": 0.15,
   "seize_power": 70,
   "seize_chance": 0.015,
+  "reformed_chance": 0.25,
   "seize_gain": 90,
   "authority_loss": 3,
   "plunder_months": 24,

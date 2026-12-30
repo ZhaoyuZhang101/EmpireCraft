@@ -55,6 +55,9 @@ public sealed class WesternThroneRules
     // 身后不分国的
     public static bool Whole(Custom custom) => custom is Custom.Colleague or Custom.Adoption or Custom.Rota;
 
+    // 大国身后诸子裂土、各自独立的：行长子继承的不裂，次子只在国内受封
+    public static bool Splits(Custom custom) => !Whole(custom) && custom != Custom.Eldest;
+
     public static Side SideOf(string culture) => culture switch
     {
         "Slavonic" or "Hellenic" => Side.East,

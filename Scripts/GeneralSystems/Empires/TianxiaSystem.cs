@@ -439,7 +439,7 @@ public static class TianxiaSystem
             InvalidateLegitimacy(holder);
         }
         // 内藩算这个天下的城，但自己不受天命(见 SubTianxia.Standing)
-        KeyValuePair<Kingdom, int> top = held.Where(pair => !SubTianxia.Is(pair.Key)).OrderByDescending(pair => pair.Value).First();
+        KeyValuePair<Kingdom, int> top = held.Where(pair => !SubTianxia.Is(pair.Key)).OrderByDescending(pair => pair.Value).FirstOrDefault();
         float claimShare = top.Key != null && ImperialSealSystem.Holds(top.Key) ? SealClaimShare : ClaimShare;
         if (held.Count == 0 || top.Value < total * claimShare || top.Key?.data == null || top.Key.isRekt() || top.Key.wild)
         {
@@ -526,6 +526,10 @@ public static class TianxiaSystem
     // 这一国受着哪个天下的天命(没有为空)
     public static EmpireCore MandateOf(Kingdom kingdom) => kingdom?.data == null ? null
         : EmpireCoreManager.EmpireCores.Values.FirstOrDefault(lead => lead != null && lead.tianxia_lead_id < 0 && lead.mandate_kingdom_id == kingdom.id);
+
+    // 这一国受着的、标识是 id 的那个天下(没有为空)：一国持几个天命的，不能只看头一个
+    public static EmpireCore MandateIn(Kingdom kingdom, string id) => kingdom?.data == null || string.IsNullOrEmpty(id) ? null
+        : EmpireCoreManager.EmpireCores.Values.FirstOrDefault(lead => HoldsMandate(kingdom, lead) && TianxiaId(lead) == id);
 
     // 这一国所处天下的天命周期(受天命的看它那个天下，否则看都城所在的天下；不在天下里算乱世)
     public static int PhaseOf(Kingdom kingdom)
