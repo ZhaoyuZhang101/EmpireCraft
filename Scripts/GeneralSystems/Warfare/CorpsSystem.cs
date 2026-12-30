@@ -1570,8 +1570,7 @@ public static partial class CorpsSystem
             if (corps.strength < corps.full)
                 Reinforce(kingdom, corps, corps.manual ? ManualRoom(kingdom, corps, scale) : corps.full - corps.strength);
             corps.org = 100f;
-            corps.rations = 1f;
-            corps.supply = Mathf.Max(corps.supply, 1f);
+            FillSupply(corps);
             count++;
         }
         return count;
@@ -1882,7 +1881,7 @@ public static partial class CorpsSystem
             home_city_id = parent.home_city_id, post = parent.post, legions = Mathf.Max(1, Mathf.RoundToInt(parent.legions * share)),
             full = amount, strength = amount, org = parent.org, task = parent.task, sector_city_id = parent.sector_city_id,
             zone_id = parent.zone_id, target_zone_id = parent.target_zone_id, raised_at = World.world.getCurWorldTime(),
-            arm = parent.arm, supply = parent.supply, rations = parent.rations, phantom = parent.phantom, loyalty = parent.loyalty,
+            arm = parent.arm, supply = parent.supply, rations = parent.rations, larder = parent.larder, phantom = parent.phantom, loyalty = parent.loyalty,
             veterancy = parent.veterancy, might = parent.might, parent_id = parent.id
         };
         foreach (LegionPopulationContribution origin in parent.population)

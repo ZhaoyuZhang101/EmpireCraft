@@ -70,6 +70,9 @@ public class CityPopulationData
     // 原 output_carry 已在旧模型计过产值，不能迁移后再次计税。
     public Dictionary<string, float> output_income_carry;
     public float food_need_carry;
+    // 征走的军粮，下回经济结算从存粮里实扣(见 LogisticsSystem.Levy)
+    public float army_grain;
+    public bool ShouldSerializearmy_grain() => army_grain > 0f;
     public float construction_carry;
     // 神力"增加人口"刷上去、超出住房的那部分人另给的容量(人)：留得住，不按超员回落(见 CityResourcePowers、CityPatch.getPopulationMaximum)
     public float brush_capacity;

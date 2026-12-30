@@ -81,6 +81,8 @@ public sealed class CorpsData
     public long commander_seen = -1L;
     public double commander_since = -1d;
     public float rations = 1f;
+    // 随军带着几个月的粮(见 RationRules)，-1 = 旧档还没算过，照带满算
+    public float larder = -1f;
     // 老兵经验 0~100(见 CorpsVeterancy)：打仗涨，补新兵冲淡，太平久了回落
     public float veterancy;
     // 与现任统领相习 0~100(见 CorpsSystem.Bond)，-1 = 旧档还没算过；bond_general 是与谁相习(同 CorpsSystem.GeneralKey)

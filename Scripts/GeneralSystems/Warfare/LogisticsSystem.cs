@@ -20,11 +20,11 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     粮草官按治事加成(每点 +1%，最多 +20%，被围的不加)；就地征粮期间在敌境的军 +35%；
 //   · 军粮：各军按人头每月吃粮(每户每年 1.25 份，与百姓同一尺度；粮草官按治事省一些)，
 //     就地征粮期间在敌城的军先从所在敌城征(那座城每月掉稳定)；其余就近调粮——先从离这支军最近的几座本国城
-//     口粮线(每户一份)以上的余粮里调，再从国家粮仓扣，还不够再从全国各城的余粮里调；
-//     调不够的按缺口比例口粮不足；
-//   · 效果：战力 × (0.35 + 0.65×补给)(见 FrontSystem)，补给线被切断战力只剩三成五；补给不到五成组织度不恢复反而下降，
+//     口粮线(每户一份)以上的余粮里调，再从全国各城的余粮里调，还不够向各城征发(见 RationRules)，最后才开国家粮仓；
+//     粮道断了的军调不到。调不够的先吃随军带的粮，带的吃完了才按缺口口粮不足；
+//   · 效果：战力 × (0.35 + 0.65×补给)(见 FrontSystem)，补给线被切断战力只剩三成五(随军粮吃完以前按五成补给算)；补给不到五成组织度不恢复反而下降，
 //     也补不上兵(见 CorpsSystem)；补给线被切断、恢复时记入纪事；
-//     交战时补给不到三成或口粮不足就减员，每月 3%~8%(越缺越多)；太平时缺粮只掉组织度；
+//     交战时口粮不足、或补给不到三成又没有随军粮就减员，每月至多 8%(按缺多少)；太平时缺粮只掉组织度；
 //   · 就地征粮是统帅的决议(见 PlotAsset war_forage)：交战中缺粮、或三分之一以上的军在敌境时，统帅发起，为期半年。
 public static partial class LogisticsSystem
 {
@@ -44,7 +44,7 @@ public static partial class LogisticsSystem
     private const double SecondsPerMonth = 5d;
 
     // 战力：补给满时不打折，补给线被切断时只剩三成五
-    public static float AttackFactor(CorpsData corps) => 0.35f + 0.65f * Mathf.Clamp01(corps?.supply ?? 1f);
+    public static float AttackFactor(CorpsData corps) => 0.35f + 0.65f * RationRules.Config.Fighting(corps?.supply ?? 1f, corps != null && corps.larder > 0f);
 
     public static bool Foraging(Kingdom kingdom)
     {
@@ -273,15 +273,20 @@ public static partial class LogisticsSystem
     private static void Feed(Kingdom kingdom, List<CorpsData> list, bool foraging)
     {
         float saving = WarCommandSystem.QuartermasterSaving(kingdom);
+        RationRules rules = RationRules.Config;
+        bool war = CorpsSystem.IsAtWar(kingdom);
         float total = 0f, remaining = 0f;
-        var pending = new List<(CorpsData corps, float need)>();
+        // meal：这个月自己吃的(need 里还有补随军粮的)
+        var pending = new List<(CorpsData corps, float need, float want, float meal)>();
         foreach (CorpsData corps in list)
         {
             // 边镇屯田，口粮自给一部分(见 BorderPostSystem)
             float need = Ration(corps) * (1f - saving) * BorderPostSystem.RationFactor(corps);
             total += need;
             corps.rations = 1f;
+            if (corps.larder < 0f) corps.larder = rules.larder_months;
             if (need <= 0f) continue;
+            float meal = need;
             // 就地征粮：在敌城的军先从所在城征
             City city = foraging && !corps.embarked ? CorpsSystem.Zone(corps)?.city : null;
             if (city?.data != null && !city.isRekt() && FrontSystem.Hostile(kingdom, city.kingdom))
@@ -295,6 +300,15 @@ public static partial class LogisticsSystem
                 need = Mathf.Max(0f, need - taken);
             }
             if (need <= 0f) continue;
+            // 粮道断了，家里的粮运不过去：吃随军带的
+            if (rules.use_larder && corps.supply <= 0f && !corps.embarked)
+            {
+                corps.rations = rules.Eat(1f - need / meal, ref corps.larder);
+                continue;
+            }
+            // 顺带补随军粮
+            need += meal * rules.Refill(corps.larder);
+            float want = need;
             // 就近调粮：离这支军最近的几座本国城的余粮
             TileZone at = CorpsSystem.Zone(corps);
             if (at != null && kingdom.cities != null)
@@ -305,8 +319,13 @@ public static partial class LogisticsSystem
                     need -= PopulationEconomySystem.TakeFood(near, Mathf.FloorToInt(Mathf.Min(surplus, need)));
                     if (need < 1f) break;
                 }
-            if (need < 1f) continue;
-            pending.Add((corps, need));
+            // 不足一份的零头照旧算调到了
+            if (need < 1f)
+            {
+                corps.larder += rules.Refill(corps.larder);
+                continue;
+            }
+            pending.Add((corps, need, want, meal));
             remaining += need;
         }
         float supplied = 0f;
@@ -323,14 +342,49 @@ public static partial class LogisticsSystem
                 if (supplied >= remaining) break;
             }
         }
+        // 各城存粮常年是 0(一入库就吃掉)：向各城征发，下回收成里实扣(见 PopulationEconomySystem.EatFood)
+        if (supplied < remaining && rules.use_levy) supplied += Levy(kingdom, remaining - supplied, rules, war);
         // 国家粮仓只动保底以外的，生死存亡之战不留(见 GranarySystem.Spare)
         if (supplied < remaining && GranarySystem.Stock(kingdom) > 0f && GranarySystem.Enabled(kingdom))
             supplied += GranarySystem.Withdraw(kingdom, Mathf.Min(remaining - supplied, GranarySystem.Spare(kingdom, CorpsSystem.AllOut(kingdom))));
         float ratio = remaining <= 0f ? 1f : Mathf.Clamp01(supplied / remaining);
-        foreach ((CorpsData corps, float need) in pending) corps.rations = ratio;
+        foreach ((CorpsData corps, float need, float want, float meal) in pending)
+        {
+            // 调到的先吃，吃饱有余的补随军粮
+            float got = want - need * (1f - ratio);
+            float eaten = Mathf.Min(meal, got);
+            if (rules.use_larder) corps.larder = Mathf.Min(rules.larder_months, corps.larder + (got - eaten) / meal);
+            corps.rations = rules.Eat(eaten / meal, ref corps.larder);
+        }
         var kingdomData = kingdom.GetOrCreate();
         kingdomData.war_food_need = total;
         kingdomData.war_food_short = Mathf.Max(0f, remaining - supplied);
+    }
+
+    // 向本国各城征军粮，按各城征得出的比例摊；返回征到多少
+    private static readonly List<(CityPopulationData data, float most)> LevyRoom = new();
+
+    private static float Levy(Kingdom kingdom, float need, RationRules rules, bool war)
+    {
+        if (need <= 0f || kingdom.cities == null) return 0f;
+        bool allOut = war && CorpsSystem.AllOut(kingdom);
+        LevyRoom.Clear();
+        float room = 0f;
+        foreach (City city in kingdom.cities)
+        {
+            if (city?.data == null || city.isRekt() || CityPopulationSystem.Get(city) is not { } data) continue;
+            float most = rules.CityLevy(data.last_food_eaten, data.last_food_shortage, FrontSystem.SiegeRelief(city), war, allOut);
+            // 欠着没扣的(几个月才结算一次)至多攒到两年的征额
+            most = Mathf.Min(most, data.last_food_eaten * rules.LevyShare(war, allOut) * 2f - data.army_grain);
+            if (most <= 0f) continue;
+            LevyRoom.Add((data, most));
+            room += most;
+        }
+        if (room <= 0f) return 0f;
+        float share = Mathf.Min(1f, need / room);
+        foreach ((CityPopulationData data, float most) in LevyRoom) data.army_grain += most * share;
+        LevyRoom.Clear();
+        return room * share;
     }
 
     private static void Attrition(Kingdom kingdom, List<CorpsData> list)
@@ -354,15 +408,14 @@ public static partial class LogisticsSystem
             // 外来的军队在高寒高原上进攻(见 PlateauTributary)
             if (war && corps.task == "attack" && !corps.embarked)
                 corps.org = Mathf.Max(0f, corps.org - PlateauTributary.OrgLoss(kingdom, CorpsSystem.Zone(corps)));
-            float hunger = 1f - Mathf.Clamp01(corps.rations);
-            float cut = corps.supply < 0.3f ? (0.3f - corps.supply) / 0.3f : 0f;
-            float severity = Mathf.Max(hunger, cut);
+            RationRules rules = RationRules.Config;
+            float severity = rules.Severity(corps.rations, corps.supply, corps.larder > 0f);
             // 骑士团的军宗教狂热，缺粮断供只受一半的损耗
             if (corps.order_id >= 0 && !CorpsSystem.IsBanner(corps)) severity *= 0.5f;
             if (severity <= 0.01f) continue;
-            corps.org = Mathf.Max(0f, corps.org - 10f * severity);
+            corps.org = Mathf.Max(0f, corps.org - rules.starve_org * severity);
             if (!war) continue;
-            CorpsSystem.Casualties(corps, corps.strength * (0.03f + 0.05f * severity));
+            CorpsSystem.Casualties(corps, corps.strength * rules.starve_loss * severity);
             starving++;
         }
         if (starving > 0) FrontSystem.Log(kingdom, string.Format(LM.Get("corps_log_attrition"), starving));

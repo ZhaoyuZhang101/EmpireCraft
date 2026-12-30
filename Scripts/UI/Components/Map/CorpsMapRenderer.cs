@@ -1782,6 +1782,11 @@ public static partial class CorpsMapRenderer
             tooltip.addLineText(LM.Get("corps_tip_rations"),
                 supply >= 0.75f ? string.Format(LM.Get("corps_tip_rations_empty"), Mathf.RoundToInt(rations * 100f))
                     : $"{Mathf.RoundToInt(rations * 100f)}%", "#E8584F", pPercent: false, pLocalize: false, pLimitValue: 40);
+        // 随军带的粮：不满时才写(见 RationRules)
+        float larder = RationRules.Config.use_larder ? list.Min(corps => corps.larder < 0f ? RationRules.Config.larder_months : corps.larder) : -1f;
+        if (larder >= 0f && larder < RationRules.Config.larder_months - 0.1f)
+            tooltip.addLineText(LM.Get("corps_tip_larder"), string.Format(LM.Get("corps_tip_larder_format"), larder.ToString("0.#")),
+                larder >= 1f ? "#E8C35A" : "#E8584F", pPercent: false, pLocalize: false, pLimitValue: 40);
         // 禁军的忠诚与空饷(见 PalaceArmySystem)
         List<CorpsData> palace = list.Where(corps => owners.TryGetValue(corps, out Kingdom owner) &&
                                                      PalaceArmySystem.IsPalace(owner, corps)).ToList();

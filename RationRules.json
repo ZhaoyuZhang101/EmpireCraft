@@ -1,0 +1,14 @@
+{
+  "use_levy": true,
+  "use_larder": true,
+  "levy_peace": 0.08,
+  "levy_war": 0.15,
+  "levy_allout": 0.25,
+  "levy_stop": 0.5,
+  "larder_months": 2.0,
+  "larder_refill": 0.5,
+  "carry_supply": 0.5,
+  "starve_loss": 0.08,
+  "starve_org": 10.0,
+  "hunger_floor": 0.1
+}

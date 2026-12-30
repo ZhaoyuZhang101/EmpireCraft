@@ -701,6 +701,9 @@ public static class PopulationEconomySystem
         float total = data.food_need_carry + need;
         int portions = Mathf.FloorToInt(total);
         data.food_need_carry = total - portions;
+        // 征走的军粮先扣(见 LogisticsSystem.Levy)；存粮不够的欠到下回
+        int levied = data.army_grain >= 1f ? TakeFood(city, Mathf.FloorToInt(data.army_grain)) : 0;
+        data.army_grain -= levied;
         if (portions <= 0) return 0f;
         // 按粮食种类整批扣(以前一份一份地反射调用原版吃饭方法，大城一次几百次，结算那一帧会卡)
         int eaten = 0;
@@ -710,6 +713,7 @@ public static class PopulationEconomySystem
             eaten += ConsumeStoredResource(city, food.id, portions - eaten);
         }
         shortage = portions - eaten;
+        shortage -= RationRules.Config.Tightened(shortage, levied, need);
         return eaten;
     }
 

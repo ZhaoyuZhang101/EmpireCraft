@@ -40,6 +40,7 @@ public static partial class CorpsSystem
     {
         corps.supply = 1f;
         corps.rations = 1f;
+        corps.larder = RationRules.Config.larder_months;
     }
 
     public static void FillMorale(CorpsData corps) => corps.org = 100f;
