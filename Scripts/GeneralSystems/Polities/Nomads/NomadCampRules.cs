@@ -42,6 +42,9 @@ public sealed class NomadCampRules
     // 旧地的人、牲畜跟走几成；废营的痕迹留几年
     public float trek_people = 0.75f, trek_herd = 0.8f;
     public int ruin_years = 15;
+    // 留部：守着旧地至多几座城，几年里不主动开战、不迁走，草只啃平常的几成；别的部落迁来，挑去处时多看重几分
+    public int remnant_cities = 6, remnant_years = 30;
+    public float remnant_graze = 0.3f, remnant_lure = 0.35f;
 
     public const int Winter = 1, Summer = 2;
 
@@ -77,6 +80,8 @@ public sealed class NomadCampRules
     public float Goal(float pasture, float odds, float away, int far, bool empty) =>
         pasture < trek_pasture || !empty && odds < trek_edge ? 0f :
         Math.Max(0.01f, pasture + odds * 0.5f + away - far / (float)Math.Max(1, trek_reach) * 0.4f) * (empty ? 0.75f : 1f);
+    public float Lure(float goal, bool remnant) => goal > 0f && remnant ? goal + remnant_lure : goal;
+    public bool Remains(float years) => years >= 0f && years < remnant_years;
     public int Takes(int cities) => Math.Max(0, Math.Min(trek_take_most, (int)Math.Ceiling(cities * trek_take_share) - 1));
 
     public const string FileName = "NomadCampRules.json";

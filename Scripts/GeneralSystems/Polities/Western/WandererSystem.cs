@@ -270,11 +270,9 @@ public static class WandererSystem
         foreach (City city in old) NomadCampSystem.Carry(city, seat, Rules.people_share, Rules.people_share);
         NomadCampSystem.MoveCorps(kingdom, seat);
         // 旧地：头一座自立一支，其余归它
-        Kingdom kin = old.Count > 0 && KingdomFounding.Available(old[0]) ? SecessionGate.Sanctioned(() => KingdomFounding.Found(old[0], default)) : null;
-        if (kin?.data != null && kin != kingdom)
+        Kingdom kin = NomadCampSystem.LeaveKin(kingdom, old, people.culture);
+        if (kin != null)
         {
-            CultureService.SetRealmCulture(kin, people.culture, updatePoliticalSystem: true);
-            foreach (City city in old.Skip(1)) city.joinAnotherKingdom(kin);
             // 同出一族，按方位分开叫(东哥特、西哥特)
             if (RealmNameRules.Direction4(seat.city_center.x, seat.city_center.y, old[0].city_center.x, old[0].city_center.y) is { } side)
                 kin.SetCustomCountryName(string.Format(LM.Get("wander_kin_name"), LM.Get(side), name));

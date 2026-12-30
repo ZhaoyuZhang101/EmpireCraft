@@ -14,7 +14,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 举国迁徙(月氏、乌孙、匈奴西迁那样)：草原压力大又被强邻压着，熬上几年，国小走得动，就举族离开旧地。
 //   · 去处：陆路走得到、草场好、离强邻远、打得下的城，或者空着的好草地；
 //   · 牙帐带着车队一块块走过去；路上旧地还是本国的，亡了国就作罢；
-//   · 到了夺下一城立都(空地就立新营)，再占邻近几座，占不够的在近旁空草场分营；旧地挨着强邻的归强邻，其余荒废，留一处废营；
+//   · 到了夺下一城立都(空地就立新营)，再占邻近几座，占不够的在近旁空草场分营；旧地留给没走的老弱，自成一个弱小的留部，另留一处废营；
 //   · 打不下就转去别处，几回都不成便回来。整城换主，城界不动
 public static partial class NomadCampSystem
 {
@@ -23,6 +23,7 @@ public static partial class NomadCampSystem
 
     private static void Consider(Kingdom realm, NomadCamp camp)
     {
+        if (IsRemnant(realm)) return;
         SteppeState steppe = NomadRaidSystem.State(realm);
         double ours = Math.Max(1d, WarSituation.Power(realm));
         Kingdom rival = Rival(realm);
@@ -84,7 +85,7 @@ public static partial class NomadCampSystem
             if (Away(heart) <= 0f || !Open(realm, city.kingdom, rival)) continue;
             float pasture = Pasture(heart);
             if (pasture < Rules.trek_pasture) continue;
-            float score = Rules.Goal(pasture, Rules.Odds(trek.men, Guard(city)), Away(heart), steps, false);
+            float score = Rules.Lure(Rules.Goal(pasture, Rules.Odds(trek.men, Guard(city)), Away(heart), steps, false), IsRemnant(city.kingdom));
             if (score <= best) continue;
             best = score;
             prize = city;
@@ -173,6 +174,60 @@ public static partial class NomadCampSystem
             corps.zone_id = corps.target_zone_id = ground.id;
             corps.sector_city_id = -1L;
             corps.task = "reserve";
+        }
+    }
+
+    // 旧地留下一支自己过：头一座城自成一国，其余归它；立不成返回空(蛮族迁徙也用)
+    internal static Kingdom LeaveKin(Kingdom from, List<City> cities, string culture)
+    {
+        if (cities.Count == 0 || !KingdomFounding.Available(cities[0])) return null;
+        Kingdom kin = SecessionGate.Sanctioned(() => KingdomFounding.Found(cities[0], default));
+        if (kin?.data == null || kin == from) return null;
+        CultureService.SetRealmCulture(kin, culture, updatePoliticalSystem: true);
+        foreach (City city in cities.Skip(1)) city.joinAnotherKingdom(kin);
+        return kin;
+    }
+
+    #endregion
+
+    #region 留部
+
+    // 刚被大队丢下的一部：这些年不主动开战(见 WarGate、WarReach、WarTargetPatch)
+    public static bool IsRemnant(Kingdom kingdom) => kingdom?.data != null && Book.remnants.Count > 0 && Book.remnants.ContainsKey(kingdom.id);
+
+    // 旧地里人最多的一座连同挨着的自成一部，立成的从 old 里划掉
+    private static Kingdom Remain(Kingdom realm, string name, List<City> old)
+    {
+        City seed = old.Where(city => !Settled(city)).OrderByDescending(CityPopulationSystem.GetBackgroundTotal).FirstOrDefault();
+        if (seed == null) return null;
+        List<City> kept = NomadAppanageSystem.Cluster(realm, seed, realm.capital, Rules.remnant_cities, city => old.Contains(city) && !Settled(city));
+        Kingdom remnant = LeaveKin(realm, kept, CultureService.GetRealmCulture(realm));
+        if (remnant == null) return null;
+        if (realm.GetRegime()?.type is { } regime && remnant.GetRegime()?.type != regime)
+        {
+            remnant.SetRegimeType(regime);
+            remnant.LoadRegime();
+        }
+        EmpireCraft.Scripts.AI.KingdomAI.EmpireCraftKingdomBehCheckKingdomType.SyncKingdomStatus(remnant);
+        string called = string.Format(LM.Get("nomad_remnant_name"), name);
+        remnant.SetCustomCountryName(called);
+        Book.remnants[remnant.id] = new NomadRemnant { at = Now, name = called };
+        foreach (City city in kept) old.Remove(city);
+        Ruin(seed);
+        Tell(remnant, "nomad_remnant_history", name, remnant.GetKingdomName());
+        return remnant;
+    }
+
+    // 亡了的、归了别家的、缓过来的不再算留部
+    private static void AgeRemnants()
+    {
+        foreach (KeyValuePair<long, NomadRemnant> pair in Book.remnants.ToList())
+        {
+            Kingdom kingdom = World.world.kingdoms.get(pair.Key);
+            bool alive = Merchants.Alive(kingdom);
+            if (alive && pair.Value != null && FrontSystem.Realm(kingdom) == kingdom && Now >= pair.Value.at && Rules.Remains(Date.getYearsSince(pair.Value.at))) continue;
+            Book.remnants.Remove(pair.Key);
+            if (alive && pair.Value != null && kingdom.GetCustomCountryName() == pair.Value.name) kingdom.SetCustomCountryName("");
         }
     }
 
@@ -279,28 +334,29 @@ public static partial class NomadCampSystem
         }
         MoveCorps(realm, seat);
         int ceded = 0, waste = 0;
-        // 先把挨着强邻的交出去(交了一座，后面的也就挨着了)，剩下的才荒废
+        // 没走的老弱守着旧都一带，自成一个小部；不挨着的、定居百姓的城归邻国
+        Kingdom remnant = Remain(realm, name, old);
+        // 「城市永不毁灭」开着(默认)就不撤城：都归挨着的邻国，一座交出去后面的也就挨着了；四面都没有邻国的仍是本国的
+        bool keep = GameLibrary.EmpireCraftWorldLawLibrary.empirecraft_law_prevent_city_destroy?.isEnabled() != false;
         for (bool again = true; again;)
         {
             again = false;
             foreach (City city in old.ToList())
             {
-                if (Heir(city, rival, realm) is not { } heir) continue;
+                if (!keep && !Settled(city) || AnyHeir(city, realm) is not { } keeper) continue;
                 old.Remove(city);
                 Ruin(city);
-                city.joinAnotherKingdom(heir);
+                city.joinAnotherKingdom(keeper);
                 ceded++;
-                // 强邻至多接走一半，其余荒着
-                again = old.Count > ceded;
-                break;
+                again = true;
             }
         }
-        foreach (City city in old)
-        {
-            Ruin(city);
-            if (Settled(city) && AnyHeir(city, realm) is { } keeper) city.joinAnotherKingdom(keeper);
-            else if (CityDissolution.Dissolve(city) == null) waste++;
-        }
+        if (!keep)
+            foreach (City city in old)
+            {
+                Ruin(city);
+                if (CityDissolution.Dissolve(city) == null) waste++;
+            }
         // 人走名随：不改叫新地方的名字(每月会按法理重拼国名，见 RealmRename)
         if (realm.GetEmpire() == null && string.IsNullOrEmpty(realm.GetCustomCountryName())) realm.SetCustomCountryName(name);
         camp.trek = null;
@@ -315,12 +371,8 @@ public static partial class NomadCampSystem
         Pitch(realm, camp, site);
         if (loser != null) Tell(realm, "nomad_trek_take_history", realm.GetKingdomName(), loser.GetKingdomName(), seat.GetCityName());
         else Tell(realm, "nomad_trek_found_history", realm.GetKingdomName(), seat.GetCityName());
-        LogService.LogInfo($"{LogTag} {realm.GetKingdomName()} 迁到 {seat.GetCityName()}：得 {fresh.Count} 城，旧地交出 {ceded}、荒废 {waste}，今有 {realm.cities.Count} 城");
+        LogService.LogInfo($"{LogTag} {realm.GetKingdomName()} 迁到 {seat.GetCityName()}：得 {fresh.Count} 城，旧地{(remnant == null ? "" : $"留给 {remnant.GetKingdomName()} {remnant.cities.Count}、")}交出 {ceded}、荒废 {waste}，今有 {realm.cities.Count} 城");
     }
-
-    // 挨着这座城的强邻(或它治下的一国)
-    private static Kingdom Heir(City city, Kingdom rival, Kingdom realm) => rival == null ? null
-        : city.neighbours_cities?.Select(other => other?.kingdom).FirstOrDefault(owner => Merchants.Alive(owner) && owner != realm && FrontSystem.Realm(owner) == rival);
 
     private static Kingdom AnyHeir(City city, Kingdom realm) =>
         city.neighbours_cities?.Select(other => other?.kingdom).FirstOrDefault(owner => Merchants.Alive(owner) && owner != realm);

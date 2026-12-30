@@ -67,7 +67,9 @@ public static class WarReach
         // 战国列国不轻攻王畿(见 ZhouAllegiance.Shielded)
         if (!ScenarioDeclaring && !ExemptType(type) && !MembershipCooldown.GodActing && ZhouAllegiance.Shielded(attacker, defender)) return false;
         // 中原王朝不征服子天下、有驻官的藩国不得自行开战(见 SubTianxia.Bars)
-        if (!ScenarioDeclaring && !ExemptType(type) && !MembershipCooldown.GodActing && !DiplomacyLaws.Forced && SubTianxia.Bars(attacker, defender)) return false;
+        // 留部自守，不主动开战(见 NomadCampSystem.IsRemnant)
+        if (!ScenarioDeclaring && !ExemptType(type) && !MembershipCooldown.GodActing && !DiplomacyLaws.Forced &&
+            (SubTianxia.Bars(attacker, defender) || NomadCampSystem.IsRemnant(attacker))) return false;
         if (ScenarioDeclaring || ExemptType(type) || Related(attacker, defender) || Young(attacker)) return true;
         if (Reachable(attacker, defender)) return true;
         string caller = Caller();

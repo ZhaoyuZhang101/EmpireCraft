@@ -5370,6 +5370,8 @@
   "nomad_trek_back_history": "{0}迁徙不成，折回旧地。",
   "nomad_trek_take_history": "{0}举国迁来，夺{1}的{2}，在此重立牙帐。",
   "nomad_trek_found_history": "{0}举国迁来，择水草立{1}，重立牙帐。",
+  "nomad_remnant_name": "{0}留部",
+  "nomad_remnant_history": "{0}举国远去，留下的老弱守着旧地，自成{1}。",
   "nomad_mark_court": "{0}牙帐",
   "nomad_mark_move": "{0}转场",
   "nomad_mark_trek": "{0}举国迁徙",

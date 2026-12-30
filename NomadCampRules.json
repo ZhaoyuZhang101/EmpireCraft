@@ -53,5 +53,9 @@
   "trek_take_most": 3,
   "trek_people": 0.75,
   "trek_herd": 0.8,
-  "ruin_years": 15
+  "ruin_years": 15,
+  "remnant_cities": 6,
+  "remnant_years": 30,
+  "remnant_graze": 0.3,
+  "remnant_lure": 0.35
 }

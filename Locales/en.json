@@ -5366,6 +5366,8 @@
   "nomad_trek_back_history": "The migration of {0} failed, and its people turned back to their old lands.",
   "nomad_trek_take_history": "The whole people of {0} arrived, seized {2} from {1} and raised their royal camp there.",
   "nomad_trek_found_history": "The whole people of {0} arrived, founded {1} on good pasture and raised their royal camp there.",
+  "nomad_remnant_name": "{0} Remnant",
+  "nomad_remnant_history": "As {0} departed, the old and weak who stayed behind kept to the old pastures and became {1}.",
   "nomad_mark_court": "Royal camp of {0}",
   "nomad_mark_move": "{0} moving pastures",
   "nomad_mark_trek": "{0} migrating",

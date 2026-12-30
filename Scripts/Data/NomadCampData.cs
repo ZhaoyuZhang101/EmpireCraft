@@ -9,6 +9,8 @@ public sealed class NomadCampWorld
     // 地块 → 啃掉几成(1~100)；没啃过的不记
     public Dictionary<int, int> wear = new();
     public List<NomadRuin> ruins = new();
+    // 留部：国 → 哪年留下的(见 NomadCampSystem.Remnant)；旧档没有
+    public Dictionary<long, NomadRemnant> remnants = new();
 }
 
 // 一国的牙帐
@@ -49,6 +51,14 @@ public sealed class NomadTrek
     public float speed;
     // 逼走他们的那一国
     public long rival_id = -1L;
+}
+
+// 留部：举国迁走以后，没走的老弱守着旧地自成的一部
+public sealed class NomadRemnant
+{
+    public double at;
+    // 留下时起的国名；几十年后缓过来，还叫这个名字的改回本地叫法
+    public string name = "";
 }
 
 // 废营：迁走以后旧地上留的痕迹

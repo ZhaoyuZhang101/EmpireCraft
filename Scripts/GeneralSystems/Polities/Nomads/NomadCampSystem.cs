@@ -43,6 +43,7 @@ public static partial class NomadCampSystem
         Book.camps ??= new Dictionary<long, NomadCamp>();
         Book.wear ??= new Dictionary<int, int>();
         Book.ruins ??= new List<NomadRuin>();
+        Book.remnants ??= new Dictionary<long, NomadRemnant>();
         _wear = Array.Empty<float>();
         Worn.Clear();
         foreach (KeyValuePair<int, int> pair in Book.wear) SetWear(pair.Key, pair.Value);
@@ -195,6 +196,7 @@ public static partial class NomadCampSystem
     {
         if (months > 0) Regrow(months);
         Book.ruins.RemoveAll(ruin => ruin == null || Now < ruin.at || Date.getYearsSince(ruin.at) >= Rules.ruin_years);
+        AgeRemnants();
         // 上个月还没轮到的先留在队里，不重排
         var waiting = new HashSet<long>(Pending);
         foreach (Kingdom kingdom in World.world.kingdoms.list)
@@ -359,10 +361,12 @@ public static partial class NomadCampSystem
 
     private static void Graze(Kingdom realm, NomadCamp camp)
     {
+        // 留部人畜少，草慢慢长回来
+        float share = IsRemnant(realm) ? Rules.remnant_graze : 1f;
         if (!Moving(camp))
         {
-            Eat(CorpsSystem.ZoneById(camp.zone), 3, Rules.graze_court);
-            foreach (int id in camp.flocks) Eat(CorpsSystem.ZoneById(id), 2, Rules.graze_flock);
+            Eat(CorpsSystem.ZoneById(camp.zone), 3, Rules.graze_court * share);
+            foreach (int id in camp.flocks) Eat(CorpsSystem.ZoneById(id), 2, Rules.graze_flock * share);
         }
         // 各城的牲畜一季换一面放
         int quarter = (Date.getCurrentMonth() - 1) / 3;
@@ -372,7 +376,7 @@ public static partial class NomadCampSystem
             if (city?.data == null || city.isRekt() || city.getTile()?.zone is not { } heart) continue;
             float capacity = AnimalHusbandrySystem.HerdCapacity(city);
             float full = capacity <= 0f ? 0f : Mathf.Clamp01((CityPopulationSystem.Get(city)?.herd ?? 0f) / capacity);
-            Eat(World.world.zone_calculator.getZone(heart.x + dx, heart.y + dy), 2, Rules.graze_city * full);
+            Eat(World.world.zone_calculator.getZone(heart.x + dx, heart.y + dy), 2, Rules.graze_city * full * share);
         }
     }
 

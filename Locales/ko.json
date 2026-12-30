@@ -5370,6 +5370,8 @@
   "nomad_trek_back_history": "{0}의 이주가 실패하여 옛 땅으로 돌아갔다.",
   "nomad_trek_take_history": "{0}의 온 백성이 옮겨 와 {1}의 {2} 땅을 빼앗고 그곳에 아장을 다시 세웠다.",
   "nomad_trek_found_history": "{0}의 온 백성이 옮겨 와 물과 풀이 좋은 곳에 {1} 고을을 세우고 아장을 다시 세웠다.",
+  "nomad_remnant_name": "{0} 잔부",
+  "nomad_remnant_history": "{0}의 온 백성이 멀리 떠나자, 남은 노약자들이 옛 땅을 지키며 {1}, 곧 따로 한 부를 이루었다.",
   "nomad_mark_court": "{0} 아장",
   "nomad_mark_move": "{0} 이동 방목",
   "nomad_mark_trek": "{0} 전국 이주",

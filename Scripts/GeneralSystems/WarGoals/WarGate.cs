@@ -36,6 +36,8 @@ public static class WarGate
         // 傀儡不自行宣战，随主国参战(见 PuppetStateSystem)；流亡政府没有城，不开新仗；保护国、托管地、租借地外交归宗主(见 ColonySystem)
         if (PuppetStateSystem.IsPuppet(attacker) || ExileGovernmentSystem.IsExiled(attacker) ||
             ColonySystem.ForeignAffairsByMetropole(attacker)) return false;
+        // 举国迁走后留在旧地的老弱，几十年里自守(见 NomadCampSystem.Remain)
+        if (NomadCampSystem.IsRemnant(attacker)) return false;
         // 宗主国不在图上的属地有宗主撑腰，只有大国敢碰(见 ColonySystem.AbsentMetropole)
         if (ColonySystem.AbsentMetropole(target) && !WorldOrderSystem.IsGreatPower(attacker.GetEmpire())) return false;
         // 两国正闹着外交危机：打不打等危机走到头(见 CrisisSystem)

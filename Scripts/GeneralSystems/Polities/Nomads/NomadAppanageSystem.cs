@@ -194,8 +194,8 @@ public static class NomadAppanageSystem
         return default;
     }
 
-    // 帐：seed 连同挨着的本国城，至多 room 座，不带汗帐的都城
-    private static List<City> Cluster(Kingdom kingdom, City seed, City seat, int room)
+    // 帐：seed 连同挨着的本国城，至多 room 座，不带汗帐的都城；fit 不合的不要(举国迁徙的留部也用)
+    internal static List<City> Cluster(Kingdom kingdom, City seed, City seat, int room, Func<City, bool> fit = null)
     {
         var cluster = new List<City> { seed };
         var seen = new HashSet<City> { seed, seat };
@@ -203,7 +203,7 @@ public static class NomadAppanageSystem
             foreach (City next in (IEnumerable<City>)cluster[i].neighbours_cities ?? Array.Empty<City>())
             {
                 if (cluster.Count >= room) break;
-                if (next?.data == null || next.isRekt() || !seen.Add(next) || next.kingdom != kingdom) continue;
+                if (next?.data == null || next.isRekt() || !seen.Add(next) || next.kingdom != kingdom || fit != null && !fit(next)) continue;
                 cluster.Add(next);
             }
         return cluster;

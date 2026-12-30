@@ -5366,6 +5366,8 @@
   "nomad_trek_back_history": "La migración de {0} fracasó y su pueblo volvió a sus antiguas tierras.",
   "nomad_trek_take_history": "Todo el pueblo de {0} llegó, arrebató {2} a {1} y alzó allí su campamento real.",
   "nomad_trek_found_history": "Todo el pueblo de {0} llegó, fundó {1} entre buenos pastos y alzó allí su campamento real.",
+  "nomad_remnant_name": "Remanente de {0}",
+  "nomad_remnant_history": "Al marcharse {0}, los ancianos y débiles que se quedaron conservaron los viejos pastos y formaron {1}.",
   "nomad_mark_court": "Campamento real de {0}",
   "nomad_mark_move": "{0} cambia de pastos",
   "nomad_mark_trek": "{0} en migración",
