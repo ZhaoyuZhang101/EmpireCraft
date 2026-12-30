@@ -32,10 +32,14 @@ public static partial class CorpsSystem
             if (origin != null && origin.size > 0f) before.Add((origin, origin.size));
         Casualties(corps, amount);
         corps.wounded_men += amount * hurt;
+        // 来源账比兵力多出来的(兵力另有改动、来源没跟上)，这回一并抹平，不算这一仗折的
+        float cut = 0f;
+        foreach ((LegionPopulationContribution origin, float size) in before) cut += Mathf.Max(0f, size - origin.size);
+        float real = cut > amount ? amount / cut : 1f;
         bool returned = false;
         foreach ((LegionPopulationContribution origin, float size) in before)
         {
-            float lost = size - origin.size;
+            float lost = (size - origin.size) * real;
             if (lost <= 0f) continue;
             if (hurt > 0f) Pool(corps.wounded ??= new List<LegionPopulationContribution>(), origin, lost * hurt);
             if (gone > 0f) returned |= ReturnHome(kingdom, corps, origin, lost * gone);

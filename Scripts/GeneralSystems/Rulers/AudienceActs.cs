@@ -174,7 +174,7 @@ public static class AudienceActs
     private static int Arrears(Kingdom realm)
     {
         var data = realm.GetOrCreate();
-        float soldiers = CorpsSystem.Of(realm).Sum(corps => Math.Max(0f, corps.strength) * CorpsArmSystem.Upkeep(CorpsArmSystem.Of(corps)));
+        float soldiers = CorpsSystem.Of(realm).Sum(CorpsSystem.PayWeight);
         return Math.Max(1, (int)Math.Ceiling(CityStabilityRules.CorpsAnnual(soldiers, CorpsSystem.IsAtWar(realm)) / 12d * Math.Min(12, Math.Max(1, data.corps_unpaid_months)) *
                                              data.corps_pay_shortfall));
     }
@@ -182,14 +182,8 @@ public static class AudienceActs
     private static void PayArrears(Kingdom host, Kingdom realm, int cost)
     {
         host.SubMoney(cost, TreasuryCategory.Military);
-        List<CorpsData> all = CorpsSystem.Of(realm);
-        float strength = Math.Max(1f, all.Sum(corps => Math.Max(0f, corps.strength)));
         // 饷银落到各军的驻地，同每月发饷
-        foreach (CorpsData corps in all)
-        {
-            int share = (int)(cost * Math.Max(0f, corps.strength) / strength);
-            if (share > 0 && CorpsSystem.Home(corps) is { } home) EnterpriseSystem.ReturnToLocal(home, share);
-        }
+        CorpsSystem.PayOut(CorpsSystem.Of(realm), cost);
         var data = realm.GetOrCreate();
         data.corps_pay_shortfall = 0f;
         data.corps_unpaid_months = 0;

@@ -50,7 +50,7 @@ public static partial class TerminalHost
 
     // 养着它一年多少钱(报价同军饷，见 CorpsSystem.MonthlyBill)
     private static double CorpsCost(CorpsData corps) => CityStabilityRules.CorpsAnnual(
-        Mathf.Max(0f, corps.strength) * CorpsArmSystem.Upkeep(CorpsArmSystem.Of(corps)) * FormationSystem.UpkeepFactor(corps), World.world.kingdoms.get(corps.kingdom_id)?.hasEnemies() == true);
+        CorpsSystem.PayWeight(corps), World.world.kingdoms.get(corps.kingdom_id)?.hasEnemies() == true);
 
     private static JObject CutJson(Seat seat)
     {

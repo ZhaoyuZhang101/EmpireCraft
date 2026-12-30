@@ -627,14 +627,36 @@ public static partial class CorpsSystem
         return report.months >= 3 && report.operating_balance < 0;
     }
 
+    // 一支军领几个人的饷：人头 × 装备(CorpsArmSystem.Upkeep) × 军制与屯田(FormationSystem.UpkeepFactor)。扣款、分到各驻地、养兵的预算、
+    // 补发欠饷、界面报价都用这一个数；以前各算各的，分到驻地时漏了军制，征召兵的饷凭空多出一倍、禁旅的少了三成。
+    // 骑士团、佣兵团自己发饷(order_id 不为负，见 PapacySystem.Orders、MercenarySystem)，不领本国的
+    public static float PayWeight(CorpsData corps) => corps == null || corps.order_id >= 0 ? 0f
+        : Mathf.Max(0f, corps.strength) * CorpsArmSystem.Upkeep(CorpsArmSystem.Of(corps)) * FormationSystem.UpkeepFactor(corps);
+
+    // 饷银按各军该领的分到驻地城(回到民间)。零头滚给下一支，不丢
+    internal static void PayOut(List<CorpsData> list, int paid)
+    {
+        double all = list.Sum(corps => (double)PayWeight(corps)), upTo = 0d;
+        if (paid <= 0 || all <= 0d) return;
+        int given = 0;
+        foreach (CorpsData corps in list)
+        {
+            upTo += PayWeight(corps);
+            int share = (int)Math.Min(paid, Math.Floor(paid * (upTo / all) + 0.000001d)) - given;
+            if (share <= 0 || Home(corps) is not City home) continue;
+            EnterpriseSystem.ReturnToLocal(home, share);
+            given += share;
+        }
+    }
+
     // 下个月大约要发多少军饷(见 TransmigrantSystem.IssueScrip)：同 PayUpkeep，不算行军费
     public static long MonthlyBill(Kingdom kingdom)
     {
+        if (BannerSystem.SelfSupplied(kingdom)) return 0L;
         float soldiers = 0f, engaged = 0f;
         foreach (CorpsData corps in Of(kingdom))
         {
-            if (corps.order_id >= 0) continue;
-            float weighted = Mathf.Max(0f, corps.strength) * CorpsArmSystem.Upkeep(CorpsArmSystem.Of(corps)) * FormationSystem.UpkeepFactor(corps);
+            float weighted = PayWeight(corps);
             soldiers += weighted;
             if (corps.task is "attack" or "defend" && FrontSystem.Battles.ContainsKey(corps.sector_city_id)) engaged += weighted;
         }
@@ -647,14 +669,9 @@ public static partial class CorpsSystem
         // 骑士团的军由骑士团自己付饷(见 PapacySystem.Orders)
         List<CorpsData> list = Of(kingdom).Where(corps => corps.order_id < 0).ToList();
         float soldiers = 0f, marching = 0f, engaged = 0f;
-        // 各军按装备的饷(发到驻地时还要用，算一次)
-        var arms = new float[list.Count];
-        for (int i = 0; i < list.Count; i++)
+        foreach (CorpsData corps in list)
         {
-            CorpsData corps = list[i];
-            // 装备越先进军饷越贵(见 CorpsArmSystem.Upkeep)
-            arms[i] = Mathf.Max(0f, corps.strength) * CorpsArmSystem.Upkeep(CorpsArmSystem.Of(corps));
-            float weighted = arms[i] * FormationSystem.UpkeepFactor(corps);
+            float weighted = PayWeight(corps);
             soldiers += weighted;
             marching += Mathf.Max(0f, corps.strength) * corps.march_zones;
             corps.march_zones = 0;
@@ -711,12 +728,7 @@ public static partial class CorpsSystem
             NoteGrant(core, coreBase + coreWar);
         }
         int paid = paidBase + paidWar;
-        using (FrameProfiler.Measure("军饷·入城"))
-        for (int i = 0; i < list.Count; i++)
-        {
-            int share = (int)(paid * (double)arms[i] / soldiers);
-            if (share > 0 && Home(list[i]) is City home) EnterpriseSystem.ReturnToLocal(home, share);
-        }
+        using (FrameProfiler.Measure("军饷·入城")) PayOut(list, paid);
         float shortfall = Mathf.Max(0f, 1f - paid / (float)bill);
         data.corps_pay_shortfall = shortfall;
         // 起义军以战养战，欠饷不罚
@@ -1011,8 +1023,7 @@ public static partial class CorpsSystem
         {
             if (corps.order_id >= 0 || corps.strength <= 0f) continue;
             men += corps.strength;
-            weighted += corps.strength * CorpsArmSystem.Upkeep(CorpsArmSystem.Of(corps)) * (FormationSystem.BannerSource(corps) ? banner : 1f) *
-                        BorderPostSystem.PayFactor(corps);
+            weighted += PayWeight(corps);
         }
         return men > 0f ? weighted / men : banner;
     }
