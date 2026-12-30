@@ -211,6 +211,7 @@ public static class CityMarkers
 
     // 1080 高的屏幕一比一，更高的屏幕按比例放大
     internal static float Zoom => Mathf.Max(0.75f, Screen.height / 1080f);
+    internal static float IconScale => Zoom * Mathf.Clamp(MapViewRules.Config.marker_scale, 0.2f, 2f) * _resize;
 
     // 城市图层自己有城名牌
     private static bool Plates => World.world.nameplate_manager?.getCurrentMode() == MetaType.City || CityViewMap.Active;
@@ -384,7 +385,7 @@ public static class CityMarkers
         Placed.Clear();
         Taken.Clear();
         float scale = Mathf.Max(0.01f, MapOverlayCanvas.Current.scaleFactor), pixels = MapZoomTier.Current;
-        float zoom = Zoom, icon = zoom * Mathf.Clamp(MapViewRules.Config.marker_scale, 0.2f, 2f) * _resize;
+        float zoom = Zoom, icon = IconScale;
         int level = Level(pixels);
         bool plates = Plates;
         float apart = level < 2 && !plates ? Mathf.Max(Gap, MapViewRules.Config.marker_gap * zoom) : Gap;

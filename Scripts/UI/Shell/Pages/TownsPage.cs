@@ -12,12 +12,12 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.UI.Shell.Pages;
 
-// 市镇(西方封建国家，见 Merchants)：市镇(谁求特许状、各市动静、谁快自立)、商盟(航路、禁运、钱庄)、佣兵(行市、合约、欠饷的下场)
+// 市镇(西方封建国家，见 Merchants)：市镇(谁求特许状、各市动静、谁快自立)、商盟(航路、禁运、钱庄)、佣兵(行市、合约、欠饷的下场)、名家(陈列厅、供养、各城文风)
 public sealed partial class TownsPage
 {
     public const string Id = "towns_page";
 
-    private const int Towns = 0, League = 1, Hired = 2;
+    private const int Towns = 0, League = 1, Hired = 2, Art = 3;
     private const float Gap = 8f;
 
     // 求特许状、受过特许、将自立
@@ -37,6 +37,7 @@ public sealed partial class TownsPage
         _city = -1L;
         _level = 0;
         _company = -1L;
+        _hall = _work = -1L;
     }
 
     public static bool Shown(Kingdom kingdom) => Merchants.Western(kingdom);
@@ -60,10 +61,22 @@ public sealed partial class TownsPage
             _redraw();
         }
         long balance = realm.GetTreasuryBalance();
-        float top = RealmShell.Head(page, new (string, bool, UnityEngine.Events.UnityAction)[]
+        if (_tab == Art && !RenaissanceRules.Config.enabled) _tab = Towns;
+        var tabs = new List<(string, bool, UnityEngine.Events.UnityAction)>
         {
             (L("tab_towns"), _tab == Towns, () => Turn(Towns)), (L("tab_league"), _tab == League, () => Turn(League)), (L("tab_hired"), _tab == Hired, () => Turn(Hired))
-        }, ("cash_coins", Money(balance), balance <= 0L ? ShellColors.Red : ShellColors.Text, LM.Get("estates_treasury_tip")),
+        };
+        if (RenaissanceRules.Config.enabled) tabs.Add((L("tab_art"), _tab == Art, () => Turn(Art)));
+        if (_tab == Art)
+        {
+            List<City> cities = RenaissanceSystem.CitiesOf(realm);
+            List<ArtWork> held = cities.SelectMany(RenaissanceSystem.WorksIn).ToList();
+            DrawArt(page, RealmShell.Head(page, tabs.ToArray(),
+                ("palette", F("art_masters", cities.Count(city => RenaissanceSystem.MasterIn(city) != null)), ShellColors.Text, null),
+                ("open_book", F("art_works", held.Count), ShellColors.Text, null), ("sun", F("art_greats", held.Count(work => work.great)), ShellColors.Text, null)), cities);
+            return;
+        }
+        float top = RealmShell.Head(page, tabs.ToArray(), ("cash_coins", Money(balance), balance <= 0L ? ShellColors.Red : ShellColors.Text, LM.Get("estates_treasury_tip")),
             ("west_crown", string.Format(LM.Get("estates_power"), Mathf.RoundToInt(RoyalPower.Of(realm))), ShellColors.Text, LM.Get("estates_power_tip")));
         if (_tab == League) DrawLeague(page, top);
         else if (_tab == Hired) DrawHired(page, top);

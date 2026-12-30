@@ -31,6 +31,9 @@ public sealed class ArtWork
     public int kind;
     public bool great;
     public string name = "", author = "", patron = "";
+    // 同一行当三种样式里的哪一种、作者与出资人(族谱编号；市政会、富室出钱的没有)；-1 = 早先的存档没记，样式按名字认(见 RenaissanceSystem.FormOf)
+    public int form = -1;
+    public long author_id = -1L, patron_id = -1L;
     // 现藏哪座城；从哪座城掳来的(-1 = 本地所作)
     public long city_id = -1L, from_city = -1L;
     public double at = -1d;

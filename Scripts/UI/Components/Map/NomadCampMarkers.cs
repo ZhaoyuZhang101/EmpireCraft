@@ -73,7 +73,7 @@ public static class NomadCampMarkers
 
     private static void Draw(Camera camera, NomadCampWorld book)
     {
-        float scale = Mathf.Max(0.01f, MapOverlayCanvas.Current.scaleFactor), icon = CityMarkers.Zoom;
+        float scale = Mathf.Max(0.01f, MapOverlayCanvas.Current.scaleFactor), icon = CityMarkers.IconScale;
         bool near = MapZoomTier.Current >= Small;
         _used = 0;
         Shown.Clear();

@@ -5,6 +5,7 @@ using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.System;
+using global::System.Text.RegularExpressions;
 using NeoModLoader.General;
 using NeoModLoader.services;
 using UnityEngine;
@@ -52,6 +53,40 @@ public static class RenaissanceSystem
         : Book.works.Where(work => work.city_id == city.data.id).OrderByDescending(work => work.great).ThenBy(work => work.at).ToList();
     public static PersonView PersonOf(ArtMaster master) => PersonView.Of(master == null ? null : SpecificClanManager.getPerson(master.person_id));
 
+    // 作者与出资人；早先的存档没记的认不出
+    public static PersonView AuthorOf(ArtWork work) => PersonView.Of(work.author_id < 0L ? null : SpecificClanManager.getPerson(work.author_id));
+    public static PersonView PatronOf(ArtWork work) => PersonView.Of(work.patron_id < 0L ? null : SpecificClanManager.getPerson(work.patron_id));
+    // 名家的作品还存世的有几件
+    public static int WorksBy(ArtMaster master) => master == null ? 0 : Book.works.Count(work => work.author_id == master.person_id);
+
+    // 三种样式里的哪一种：没记的按名字里固定的那几个字认，换过语言认不出的随便取一种(同一件总是同一种)
+    public static int FormOf(ArtWork work)
+    {
+        if (work.form >= 0) return work.form % Names;
+        for (int i = 0; i < Names; i++)
+        {
+            string[] fixedParts = Regex.Split(LM.Get($"renaissance_work_{work.kind}_{i}"), @"\{\d\}").Where(part => part.Trim().Length > 0).ToArray();
+            if (fixedParts.Length > 0 && fixedParts.All(part => work.name.Contains(part))) return i;
+        }
+        return (int)(work.id % Names);
+    }
+
+    // 有文风、有藏品或供养着名家的城，文风盛的在前
+    public static List<City> CitiesOf(Kingdom realm) => !Merchants.Alive(realm) ? new List<City>()
+        : realm.cities.Where(city => Merchants.Alive(city) && (Level(city) > 0f || MasterIn(city) != null || Book.works.Any(work => work.city_id == city.data.id)))
+            .OrderByDescending(Level).ThenByDescending(city => WorksIn(city).Count).ToList();
+
+    // 本国的城早年作的，如今藏在外国
+    public static List<ArtWork> LostOf(Kingdom realm) => Book.works.Where(work => work.from_city >= 0L && Merchants.CityOf(work.from_city)?.kingdom == realm
+        && Merchants.CityOf(work.city_id) is { } held && held.kingdom != realm).OrderByDescending(work => work.great).ThenBy(work => work.at).ToList();
+
+    // 这座城谁出钱、手头多少
+    public static (PersonView person, string name, long money, bool exists) PatronIn(City city)
+    {
+        var patron = new Patron(city.kingdom, city);
+        return patron.Exists ? (patron.Person, patron.Name, patron.Money, true) : (default, "", 0L, false);
+    }
+
     // 城里人守旧教的惯性(BackgroundReligionSystem.Pressure)
     public static float DoubtFactor(City city) => !Rules.enabled || Book.cities.Count == 0 ? 1f : Rules.Doubt(Level(city));
     // 改革者出在哪(PapacySystem.TrySpark)
@@ -84,6 +119,39 @@ public static class RenaissanceSystem
         if (PersonOf(master) is { Exists: true } person) yield return (KindName(master.kind), person.Name, false);
         foreach (ArtWork work in WorksIn(city).Take(4))
             yield return (string.Format(LM.Get(work.from_city >= 0L ? "renaissance_work_taken" : "renaissance_work_by"), work.author), work.name, work.great);
+    }
+
+    #endregion
+
+    #region 名家页的按钮
+
+    // 做不成的缘由(文案键 towns_art_no_*)；null = 做得成。钱都由这座城的赞助人出
+    public static string WhyNotHire(City city) => !Rules.enabled || !Merchants.Alive(city) || !Western(city.kingdom) || Level(city) <= 0f ? "level"
+        : Era(city.kingdom) > Rules.until_era ? "era" : MasterIn(city) != null ? "held" : PatronIn(city) is { exists: true } patron && patron.money >= Rules.hire_cost ? null : "money";
+
+    public static string WhyNotCreate(City city, bool great)
+    {
+        if (!Rules.enabled || !Merchants.Alive(city) || MasterIn(city) is not { } master || !Working(master)) return "master";
+        if (!great && Full(city)) return "full";
+        var patron = new Patron(city.kingdom, city);
+        if (!patron.Exists || patron.Money < (great ? Rules.great_cost : Rules.work_cost)) return "money";
+        return NewName(city, patron, master).name == null ? "names" : null;
+    }
+
+    public static bool Hire(City city) => WhyNotHire(city) == null && Recruit(city.kingdom, city, new Patron(city.kingdom, city)) != null;
+    public static bool Commission(City city, bool great) => Commission(city, great, out _);
+
+    public static bool Commission(City city, bool great, out ArtWork piece)
+    {
+        piece = WhyNotCreate(city, great) == null ? Create(city.kingdom, city, MasterIn(city), great) : null;
+        return piece != null;
+    }
+
+    public static bool Dismiss(City city)
+    {
+        if (!Rules.enabled || !Merchants.Alive(city) || MasterIn(city) is not { } master) return false;
+        Leave(master, city, true);
+        return true;
     }
 
     #endregion
@@ -260,10 +328,16 @@ public static class RenaissanceSystem
             Tell(kingdom, "renaissance_lured_log", patron.Name, PersonOf(other).Name, home.GetCityName(), city.GetCityName());
             return other;
         }
+        return Recruit(kingdom, city, patron);
+    }
+
+    // 从本城读书人里请一位
+    private static ArtMaster Recruit(Kingdom kingdom, City city, Patron patron)
+    {
         PersonalClanIdentity person = PersonRecruit.Record(city, PersonRecruit.Kind.Scholar);
         if (person == null || Book.masters.Any(known => known.person_id == person.id)) return null;
-        patron.Pay(Rules.hire_cost, TreasuryCategory.Research);
-        master = new ArtMaster { person_id = person.id, kind = UnityEngine.Random.Range(0, ArtMaster.Kinds) };
+        if (!patron.Pay(Rules.hire_cost, TreasuryCategory.Research)) return null;
+        var master = new ArtMaster { person_id = person.id, kind = UnityEngine.Random.Range(0, ArtMaster.Kinds) };
         Book.masters.Add(master);
         Move(master, city, patron);
         LogService.LogInfo($"[EmpireCraft][文艺复兴] {patron.Name}请{KindName(master.kind)}{person.name}到{city.GetCityName()}");
@@ -280,7 +354,7 @@ public static class RenaissanceSystem
     }
 
     // 断了年俸：投奔文风盛、请得起、又还没有名家的城；没人要的就此赋闲
-    private static void Leave(ArtMaster master, City from)
+    private static void Leave(ArtMaster master, City from, bool dismissed = false)
     {
         City next = null;
         foreach (long id in Book.cities.OrderByDescending(pair => pair.Value).Select(pair => pair.Key))
@@ -294,7 +368,7 @@ public static class RenaissanceSystem
         string name = PersonOf(master).Name;
         if (next == null) Book.masters.Remove(master);
         else Move(master, next, new Patron(next.kingdom, next));
-        Tell(from.kingdom, next == null ? "renaissance_idle_log" : "renaissance_left_log", from.GetCityName(), name, next?.GetCityName() ?? "");
+        Tell(from.kingdom, dismissed ? next == null ? "renaissance_dismissed_log" : "renaissance_dismissed_to_log" : next == null ? "renaissance_idle_log" : "renaissance_left_log", from.GetCityName(), name, next?.GetCityName() ?? "");
     }
 
     #endregion
@@ -303,23 +377,33 @@ public static class RenaissanceSystem
 
     private const int Names = 3;
 
+    // 藏满了传世之作：寻常的再作也留不下
+    private static bool Full(City city) => WorksIn(city).Count(work => work.great) >= Rules.works_most;
+
+    // 按钮只按顺序查有没有空名，实际创作时才随机指定起点
+    private static (string name, int form) NewName(City city, Patron patron, ArtMaster master, int first = 0)
+    {
+        string author = PersonOf(master).Name;
+        for (int i = 0; i < Names; i++)
+        {
+            int form = (first + i) % Names;
+            string made = string.Format(LM.Get($"renaissance_work_{master.kind}_{form}"), city.GetCityName(), patron.Name, city.kingdom.GetKingdomName(), author);
+            if (Book.works.All(work => work.name != made)) return (made, form);
+        }
+        return (null, -1);
+    }
+
     private static ArtWork Create(Kingdom kingdom, City city, ArtMaster master, bool great)
     {
         var patron = new Patron(kingdom, city);
         PersonView author = PersonOf(master);
-        if (!patron.Exists) return null;
-        // 同名的不再作
-        string name = null;
-        int first = UnityEngine.Random.Range(0, Names);
-        for (int i = 0; i < Names && name == null; i++)
-        {
-            string made = string.Format(LM.Get($"renaissance_work_{master.kind}_{(first + i) % Names}"), city.GetCityName(), patron.Name, kingdom.GetKingdomName(), author.Name);
-            if (Book.works.All(work => work.name != made)) name = made;
-        }
+        if (!patron.Exists || !great && Full(city)) return null;
+        (string name, int form) = NewName(city, patron, master, UnityEngine.Random.Range(0, Names));
         if (name == null || !patron.Pay(great ? Rules.great_cost : Rules.work_cost, master.kind == ArtMaster.Architect ? TreasuryCategory.Construction : TreasuryCategory.Research)) return null;
         var piece = new ArtWork
         {
-            id = Book.next_id++, kind = master.kind, great = great, name = name, author = author.Name, patron = patron.Name, city_id = city.data.id, at = Now
+            id = Book.next_id++, kind = master.kind, great = great, name = name, author = author.Name, patron = patron.Name, city_id = city.data.id, at = Now,
+            form = form, author_id = master.person_id, patron_id = patron.Person.Identity?.id ?? -1L
         };
         Book.works.Add(piece);
         Trim(city);
