@@ -120,14 +120,14 @@ public sealed partial class MilitaryPage
         tabs.Add(Chip(Tab.Navy, "navy_card_title", 0));
         tabs.Add(Chip(Tab.Log, "corps_log_title", 0));
         float top = RealmShell.Head(page, tabs.ToArray(),
-            _tab == Tab.Navy ? NavyFacts() : new (string, string, Color32, string)[]
+            _tab == Tab.Navy ? NavyFacts() : Captives(new (string, string, Color32, string)[]
             {
                 ("helmet", CorpsSystem.ShortStrength(strength), ShellColors.Text,
                     LM.Get("corps_kpi_strength") + " " + CorpsSystem.ShortStrength(strength) + " / " + CorpsSystem.ShortStrength(full)),
                 ("sun", Mathf.RoundToInt(org).ToString(), OrgColor(org), LM.Get("corps_kpi_org")),
                 ("swords", battles.Count.ToString(), battles.Count > 0 ? ShellColors.Red : ShellColors.Muted, LM.Get("corps_kpi_battles")),
                 ("cash_coins", MoneyDisplay.Format(pay), ShellColors.Orange, LM.Get("corps_kpi_pay") + " " + MoneyDisplay.Format(pay * 12L))
-            });
+            }));
         switch (_tab)
         {
             case Tab.Fronts: DrawFronts(page, top, battles); break;
@@ -136,6 +136,14 @@ public sealed partial class MilitaryPage
             case Tab.Log: DrawLog(page, top); break;
             default: DrawCorps(page, top, all, battles); break;
         }
+    }
+
+    // 关着降兵的多一格(见 CorpsSystem.Prisoners)，悬停看是谁家的、怎么处置
+    private (string, string, Color32, string)[] Captives((string, string, Color32, string)[] facts)
+    {
+        float held = _realms.Sum(CorpsSystem.Prisoners);
+        return held < 1f ? facts : facts.Append(("chain", CorpsSystem.ShortStrength(held), ShellColors.Muted,
+            LM.Get("mil_prisoners") + "\n" + string.Join("\n", _realms.SelectMany(CorpsSystem.PrisonerLines).Take(8)))).ToArray();
     }
 
     private void Show(Tab tab)
@@ -484,7 +492,9 @@ public sealed partial class MilitaryPage
     private static string FormationTip(Kingdom kingdom, CorpsData corps)
     {
         FormationDef def = FormationSystem.Def(corps.formation);
-        if (def == null) return LM.Get("formation_tip_none");
+        List<string> feats = CorpsSystem.FeatLines(corps).ToList();
+        if (feats.Count > 0) feats.Insert(0, LM.Get("corps_tip_feats"));
+        if (def == null) return feats.Count > 0 ? string.Join("\n", feats) : LM.Get("formation_tip_none");
         var lines = new List<string>
         {
             TextOf("formation_tip_identity", FormationSystem.DisplayName(def), LM.Get("formation_command_" + def.command)),
@@ -496,6 +506,7 @@ public sealed partial class MilitaryPage
         if (def.denied_arms is { Count: > 0 })
             lines.Add(TextOf("formation_tip_denied", string.Join(LM.Get("list_separator"), def.denied_arms.Select(arm => LM.Get("corps_arm_" + arm.ToLowerInvariant())))));
         if (corps.former_names is { Count: > 0 }) lines.Add(TextOf("formation_tip_former", string.Join(LM.Get("list_separator"), corps.former_names)));
+        lines.AddRange(feats);
         string block = FormationSystem.ReinforceBlock(kingdom, corps);
         if (block != null) lines.Add(LM.Get(block).ColorString("#E8584F"));
         return string.Join("\n", lines);

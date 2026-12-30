@@ -525,6 +525,8 @@ public static partial class CorpsSystem
         using (FrameProfiler.Measure("征召·集结")) WarMuster.MonthTick(kingdom);
         using (FrameProfiler.Measure("征召·动员范围")) WarScopeSystem.MonthTick(kingdom);
         using (FrameProfiler.Measure("征召·统帅")) WarCommandSystem.MonthTick(kingdom);
+        // 关押的降兵(见 CorpsSystem.Prisoners)
+        TendPrisoners(kingdom, span);
         // 名将派到要紧处(见 CorpsSystem.Deploy)
         using (FrameProfiler.Measure("征召·调将")) DeployTalents(kingdom, now);
         List<CorpsData> list = kingdom.GetOrCreate().corps;
@@ -1362,7 +1364,7 @@ public static partial class CorpsSystem
                     // 平时军数压下来多出的军先并进同军镇的军，并不了才解散(人回人口)
                     if (!war && corps.task != "attack" && corps.task != "defend" &&
                         !(fewer && MergeIntoSibling(kingdom, corps, here, wanted, awayByParent)))
-                        Disband(kingdom, corps);
+                        Dismiss(kingdom, corps);
                     continue;
                 }
                 // 补给不到五成(海外断了航线、孤军深入、被围)补不上兵；在船上的也补不了。
@@ -1577,7 +1579,7 @@ public static partial class CorpsSystem
     {
         if (kingdom == null || corps == null || !corps.manual || corps.task is "attack" or "defend") return false;
         string name = Name(corps);
-        Disband(kingdom, corps);
+        Dismiss(kingdom, corps);
         FrontSystem.Log(kingdom, string.Format(LM.Get("corps_log_manual_disbanded"), name));
         return true;
     }
@@ -1913,6 +1915,7 @@ public static partial class CorpsSystem
         part.population.Clear();
         part.strength = 0f;
         MergeWounded(parent, part);
+        MergeFeats(parent, part);
         RemoveGeneral(part);
         ReleaseNamed(part);
         Paths.Remove(part.id);
@@ -2049,7 +2052,7 @@ public static partial class CorpsSystem
             }
             if (tiny && !small.militia && (small.manual || surplus.Contains(small.id)))
             {
-                Disband(kingdom, small);
+                Dismiss(kingdom, small);
                 dropped++;
             }
         }
@@ -2128,6 +2131,13 @@ public static partial class CorpsSystem
             MergeInto(kingdom, best, small);
             MergeStats = (MergeStats.merged + 1, MergeStats.dropped);
         }
+    }
+
+    // 裁军：有号的军被裁，同国各军寒心(见 CorpsSystem.Feats)。打没的、亡国的、太平时整国散归田里的直接 Disband
+    public static void Dismiss(Kingdom kingdom, CorpsData corps)
+    {
+        MournDisbanded(kingdom, corps);
+        Disband(kingdom, corps);
     }
 
     public static void Disband(Kingdom kingdom, CorpsData corps)
@@ -3855,9 +3865,9 @@ public static partial class CorpsSystem
             return string.Format(LM.Get("corps_name_militia"), Home(corps)?.GetCityName() ?? "");
         // 有建制番号的按建制写(见 FormationSystem)；骑士团、旧档头一个月前退回旧写法
         string formal = FormationSystem.Name(corps);
-        if (formal != null) return formal;
+        if (formal != null) return Styled(corps, formal);
         string format = LM.Get("corps_name");
-        return string.Format(format, ChineseNumerals ? Chinese(corps.serial) : Ordinal(corps.serial));
+        return Styled(corps, string.Format(format, ChineseNumerals ? Chinese(corps.serial) : Ordinal(corps.serial)));
     }
 
     // 军事页改番号：改回照建制拼出来的那个就不另记；没改成答 false

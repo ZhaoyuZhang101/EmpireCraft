@@ -134,7 +134,7 @@ public static partial class TerminalHost
                 CorpsData corps = CorpsSystem.Of(realm).FirstOrDefault(item => item.id == order.Target);
                 if (corps == null) return LM.Get("terminal_fail_generic");
                 if (!Idle(corps)) return LM.Get("fiscal_disband_busy");
-                CorpsSystem.Disband(realm, corps);
+                CorpsSystem.Dismiss(realm, corps);
                 return null;
             }
         }

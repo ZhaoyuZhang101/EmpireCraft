@@ -523,6 +523,11 @@ public static class KingdomExtension
         public double corps_upkeep_carry;
         // 战时多出来的军饷的月结尾数(见 CorpsSystem.PayUpkeep，记"战争开支")
         public double corps_war_carry;
+        // 关押着的降兵；待降兵的名声 -100~100(见 CorpsSystem.Prisoners)
+        public List<PrisonerLot> prisoners;
+        public float captive_fame;
+        public bool ShouldSerializeprisoners() => prisoners is { Count: > 0 };
+        public bool ShouldSerializecaptive_fame() => captive_fame != 0f;
         // 军令(见 CorpsCommandSystem)：集中固守的本国城、集中攻打的敌城；-1 = 没有
         public long command_hold_city = -1L, command_attack_city = -1L;
         public bool ShouldSerializecommand_hold_city() => command_hold_city >= 0;

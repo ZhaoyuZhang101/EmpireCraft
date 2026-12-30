@@ -17,7 +17,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //   · 被围的军：补给断绝(照后勤算减员、掉组织度)，不能行军，就地打所在的那座城，打下四周的地算自己杀出来；
 //   · 突围：组织度还在的，每月有机会杀出重围，折损四分之一的人，退到最近的己方地块；有名将统领的机会大些；
 //   · 投降：围满 SurrenderFrom 个月起每月越来越可能全军投降——多数阵亡、溃散，统领按战场个人戏的被俘处理；
-//     也可能被敌方收编成它的一支军(只剩一半人)；
+//     活着的落在敌手，收编、遣返、赎回还是充劳役看敌国(见 CorpsSystem.Prisoners)；
 //   · AI：救被围的友军、收拾被围的敌军都算好战线(见 ScoreBonus)，进攻时先拿敌军所在地块四周的地(抄后路，见 FrontSystem.FlankOrder)。
 public static class EncirclementSystem
 {
@@ -181,6 +181,10 @@ public static class EncirclementSystem
         string text = string.Format(LM.Get("corps_log_breakout"), CorpsSystem.Name(corps), Place(zone), CorpsSystem.ShortStrength(lost));
         FrontSystem.Log(kingdom, text);
         WarChronicle.RecordFor(kingdom, WarChronicle.Commander, text);
+        float foes = CorpsSystem.All().Where(entry => FrontSystem.Hostile(kingdom, entry.kingdom) && !entry.corps.embarked && CorpsSystem.Zone(entry.corps) is { } at &&
+                                                      CorpsSystem.ZoneDistance(at, zone) <= BattleRules.Config.pocket_enemy_reach).Sum(entry => entry.corps.strength);
+        if (TroopRules.Config.Notable(Mathf.RoundToInt(foes), 1f))
+            CorpsSystem.AddFeat(kingdom, corps, "broke", Place(zone), Captor(kingdom, zone)?.GetKingdomName() ?? "", Mathf.RoundToInt(corps.strength + lost), Mathf.RoundToInt(foes));
         return true;
     }
 
@@ -212,6 +216,8 @@ public static class EncirclementSystem
         if (corps.pocket_months < SurrenderFrom) return;
         float chance = SurrenderStep * (corps.pocket_months - 1) + (corps.org <= LowOrg ? LowOrgBonus : 0f) +
                        (corps.strength < corps.full * FewMen ? FewMenBonus : 0f);
+        // 对面待降兵好不好(见 CorpsSystem.Prisoners)
+        chance *= TroopRules.Config.Yields(CorpsSystem.CaptiveFame(Captor(kingdom, zone)));
         if (UnityEngine.Random.value >= chance) return;
         Surrender(kingdom, corps, zone);
     }
@@ -234,13 +240,15 @@ public static class EncirclementSystem
             : CorpsSystem.All().Where(entry => entry.kingdom == captor && entry.corps.strength >= 1f &&
                                                CorpsSystem.ZoneDistance(CorpsSystem.Zone(entry.corps), zone) <= 4f).ToList();
         if (city != null && captor != null) BattleDrama.Surrendered(city, kingdom, corps, captor, besiegers);
-        bool absorbed = captor?.data != null && !captor.isRekt() && captor.capital != null && UnityEngine.Random.value < AbsorbChance;
-        if (absorbed)
+        string fate = CorpsSystem.TakePrisoners(kingdom, corps, captor);
+        bool absorbed = fate != null ? fate == "enlist"
+            : captor?.data != null && !captor.isRekt() && captor.capital != null && UnityEngine.Random.value < AbsorbChance;
+        if (fate == null && absorbed)
         {
             CorpsSystem.Casualties(corps, men * (1f - AbsorbKeep));
             CorpsSystem.CaptureCorps(kingdom, corps, captor);
         }
-        else
+        else if (fate == null)
         {
             CorpsSystem.Casualties(corps, men * SlainShare);
             CorpsSystem.Disband(kingdom, corps);

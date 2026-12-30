@@ -91,6 +91,12 @@ public sealed class CorpsData
     public List<LegionPopulationContribution> wounded;
     public bool ShouldSerializewounded_men() => wounded_men > 0f;
     public bool ShouldSerializewounded() => wounded is { Count: > 0 };
+    // 打过的大仗；凭哪一仗得的号(见 CorpsSystem.Feats)
+    public List<CorpsFeat> feats;
+    public string honor_kind, honor_place;
+    public bool ShouldSerializefeats() => feats is { Count: > 0 };
+    public bool ShouldSerializehonor_kind() => !string.IsNullOrEmpty(honor_kind);
+    public bool ShouldSerializehonor_place() => !string.IsNullOrEmpty(honor_kind);
     // 奉着的手令(见 CorpsDirectOrders)：去哪座城；定的打法(见 CorpsTactics)
     public long order_city_id = -1L;
     public string order_tactic;

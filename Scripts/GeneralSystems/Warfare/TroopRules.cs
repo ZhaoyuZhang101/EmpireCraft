@@ -8,7 +8,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 军队本身的规则(根目录 TroopRules.json，用户 2026-12-30 "做第一批")：兵种配伍与相克(FrontSystem.Pairing)、成军挑兵种(CorpsArmSystem.Pick)、
 // 伤兵与溃卒(CorpsSystem.Wounded)、兵将相习(CorpsSystem.Bond)。算法只认数，不碰世界对象
-public sealed class TroopRules
+public sealed partial class TroopRules
 {
     // —— 兵种配伍 ——
     // 分成几类：foot 步兵、火枪、步枪，missile 弓兵，horse 骑兵、战车，guns 火炮，armor 装甲车、坦克，air 飞机，rabble 义军

@@ -61,6 +61,8 @@ public static class CorpsVeterancy
         if (corps == null || added <= 0f || before + added <= 0f) return;
         // 建制训练差的，同样多的新兵冲得更淡(见 FormationSystem)
         float diluting = added * FormationSystem.TrainingFactor(corps);
+        // 有号的军老底子厚(见 CorpsSystem.Feats)
+        if (CorpsSystem.Honored(corps)) diluting *= TroopRules.Config.honor_dilute;
         corps.veterancy *= Mathf.Max(0f, before) / (Mathf.Max(0f, before) + diluting);
     }
 
@@ -70,6 +72,6 @@ public static class CorpsVeterancy
         if (list == null || CorpsSystem.IsAtWar(kingdom)) return;
         float decay = PeaceDecay * (MaladySystem.OrgCeiling(kingdom) < 100f ? 2f : 1f);
         foreach (CorpsData corps in list)
-            if (corps.veterancy > 0f) corps.veterancy = Mathf.Max(0f, corps.veterancy - decay);
+            if (corps.veterancy > 0f) corps.veterancy = Mathf.Max(0f, corps.veterancy - decay * (CorpsSystem.Honored(corps) ? TroopRules.Config.honor_decay : 1f));
     }
 }

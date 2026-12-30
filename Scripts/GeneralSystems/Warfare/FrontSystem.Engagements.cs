@@ -330,6 +330,10 @@ public static partial class FrontSystem
         // 城外打输了，站得住的退进城里守着；破了城的无处可退
         HashSet<long> inside = attackersWon && !storm ? Withdraw(battle, city, beaten) : null;
         List<(Kingdom kingdom, CorpsData corps)> routed = inside == null || inside.Count == 0 ? beaten : beaten.Where(entry => !inside.Contains(entry.corps.id)).ToList();
+        // 各军的战功(见 CorpsSystem.Feats)：两边到场多少人，连打下来折掉的一起算
+        float lostWon = attackersWon ? battle.LostAttack : battle.LostDefend, lostBeaten = attackersWon ? battle.LostDefend : battle.LostAttack;
+        CorpsSystem.BattleFeats(won, attackersWon ? storm ? "took" : "won" : "held", city, loser, won.Sum(entry => entry.corps.strength) + lostWon,
+            beaten.Sum(entry => entry.corps.strength) + lostBeaten);
         float chased = Pursue(won, routed, terrain, out float scattered);
         Stragglers(city, scattered);
         if (attackersWon) battle.LostDefend += chased;

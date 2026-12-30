@@ -400,7 +400,7 @@ public sealed class AffairsPage
             cell.Button(LM.Get("fiscal_disband"), width - 80f, 38f, 72f, 30f, () =>
             {
                 bool still = CorpsSystem.Of(_realm).Contains(corps) && corps.task is not ("attack" or "defend");
-                if (still) CorpsSystem.Disband(_realm, corps);
+                if (still) CorpsSystem.Dismiss(_realm, corps);
                 Act(still ? null : "fiscal_disband_busy");
             }, quiet: true, size: 14f);
         }
