@@ -67,6 +67,6 @@ Thanks to Huazhang for the Chinese name library and corrections, and to everyone
 ## Links
 
 - Repository: [ZhaoyuZhang101/EmpireCraft](https://github.com/ZhaoyuZhang101/EmpireCraft)
-- License: [LICENSE](LICENSE)
+- License: [LICENSE](LICENSE). Modifying, reposting or reusing the mod requires the author's prior permission and credit. Playing, streaming and making scenarios are free to do.
 
 This is a fan-made mod and is not affiliated with the WorldBox developers.

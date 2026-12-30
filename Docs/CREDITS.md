@@ -46,3 +46,11 @@ The tracks in `Music/civ/` come from the CC0 works below (the Huaxia track has a
 - Hot Springs Town："No credits necessary, though you may credit me as Kistol if you would like."
 - Oriental Somber："(CC0) Attribution Optional"
 - Desert theme：作者 yd 表示不要求署名，愿意的话可附其 OGA 主页 / the author says credit is not required but a link to their OGA profile is appreciated: https://opengameart.org/users/yd
+
+## 历史边界 / Historical boundaries
+
+`WorldMaps/administrative_boundaries.json`：公元 117 年罗马行省边界，Matthew Polk / DARMC（哈佛大学），依据 Richard J. A. Talbert 主编的 *Barrington Atlas of the Greek and Roman World*（2000）。CC BY-NC-SA 4.0，不得商用。坐标做过简化，部分行省按剧本合并。
+
+Roman provincial boundaries, ca. 117 CE, by Matthew Polk / DARMC, Harvard University, after the *Barrington Atlas of the Greek and Roman World* (2000), ed. Richard J. A. Talbert. CC BY-NC-SA 4.0, non-commercial use only. Coordinates were simplified and some provinces merged to fit the scenario.
+
+https://darmc.harvard.edu/data-availability

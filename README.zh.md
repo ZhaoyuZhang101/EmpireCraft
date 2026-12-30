@@ -67,6 +67,6 @@
 ## 链接
 
 - 仓库：[ZhaoyuZhang101/EmpireCraft](https://github.com/ZhaoyuZhang101/EmpireCraft)
-- 许可证：[LICENSE](LICENSE)
+- 许可协议：[LICENSE](LICENSE)。改版、转载、取用内容须事先得到作者许可并署名；游玩、直播、制作剧本不用申请。
 
 本模组为玩家自制，与 WorldBox 官方无关。
