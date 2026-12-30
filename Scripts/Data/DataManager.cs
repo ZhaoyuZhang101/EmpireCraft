@@ -414,6 +414,7 @@ public static class DataManager
         // 模组数据里没记的(旧档、核心读档时已从 world.json 头上取到)不覆盖
         if (!string.IsNullOrEmpty(saveData.core_game_id)) EmpireCraft.Scripts.Terminal.CoreGameId.Value = saveData.core_game_id;
         WorldChronicle.Load(saveData.world_chronicle);
+        WorldFeed.Load(saveData.world_feed);
         RealmLedger.Load(saveData.realm_ledger);
         ScribeArchive.Load(saveData.scribe_drafts);
         AiRulerBook.Load(saveData.ai_rulers);
@@ -709,6 +710,7 @@ public static class DataManager
         saveData.terminal_rites = EmpireCraft.Scripts.Terminal.RitesBook.Save();
         saveData.core_game_id = EmpireCraft.Scripts.Terminal.CoreGameId.Value;
         saveData.world_chronicle = WorldChronicle.Save();
+        saveData.world_feed = WorldFeed.Save();
         saveData.realm_ledger = RealmLedger.Save();
         saveData.scribe_drafts = ScribeArchive.Save();
         saveData.ai_rulers = AiRulerBook.Save();

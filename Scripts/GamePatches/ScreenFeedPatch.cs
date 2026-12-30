@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GameLibrary;
 using EmpireCraft.Scripts.GeneralSystems;
@@ -11,13 +12,12 @@ using UnityEngine;
 namespace EmpireCraft.Scripts.GamePatches;
 
 // 屏幕左上角的提示(原版 HistoryHud)：用户 2026-10-27 嫌"提示太多了""看都看不过来"，问答选"只上大事""至多 5 条"。
-// 只管上不上屏，所有提示照旧进世界日志窗口(原版 WorldLogMessage.add 另行写库)，能翻到——
-//   · 模组的寻常提示(TranslateHelper.LogEventOnly：任命统帅、转运使、市场、矿藏、理念传播之类)不上屏；
-//   · 模组进史书的提示(LogEventMessage)只上帝国或大国(帝国连同成员算，至少 MajorCities 城)的；
-//   · 原版：宣战、议和只上牵涉帝国或大国的；君主即位、驾崩、遇刺、出逃只上帝国中央的(皇帝)；
-//     立国、亡国、建城、城叛、结盟、王族这类不上屏；天灾、宠儿身死、国家崩解照上；
-//   · 模组自己的提示种类：新帝即位、权臣篡位、太后另立、复国、帝国崩溃分治偏安、称帝、宗室即位这类大事上屏，
-//     法理、改名、文化、派系、官职、律令、爵位等日常不上屏；
+// 只管上不上屏，所有提示照旧进世界日志窗口(原版 WorldLogMessage.add 另行写库)，能翻到。
+// 用户 2026-12-31 又嫌多，分成三档、可只看选中的国家(见 WorldFeed)。每条算哪一档见 Grade：
+//   · 精简(默认)：称帝、篡位、新帝即位、帝国崩溃分治这类大事，帝国、大国(帝国连同成员算，至少 MajorCities 城)彼此开战议和，国家崩解，宠儿身死；
+//   · 适中：再加帝国、大国进史书的事(LogEventMessage)和它们对小国的战和，皇帝驾崩遇刺，天灾，新书问世；
+//   · 全部：各国的都报，连同寻常提示(LogEventOnly)、建城、立国、结盟、法理、派系、官职这些；
+//   · 只看选中的国家时，它们一律当大国看：战和、换君、立国亡国在精简档就报；战事有一方是它就算；
 //   · 别的模组的提示照上；
 //   · 同一种提示两秒内只上一条；屏上至多 MaxShown 条，满了新的顶掉最旧的。
 public class ScreenFeedPatch : GamePatch
@@ -39,8 +39,9 @@ public class ScreenFeedPatch : GamePatch
     // 眼下正在发的提示说的是哪个刚亡的帝国(见 FallenEmpireRecords.Announce)：点开是它的总论
     public static long PendingFallen = -1L;
     private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<WorldLogMessage, object> ClanLinks = new(), BookLinks = new(), FallenLinks = new();
-    // 原版的宣战、议和提示不带国家(只有国名)：发之前在原版 WorldLog 里算好牵不牵涉帝国或大国
-    private static bool? _warMajor;
+    // 原版的宣战、议和提示不带国家(只有国名)：发之前在原版 WorldLog 里算好是哪一档、有没有选中的国家
+    private static int? _warGrade;
+    private static bool _warWatched;
 
     private static readonly Dictionary<string, float> LastShown = new();
     private static HashSet<string> _major;
@@ -100,15 +101,33 @@ public class ScreenFeedPatch : GamePatch
     }
 #endif
 
-    public static void BeforeNewWar(Kingdom pKingdom1, Kingdom pKingdom2) => _warMajor = MajorRealm(pKingdom1) || MajorRealm(pKingdom2);
+    public static void BeforeNewWar(Kingdom pKingdom1, Kingdom pKingdom2)
+    {
+        _warGrade = WarGrade(MajorRealm(pKingdom1), MajorRealm(pKingdom2));
+        _warWatched = WorldFeed.Filtering && (WorldFeed.Watches(pKingdom1) || WorldFeed.Watches(pKingdom2));
+    }
 
-    public static void BeforeWarEnded(War pWar) => _warMajor = MajorRealm(pWar?.main_attacker) || MajorRealm(pWar?.main_defender);
+    public static void BeforeWarEnded(War pWar)
+    {
+        _warGrade = WarGrade(MajorRealm(pWar?.main_attacker), MajorRealm(pWar?.main_defender));
+        _warWatched = WorldFeed.Filtering && pWar != null && (pWar.getAttackers().Any(WorldFeed.Watches) || pWar.getDefenders().Any(WorldFeed.Watches));
+    }
 
-    public static void BeforeTotalWar(Kingdom pKingdom) => _warMajor = MajorRealm(pKingdom);
+    // 与天下为敌：自己是大国就算大事
+    public static void BeforeTotalWar(Kingdom pKingdom)
+    {
+        bool major = MajorRealm(pKingdom);
+        _warGrade = WarGrade(major, major);
+        _warWatched = WorldFeed.Filtering && WorldFeed.Watches(pKingdom);
+    }
+
+    // 两边都是大国的算大事，一边是的次之
+    public static int WarGrade(bool one, bool other) => one && other ? WorldFeed.Brief : one || other ? WorldFeed.Medium : WorldFeed.Full;
 
     public static Exception AfterWarLog(Exception __exception)
     {
-        _warMajor = null;
+        _warGrade = null;
+        _warWatched = false;
         return __exception;
     }
 
@@ -173,22 +192,40 @@ public class ScreenFeedPatch : GamePatch
         return (realm.cities?.Count ?? 0) >= MajorCities;
     }
 
-    private static bool Show(WorldLogMessage message)
+    // 这一条至少要开到哪一档才上屏。own = 说的是选中的国家
+    private static int Grade(WorldLogMessage message, bool own)
     {
-        string id = message?.asset_id;
-        if (string.IsNullOrEmpty(id)) return true;
+        string id = message.asset_id;
+        if (string.IsNullOrEmpty(id)) return WorldFeed.Brief;
         if (id == EmpireCraftWorldLogLibrary.empirecraft_event_log?.id)
-            return Pending == Level.Major || Pending == Level.History && MajorRealm(PendingKingdom ?? message.kingdom);
-        if (id.StartsWith("worldlog_disaster_", StringComparison.Ordinal) || VanillaAlways.Contains(id)) return true;
-        if (VanillaWars.Contains(id)) return _warMajor ?? MajorRealm(message.kingdom);
+            return Pending switch
+            {
+                Level.Major => PendingBook >= 0 ? WorldFeed.Medium : WorldFeed.Brief,
+                Level.History => own || MajorRealm(PendingKingdom ?? message.kingdom) ? WorldFeed.Medium : WorldFeed.Full,
+                _ => WorldFeed.Full
+            };
+        if (id == "auto_tester") return WorldFeed.Never;
+        if (id.StartsWith("worldlog_disaster_", StringComparison.Ordinal)) return WorldFeed.Medium;
+        if (VanillaAlways.Contains(id)) return WorldFeed.Brief;
+        if (VanillaWars.Contains(id)) return own ? WorldFeed.Brief : _warGrade ?? (MajorRealm(message.kingdom) ? WorldFeed.Medium : WorldFeed.Full);
         if (VanillaKings.Contains(id))
         {
             Kingdom kingdom = message.kingdom;
-            return kingdom?.data != null && !kingdom.isRekt() && kingdom.IsEmpire();
+            return own ? WorldFeed.Brief : kingdom?.data != null && !kingdom.isRekt() && kingdom.IsEmpire() ? WorldFeed.Medium : WorldFeed.Full;
         }
-        if (VanillaMinor.Contains(id)) return false;
-        if (IsModAsset(id)) return Major().Contains(id);
-        return true;
+        if (id is "kingdom_new" or "kingdom_destroyed") return own ? WorldFeed.Brief : WorldFeed.Full;
+        if (VanillaMinor.Contains(id)) return WorldFeed.Full;
+        if (IsModAsset(id)) return Major().Contains(id) ? WorldFeed.Brief : WorldFeed.Full;
+        return WorldFeed.Brief;
+    }
+
+    private static bool Show(WorldLogMessage message)
+    {
+        if (message == null) return false;
+        bool filtering = WorldFeed.Filtering;
+        bool own = filtering && (VanillaWars.Contains(message.asset_id ?? "") && _warGrade != null ? _warWatched : WorldFeed.About(message, PendingKingdom));
+        if (filtering) WorldFeed.Prune();
+        return (!filtering || own) && Grade(message, own) <= WorldFeed.Level;
     }
 
     public static bool BeforeNewHistory(HistoryHud __instance, WorldLogMessage pMessage)
@@ -213,6 +250,7 @@ public class ScreenFeedPatch : GamePatch
             LastShown[key] = now;
             // 屏上至多 MaxShown 条：新的顶掉最旧的
             while (__instance._history_items.Count >= MaxShown) __instance.makeInactive(__instance._history_items[0]);
+            WorldFeed.Note(pMessage, PendingKingdom);
         }
         catch (Exception exception)
         {

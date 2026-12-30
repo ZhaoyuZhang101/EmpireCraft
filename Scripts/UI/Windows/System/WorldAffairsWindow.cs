@@ -20,13 +20,14 @@ namespace EmpireCraft.Scripts.UI.Windows;
 //   概况 → 舆图、生民几个数、时代八格与进度、近事
 //   统计 → 世界统计按类分页
 //   纪事 → 原版世界日志一行一条，按类筛、搜；点一条右边简图标出地方，可把镜头移过去、进涉及的国家
+//   播报 → 屏幕提示报多少、报哪国(见 FeedPage)
 //   时代 → 八格各选一个纪元，快慢、停走
 //   知识 → 各类解锁进度
 //   AI 诸国 → 交给 AI 执政的几国(见 AiRealmsPage)
 // 数都读原版的；能改的只有时代那一页(原版时代窗口同样的几项)。图表对比、界面语言不接管，左栏底部留入口。
 public class WorldAffairsWindow : ShellWindow<WorldAffairsWindow>
 {
-    public const string Overview = "world_overview", Stats = "world_stats", Chronicle = "world_chronicle", Ages = "world_ages_page", Knowledge = "world_knowledge", AiRealms = "ai_ruler_realms_page";
+    public const string Overview = "world_overview", Stats = "world_stats", Chronicle = "world_chronicle", Ages = "world_ages_page", Knowledge = "world_knowledge", Feed = "world_feed", AiRealms = "ai_ruler_realms_page";
     private const float Side = 326f, RowH = 34f;
     private static readonly float[] Speeds = { 0.5f, 1f, 2f, 5f, 10f, 20f };
     private static readonly string[] ChronicleFilters = { "laws_filter_all", "world_log_wars", "world_log_thrones", "world_log_cities", "world_log_disasters" };
@@ -162,6 +163,7 @@ public class WorldAffairsWindow : ShellWindow<WorldAffairsWindow>
             new RailNavItem { Id = Overview, Label = LM.Get(Overview), Icon = ShellArt.Icon("compass"), Open = () => Go(Overview) },
             new RailNavItem { Id = Stats, Label = LM.Get(Stats), Icon = ShellArt.Icon("list"), Open = () => Go(Stats) },
             new RailNavItem { Id = Chronicle, Label = LM.Get(Chronicle), Icon = ShellArt.Icon("tablet"), Open = () => Go(Chronicle), Count = log > 0 ? log.ToString() : null },
+            new RailNavItem { Id = Feed, Label = LM.Get(Feed), Icon = ShellArt.Icon("bell"), Open = () => Go(Feed) },
             new RailNavItem { Id = Ages, Label = LM.Get(Ages), Icon = ShellArt.Icon("sun"), Open = () => Go(Ages) },
             new RailNavItem { Id = Knowledge, Label = LM.Get(Knowledge), Icon = ShellArt.Icon("open_book"), Open = () => Go(Knowledge), Count = KnowledgeShare() + "%" },
             new RailNavItem { Id = AiRealms, Label = LM.Get(AiRealms), Icon = ShellArt.Icon("ai_mark"), Open = () => Go(AiRealms), Count = AiRuler.Serving > 0 ? AiRuler.Serving.ToString() : null }
@@ -170,7 +172,7 @@ public class WorldAffairsWindow : ShellWindow<WorldAffairsWindow>
 
     private static string VanillaOf(string tab) => tab switch
     {
-        Chronicle => "world_history",
+        Chronicle or Feed => "world_history",
         Ages => "world_ages",
         Knowledge => "list_knowledge",
         _ => "world_info"
@@ -200,6 +202,7 @@ public class WorldAffairsWindow : ShellWindow<WorldAffairsWindow>
         {
             case Stats: DrawStats(page); break;
             case Chronicle: DrawChronicle(page); break;
+            case Feed: FeedPage.Draw(page, Refresh); break;
             case Ages: DrawAges(page); break;
             case Knowledge: DrawKnowledge(page); break;
             case AiRealms: AiRealmsPage.Draw(page, Refresh); break;

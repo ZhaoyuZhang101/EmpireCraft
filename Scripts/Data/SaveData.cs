@@ -108,6 +108,8 @@ public class SaveData
     public RealmLedgerData realm_ledger;
     // 编年：世界上发过的消息(见 WorldChronicle)
     public List<EmpireCraft.Scripts.GeneralSystems.ChronicleEntry> world_chronicle = new List<EmpireCraft.Scripts.GeneralSystems.ChronicleEntry>();
+    // 屏幕提示只看哪几国(见 WorldFeed)；旧存档没有就是报天下
+    public EmpireCraft.Scripts.GeneralSystems.WorldFeedData world_feed;
     // 西方的商盟、佣兵、闭城自立的市(见 Merchants)；旧存档没有就是空的
     public MerchantWorld merchants;
     // 维京出海(见 VikingSystem)、修道院与大学(见 AbbeySystem，头一回铺开过了没有)

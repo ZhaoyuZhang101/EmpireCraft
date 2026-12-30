@@ -101,6 +101,8 @@ def main():
     jf.make_tab(cf.obj_stock_chart).convert('RGBA').save(OUT / 'stock_chart.png')
     # 西方王国的王位之争(2026-12-23)
     for name in WESTERN: jf.make_tab(getattr(df, 'obj_' + name)).convert('RGBA').save(OUT / f'{name}.png')
+    # 天下窗口·播报页(2026-12-31)
+    jf.make_tab(df.obj_bell).convert('RGBA').save(OUT / 'bell.png')
     # 等级会议里的市民(2026-12-23)
     jf.make_tab(cf.obj_shop_sign).convert('RGBA').save(OUT / 'shop_sign.png')
     modern_icons.export(OUT)
