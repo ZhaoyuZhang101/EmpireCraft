@@ -2765,7 +2765,9 @@ namespace EmpireCraft.Scripts.AI
                 DiplomacyLaws.WarBlocked || CorpsSystem.CannotFundWar(kingdom) || !IsWarNeededForPlot(kingdom)) return false;
             // 帝国开战看皇帝的资质(见 RulerQualitySystem.WillsWarThisYear)；诸侯、附庸的君主不定资质，不在此列
             // (皇帝按人认，没有实体的照人物版判)
-            if (kingdom.IsEmpire() && !RulerQualitySystem.WillsWarThisYear(ctx.Person)) return false;
+            // 今年本来无意用兵的，只打得动心的那种空子(见 WarOpening.Tempts)
+            bool wills = !kingdom.IsEmpire() || RulerQualitySystem.WillsWarThisYear(ctx.Person);
+            if (!wills && !OpeningRules.Config.use_opening) return false;
             Regime regime = kingdom.GetRegime();
             if (regime == null || !regime.IsAllowDiplomacy()) return false;
             Culture rulerCulture = ctx.Body != null ? ctx.Body.culture : kingdom.culture;
@@ -2782,7 +2784,23 @@ namespace EmpireCraft.Scripts.AI
                 }
             }
             // 挑好的目标发起时沿用(见 BeginModWar)
-            return ctx.Aimed(target => IsValidModWarTarget(kingdom, target), () => GetWarTarget(kingdom)) != null;
+            return ctx.Aimed(target => IsValidModWarTarget(kingdom, target) && (wills || WarOpening.Tempts(kingdom, target)),
+                () => GetWarTarget(kingdom, !wills)) != null;
+        }
+
+        // 趁虚动手(见 WarOpening.MonthTick)：不等君主议事，别的条件同谋划开战。有人亲自掌着的国不替它动手
+        internal static bool MayStrike(Kingdom kingdom, Kingdom target)
+        {
+            PersonView ruler = kingdom.RulerPerson();
+            if (!ruler.Alive || !CanInitiateNormalWar(kingdom.IsEmpire(), kingdom.IsInEmpire()) && !ZhouEraSystem.VassalMayWage(kingdom) ||
+                (DecisionSystem.SteeredPerson?.Invoke(ruler) ?? false) ||
+                EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(kingdom) ||
+                EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(target)) return false;
+            Culture culture = ruler.Body != null ? ruler.Body.culture : kingdom.culture;
+            if (culture != null && culture.hasTrait("serenity_now") || ruler.HasTrait("pacifist") ||
+                kingdom.GetRegime()?.IsAllowDiplomacy() != true) return false;
+            return !WarSituation.TooBusyForWar(kingdom) && !CorpsSystem.CannotFundWar(kingdom) && IsWarNeededForPlot(kingdom) &&
+                   IsValidModWarTarget(kingdom, target);
         }
 
         // 能对谁开战(亲自发起时点对象)
@@ -2853,13 +2871,15 @@ namespace EmpireCraft.Scripts.AI
         internal static bool CanInitiateNormalWar(bool isEmpire, bool inEmpire) =>
             isEmpire || !inEmpire;
 
-        public static Kingdom GetWarTarget(Kingdom pInitiatorKingdom)
+        // temptedOnly：只挑有空子可乘、君主动了心的(见 WarOpening)
+        public static Kingdom GetWarTarget(Kingdom pInitiatorKingdom, bool temptedOnly = false)
         {
             if (pInitiatorKingdom == null || !pInitiatorKingdom.isAlive() ||
                 World.world?.wars == null) return null;
             using ListPool<Kingdom> neutral = DiplomacyHelpers.wars.getNeutralKingdoms(
                 pInitiatorKingdom, false, false);
-            return neutral.Where(target => IsValidModWarTarget(pInitiatorKingdom, target))
+            return neutral.Where(target => IsValidModWarTarget(pInitiatorKingdom, target) &&
+                                           (!temptedOnly || WarOpening.Tempts(pInitiatorKingdom, target)))
                 // AI 执政的方略里先打的那国排最前(见 AiRulerBook.Aims)
                 .OrderByDescending(target => AiRulerBook.Aims(pInitiatorKingdom, target))
                 // 先收法理：占着本国法理城的邻国排在前面(见 DeJureAgenda)
@@ -2868,9 +2888,10 @@ namespace EmpireCraft.Scripts.AI
                 .ThenByDescending(target => DeJureAgenda.HoldsCoreOf(pInitiatorKingdom, target))
                 // 有统一倾向的文化先打同一天下的(见 UnificationDrive)
                 .ThenByDescending(target => UnificationDrive.Prefers(pInitiatorKingdom, target))
-                // 再就近：通达层算好后按人员走过去的成本(翻山越岭的算远)，没算好时照旧量直线(见 ConnectivitySystem.WarTargetOrder)
-                .ThenBy(target => ConnectivitySystem.WarTargetOrder(pInitiatorKingdom, target,
-                    Kingdom.distanceBetweenKingdom(pInitiatorKingdom, target)))
+                // 再就近：通达层算好后按人员走过去的成本(翻山越岭的算远)，没算好时照旧量直线(见 ConnectivitySystem.WarTargetOrder)；
+                // 主力在外、边境空着的看着近些(见 WarOpening)
+                .ThenBy(target => WarOpening.Order(pInitiatorKingdom, target, ConnectivitySystem.WarTargetOrder(pInitiatorKingdom, target,
+                    Kingdom.distanceBetweenKingdom(pInitiatorKingdom, target))))
                 .ThenBy(target => World.world.diplomacy?.getOpinion(pInitiatorKingdom, target)?.total ?? 0)
                 .ThenBy(target => target.id)
                 .FirstOrDefault();
@@ -2908,7 +2929,7 @@ namespace EmpireCraft.Scripts.AI
                 !initiator.NeedToRemoveGivenAlliance()) return false;
             // 法理相连且走得通，或隔海相望(见 WarReach.WarNear)；附庸同样只打比自己弱的
             bool neighbours = WarReach.WarNear(initiator, target);
-            return neighbours && WarSituation.Power(initiator) > WarSituation.Power(target) &&
+            return neighbours && WarOpening.Stronger(initiator, target, WarSituation.Power(initiator), WarSituation.Power(target)) &&
                    WarGate.CanDeclare(initiator, target);
         }
 
@@ -2926,7 +2947,7 @@ namespace EmpireCraft.Scripts.AI
                 return false;
             // 只打比自己弱的(国力连同各成员国比，见 WarSituation.Power)：帝国开战不再先看君主本人(见 SkipsWarPlotRulerGate)，
             // 原版挑目标那道"找比自己弱的"帝国这条路以前没有
-            if (WarSituation.Power(initiator) <= WarSituation.Power(target)) return false;
+            if (!WarOpening.Stronger(initiator, target, WarSituation.Power(initiator), WarSituation.Power(target))) return false;
             // 岁币、朝贡反方向(本帝国给对方送岁币、称臣)也不打，同盟不打(见 WarGate)
             return WarGate.CanDeclare(initiator, target);
         }

@@ -110,6 +110,7 @@
         "power_ratio": "本朝国力 ÷ 对方(乘这么多)",
         "their_power": "对方国力 ÷ 本朝(乘这么多)",
         "at_war": "正同本朝交战(加这么多分)",
+        "opening": "主力陷在别处、朝着本朝的边境空虚(全空加这么多分，按空虚几成折算)",
         "nomad": "游牧(加这么多分)",
         "other_culture": "异文化(加这么多分)",
         "cities": "城数(每城乘这么多)",
@@ -1087,7 +1088,8 @@
       "prefer": {
         "dejure_claim": 30,
         "grudge": 1,
-        "power_ratio": 5
+        "power_ratio": 5,
+        "opening": 20
       }
     }
   },
@@ -1225,7 +1227,8 @@
         "steppe_peace_allowed"
       ],
       "prefer": {
-        "dejure_claim": 1
+        "dejure_claim": 1,
+        "opening": 0.9
       }
     }
   },

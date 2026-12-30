@@ -172,6 +172,7 @@ public static partial class CorpsSystem
         WarScopeSystem.ResetWorldState();
         FrontSystem.ResetWorldState();
         WarReadinessSystem.ResetWorldState();
+        WarOpening.ResetWorldState();
         NavySystem.ResetWorldState();
     }
 
@@ -523,6 +524,8 @@ public static partial class CorpsSystem
         // 各步分开计时(性能诊断日志"军团·月度征召"每帧近 10 毫秒、分配 6 MB，看是哪一步)
         // 朝议定策的仗：集结好了才宣战(见 WarMuster)
         using (FrameProfiler.Measure("征召·集结")) WarMuster.MonthTick(kingdom);
+        // 主力陷在外面的，四邻掂量要不要趁虚而入(见 WarOpening)
+        using (FrameProfiler.Measure("征召·趁虚")) WarOpening.MonthTick(kingdom);
         using (FrameProfiler.Measure("征召·动员范围")) WarScopeSystem.MonthTick(kingdom);
         using (FrameProfiler.Measure("征召·统帅")) WarCommandSystem.MonthTick(kingdom);
         // 关押的降兵(见 CorpsSystem.Prisoners)

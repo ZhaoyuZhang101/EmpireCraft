@@ -68,7 +68,7 @@ public static class FeudalVassalService
         return depth;
     }
 
-    private static Kingdom GetFeudalRoot(Kingdom kingdom)
+    internal static Kingdom GetFeudalRoot(Kingdom kingdom)
     {
         var visited = new HashSet<long>();
         while (kingdom != null && visited.Add(kingdom.id) && GetOverlord(kingdom) is Kingdom lord)
@@ -608,10 +608,14 @@ public static class FeudalVassalService
         // 不太悬殊；或实力是对方整个附庸体系的两倍以上(以强凌弱，好感再好也会动手)
         double ours = GetWarPower(attacker, false), theirs = GetWarPower(target, true);
         // 西方之国开战要宣称(血亲、法理、异教)，没有宣称实力再强也不打；反霸同盟里的国要压过整个同盟(见 WesternRealm)
-        if (WesternRealm.Applies(attacker)) return WesternRealm.MayDeclare(attacker, target, ours, theirs);
-        if (hostile) return ours > theirs;
-        if (RoyalMarriageSystem.HasClaim(attacker, target)) return ours > theirs * 0.8d;
-        return ours >= theirs * 2d;
+        bool Enough(double foe) => WesternRealm.Applies(attacker) ? WesternRealm.MayDeclare(attacker, target, ours, foe)
+            : hostile ? ours > foe
+            : RoyalMarriageSystem.HasClaim(attacker, target) ? ours > foe * 0.8d
+            : ours >= foe * 2d;
+        if (Enough(theirs)) return true;
+        // 对方主力陷在别处、边境空着：把它的国力看低几成再比(见 WarOpening)
+        float weakened = WarOpening.Weakened(attacker, target);
+        return weakened < 1f && Enough(theirs * weakened);
     }
 
     public const int DefectorLoyaltyYears = 10;

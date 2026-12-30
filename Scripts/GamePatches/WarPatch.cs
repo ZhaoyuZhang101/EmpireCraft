@@ -614,6 +614,7 @@ public class WarPatch: GamePatch
         WarSituation.RecordParticipant(__result, __result.main_defender);
         try
         {
+            WarOpening.OnWarStarted(__result);
             // 诸侯私战只许两家对打：不拉兄弟之国、姻亲(见 HolyRomanSystem.ContainedWar)
             bool contained = EmpireCraft.Scripts.GeneralSystems.HolyRomanSystem.ContainedWar(__result);
             if (!contained) EmpirePartitionSystem.OnWarStarted(__result);

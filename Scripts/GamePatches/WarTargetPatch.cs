@@ -127,7 +127,8 @@ public class WarTargetPatch : GamePatch
             bool strait = !land && GeneralSystems.StraitReach.Across(initiator, target);
             if (!land && !strait) continue;
             int theirs = target.hasAlliance() ? target.getAlliance().countWarriors() : target.countTotalWarriors();
-            if (ours < theirs) continue;
+            // 主力在外、边境空着的看低几成(见 WarOpening)
+            if (ours < theirs && !GeneralSystems.WarOpening.Stronger(initiator, target, ours, theirs)) continue;
             bool walks = initiator.capital.reachableFrom(target.capital);
             if (!walks && !(land ? GeneralSystems.StraitReach.Across(initiator, target) : strait) ||
                 Date.getYearsSince(DiplomacyHelpers.diplomacy.getRelation(initiator, target).data.timestamp_last_war_ended) <
@@ -137,10 +138,12 @@ public class WarTargetPatch : GamePatch
             // 好感好的邻国：有继承宣称、或兵力是对方两倍以上才打；姻亲之国等不打(见 WarGate.Forbidden)。
             // 好感每问一回都整个重算，放在最后
             bool friendly = initiator.isOpinionTowardsKingdomGood(target);
-            if (friendly && ours < theirs * 2 && !GeneralSystems.RoyalMarriageSystem.HasClaim(initiator, target)) continue;
+            if (friendly && ours < theirs * 2f * GeneralSystems.WarOpening.Weakened(initiator, target) && !GeneralSystems.RoyalMarriageSystem.HasClaim(initiator, target)) continue;
             // 远近：通达层算好后(用户 2026-11-06 同意，见 ConnectivitySystem)按人员走过去的成本，翻山越岭的算远；没算好时照旧量直线
             float straight = Kingdom.distanceBetweenKingdom(initiator, target);
-            float distance = GeneralSystems.ConnectivitySystem.WarTargetOrder(initiator, target, straight);
+            // 主力在外、边境空着的看着近些(见 WarOpening)
+            float distance = GeneralSystems.WarOpening.Order(initiator, target, GeneralSystems.ConnectivitySystem.WarTargetOrder(initiator, target, straight));
+            straight = GeneralSystems.WarOpening.Order(initiator, target, straight);
             if (walks && !friendly && straight < hostileDistance)
             {
                 hostileDistance = straight;

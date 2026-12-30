@@ -1,0 +1,39 @@
+{
+  "use_opening": true,
+  "near_zones": 5.0,
+  "idle_back": 0.6,
+  "guard_enough": 0.8,
+  "least_gap": 0.25,
+  "least_men": 300.0,
+  "pile_most": 3,
+  "discount": 0.5,
+  "weakest": 0.45,
+  "lure": 0.5,
+  "tempt_gap": 0.45,
+  "tempt_nerve": 0.9,
+  "strike": 0.15,
+  "fade": 0.08,
+  "tell_gap": 0.3,
+  "nerve_least": 0.0,
+  "nerve_most": 1.5,
+  "grade_nerve": {
+    "Hero": 1.3,
+    "Wise": 1.1,
+    "Average": 0.8,
+    "Tyrant": 1.2,
+    "Weak": 0.3,
+    "Fatuous": 0.5,
+    "Dissolute": 0.4,
+    "Minor": 0.3
+  },
+  "trait_nerve": {
+    "ambitious": 0.3,
+    "deceitful": 0.3,
+    "greedy": 0.2,
+    "bloodlust": 0.2,
+    "honest": -0.4,
+    "content": -0.3,
+    "paranoid": -0.1,
+    "pacifist": -1.0
+  }
+}

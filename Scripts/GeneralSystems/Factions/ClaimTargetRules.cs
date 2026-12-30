@@ -455,7 +455,7 @@ public static class ClaimTargetRules
             if (failed == null && (spec.OurPowerMin > 0f || spec.TheirPowerMin > 0f))
             {
                 theirs = (float)WarSituation.Power(subject);
-                if (spec.OurPowerMin > 0f && c.Ours < theirs * spec.OurPowerMin) failed = "our_power";
+                if (spec.OurPowerMin > 0f && c.Ours < theirs * spec.OurPowerMin * WarOpening.Weakened(c.Core, subject)) failed = "our_power";
                 else if (spec.TheirPowerMin > 0f && theirs < c.Ours * spec.TheirPowerMin) failed = "their_power";
             }
             if (failed == null && (spec.ArmyShareMin > 0f || spec.ArmyShareMax > 0f))
@@ -589,6 +589,13 @@ public static class ClaimTargetRules
                     if (!k.isInWarWith(c.Core)) break;
                     score += weight;
                     tags.Add(LM.Get("claim_target_tag_at_war"));
+                    break;
+                case "opening":
+                    // 主力在外、边境空着(见 WarOpening)
+                    float gap = WarOpening.Gap(c.Core, k);
+                    if (gap <= 0f) break;
+                    score += weight * gap;
+                    tags.Add(LM.Get("claim_target_tag_opening"));
                     break;
                 case "nomad":
                     if (!NomadRaidSystem.IsNomad(k)) break;
