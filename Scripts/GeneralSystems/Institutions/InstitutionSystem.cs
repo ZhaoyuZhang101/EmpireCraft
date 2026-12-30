@@ -1096,8 +1096,8 @@ public static partial class InstitutionSystem
     public static float AnnualReformProgress(InstitutionRealm realm, InstitutionNodeConfig node, InstitutionPoliticalBalance balance, out int minimumYears)
     {
         string culture = realm.Culture;
-        // 时代落差越大，改革越快(最短年限每档减一年，最少一年)
-        minimumYears = Math.Max(1, GetReformEnvironment(realm, node).EffectiveMinimumYears - EraLag(culture, node));
+        // 时代落差越大，改革越快(最短年限每档减一年，有下限，见 InstitutionRules.LaggedYears)
+        minimumYears = InstitutionRules.LaggedYears(GetReformEnvironment(realm, node).EffectiveMinimumYears, EraLag(culture, node), node.advancement);
         // 技术爆炸推动相应的制度变革：掌握的相关技术越多，改革推进越快
         float advance = InstitutionRules.CalculateDurationScaledAnnualProgress(node.reform.base_progress_per_year, balance.Support, balance.Opposition,
             minimumYears) * (1f + TechnologySystem.GetInstitutionPush(culture, node));
@@ -1219,7 +1219,11 @@ public static partial class InstitutionSystem
         result.SpeedMultiplier = Math.Max(1f, Math.Min(config.maximum_speed_multiplier,
             1f + countryBonus + empireBonus + borderBonus));
         result.EffectiveMinimumYears = Math.Max(nativeMinimum,
-            (int)Math.Ceiling(config.isolated_duration_years / result.SpeedMultiplier));
+            (int)Math.Ceiling(InstitutionRules.IsolatedYears(config.isolated_years_by_advancement, node?.advancement ?? 5, config.isolated_duration_years) / result.SpeedMultiplier));
+        // 思想、生产还没到那一步就硬推的制度更慢(城市生产各阶段的先进程度另有算法，不比)
+        if (node != null && node.branch != "production" && TechnologySystem.IsEnabled)
+            result.EffectiveMinimumYears = (int)Math.Ceiling(result.EffectiveMinimumYears *
+                InstitutionRules.AheadFactor(node.advancement, TechnologySystem.GetEraTier(culture), config.ahead_penalty));
         // 穿越者的文化(澳洲人)：带着现代的知识与组织，每项改革最多 TransmigrantSystem.MaxReformYears 年
         // (用户 10-29 "临高政权的科技速度研究太慢了""每项改革最多5年")。以前只有临高一家，按孤立文化每项至少二十五年
         if (culture == TransmigrantSystem.Culture)
@@ -1810,7 +1814,9 @@ public static partial class InstitutionSystem
         InstitutionEmpireState state = EnsureRealmState(realm);
         if (state == null) return;
         string primaryCulture = realm.Culture;
-        int interval = TechnologySystem.GetEraTier(primaryCulture) - EnactedAdvancement(primaryCulture) >= 3 ? 1 : 3;
+        // 部落、方国时代议事快，每年都看；往后三年一回，科技领先三档以上的也每年看
+        int techEra = TechnologySystem.GetEraTier(primaryCulture);
+        int interval = techEra <= 3 || techEra - EnactedAdvancement(primaryCulture) >= 3 ? 1 : 3;
         if (state.last_ai_reform_attempt_timestamp >= 0 &&
             Date.getYearsSince(state.last_ai_reform_attempt_timestamp) < interval) return;
         // 王国、部落：错开年份、叛乱未平不推、每文化同推有名额(3~6 家，见 InstitutionSystem.Realm.cs)

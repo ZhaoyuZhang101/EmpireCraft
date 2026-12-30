@@ -52,13 +52,8 @@ public static partial class TerminalHost
     private static bool Aimed(string culture, CultureTechState state, TechNodeConfig tech) =>
         state.player_targets.Any(id => id == tech.id || TechnologySystem.NextStepToward(culture, id)?.id == tech.id);
 
-    // 还要几年：在研的几项平分一年的研究
-    private static int TechYears(string culture, TechNodeConfig tech)
-    {
-        CultureTechState state = TechnologySystem.GetState(culture);
-        float share = state.last_yearly_points / Mathf.Max(1, TechnologySystem.GetResearchSlots(culture));
-        return share <= 0.01f ? -1 : Mathf.Max(1, Mathf.CeilToInt(Mathf.Max(0f, TechnologySystem.GetCost(culture, tech) - TechnologySystem.GetProgress(culture, tech.id)) / share));
-    }
+    // 还要几年(见 TechPaceSystem.YearsLeft)
+    private static int TechYears(string culture, TechNodeConfig tech) => TechPaceSystem.YearsLeft(culture, tech);
 
     // ───────── ⑥ 时代 ─────────
     private static JObject EraJson(Seat seat)
@@ -161,6 +156,7 @@ public static partial class TerminalHost
         if (act == "drive")
             return OwnEmpire(seat) is not { } empire ? "tref_off_empire" : DriveSponsor(empire, tech.id) is not { } sponsor ? "tref_off_noparty" : TechDriveSystem.CannotStart(empire, sponsor, tech.id, false);
         if (!TechnologySystem.ArePrerequisitesMet(culture, tech)) return "tref_off_path";
+        if (TechPaceSystem.Held(culture, tech)) return "tref_off_held";
         if (ReformBook.WaitLeft(realm, act, MonthNow()) > 0) return "tref_off_wait";
         if (act == "fund") return realm.GetMoney() < FundCost(realm) ? "tref_off_money" : null;
         if (PoachFrom(seat, culture, tech.id) == null) return "tref_off_nobody";

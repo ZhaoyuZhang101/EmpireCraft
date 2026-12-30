@@ -235,17 +235,16 @@ public partial class TechWindow : ShellWindow<TechWindow>, IShellRealm
         {
             TechNodeConfig tech = active[i];
             float cost = TechnologySystem.GetCost(_culture, tech), done = TechnologySystem.GetProgress(_culture, tech.id);
-            // 并行的每一项都拿全年科技点(见 TechnologySystem.AddResearch)；缺物资时进度打折，要多投相应的点
-            float factor = Math.Max(0.01f, CommodityMarketSystem.ResearchFactor(_culture, tech.id));
-            string eta = state.last_yearly_points > 0.01f
-                ? string.Format(LM.Get("tech_eta_years"), Mathf.CeilToInt(Math.Max(0f, cost - done) / factor / state.last_yearly_points)) : LM.Get("tech_eta_unknown");
+            // 并行的每一项都拿全年科技点，缺物资打折，一项一年又有上限(见 TechPaceSystem.YearsLeft)
+            int years = TechPaceSystem.YearsLeft(_culture, tech);
+            string eta = years > 0 ? string.Format(LM.Get("tech_eta_years"), years) : LM.Get("tech_eta_unknown");
             Pane cell = card.Cell(i * (width + gap), 0f, width, tall, tech.id == _selectedId);
             string name = TechnologySystem.GetTechName(tech.id, _culture);
             cell.Picture(NodeIcons.Tech(tech.id, tech.branch), 6f, 8f, 34f, 34f);
             cell.Text(name, 46f, 6f, width - 50f, 22f, ShellColors.Text, 15f);
             cell.Text($"{done:0}/{cost:0} · {eta}", 46f, 27f, width - 50f, 20f, ShellColors.Muted, 13f);
             cell.Bar(6f, tall - 12f, width - 12f, 7f, (Mathf.Clamp01(done / Math.Max(1f, cost)), ShellColors.Green));
-            string tip = $"{done:0}/{cost:0} · {eta}" + (i == 0 && target != null ? "\n" + target.ColorString("#C9A7E8") : "");
+            string tip = $"{done:0}/{cost:0} · {eta}" + (TechPaceSystem.Note(_culture, tech) is string note ? "\n" + note.ColorString("#D9934A") : "") + (i == 0 && target != null ? "\n" + target.ColorString("#C9A7E8") : "");
             cell.Hit(0f, 0f, width, tall, () =>
             {
                 _selectedId = tech.id;

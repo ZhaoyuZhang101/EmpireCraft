@@ -63,7 +63,7 @@
 | `Religion` | 宗教；`Papacy` 教廷；异端与宗教裁判在 `HeresySystem`、`HeresyRules`(根目录 `HeresyRules.json`) |
 | `Ideology` | 理念、舆论、传播；理念四轴坐标(`IdeologyAxes*`、`IdeologyPoints.cs`，规则在根目录 `IdeologyRules.json`)；全国民心的统计与走势(`IdeologySurvey.cs` 纯数、`IdeologyClimate.cs` 取数)，页面在 `UI/Shell/Pages/IdeologyBoard*` |
 | `Institutions` | 制度树；宋制七项的效果(`SongStatecraft`，规则在根目录 `SongStatecraftRules.json`) |
-| `Technology` | 科技 |
+| `Technology` | 科技；推进节奏、时代停留与历史关口(`TechPaceRules`、`TechPaceSystem`，数在 `Technology/TechTree.json` 的 `pace`) |
 | `Modern` | 宪政、共和、近代化、劳工、国策(数值在根目录 `ModernRules.json`)；近代三种帝国(公民投票、诸邦推举、王朝二元)在 `ModernEmpires`、`ModernEmpireRules`(根目录 `ModernEmpireRules.json`)；`Parties` 政党与议会 |
 
 ## GamePatches 不分目录

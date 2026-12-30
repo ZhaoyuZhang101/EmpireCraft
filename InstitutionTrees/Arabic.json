@@ -19,7 +19,7 @@
       ],
       "reform": {
         "base_progress_per_year": 12.0,
-        "minimum_years": 50
+        "minimum_years": 25
       },
       "resistance": {
         "base_radicalism": 3.0,
@@ -262,7 +262,7 @@
         }
       },
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       },
       "advancement": 2,
       "requires": [
@@ -373,7 +373,7 @@
         }
       },
       "reform": {
-        "minimum_years": 30
+        "minimum_years": 15
       },
       "requires": [
         "arabic_tribal_shura"

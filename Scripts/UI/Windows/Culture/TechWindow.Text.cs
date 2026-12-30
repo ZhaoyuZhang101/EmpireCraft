@@ -35,6 +35,9 @@ public partial class TechWindow
             costLine += "  " + string.Format(LM.Get("tech_cost_diffusion"), knowing,
                 (TechnologySystem.GetDiffusionDiscount(_culture, tech.id) * 100f).ToString("0")).ColorString("#9EF2FF");
         lines.Add(costLine);
+        // 时代停留与历史关口(见 TechPaceSystem)、前置都齐却没动静的缘由
+        lines.AddRange(TechPaceSystem.Reasons(_culture, tech).Select(reason => reason.ColorString("#D9934A")));
+        if (TechPaceSystem.Note(_culture, tech) is string note) lines.Add(note.ColorString("#D9934A"));
         List<(LandmarkBookConfig book, float fraction)> bookBoosts = LandmarkBookSystem.BooksForTech(tech.id).ToList();
         if (bookBoosts.Count > 0 && status != TechNodeStatus.Researched)
         {
@@ -115,6 +118,7 @@ public partial class TechWindow
         var materials = new List<string>();
         var blocked = new List<string>();
         var dated = new List<string>();
+        var paced = new List<string>();
         var seen = new HashSet<string>();
         var queue = new Queue<TechNodeConfig>();
         queue.Enqueue(tech);
@@ -131,6 +135,8 @@ public partial class TechWindow
             {
                 if (TechnologySystem.ArePrerequisitesMet(_culture, current)) researchable.Add(TechnologySystem.GetTechName(current.id, _culture));
                 else if (TechnologySystem.BeyondCalendar(_culture, current)) dated.Add(TechnologySystem.GetTechName(current.id));
+                else if (TechPaceSystem.Reasons(_culture, current).FirstOrDefault() is string reason)
+                    paced.Add(TechnologySystem.GetTechName(current.id, _culture) + LM.Get("punct_colon") + reason);
                 else if (!TechnologySystem.AreCultureRequirementsMet(_culture, current))
                     blocked.Add(TechnologySystem.GetTechName(current.id));
             }
@@ -149,6 +155,7 @@ public partial class TechWindow
             parts.Add(string.Format(LM.Get("tech_chain_material"), TechnologySystem.GetMaterialName(id), condition)
                 .ColorString("#D9934A"));
         }
+        parts.AddRange(paced.Take(3).Select(text => text.ColorString("#D9934A")));
         if (blocked.Count > 0)
             parts.Add(string.Format(LM.Get("tech_chain_blocked"), string.Join(LM.Get("list_separator"), blocked.Take(4))).ColorString("#FF8A7A"));
         if (dated.Count > 0)

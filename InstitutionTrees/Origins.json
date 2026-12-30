@@ -29,7 +29,7 @@
         }
       },
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       },
       "requires_techs": [
         "ritual_rites"
@@ -50,7 +50,7 @@
         "origins_primitive_tribe"
       ],
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       },
       "features": {
         "no_surname": 1,
@@ -70,7 +70,7 @@
         "writing"
       ],
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       },
       "politics": {
         "support_classes": {
@@ -132,7 +132,7 @@
         }
       },
       "reform": {
-        "minimum_years": 30
+        "minimum_years": 15
       },
       "requires": [
         "origins_city_state"
@@ -186,7 +186,7 @@
         }
       },
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       },
       "features": {
         "principate": 1,
@@ -217,7 +217,7 @@
         }
       },
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       }
     },
     {
@@ -246,7 +246,7 @@
         }
       },
       "reform": {
-        "minimum_years": 50
+        "minimum_years": 18
       }
     },
     {
@@ -284,7 +284,7 @@
         "minimum_contact_years": 100
       },
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       },
       "exclusive_with": [],
       "replaces": [
@@ -329,7 +329,7 @@
         }
       },
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       },
       "effects_on_complete": [
         {
@@ -366,7 +366,7 @@
         }
       },
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       },
       "effects_on_complete": [
         {
@@ -442,7 +442,7 @@
         }
       },
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       },
       "effects_on_complete": [
         {
@@ -479,7 +479,7 @@
         }
       ],
       "reform": {
-        "minimum_years": 200
+        "minimum_years": 60
       },
       "politics": {
         "support_classes": {
@@ -523,7 +523,7 @@
       ],
       "requires_cities": 15,
       "reform": {
-        "minimum_years": 200
+        "minimum_years": 60
       },
       "absorb": {
         "minimum_exposure": 75,

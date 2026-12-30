@@ -194,6 +194,8 @@ public sealed class TechInstitutionLink
 {
     public string feature = "";
     public float min_value;
+    // 先进程度不到这一档的制度不受这条约束(上古的商路不必等印刷术)
+    public int min_advancement;
     public List<string> requires_techs = new();
     public Dictionary<string, float> drivers = new();
 }
@@ -227,6 +229,8 @@ public sealed class TechTreeConfig
     public List<TechSwapGuardConfig> building_swap_guards = new();
     public int schema_version = 1;
     public TechResearchConfig research = new();
+    // 推进节奏与历史关口(见 TechPaceRules)
+    public TechPaceConfig pace = new();
     public List<string> branches = new();
     public List<TechEraConfig> eras = new();
     public List<TechMaterialConfig> materials = new();
@@ -452,6 +456,7 @@ public static partial class TechnologySystem
         SliceCultures.Clear();
         ClearAdopt();
         TechRollbackSystem.ResetWorldState();
+        TechPaceSystem.ResetWorldState();
     }
 
     // 这个世界是读档读进来的(不是新开的)：读档后各文化按现行政体补记一次制度与科技(见 BackfillRegimes)
@@ -513,6 +518,8 @@ public static partial class TechnologySystem
         }
         foreach (string culture in restored.Keys) ResearchedCache.Remove(culture);
     }
+
+    public static IEnumerable<CultureTechState> States => _states.Values;
 
     public static CultureTechState GetState(string culture)
     {
@@ -740,7 +747,8 @@ public static partial class TechnologySystem
         foreach (string techId in known)
         {
             if (realm.Has(techId) || !_techs.TryGetValue(techId, out TechNodeConfig tech)) continue;
-            float years = 2f + 0.5f * tech.tier;
+            // 上古的手艺口耳相传，用不着几年推行
+            float years = tech.tier <= 3 ? 1f + 0.3f * tech.tier : 2f + 0.5f * tech.tier;
             float progress = (realm.progress.TryGetValue(techId, out float value) ? value : 0f) + speed / years;
             if (progress >= 1f) realm.Adopt(techId);
             else realm.progress[techId] = progress;
@@ -812,6 +820,8 @@ public static partial class TechnologySystem
         // 时代锁定(见 TechnologySystem.EraLock)：锁定时代以后的不再研究
         !BeyondEraLock(tech) &&
         !BeyondCalendar(culture, tech) &&
+        // 本时代待得不够久、学问或工场还没积累起来(见 TechPaceSystem)
+        !TechPaceSystem.Blocks(culture, tech) &&
         // 本文化的主体被迫弃核：停止核研究(见 NuclearDoctrineSystem)
         !EmpireCraft.Scripts.Compatibility.NuclearDoctrineSystem.IsResearchBanned(culture, tech.id) &&
         (!IsEnabled || tech.tier <= GetMaxTierForCulture(culture)) &&
@@ -895,14 +905,22 @@ public static partial class TechnologySystem
 
     public static bool IsKnownElsewhere(string culture, string techId) => CountContactsKnowing(culture, techId) > 0;
 
-    public static float GetCost(string culture, TechNodeConfig tech)
+    public static float GetCost(string culture, TechNodeConfig tech) =>
+        GetBaseCost(culture, tech) * (BeyondEra(culture, tech) ? Math.Max(1f, Config.research.beyond_era_cost_multiplier) : 1f);
+
+    // 已经攒满，只等了结
+    public static bool IsFull(string culture, TechNodeConfig tech) => GetProgress(culture, tech.id) >= GetCost(culture, tech) * 0.9995f &&
+                                                                              !TechPaceSystem.Held(culture, tech);
+
+    // 不算"超出时代"加价的费用。加速事件、名著、偷学按它发进度：以前按加价后的费用发，时代一到费用落回来，
+    // 进度就成了费用的十几倍，后面一批科技接连白送
+    public static float GetBaseCost(string culture, TechNodeConfig tech)
     {
         float cost = Math.Max(1f, tech.cost) * Math.Max(0.01f, Config.research.cost_multiplier) *
                      GetSizeCostFactor(culture) *
                      (tech.tier <= Config.research.early_cost_max_tier ? Math.Max(0.05f, Config.research.early_cost_multiplier) : 1f);
-        if (BeyondEra(culture, tech)) cost *= Math.Max(1f, Config.research.beyond_era_cost_multiplier);
-        cost *= 1f - GetDiffusionDiscount(culture, tech.id);
-        return BeyondEra(culture, tech) ? cost : Math.Min(cost, CalendarCostCap(culture, tech));
+        cost = Math.Min(cost, TechPaceSystem.CostCap(culture, tech)) * (1f - GetDiffusionDiscount(culture, tech.id));
+        return Math.Max(1f, Math.Min(cost, CalendarCostCap(culture, tech)));
     }
 
     // 超出时代的科技(见 TechResearchConfig.beyond_era_cost_multiplier)：档次高过本文化时代 beyond_era_margin 档以上
@@ -1368,7 +1386,7 @@ public static partial class TechnologySystem
     {
         if (node?.features == null) yield break;
         foreach (TechInstitutionLink link in Config.institution_links)
-            if (node.features.TryGetValue(link.feature, out float value) && value > 0f && value >= link.min_value)
+            if (node.advancement >= link.min_advancement && node.features.TryGetValue(link.feature, out float value) && value > 0f && value >= link.min_value)
                 yield return link;
     }
 
@@ -1737,7 +1755,12 @@ public static partial class TechnologySystem
                 BackfillMediaLine(culture);
             }
             using (FrameProfiler.Measure("科技·发现材料")) DiscoverMaterials(culture, pair.Value);
-            if (state.last_era_tier < 0) state.last_era_tier = GetEraTier(culture);
+            if (state.last_era_tier < 0)
+            {
+                state.last_era_tier = GetEraTier(culture);
+                if (state.last_era_tier <= 1) TechPaceSystem.EnterEra(state);
+            }
+            TechPaceSystem.Migrate(culture, state);
             if (!addResearch) return false;
 
             Dictionary<string, float> income;
@@ -1752,6 +1775,7 @@ public static partial class TechnologySystem
             state.last_income = income;
             state.last_yearly_points = points;
             state.research_bank += points;
+            TechPaceSystem.Yearly(culture, pair.Value, state, income);
             using (FrameProfiler.Measure("科技·加速事件")) CheckBoosts(culture, pair.Value);
             state.last_unfunded = 0f;
             return true;
@@ -1762,7 +1786,13 @@ public static partial class TechnologySystem
     private static void CultureYearSpend(string culture, List<City> cities)
     {
         CultureTechState state = GetState(culture);
-        using (FrameProfiler.Measure("科技·自动研究")) if (state.auto_research) SpendBank(culture, cities, null);
+        float before = state.research_bank - state.last_yearly_points;
+        using (FrameProfiler.Measure("科技·自动研究"))
+        {
+            SettleFull(culture, cities);
+            if (state.auto_research) SpendBank(culture, cities, null);
+        }
+        if (Config.pace.enabled) state.research_bank = TechPaceRules.Bank(Config.pace, before, state.research_bank, state.last_yearly_points);
         float bankCap = state.last_yearly_points * CalendarBankYears;
         if (state.research_bank > bankCap && CalendarActive && GetResearchTargets(culture).Count == 0) state.research_bank = bankCap;
     }
@@ -2078,8 +2108,8 @@ public static partial class TechnologySystem
             if (tech.boosts.Count == 0 || state.boosted.Contains(tech.id) || HasTech(culture, tech.id)) continue;
             if (!tech.boosts.Any(boost => IsBoostMet(culture, tech, boost, cities))) continue;
             state.boosted.Add(tech.id);
-            float cost = GetCost(culture, tech);
-            state.tech_progress[tech.id] = Math.Min(cost, GetProgress(culture, tech.id) + cost * fraction);
+            float cost = GetBaseCost(culture, tech);
+            state.tech_progress[tech.id] = Math.Max(GetProgress(culture, tech.id), Math.Min(cost * TechPaceSystem.Ceiling(culture, tech), GetProgress(culture, tech.id) + cost * fraction));
         }
     }
 
@@ -2138,10 +2168,40 @@ public static partial class TechnologySystem
             if (!found && Contacts.TryGetValue(culture, out HashSet<string> contacts))
                 found = contacts.Any(other => _states.TryGetValue(other, out CultureTechState known) &&
                                               known.discovered_materials.Contains(material.id));
+            // 前置早齐了、附近一直没有这种资源的，访求多年总能勘得(传说里的金属除外)
+            if (!found) found = Prospected(culture, state, material);
             if (!found) continue;
             state.discovered_materials.Add(material.id);
             state.timestamps[$"mat:{material.id}"] = World.world.getCurWorldTime();
         }
+    }
+
+    private static bool Prospected(string culture, CultureTechState state, TechMaterialConfig material)
+    {
+        if (!Config.pace.enabled || material.id is "mythril" or "adamantine" || GetEraTier(culture) < material.tier - 1) return false;
+        double since = state.era_at;
+        foreach (string id in material.requires_techs)
+            if (state.timestamps.TryGetValue("tech:" + id, out double when)) since = Math.Max(since, when);
+        return since >= 0d && Date.getYearsSince(since) >= Config.pace.prospect_years;
+    }
+
+    // 进度已经攒满、前置也齐了的，每年了结几项，不占研究位、不另花点数：以前要轮到研究位才算研成，
+    // 研究位按费用挑，满了的一直排不上，条件全满足、点数超出十几倍也不完成
+    private static void SettleFull(string culture, List<City> cities)
+    {
+        CultureTechState state = GetState(culture);
+        List<TechNodeConfig> full = state.tech_progress.Keys.Select(id => _techs.TryGetValue(id, out TechNodeConfig tech) ? tech : null)
+            .Where(tech => tech != null && !HasTech(culture, tech.id) && ArePrerequisitesMet(culture, tech) && IsFull(culture, tech))
+            .OrderBy(tech => tech.tier).ThenBy(tech => tech.id, StringComparer.Ordinal).Take(Math.Max(1, Config.pace.settle_per_year)).ToList();
+        foreach (TechNodeConfig tech in full)
+            if (ArePrerequisitesMet(culture, tech)) Finish(culture, tech, cities);
+    }
+
+    private static void Finish(string culture, TechNodeConfig tech, List<City> cities)
+    {
+        bool worldFirst = !_states.Any(pair => pair.Key != culture && pair.Value.researched_techs.Contains(tech.id));
+        CompleteTech(culture, tech.id);
+        OnResearched(culture, tech, worldFirst, cities);
     }
 
     // 把 points 投进研究，返回没花掉的(没有可研究的技术时留在储备里)
@@ -2149,15 +2209,18 @@ public static partial class TechnologySystem
     {
         // 并行的每一项都拿到本轮全额(用户 2026-10-30："并行研究不是让你把科技点分摊，而是每条线都享有一样的"；
         // 以前按项数平分，数学、科学方法以后每项只得一半、三分之一)；科技点和研究经费只按用得最多的那一项扣一次。
-        // 只有各项都完成、还有余款时才进下一轮，这时上一轮的都已研成，不会重复拿
+        // 有研成的、还有余款时才进下一轮；一项一年只投一回(有年限，见 TechPaceRules.YearLimit)
+        var done = new HashSet<string>(StringComparer.Ordinal);
         for (int guard = 0; guard < 8 && points > 0f; guard++)
         {
             List<TechNodeConfig> targets = GetResearchTargets(culture);
             // 到了末代、再没有可研究的技术：投进可重复研究
             if (targets.Count == 0) return Repeat(culture, points);
+            targets.RemoveAll(target => !done.Add(target.id));
+            if (targets.Count == 0) break;
             float spent = 0f;
             foreach (TechNodeConfig target in targets)
-                spent = Math.Max(spent, Advance(culture, target, points, cities));
+                spent = Math.Max(spent, Advance(culture, target, points, cities, true));
             points = Math.Max(0f, points - spent);
         }
         GetResearchTargets(culture);
@@ -2232,7 +2295,7 @@ public static partial class TechnologySystem
     // 给一项技术投至多 budget 点，返回用掉的。离不开的物资本国市场缺，研究进度打折(点数照扣，见 CommodityMarketSystem.ResearchFactor)：
     // 先按折扣算还要投多少点才研成——以前按"用掉的 × 折扣"去逼近费用，折扣不到一就永远差一点，
     // 存档里三条线卡在差 0.001 处，储备花不出去
-    private static float Advance(string culture, TechNodeConfig tech, float budget, List<City> cities)
+    private static float Advance(string culture, TechNodeConfig tech, float budget, List<City> cities, bool yearly = false)
     {
         // 锁定时代以前就开始研的：停在那里，点数不花(见 TechnologySystem.EraLock)
         if (BeyondEraLock(tech)) return 0f;
@@ -2241,14 +2304,17 @@ public static partial class TechnologySystem
         float progress = GetProgress(culture, tech.id);
         float factor = Math.Max(0.01f, CommodityMarketSystem.ResearchFactor(culture, tech.id));
         float needed = Math.Max(0f, cost - progress) / factor;
-        if (budget < needed)
+        // 年度结算里一项一年至多推进这么多，点数再多也不能当年研成
+        if (yearly) budget = Math.Min(budget, TechPaceSystem.YearLimit(culture, tech, cost) / factor);
+        // 关键科技跟着时代停留与积累走，不能抢在前头(见 TechPaceSystem.Ceiling)
+        float ceiling = TechPaceSystem.Ceiling(culture, tech);
+        if (ceiling < 1f) budget = Math.Min(budget, Math.Max(0f, cost * ceiling - progress) / factor);
+        if (budget < needed || ceiling < 1f)
         {
             state.tech_progress[tech.id] = progress + budget * factor;
             return budget;
         }
-        bool worldFirst = !_states.Any(pair => pair.Key != culture && pair.Value.researched_techs.Contains(tech.id));
-        CompleteTech(culture, tech.id);
-        OnResearched(culture, tech, worldFirst, cities);
+        Finish(culture, tech, cities);
         return needed;
     }
 
@@ -2324,13 +2390,14 @@ public static partial class TechnologySystem
         BooksWritten[culture] = written + Math.Max(0f, Config.research.landmark_book_multiplier - 1f);
     }
 
-    // 名著推动技术：进度立刻增加 fraction × 费用(已掌握的不管)
-    public static void AddTechProgressFraction(string culture, string techId, float fraction)
+    // 名著推动技术：进度立刻增加 fraction × 费用(已掌握的不管)。花钱买来的进度(paid)照实际费用算，白得的不算"超出时代"的加价；
+    // 关键科技至多推到眼下该到的地方(见 TechPaceSystem.Ceiling)，神力(unbound)不受限
+    public static void AddTechProgressFraction(string culture, string techId, float fraction, bool paid = false, bool unbound = false)
     {
         if (!CultureService.IsValidCulture(culture) || fraction <= 0f ||
             !_techs.TryGetValue(techId ?? "", out TechNodeConfig tech) || HasTech(culture, techId)) return;
-        float cost = GetCost(culture, tech);
-        GetState(culture).tech_progress[techId] = Math.Min(cost, GetProgress(culture, techId) + cost * fraction);
+        float cost = paid ? GetCost(culture, tech) : GetBaseCost(culture, tech), before = GetProgress(culture, techId);
+        GetState(culture).tech_progress[techId] = Math.Max(before, Math.Min(unbound ? cost : cost * TechPaceSystem.Ceiling(culture, tech), before + cost * fraction));
     }
 
     public static bool IsStagnant(string culture) =>
@@ -2376,7 +2443,10 @@ public static partial class TechnologySystem
     {
         CultureTechState state = GetState(culture);
         bool automatic = string.IsNullOrEmpty(techId);
-        float affordable = Affordable(cities, automatic);
+        // 民间自己也在琢磨：自动研究里有一份不花国库的钱，穷国的科技不至于停着(见 TechPaceConfig.folk_share)
+        float folk = !automatic || !Config.pace.enabled ? 0f
+            : GetEraTier(culture) <= Config.pace.folk_free_tier ? state.research_bank : Math.Min(state.research_bank, state.last_yearly_points * Config.pace.folk_share);
+        float affordable = Affordable(cities, automatic) + folk;
         float budget = Math.Min(state.research_bank, affordable);
         state.last_unfunded = Math.Max(0f, state.research_bank - affordable);
         if (budget <= 0f) return 0f;
@@ -2387,7 +2457,7 @@ public static partial class TechnologySystem
         }
         else used = Advance(culture, _techs[techId], budget, cities);
         state.research_bank -= used;
-        PayFor(cities, used, automatic);
+        PayFor(cities, Math.Max(0f, used - folk), automatic);
         return used;
     }
 
@@ -2400,6 +2470,11 @@ public static partial class TechnologySystem
         if (!CultureService.IsValidCulture(culture) || !_techs.TryGetValue(techId ?? "", out TechNodeConfig tech) ||
             HasTech(culture, techId) || !ArePrerequisitesMet(culture, tech)) return false;
         CultureTechState state = GetState(culture);
+        if (IsFull(culture, tech))
+        {
+            Finish(culture, tech, CitiesOf(culture));
+            return true;
+        }
         if (state.research_bank <= 0f) return false;
         return SpendBank(culture, CitiesOf(culture), techId) > 0f;
     }
@@ -2412,7 +2487,8 @@ public static partial class TechnologySystem
     // 研究出来之后：世界首创写日志；新武器 → 军队接下来几年陆续换装
     private static void OnResearched(string culture, TechNodeConfig tech, bool worldFirst, List<City> cities)
     {
-        if (worldFirst && tech.tier >= Config.research.world_first_min_tier)
+        // 科学方法、工业化、电气另有专门的话(见 TechPaceSystem)
+        if (!TechPaceSystem.AnnounceMilestone(culture, cities, tech, worldFirst) && worldFirst && tech.tier >= Config.research.world_first_min_tier)
             Announce(culture, cities, string.Format(LM.Get("tech_world_first_log"),
                 culture.GetCultureTranslate(), GetTechName(tech.id)));
         if (tech.unlock_items.Count > 0 || tech.unlock_materials.Count > 0)
@@ -2428,6 +2504,7 @@ public static partial class TechnologySystem
         int tier = GetEraTier(culture);
         if (tier <= state.last_era_tier) return;
         int previous = state.last_era_tier;
+        TechPaceSystem.EnterEra(state);
         state.last_era_tier = tier;
         if (Config.eras.Any(era => era.tier > previous && era.tier <= tier))
             Announce(culture, cities, string.Format(LM.Get("tech_new_era_log"),
@@ -2435,7 +2512,7 @@ public static partial class TechnologySystem
     }
 
     // 世界日志一条 + 本文化各帝国的国史各记一条
-    private static void Announce(string culture, List<City> cities, string text)
+    internal static void Announce(string culture, List<City> cities, string text)
     {
         Kingdom kingdom = cities?.Select(city => city.kingdom).Where(k => k != null && !k.isRekt())
             .GroupBy(k => k).OrderByDescending(group => group.Count()).FirstOrDefault()?.Key;
@@ -2536,12 +2613,17 @@ public static partial class TechnologySystem
         CultureTechState state = GetState(culture);
         int slots = GetResearchSlots(culture);
         var selected = new List<TechNodeConfig>();
+        var free = new HashSet<string>(StringComparer.Ordinal);
+        foreach (TechNodeConfig tech in Config.techs)
+            if (!HasTech(culture, tech.id) && TechPaceSystem.Held(culture, tech) && !BeyondEra(culture, tech)) free.Add(tech.id);
         void Add(TechNodeConfig tech)
         {
-            if (tech != null && selected.Count < slots && !selected.Any(item => item.id == tech.id) &&
+            // 关键科技一直在研，不占研究位
+            if (tech != null && (free.Contains(tech.id) || selected.Count(item => !free.Contains(item.id)) < slots) && !selected.Any(item => item.id == tech.id) &&
                 !HasTech(culture, tech.id) && ArePrerequisitesMet(culture, tech)) selected.Add(tech);
         }
         state.player_targets.RemoveAll(id => HasTech(culture, id) || !_techs.ContainsKey(id));
+        foreach (string id in free) Add(_techs[id]);
         foreach (string target in state.player_targets.Take(slots))
             Add(FindNextStepToward(culture, target, new HashSet<string>()));
         // 本文化各帝国在办的科技革新先占研究位(用户 2026-11-11 "还有派系会支持的科技革新""也可以并行"，见 TechDriveSystem)
@@ -2556,7 +2638,8 @@ public static partial class TechnologySystem
             !CitiesOf(culture).Any(city => city.countBuildingsType("type_docks") > 0))
             open = open.Where(tech => tech.branch != NavalBranch).ToList();
         foreach (TechNodeConfig tech in open
-                     .OrderBy(tech => GetCost(culture, tech) / (tech.research_bonus > 0f || tech.research_slots > slots ? 1.3f : 1f))
+                     // 按还差多少挑，攒了大半的先研完
+                     .OrderBy(tech => Math.Max(0f, GetCost(culture, tech) - GetProgress(culture, tech.id)) / (tech.research_bonus > 0f || tech.research_slots > slots ? 1.3f : 1f))
                      .ThenBy(tech => tech.id, StringComparer.Ordinal)) Add(tech);
         state.current_techs = selected.Select(tech => tech.id).ToList();
         TechnologyStateRules.SyncLegacy(state);
@@ -2778,6 +2861,11 @@ public static partial class TechnologySystem
         EraCache.Remove(culture);
         result.to_era = GetEraTier(culture);
         state.last_era_tier = result.to_era;
+        // 退回去的时代从今天起重新待够，积累也从头来
+        TechPaceSystem.EnterEra(state);
+        if (result.to_era < 7) state.machinery_lore = 0f;
+        if (result.to_era < 6) state.industry_lore = 0f;
+        if (result.to_era < 5) state.science_lore = 0f;
         result.techs = removed.Count;
         result.materials = dropped.Count;
         ForgetRealmAdoption(culture, removed);

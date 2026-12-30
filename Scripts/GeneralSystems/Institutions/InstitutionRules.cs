@@ -15,6 +15,21 @@ public static class InstitutionRules
         return Math.Max(0.5f, baseProgress * multiplier);
     }
 
+    // 孤立文化推一项制度的年数(见 InstitutionReformCompetitionConfig.isolated_years_by_advancement)
+    public static int IsolatedYears(global::System.Collections.Generic.Dictionary<int, int> table, int advancement, int fallback)
+    {
+        if (table == null || table.Count == 0 || !table.TryGetValue(global::System.Math.Max(1, advancement), out int years)) return fallback;
+        return global::System.Math.Max(1, years);
+    }
+
+    // 制度超前于科技时代的拖累
+    public static float AheadFactor(int advancement, int era, float penalty) =>
+        1f + global::System.Math.Max(0f, penalty) * global::System.Math.Min(3, global::System.Math.Max(0, advancement - era - 1));
+
+    // 科技领先能把年限压短，但一项制度总要有人推行，不能一年一项连着跳
+    public static int LaggedYears(int years, int lag, int advancement) =>
+        global::System.Math.Max(global::System.Math.Min(years, 3 + global::System.Math.Max(0, advancement) / 2), years - lag);
+
     public static float CalculateDurationScaledAnnualProgress(float baseProgress, float support, float opposition,
         int environmentalDurationYears)
     {

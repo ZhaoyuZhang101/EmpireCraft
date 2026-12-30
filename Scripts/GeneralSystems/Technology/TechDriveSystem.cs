@@ -158,7 +158,8 @@ public static class TechDriveSystem
     public static bool Reachable(string culture, TechNodeConfig tech)
     {
         if (string.IsNullOrEmpty(culture) || tech == null || TechnologySystem.HasTech(culture, tech.id)) return false;
-        if (TechnologySystem.BeyondEra(culture, tech) || TechnologySystem.BeyondCalendar(culture, tech)) return false;
+        if (TechnologySystem.BeyondEra(culture, tech) || TechnologySystem.BeyondCalendar(culture, tech) || TechPaceSystem.Blocks(culture, tech) ||
+            TechPaceSystem.Held(culture, tech)) return false;
         if (TechnologySystem.ArePrerequisitesMet(culture, tech)) return true;
         return TechnologySystem.Requires(tech, culture).All(id => TechnologySystem.HasTech(culture, id) ||
             TechnologySystem.TryGetTech(id, out TechNodeConfig step) && TechnologySystem.ArePrerequisitesMet(culture, step));
@@ -318,14 +319,15 @@ public static class TechDriveSystem
             drive.last_funded = World.world.getCurWorldTime();
             TechNodeConfig step = TechnologySystem.NextStepToward(culture, drive.tech_id);
             int cost = YearlyCost(empire, drive.tech_id);
-            if (step == null || cost <= 0) return;
+            // 火候未到的关键科技，钱催不快，这一年不拨
+            if (step == null || cost <= 0 || TechPaceSystem.Held(culture, step)) return;
             if (!TreasurySystem.TrySpend(empire.CoreKingdom, cost, TreasuryCategory.Research))
             {
                 drive.unfunded_years++;
                 return;
             }
             float fraction = FundingFraction * (Dominant(empire)?.GetID() == drive.sponsor_faction_id ? DominantBoost : 1f);
-            TechnologySystem.AddTechProgressFraction(culture, step.id, fraction);
+            TechnologySystem.AddTechProgressFraction(culture, step.id, fraction, paid: true);
             drive.invested += cost;
             drive.added += fraction;
             return;
@@ -370,7 +372,7 @@ public static class TechDriveSystem
         {
             TechNodeConfig step = TechnologySystem.NextStepToward(culture, drive.tech_id);
             if (step == null) return false;
-            TechnologySystem.AddTechProgressFraction(culture, step.id, share);
+            TechnologySystem.AddTechProgressFraction(culture, step.id, share, paid: true, unbound: true);
             if (TechnologySystem.GetProgress(culture, step.id) >= TechnologySystem.GetCost(culture, step) - 0.001f)
                 TechnologySystem.ForceResearch(culture, step.id);
         }

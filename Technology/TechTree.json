@@ -28,13 +28,27 @@
     "cost_city_scaling_max": 1.0,
     "diffusion_per_contact": 0.2,
     "diffusion_max": 0.5,
-    "boost_fraction": 0.01,
+    "boost_fraction": 0.1,
     "modernize_per_city": 8,
     "modernize_years": 3,
     "modernize_subsidy": 60,
     "world_first_min_tier": 3, "prehistoric_flat": 4.0, "prehistoric_per_city": 0.6, "prehistoric_max_tier": 2, "early_cost_max_tier": 3, "early_cost_multiplier": 0.5,
     "era_output_from_tier": 6, "era_output_per_tier": 2.5, "pace_from_tier": 7, "pace_per_year": 0.5, "pace_per_lag": 0.3,
-    "pace_min_share": 0.6, "beyond_era_margin": 1, "beyond_era_cost_multiplier": 100
+    "pace_min_share": 0.6, "beyond_era_margin": 1, "beyond_era_cost_multiplier": 10
+  },
+  "_comment_pace": "推进节奏与历史关口(见 TechPaceRules)：各档几年一项、一项最短几年、每个时代至少待几年；gates 是要等学问/工场/工厂积累的科技",
+  "pace": {
+    "enabled": true,
+    "years_per_tech": { "1": 3, "2": 7, "3": 16, "4": 50, "5": 48, "6": 45, "7": 13, "8": 4, "9": 3, "10": 2, "11": 2 },
+    "min_years_per_tech": { "1": 2, "2": 3, "3": 6, "4": 15, "5": 15, "6": 15, "7": 7, "8": 4, "9": 3, "10": 2 },
+    "era_stay": { "1": 30, "2": 70, "3": 160, "4": 480, "5": 450, "6": 330, "7": 110, "8": 45, "9": 30, "10": 12 },
+    "gates": { "scientific_method": "science", "industrialization": "industry", "electricity": "machinery" },
+    "science_base": 0.0005, "science_learning": 0.0005, "science_humanism": 0.004, "science_print": 0.0003,
+    "science_book": 0.00006, "science_books_most": 0.0003, "science_sea": 0.0001,
+    "industry_base": 0.0012, "industry_workshops": 0.0024, "industry_coal": 0.0009, "industry_banking": 0.0009, "industry_sea": 0.0006,
+    "machinery_base": 0.004, "machinery_factories": 0.01,
+    "calendar_rush": 3.0,
+    "discovery_chance": 0.03, "discovery_gain": 0.1
   },
   "_comment_connectivity": "通达层(见 Scripts/GeneralSystems/Terrain/ConnectivityRules.cs、ConnectivitySystem.cs)：城与城之间走多远，按地形、路、海与出行一方的交通通信科技算，技术扩散、制度吸收、理念传播、教化按它打折。用户 2026-11-06 选定：隔离强度'标准'(length_scale 1)、海'视距可渡'(没有近海引航只能渡 sight_hop_tiles 格，列岛文化 archipelago_hop_tiles 格)、先接信息类、再贸易迁徙。二档：goods_max_cost 起是贸易与迁徙(运费占货价 = 成本 × freight_tiers 档位系数 × freight_techs 运输科技系数，每过一个第三国另加 transit_tax；near_* 是每城记下的近邻表)。三档：diplomacy_min_strength 是议婚、通好、结盟要的人员往来强度，rivalry_* 是两帝宿怨按隔绝度分档。成本单位：平原一块地记 1；强度 = min(1, e^(-(成本 - contact_offset)/衰减长度))，紧密/往来/耳闻按 close/contact/heard_strength。terrain_base 依次为平原、林、丘、漠、雪、沼、丛、山、河、城、山脊；road_grade_factors 为路等级 0~5；sea_* 各项按航海档 0 无、1 近海引航、2 远洋航海、3 工业化(蒸汽)、4 电力或摩托化，sea_range ≤0 为不限。",
   "connectivity": {
@@ -104,7 +118,7 @@
     { "feature": "constitution_basis_administration", "requires_techs": ["writing"], "drivers": { "mathematics": 0.1, "printing": 0.1 } },
     { "feature": "constitution_basis_law", "requires_techs": ["writing"], "drivers": { "printing": 0.2 } },
     { "feature": "constitution_basis_fiscal", "requires_techs": ["mathematics"], "drivers": { "banking": 0.2 } },
-    { "feature": "constitution_basis_commerce", "requires_techs": ["printing"], "drivers": { "banking": 0.3 } },
+    { "feature": "constitution_basis_commerce", "min_advancement": 4, "requires_techs": ["printing"], "drivers": { "banking": 0.3 } },
     { "feature": "party_politics", "requires_techs": ["estates_assembly"], "drivers": { "scientific_method": 0.3, "electricity": 0.2 } },
     { "feature": "universal_suffrage", "requires_techs": ["industrialization"], "drivers": { "electricity": 0.3, "computing": 0.2 } },
     { "feature": "abolish_monarchy", "requires_techs": ["republicanism"], "drivers": { "printing": 0.2, "electricity": 0.2 } },

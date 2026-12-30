@@ -54,6 +54,14 @@ public sealed class CultureTechState
     public Dictionary<string, float> last_income = new();
     // 去年因国库不足没能投入的科技点(窗口里提示"经费不足")
     public float last_unfunded;
+    // 推进节奏(见 TechPaceSystem)：平滑过的年产科技点与记下的时刻、哪年进的本时代、学风、各城文风与工业化进度的平均
+    public float pace_points;
+    public double pace_at = -1d, era_at = -1d;
+    public float learning, humanism, factories;
+    // 历史关口的积累(0~1)：学问(科学方法)、工场(工业化)、工厂(电气)
+    public float science_lore, industry_lore, machinery_lore, lore_step;
+    // 旧档的进度与积累已按新节奏理过一遍
+    public bool pace_line;
     // 本文化已经写出的时代名著(见 LandmarkBookSystem)
     public List<string> landmark_books = new();
     // 本文化已有其思想的名著(自己写出的 + 读到别的文化写的)，决定名著对制度的推动

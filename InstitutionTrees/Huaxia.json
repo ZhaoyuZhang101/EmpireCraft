@@ -302,7 +302,7 @@
         }
       },
       "reform": {
-        "minimum_years": 30
+        "minimum_years": 15
       },
       "requires_techs": [
         "bronze_casting"

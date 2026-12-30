@@ -110,6 +110,10 @@ public sealed class InstitutionReformCompetitionConfig
 {
     public bool enabled = true;
     public int isolated_duration_years = 50;
+    // 先进程度 → 孤立文化推一项要几年(没写的档照 isolated_duration_years)：上古的制度没有那么多条文，不必一项五十年
+    public Dictionary<int, int> isolated_years_by_advancement = new();
+    // 制度比科技时代超前两档起，每超前一档慢几成，至多算三档；科技领先时改革再快，也不短于 3 年加先进程度的一半
+    public float ahead_penalty = 0.25f;
     public float country_bonus_per_additional = 0.025f;
     public float country_bonus_cap = 0.25f;
     public float empire_bonus_per_additional = 0.35f;

@@ -392,7 +392,7 @@
         "western_primitive_tribe"
       ],
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       },
       "features": {
         "no_surname": 1,
@@ -446,7 +446,7 @@
         }
       },
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       },
       "requires_techs": [
         "copper_smelting"
@@ -478,7 +478,7 @@
         }
       },
       "reform": {
-        "minimum_years": 50
+        "minimum_years": 18
       }
     },
     {
@@ -667,7 +667,7 @@
         "writing"
       ],
       "reform": {
-        "minimum_years": 20
+        "minimum_years": 10
       },
       "politics": {
         "support_classes": {
@@ -702,7 +702,7 @@
         }
       },
       "reform": {
-        "minimum_years": 30
+        "minimum_years": 15
       },
       "requires_techs": [
         "bronze_casting"

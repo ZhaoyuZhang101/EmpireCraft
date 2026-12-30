@@ -54,6 +54,8 @@
   "reform_competition": {
     "enabled": true,
     "isolated_duration_years": 50,
+    "isolated_years_by_advancement": { "1": 10, "2": 16, "3": 24, "4": 34 },
+    "ahead_penalty": 0.25,
     "country_bonus_per_additional": 0.025,
     "country_bonus_cap": 0.25,
     "empire_bonus_per_additional": 0.35,

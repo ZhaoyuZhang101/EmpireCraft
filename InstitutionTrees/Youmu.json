@@ -1024,7 +1024,7 @@
       },
       "reform": {
         "base_progress_per_year": 2.0,
-        "minimum_years": 50,
+        "minimum_years": 30,
         "force_radicalism": 35.0
       },
       "resistance": {
