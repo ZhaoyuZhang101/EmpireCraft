@@ -343,6 +343,7 @@ public static class VikingSystem
         if (Merchants.CityOf(fleet.from_id) is { } port && port.kingdom == raider) CityPopulationSystem.TransferCivilianBackground(target, port, people * Rules.home_share);
         ScorchedEarthSystem.Kill(target, Rules.loot_people * (1f - Rules.home_share));
         if (rich) AbbeySystem.Plundered(abbey);
+        RelicSystem.Sacked(target);
         Book.sacks.Add(new VikingSack { city_id = target.data.id, kingdom_id = raider.id, at = Now, abbey = rich });
         if (rich) PureMapPatch.Redraw(target);
         if (!Book.victims.TryGetValue(victim.id, out VikingVictim scared)) Book.victims[victim.id] = scared = new VikingVictim();

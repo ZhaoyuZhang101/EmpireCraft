@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.GeneralSystems;
+using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.System;
 using NeoModLoader.General;
@@ -36,7 +37,31 @@ public sealed partial class ThronePage
         float x = page.W - side, height = page.H - top, upper = Mathf.Round(height * 0.42f);
         List<HeirLine.House> houses = HeirLine.Houses(family.Concat(partners));
         DrawHouses(page.Card(x, top, side, upper, H("houses"), "west_crown", null), houses);
-        DrawMatches(page.Card(x, top + upper + Gap, side, height - upper - Gap, H("matches"), "phoenix", H("people", couples.Count)), couples, West);
+        // 西方王国：婚事底下留一条，办比武、去朝圣(见 ChivalrySystem、RelicSystem)
+        bool pilgrim = RelicSystem.Applies(_realm);
+        float tourney = ChivalrySystem.Applies(_realm) ? 34f + Gap : 0f, half = (side - Gap) / 2f;
+        if (tourney > 0f) DrawTourney(page, x, page.H - 34f, pilgrim ? half : side);
+        if (tourney > 0f && pilgrim) DrawPilgrim(page, x + half + Gap, page.H - 34f, half);
+        DrawMatches(page.Card(x, top + upper + Gap, side, height - upper - Gap - tourney, H("matches"), "phoenix", H("people", couples.Count)), couples, West);
+    }
+
+    private void DrawTourney(Pane page, float x, float y, float width)
+    {
+        string blocked = ChivalrySystem.TourneyBlocker(_realm), title = LM.Get("tourney_hold");
+        page.Button(title, x, y, width, 34f, () =>
+        {
+            if (ChivalrySystem.HoldTourney(_realm)) _redraw();
+        }, true, blocked == null, title, blocked != null ? LM.Get(blocked) : string.Format(LM.Get("tourney_hold_tip"), MoneyDisplay.Format(ChivalrySystem.TourneyCost(_realm))), 14f);
+    }
+
+    private void DrawPilgrim(Pane page, float x, float y, float width)
+    {
+        string blocked = RelicSystem.TripBlocker(_realm), title = LM.Get("pilgrim_go"), away = RelicSystem.TripText(_realm);
+        page.Button(title, x, y, width, 34f, () =>
+        {
+            if (RelicSystem.Depart(_realm)) _redraw();
+        }, true, blocked == null, title, away ?? (blocked != null ? LM.Get(blocked)
+            : string.Format(LM.Get("pilgrim_go_tip"), RelicSystem.Goal(_realm).city?.GetCityName(), MoneyDisplay.Format(RelicSystem.TripCost(_realm)))), 14f);
     }
 
     // 婚约没过期的，和两家眼下有夫妻的

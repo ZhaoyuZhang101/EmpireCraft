@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "price_least": 60, "price_renown": 2, "price_income": 1, "price_heir": 3,
+  "city_share": 0.12, "realm_share": 0.01, "kin_share": 0.05, "captor_share": 0.67,
+  "escape": 0.03, "replace_years": 4, "most_years": 8, "die_unpaid": 0.35, "king_seized": 1, "spare": 0.5,
+  "tourney_chance": 0.12, "tourney_keen": 1.6, "tourney_years": 8, "tourney_cost": 0.08, "tourney_least": 40, "tourney_reserve": 4,
+  "knight_from": 16, "knight_until": 45, "ruler_until": 40, "ruler_rides": 0.35, "least_knights": 4, "own_knights": 5, "guest_realms": 3, "guest_knights": 2,
+  "champion_renown": 25, "host_renown": 8, "accident": 0.08, "accident_death": 0.4, "tie_years": 8, "tie_opinion": 15
+}

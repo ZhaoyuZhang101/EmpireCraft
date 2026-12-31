@@ -1,0 +1,8 @@
+{
+  "enabled": true, "until_era": 8,
+  "port": 14, "league": 14, "workshop": 4, "workshop_most": 26, "drift": 3, "noise": 4,
+  "take": 62, "take_chance": 0.5, "take_cost": 0.05,
+  "unrest_craft": 5, "unrest_merchant": 3, "unrest_house": 1, "riot_at": 60, "riot_chance": 0.3, "yield": 0.5, "yield_cost": 0.08, "yield_calm": 50, "crush_calm": 25, "yield_shift": 9, "stability": 4, "sway": 0.45,
+  "craft_output": 1.06, "craft_research": 0.06, "trade": 1.08,
+  "house_money": 300, "house_share": 0.1, "house_rich": 5, "house_patron": 3, "house_fade": 4, "house_at": 60, "expel": 0.03, "expel_unrest": 0.12
+}

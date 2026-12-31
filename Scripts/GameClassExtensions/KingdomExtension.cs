@@ -833,6 +833,16 @@ public static class KingdomExtension
         // 婚姻官司；本家女子被判婚姻无效，记恨哪国、何时(见 WedlockSystem)
         public EmpireCraft.Scripts.Data.WedlockCase wedlock;
         public Dictionary<long, double> wedlock_grievance;
+        // 西方王国的摄政(见 RegencySystem)
+        public EmpireCraft.Scripts.Data.RegencyState regency;
+        // 被俘待赎的贵族；上回办比武的时间，与哪几国因比武亲近(见 ChivalrySystem)
+        public List<EmpireCraft.Scripts.Data.NobleCaptive> noble_captives;
+        public double tourney_at = -1d;
+        public Dictionary<long, double> tourney_ties;
+        // 国王去朝圣、上回动身的时间；朝圣路断了没有；头一回寻圣物过了没有(见 RelicSystem)
+        public EmpireCraft.Scripts.Data.PilgrimTrip pilgrimage;
+        public double pilgrim_at = -1d;
+        public bool pilgrim_road_cut, relic_sought;
         // 移民的积怨(见 MigrationRelations)：哪国(帝国按核心)抽走本国人口、往本国驱逐人口，何时
         public Dictionary<long, double> migration_drained = new();
         public Dictionary<long, double> migration_expelled = new();

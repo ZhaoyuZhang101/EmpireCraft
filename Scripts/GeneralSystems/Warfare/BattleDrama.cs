@@ -76,7 +76,11 @@ public static class BattleDrama
             if (!beaten && !routed) continue;
             float scale = beaten && routed ? RoutBonus : 1f;
             float roll = UnityEngine.Random.value;
-            if (roll < SlainChance * scale) Slain(city, kingdom, general, victor);
+            if (roll < SlainChance * scale)
+            {
+                // 西方的贵族活着才值钱：一半不杀，留着索赎
+                if (!ChivalrySystem.Spare(kingdom, general, victorKingdom, city, victor)) Slain(city, kingdom, general, victor);
+            }
             else if (roll < (SlainChance + CapturedChance) * scale && victorKingdom != null) Captured(city, kingdom, general, victorKingdom, victor);
             else if (roll < (SlainChance + CapturedChance + BreakoutChance) * scale)
                 Announce(kingdom, general, string.Format(LM.Get("battle_breakout"), city.GetCityName()));
@@ -114,6 +118,8 @@ public static class BattleDrama
     // 被俘：归降、赎回、不屈而死
     private static void Captured(City city, Kingdom kingdom, PersonView general, Kingdom captor, PersonView victor)
     {
+        // 西方封建诸国的贵族、国君：关在对方城里议赎，不当场了结
+        if (ChivalrySystem.Capture(kingdom, general, captor, city, victor)) return;
         string place = city.GetCityName(), name = general.Name;
         bool sovereign = general.IsKing || Heir(kingdom, general);
         // 有城的领主不会弃了封地投敌，只等着赎

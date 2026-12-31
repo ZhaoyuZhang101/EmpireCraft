@@ -525,6 +525,11 @@ public static class RoyalHouseSystem
             ThroneWarSystem.Monthly();
             // 西方王国的等级会议与贵族联盟(见 EstatesSystem)
             EstatesSystem.Monthly();
+            // 西方王国的幼主与摄政：推摄政、还政、起兵(见 RegencySystem)
+            RegencySystem.Monthly();
+            ChivalrySystem.Monthly();
+            // 国王朝圣：到日子回来(见 RelicSystem)
+            RelicSystem.Monthly();
             // 伯爵们应召服役、期满回家(见 FeudalService)
             FeudalService.Monthly();
             // 城堡：城丢了照样守，围困、献堡、筑与拆(见 CastleSystem)
@@ -577,6 +582,13 @@ public static class RoyalHouseSystem
         .Each(Kingdoms, kingdom =>
         {
             if (Alive(kingdom)) WedlockSystem.Yearly(kingdom);
+        })
+        // 摄政的势力、篡位、国王夺权(见 RegencySystem)
+        .Each(Kingdoms, kingdom =>
+        {
+            if (Alive(kingdom)) RegencySystem.Yearly(kingdom);
+            if (Alive(kingdom)) ChivalrySystem.TourneyYear(kingdom);
+            if (Alive(kingdom)) RelicSystem.Yearly(kingdom);
         })
         .Each(() => CityPopulationSystem.AbstractPopulationEnabled || PureMapMode.Enabled ? Kingdoms() : new List<Kingdom>(), RoyalFamily);
     }

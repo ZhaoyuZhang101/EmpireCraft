@@ -117,6 +117,8 @@ public static class CityExtension
         public double estate_courted = -1d;
         // 西方市镇的特许状与自立之势(见 TownCharterSystem)；空 = 没求过
         public EmpireCraft.Scripts.Data.TownState town;
+        // 大教堂供的圣物(见 RelicSystem)
+        public EmpireCraft.Scripts.Data.RelicState relic;
         // 封地沿革(新的在前，至多 WesternTitles.MaxFiefHistory 条)
         public List<EmpireCraft.Scripts.GeneralSystems.FiefEvent> county_history;
         // 以这座城为食邑的爵位(见 CityPeerageSystem)；没有为空

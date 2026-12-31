@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "mother_base": 45, "kin_base": 35, "lord_base": 18, "landed": 10, "renown_weight": 0.02, "renown_cap": 20, "troops_weight": 30,
+  "grip_start": 15, "growth": [ 3, 5, 7 ], "ambition": 1.5, "modest": 0.5, "council": 0.5, "power_weight": 0.12, "skim": 0.08,
+  "usurp_grip": 55, "usurp_chance": 0.04,
+  "refuse_base": [ 0.05, 0.25, 0.3 ], "refuse_grip": 0.006, "refuse_ambition": 0.2, "overdue_years": 6,
+  "strike_base": 0.35, "strike_power": 0.006, "strike_grip": 0.004, "strike_able": 0.15, "strike_weak": 0.15, "strike_yearly": 0.5,
+  "strike_won_power": 8, "strike_lost_power": 4, "strike_lost_grip": 8, "rise_chance": 0.6,
+  "war_won_power": 10, "war_lost_power": 20
+}

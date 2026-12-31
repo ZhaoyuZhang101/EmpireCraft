@@ -368,7 +368,10 @@ public static class EmpireCraftTooltipLibrary
 		}
 		(string royal, string royalHex) = RoyalPower.Text(kingdom);
 		if (royal != null) pTooltip.addLineText("royal_power", royal, royalHex);
+		if (RegencySystem.Text(kingdom) is string regency) pTooltip.addLineText("regency_label", regency, RegencySystem.Overdue(kingdom) ? "#FF6666" : "#D9934A");
 		if (RoyalCaptivity.Text(kingdom) is string captive) pTooltip.addLineText("captive_label", captive, "#FF6666");
+		if (ChivalrySystem.Text(kingdom) is string nobles) pTooltip.addLineText("ransom_label", nobles, "#D9934A");
+		if (RelicSystem.TripText(kingdom) is string trip) pTooltip.addLineText("pilgrim_label", trip, "#E8BC55");
 		// 殖民关系：殖民地写宗主国(总督府/特许公司、离心)，宗主国写各殖民地
 		Kingdom metropole = ColonySystem.MetropoleOf(kingdom);
 		if (metropole != null)

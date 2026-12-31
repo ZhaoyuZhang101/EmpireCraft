@@ -45,9 +45,16 @@ public static class RoyalCaptivity
         Kingdom loser = winner == WarWinner.Attackers ? war.getMainDefender() : war.getMainAttacker();
         if (!Feudal(victor) || !Feudal(loser) || victor == loser || loser.cities.Count == 0 || IsCaptive(loser) ||
             RulerPersonText.SameRuler(victor, loser)) return;
+        if (UnityEngine.Random.value < Chance) Seize(loser, victor);
+    }
+
+    // 国君落到对方手里(战败被俘、阵前被擒)：记下赎金。成了没有
+    public static bool Seize(Kingdom loser, Kingdom victor)
+    {
+        if (!Feudal(victor) || !Feudal(loser) || victor == loser || IsCaptive(loser)) return false;
         PersonView ruler = loser.RulerPerson();
         long key = RulerKey(loser);
-        if (key < 0L || !ruler.Adult || UnityEngine.Random.value >= Chance) return;
+        if (key < 0L || !ruler.Adult) return false;
         var data = loser.GetOrCreate();
         data.captive_holder = victor.id;
         data.captive_ruler = key;
@@ -58,6 +65,7 @@ public static class RoyalCaptivity
             victor.GetKingdomName(), MoneyDisplay.Format(data.ransom_due)), loser);
         ruler.Note(string.Format(LM.Get("personal_history_captive"), victor.GetKingdomName()));
         LogService.LogInfo($"[EmpireCraft][俘君] {loser.GetKingdomName()} {ruler.Name} 为 {victor.GetKingdomName()} 所俘，赎金 {data.ransom_due}");
+        return true;
     }
 
     public static void Yearly()

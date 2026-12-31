@@ -1715,6 +1715,9 @@ public class PersonalClanIdentity
     [JsonIgnore] public bool Natural => birth_status == NaturalBorn;
     public bool ShouldSerializebirth_status() => birth_status != Lawful;
     public bool ShouldSerializecloistered() => cloistered;
+    // 被俘待赎，关在哪国(见 ChivalrySystem)
+    public long captive_of = -1L;
+    public bool ShouldSerializecaptive_of() => captive_of >= 0L;
     // 丁忧守制到何时(世界时间，见 QingyiSystem)：守制期间不出仕
     public double mourning_until = -1d;
     public bool ShouldSerializemourning_until() => mourning_until > 0d;

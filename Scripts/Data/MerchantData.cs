@@ -18,6 +18,8 @@ public sealed class TownState
     // 被回绝、被强征几回；自立之势 0～100
     public int refused, forced;
     public float autonomy;
+    // 行会(见 GuildSystem)；空 = 没有市政可争
+    public GuildState guild;
 }
 
 // 闭城自立的市：打的是哪一仗、胜负

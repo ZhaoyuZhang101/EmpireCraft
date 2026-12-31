@@ -232,7 +232,7 @@ public static partial class CorpsSystem
     private static bool KeepsCommand(Kingdom kingdom, CorpsData corps, PersonView person)
     {
         if (!person.Alive || person.Identity == null || person.IsKing || person.IsCityLeader && !OwnBanner(corps, person)) return false;
-        if (EmpireLawSystem.IsImprisoned(person.Identity)) return false;
+        if (EmpireLawSystem.IsImprisoned(person.Identity) || ChivalrySystem.Held(person.Identity)) return false;
         Kingdom realm = person.Kingdom;
         return realm != null && (realm == kingdom || realm.IsInSameEmpire(kingdom));
     }
@@ -467,7 +467,7 @@ public static partial class CorpsSystem
                  EmpireCraft.Scripts.GeneralSystems.WorldMap.ScenarioEventSystem.IsReserved(person)) return false;
         Kingdom realm = person.Kingdom;
         if (realm == null || realm != kingdom && !(empireWide && realm.IsInSameEmpire(kingdom))) return false;
-        if (EmpireLawSystem.IsImprisoned(identity) || Barred(person)) return false;
+        if (EmpireLawSystem.IsImprisoned(identity) || ChivalrySystem.Held(identity) || Barred(person)) return false;
         // 在别国为质的(质子不搬家，族谱上还在本国)
         return !Hostage(realm, identity) && (realm == kingdom || !Hostage(kingdom, identity));
     }
@@ -492,7 +492,7 @@ public static partial class CorpsSystem
         person.Identity is { command_barred_until: >= 0d } identity && World.world != null && World.world.getCurWorldTime() < identity.command_barred_until;
 
     // 不许再掌兵的：下狱的、夺职还没满年限的
-    public static bool OutOfCommand(PersonView person) => EmpireLawSystem.IsImprisoned(person.Identity) || Barred(person);
+    public static bool OutOfCommand(PersonView person) => EmpireLawSystem.IsImprisoned(person.Identity) || ChivalrySystem.Held(person.Identity) || Barred(person);
 
     // 本人或祖上在本国、本帝国被禁锢(不得出仕，见 OfficeBans)
     private static bool Banned(Kingdom kingdom, PersonView person)

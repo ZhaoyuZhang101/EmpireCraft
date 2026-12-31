@@ -279,7 +279,8 @@ public static class RenaissanceSystem
         public Patron(Kingdom kingdom, City city)
         {
             _city = city;
-            _council = Town = TownCharterSystem.Charter(city) >= MerchantRules.Commune || HolyRomanSystem.IsFreeCity(kingdom);
+            // 一家握着的市镇，由这家的城主出钱(见 GuildSystem)
+            _council = Town = !GuildSystem.Ruled(city) && (TownCharterSystem.Charter(city) >= MerchantRules.Commune || HolyRomanSystem.IsFreeCity(kingdom));
             Crown = !Town && city == kingdom.capital;
             Person = Town ? default : Crown ? kingdom.RulerPerson() : city.LeaderPerson();
             if (Town || Person.Exists && (Crown ? kingdom.GetMoney() : city.GetMoney()) >= (long)Rules.hire_cost * Rules.reserve) return;

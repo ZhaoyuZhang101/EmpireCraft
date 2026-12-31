@@ -1757,7 +1757,9 @@ public static partial class TechnologySystem
             // 国民教育：各国教育档按城数加权(见 ModernPolicySystem)
             float points = income.Values.Sum() * (1f + GetResearchBonus(culture) + ModernPolicySystem.ResearchBonus(pair.Value) +
                                                   // 修道院藏书、大学(见 AbbeySystem)
-                                                  AbbeySystem.ResearchBonus(pair.Value) +
+                                                  AbbeySystem.ResearchBonus(pair.Value) -
+                                                  // 手艺行会拦着新技术(见 GuildSystem)
+                                                  GuildSystem.ResearchLoss(pair.Value) +
                                                   // 末代的学术精进
                                                   RepeatPerLevel * RepeatLevel(culture, "science")) *
                            GetEraOutputMultiplier(culture);

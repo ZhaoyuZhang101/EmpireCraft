@@ -686,6 +686,7 @@ public class CityPatch : GamePatch
             // 藏的画、像、书被掳走；古典之都陷落，学者西奔(见 RenaissanceSystem)
             EmpireCraft.Scripts.GeneralSystems.RenaissanceSystem.OnCityTaken(__instance, joinAfterCapture, oldKingdom,
                 isEmpireCapital || oldKingdom?.capital == __instance);
+            EmpireCraft.Scripts.GeneralSystems.RelicSystem.OnCityTaken(__instance, joinAfterCapture, oldKingdom);
             __instance.joinAnotherKingdom(joinAfterCapture, true);
         }
 

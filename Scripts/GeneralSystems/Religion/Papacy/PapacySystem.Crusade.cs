@@ -83,7 +83,7 @@ public static partial class PapacySystem
         Kingdom caller = papacy != null && !IsCaptive(religion) ? papacy : Strongest(religion);
         if (caller == null || caller.hasEnemies() && papacy != null && LostHolySite(religion) == null) return;
         (Kingdom target, int kind) = FindTarget(religion, caller, authority);
-        if (target == null || target == caller || UnityEngine.Random.value >= CrusadeChance) return;
+        if (target == null || target == caller || UnityEngine.Random.value >= (kind == CrusadeHolyLand && RelicSystem.RoadCut(religion) ? RelicRules.Config.cut_chance : CrusadeChance)) return;
         Declare(religion, caller, target, kind);
     }
 
@@ -94,7 +94,7 @@ public static partial class PapacySystem
         // 庇护异端的国家(见 HeresySystem)：先于另记的那处，那处往往长年在异教手里，排在后面就永远轮不到
         if (HeresySystem.CrusadeTarget(religion, authority) is Kingdom shelter && shelter != caller) return (shelter, CrusadeHeretic);
         City holy = CrusadeCity(religion);
-        if (authority >= 30f && HolyLandLost(religion, holy)) return (Realm(holy.kingdom), CrusadeHolyLand);
+        if (HolyLandLost(religion, holy) && authority >= RelicRules.Config.Authority(RelicSystem.RoadCut(religion))) return (Realm(holy.kingdom), CrusadeHolyLand);
         // 讨伐异端：宗教改革分出去的国教会
         if (authority >= 40f && HereticTarget(religion) is Kingdom heretic) return (heretic, CrusadeHeretic);
         if (authority < 50f) return (null, 0);

@@ -437,7 +437,7 @@ public static class FactorySystem
         if (value <= 0f) return;
         // 工业时代以后：萧条开工不足、工潮减产、工钱与劳动法、官办民办、财阀的规模(见各系统)
         value *= EconomicCycleSystem.FactoryFactor(city) * LabourSystem.OutputFactor(city) * ModernPolicySystem.OutputFactor(city) *
-                 ConglomerateSystem.OutputFactor(city) *
+                 ConglomerateSystem.OutputFactor(city) * GuildSystem.OutputFactor(city) *
                  // 挨了轰炸减产(见 AirPowerSystem)；核电、自动化与末代的工业精进(见 TechnologySystem.IndustryFactor)
                  AirPowerSystem.BombedFactor(city) * TechnologySystem.IndustryFactor(city);
         // 记进工业那一栏(交工业税，官营的那份利润从这里拿，见 EnterpriseSystem.TakePublicProfit)

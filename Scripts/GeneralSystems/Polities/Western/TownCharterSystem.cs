@@ -83,6 +83,7 @@ public static class TownCharterSystem
             if (paid > 0L) kingdom.AddMoney(Merchants.Int(paid), TreasuryCategory.TownCharter);
         }
         town.autonomy = Mathf.Clamp(town.autonomy + Rules.Drift(town.refused, town.forced, RoyalPower.Of(kingdom)), 0f, 100f);
+        GuildSystem.Yearly(city, town);
         if (Rules.Rises(town.autonomy) && Rise(city)) return;
         if (town.want > 0 || town.answered_at >= 0d && Date.getYearsSince(town.answered_at) < Rules.petition_gap_years) return;
         int next = Next(city, town);

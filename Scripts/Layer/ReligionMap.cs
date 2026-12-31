@@ -159,6 +159,8 @@ public static class ReligionMap
             if (HeresySystem.Text(city) is { } heresy) Line(tooltip, "heresy_tip", heresy, "#D9934A");
             if (HeresySystem.Stance(kingdom) is var stance && stance != Data.HeresyRealm.None)
                 Line(tooltip, "heresy_stance", LM.Get("heresy_stance_" + stance), stance == Data.HeresyRealm.Trial ? Bad : "#D9934A");
+            // 供着的圣物(见 RelicSystem)
+            if (RelicSystem.Text(city) is { } relic) Line(tooltip, "relic_label", relic, "#E8BC55");
             if (SectUprisingSystem.AtRisk(city)) Line(tooltip, "religion_tip_folk", LM.Get("religion_tip_sect"), "#D9934A");
         }
         if (faith != null) tooltip.addBottomDescription(string.Format(LM.Get("religion_tip_click"), faith.name));

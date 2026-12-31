@@ -115,9 +115,30 @@ public sealed partial class ThronePage
         if (held.Count == 0) held.Add(_realm);
         stage.Text(held.Count > 1 ? H("holds", held.Count) : _realm.GetKingdomName(), 4f, y + 12f, width - 8f, 24f, ShellColors.Gold, 16f, TextAnchor.MiddleCenter);
         DrawFlags(stage, held, 0f, y + 44f, width, held.Count > 1 ? 40f : 60f);
+        if (RegencySystem.Of(_realm) != null)
+        {
+            DrawRegent(stage, y + 100f, width);
+            return;
+        }
         if (!WedlockSystem.Applies(_realm)) return;
         DrawSuit(stage, WedlockCase.Annul, "annul", y + 102f, width);
         DrawSuit(stage, WedlockCase.Legitimate, "legit", y + 138f, width);
+    }
+
+    // 有摄政的：座下写摄政是谁、势力几分，成年不还政的可以夺权(见 RegencySystem)
+    private void DrawRegent(Pane stage, float y, float width)
+    {
+        const float face = 30f;
+        PersonView regent = RegencySystem.Regent(_realm);
+        string blocked = RegencySystem.Blocker(_realm), title = LM.Get("regency_strike");
+        stage.Avatar(regent, 8f, y, face, null, () => ShellPeople.Open(regent), _realm);
+        stage.Text(regent.Name, 8f + face + 5f, y - 2f, width - face - 17f, 18f, ShellColors.Text, 14f);
+        stage.Text(LM.Get("regency_kind_" + RegencySystem.Of(_realm).kind), 8f + face + 5f, y + 15f, width - face - 17f, 18f, RegencySystem.Overdue(_realm) ? ShellColors.Red : ShellColors.Muted, 13f);
+        stage.Hit(0f, y, width, face + 3f, () => ShellPeople.Open(regent), LM.Get("regency_label"), RegencySystem.Text(_realm) + "\n" + LM.Get("regency_tip"));
+        stage.Button(title, 8f, y + 40f, width - 16f, 30f, () =>
+        {
+            if (RegencySystem.Strike(_realm)) _redraw();
+        }, true, blocked == null, title, blocked != null ? LM.Get(blocked) : string.Format(LM.Get("regency_strike_tip"), Percent(RegencySystem.Odds(_realm))), 14f);
     }
 
     // 君主座下的两个按钮：求判婚姻无效、替私生子求准正(见 WedlockSystem)。悬停写几成准，或为什么递不上去

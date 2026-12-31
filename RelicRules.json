@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "seed_chance": 0.5, "find_chance": 0.008, "least_cities": 2, "fake": 0.45, "expose": 0.015, "fame_least": 25, "fame_most": 60, "fame_yearly": 1.0, "fame_exposed": 5,
+  "income": 1.2, "town_income": 2.0, "buy_price": 6, "buy_reserve": 4, "buy_chance": 0.05, "burn": 0.2, "sack_loss": 0.35,
+  "cut_opinion": -20, "cut_ease": 15, "cut_share": 0.5, "cut_authority": 10, "cut_chance": 0.8, "open_authority": 40, "holy_income": 12,
+  "trip_chance": 0.015, "trip_from": 25, "trip_until": 65, "trip_gap": 15, "trip_cost": 0.05, "trip_least": 40, "trip_reserve": 4,
+  "trip_months_least": 5, "trip_months_most": 24, "trip_pace": 12, "trip_power": -10, "trip_death": 0.02, "trip_death_month": 0.003, "trip_captive": 0.06,
+  "trip_renown": 30, "trip_gain": 5, "trip_authority": 2, "trip_relic": 0.35
+}

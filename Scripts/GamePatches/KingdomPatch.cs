@@ -143,6 +143,7 @@ public class KingdomPatch : GamePatch
         KingdomExtraData extraData = __instance.GetOrCreate();
         // 关押着的降兵放回原籍(见 CorpsSystem.Prisoners)
         EmpireCraft.Scripts.GeneralSystems.CorpsSystem.FreePrisoners(__instance);
+        EmpireCraft.Scripts.GeneralSystems.ChivalrySystem.Disband(__instance);
         // 君主改纯数据的国：君位上的人先卸下来(见 KingdomRulers.OnRealmRemoved)
         KingdomRulers.OnRealmRemoved(__instance);
         foreach (Kingdom child in FeudalVassalService.GetDirectVassals(__instance).ToList())

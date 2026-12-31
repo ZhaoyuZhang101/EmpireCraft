@@ -157,6 +157,13 @@ public static class EmpireCraftOpinionAddition
             translation_key_negative = "opinion_wedlock_grievance",
             calc = EmpireCraft.Scripts.GeneralSystems.WedlockSystem.Opinion
         });
+        // 比武场上结交的几国(见 ChivalrySystem)
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_tourney",
+            translation_key = "opinion_tourney",
+            calc = EmpireCraft.Scripts.GeneralSystems.ChivalrySystem.Opinion
+        });
         // 跨文明通好：互认称号、互不侵犯的帝国好感 +40(见 GreatPowerDiplomacy)
         opl.add(new OpinionAsset
         {

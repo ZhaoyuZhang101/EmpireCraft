@@ -350,6 +350,8 @@ public class WarPatch: GamePatch
             ThroneWarSystem.OnWarEnded(pWar, pWinner);
             // 贵族起兵：同上(见 EstatesSystem.League)
             EstatesSystem.OnWarEnded(pWar, pWinner);
+            // 摄政起兵：同上(见 RegencySystem)
+            RegencySystem.OnWarEnded(pWar, pWinner);
             // 市镇闭城自立：同上(见 TownCharterSystem)；打久了的仗散下来的兵聚成佣兵团
             TownCharterSystem.OnWarEnded(pWar, pWinner);
             MercenarySystem.OnWarEnded(pWar);
