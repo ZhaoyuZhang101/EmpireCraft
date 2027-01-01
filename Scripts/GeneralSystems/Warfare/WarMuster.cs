@@ -108,6 +108,8 @@ public static class WarMuster
         bool locked = false, bool announce = true, Action<War> after = null, Gate gate = Gate.Full, bool deter = true)
     {
         if (!Alive(attacker) || !Alive(target) || attacker == target || attacker.isInWarWith(target)) return false;
+        // 种姓文明里合到头的，哪一路都不再伐本文明各邦(点名锁定的照打，见 CasteSystem.Sated)
+        if (!locked && CasteSystem.Sated(attacker, target)) return false;
         // 交给 AI 执政的国：别处替它定的外战不集结(起兵内乱到开战那道闸放行，见 WarReach.LawForbids)
         if (!CorpsSystem.Insurgent(attacker) && !attacker.IsInSameEmpire(target) && AiRulerBook.Refuses(attacker, target)) return false;
         var data = attacker.GetOrCreate();
@@ -357,7 +359,7 @@ public static class WarMuster
     // 集结期间高原之国称了臣，仗不打了(见 PlateauTributary)
     private static bool StillAllowed(Kingdom kingdom, Kingdom target, Gate gate) => !PlateauTributary.Spared(kingdom, target) && gate switch
     {
-        Gate.Law => !DiplomacyLaws.WarBlocked,
+        Gate.Law => !DiplomacyLaws.WarBlocked && !CasteSystem.Sated(kingdom, target),
         Gate.OwnTributary => WarGate.CanDeclare(kingdom, target, ownTributary: true),
         Gate.PowerChecked => WarGate.CanDeclare(kingdom, target, powerChecked: true),
         Gate.Forced => WarGate.CanDeclare(kingdom, target, powerChecked: true, ignoreTruce: true),

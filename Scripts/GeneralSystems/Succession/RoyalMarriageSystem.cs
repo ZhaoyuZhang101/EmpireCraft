@@ -252,7 +252,7 @@ public static class RoyalMarriageSystem
             // 同一国的几样(国力、近便、同教、同文化)对各候选都一样：头一回算分时取一次(以前每个候选各取一遍；
             // 没有合适候选的国也先算国力)。加法次序、随机数(逐个候选各掷一次)照旧
             bool known = false, near = false, sameFaith = false, sameCulture = false;
-            float realm = 0f;
+            float realm = 0f, caste = 0f;
             float Score(float rank)
             {
                 if (!known)
@@ -267,12 +267,15 @@ public static class RoyalMarriageSystem
                         ownCulture = CultureService.GetRealmCulture(kingdom);
                     }
                     sameCulture = ownCulture == CultureService.GetRealmCulture(other);
+                    caste = CasteSystem.MarriageScore(kingdom, other);
                 }
                 float score = realm + opinion / 50f + UnityEngine.Random.Range(0f, 1.5f) + rank;
                 if (contact >= 0f) score += ConnectivitySystem.Config.marriage_bonus * contact;
                 else if (near) score += 1.5f;
                 if (sameFaith) score += 1f;
                 if (sameCulture) score += 0.5f;
+                // 种姓文明先问门第：同等的好说，跨等的难(见 CasteSystem)
+                score += caste;
                 return score;
             }
             foreach (Actor candidate in Royals(other).Distinct())
@@ -509,6 +512,7 @@ public static class RoyalMarriageSystem
         if (mover.Exists && destination?.capital != null) Relocate(mover, destination);
         double now = World.world.getCurWorldTime();
         bool bound = Binds(home, other, royalRules || partnerRules);
+        CasteSystem.OnWed(home, royal, royalRules, other, partner, partnerRules);
         if (bound)
         {
             home.GetOrCreate().marriage_pacts[other.id] = now;
@@ -565,6 +569,7 @@ public static class RoyalMarriageSystem
         if (mover != null && destination?.capital != null) Relocate(mover, destination);
         double now = World.world.getCurWorldTime();
         bool bound = Binds(home, other, royalRules || partnerRules);
+        CasteSystem.OnWed(home, PersonView.Of(royal), royalRules, other, PersonView.Of(partner), partnerRules);
         if (bound)
         {
             home.GetOrCreate().marriage_pacts[other.id] = now;

@@ -1242,7 +1242,7 @@ public static class CityPopulationSystem
         Dictionary<SocialClass, float> shares = TargetClassShares(city);
         float shareSum = 0f;
         foreach (float share in shares.Values) shareSum += share;
-        float rate = data.classes_initialized ? Mathf.Clamp01(ClassDriftRate * years) : 1f;
+        float rate = data.classes_initialized ? Mathf.Clamp01(ClassDriftRate * years * CasteSystem.DriftFactor(city)) : 1f;
         data.classes_initialized = true;
 
         // 各阶层比目标多出的部分按 rate 流出，按缺口大小流向少于目标的阶层

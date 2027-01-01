@@ -94,7 +94,7 @@ public static class NativeDefenseSystem
         double now = World.world.getCurWorldTime();
         var key = (native.id, invader.id);
         if (Cache.TryGetValue(key, out var cached) && now >= cached.at && now - cached.at < 5d) return cached.value;
-        bool value = IsNativeEmpire(native) && CultureService.IsValidCulture(CultureService.GetRealmCulture(invader)) &&
+        bool value = !CasteSystem.NeedsHero(native) && IsNativeEmpire(native) && CultureService.IsValidCulture(CultureService.GetRealmCulture(invader)) &&
                      !SameKin(native, invader) && InvasionWars(native).Any(war => Realm(war.main_attacker) == invader) &&
                      WarSituation.Power(invader) <= WarSituation.Power(native);
         Cache[key] = (now, value);
@@ -104,7 +104,11 @@ public static class NativeDefenseSystem
     // 战斗欲望：side 的军在 city 上与 foe 交战(城是本族的城)
     public static float CombatFactor(Kingdom side, Kingdom foe, City city)
     {
-        if (side == null || foe == null || city?.data == null || !Resisting(side, foe)) return 1f;
+        if (side == null || foe == null || city?.data == null) return 1f;
+        // 种姓文明各邦各顾各的，外族来攻守不住(见 CasteSystem)
+        float divided = CasteSystem.InvadedFactor(Realm(side), Realm(foe), city);
+        if (divided < 1f) return divided;
+        if (!Resisting(side, foe)) return 1f;
         string culture = CultureService.GetMainCulture(city);
         // 国教在这片天下是本土宗教、又有"神国"之类的教义，再加(见 ReligionTenets.DefenseFactor，用户 2026-11-06)
         return CultureService.IsValidCulture(culture) && CultureService.SameKin(culture, CultureService.GetRealmCulture(Realm(side)))

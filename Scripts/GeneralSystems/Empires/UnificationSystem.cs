@@ -230,7 +230,7 @@ public static partial class UnificationSystem
 
     // 统一后的开国气象有几年：游牧 NomadGraceYears；同一家第二次统一 RepeatGraceYears(用户 2026-10-21 选"华夏有真乱世")；其余 GraceYears
     private static int GraceYearsOf(Kingdom sovereign) =>
-        IsNomad(sovereign) ? NomadGraceYears : sovereign.GetOrCreate().unify_repeat ? RepeatGraceYears : GraceYears;
+        IsNomad(sovereign) ? NomadGraceYears : CasteSystem.NeedsHero(sovereign) ? CasteRules.Config.grace_years : sovereign.GetOrCreate().unify_repeat ? RepeatGraceYears : GraceYears;
 
     // 开国气象：统一战争期间、统一后三十年(见 Empire.InFoundingGrace、RebellionSystem.CanAttempt)；
     // 游牧政权只在记下的雄主在位时有，统一后至多 NomadGraceYears 年(见文件头游牧难一统)
@@ -515,6 +515,23 @@ public static partial class UnificationSystem
     // 旧档里打着统一战争却没记下雄主的，雄主在位就补记，不在就中辍
     private static bool HeroLost(Kingdom unifier)
     {
+        // 种姓文明(见 CasteSystem)：没有雄主在位，诸邦合不拢
+        if (CasteSystem.NeedsHero(unifier) && !IsNomad(unifier))
+        {
+            bool full = CasteSystem.Full(unifier);
+            if (RulerTraitSystem.FounderReigns(unifier) && !full) return false;
+            if (full)
+            {
+                Halt(unifier);
+                LogService.LogInfo($"[EmpireCraft][天下大势] {unifier.GetKingdomName()} 种姓文明里合到头了，统一收手");
+                return true;
+            }
+            int spent = UnifyYears(unifier);
+            Halt(unifier);
+            Record(unifier, "caste_unify_halt_history", unifier.GetKingdomName());
+            LogService.LogInfo($"[EmpireCraft][天下大势] {unifier.GetKingdomName()} 种姓文明无雄主在位(统一战争第{spent}年)，统一中辍");
+            return true;
+        }
         if (!IsNomad(unifier)) return false;
         EmpireData state = HeroState(unifier);
         if (state != null && state.nomad_hero_id >= 0L)
@@ -603,7 +620,7 @@ public static partial class UnificationSystem
         double now = World.world.getCurWorldTime();
         if (NoHeroLogged.TryGetValue(top.id, out double at) && now >= at && Date.getYearsSince(at) < NoHeroLogYears) return;
         NoHeroLogged[top.id] = now;
-        LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：{top.GetKingdomName()} 据有{share:P0}，游牧无雄主在位，不能发动统一战争");
+        LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：{top.GetKingdomName()} 据有{share:P0}，无雄主在位，不能发动统一战争");
     }
 
     #endregion
@@ -1364,7 +1381,7 @@ public static partial class UnificationSystem
         if (share < shareBar && (share < strongShare || power[candidate] < strongest * strongLead)) return ContestBlock.Threshold;
         // 天下有主(治世、动荡)：别家不能问鼎，只有乱世才有统一战争(见 TianxiaSystem 天命周期)
         if (realm.lead != null && TianxiaSystem.BarsContender(realm.lead, candidate)) return ContestBlock.Barred;
-        if (IsNomad(candidate) && !RulerTraitSystem.FounderReigns(candidate))
+        if ((IsNomad(candidate) || CasteSystem.NeedsHero(candidate)) && !RulerTraitSystem.FounderReigns(candidate) || CasteSystem.Full(candidate))
         {
             LogNoHero(candidate, realm, share);
             return ContestBlock.NoHero;
@@ -1954,10 +1971,10 @@ public static partial class UnificationSystem
             void Begun(War war)
             {
                 war.SetEmpireWarType(EmpireWarType.统一);
-                WarGoalSystem.Preset(war, WarGoal.吞并);
+                WarGoalSystem.Preset(war, CasteSystem.Spare(unifier, target, WarGoal.吞并));
                 if (own != null && target.GetTakenAllianceEmpire() == own) TributaryRelations.Renounce(target, own);
             }
-            if (!WarMuster.Declare(unifier, target, EmpireWarType.统一, WarGoal.吞并, after: Begun, gate: WarMuster.Gate.Law)) continue;
+            if (!WarMuster.Declare(unifier, target, EmpireWarType.统一, CasteSystem.Spare(unifier, target, WarGoal.吞并), after: Begun, gate: WarMuster.Gate.Law)) continue;
             CountIdle(unifier, "定策");
             return;
         }

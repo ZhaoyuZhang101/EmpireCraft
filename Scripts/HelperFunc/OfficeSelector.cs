@@ -394,7 +394,7 @@ public static class OfficeSelector
     // 没有实体的候补里挑最合适的一位：先后同 BestPerson，按排好的名册从高往低找(见 OfficeCandidateRoster.Best)
     private static PersonView BestData(IEnumerable<Kingdom> scope, Func<PersonView, bool> fits, Kingdom kingdom) =>
         OfficeCandidateRoster.Best(scope, fits, Preference(kingdom),
-            () => EthnicRankSystem.FavorsUpper(kingdom), person => IsUpper(kingdom, person));
+            () => FavorsUpper(kingdom), person => IsUpper(kingdom, person));
 
     // 科举从哪些国挑(同 TryGetExamOfficer)：本地选的看官职所在的城、国；在帝国里看全帝国；不然看本国
     private static IEnumerable<Kingdom> Scope(OfficeObject office, Kingdom kingdom)
@@ -470,7 +470,7 @@ public static class OfficeSelector
         if (pool == null || pool.Count == 0) return default;
         List<PersonView> candidates = pool.Where(Preference(kingdom)).ToList();
         if (candidates.Count == 0) candidates = pool;
-        if (EthnicRankSystem.FavorsUpper(kingdom))
+        if (FavorsUpper(kingdom))
         {
             List<PersonView> upper = candidates.Where(person => IsUpper(kingdom, person)).ToList();
             if (upper.Count > 0) candidates = upper;
@@ -480,9 +480,13 @@ public static class OfficeSelector
             .ThenByDescending(person => person.Age).First();
     }
 
+    // 这一次先尽上等：族群等第按配额，种姓文明先尽祭司、武士(见 CasteSystem)
+    private static bool FavorsUpper(Kingdom kingdom) => EthnicRankSystem.FavorsUpper(kingdom) || CasteSystem.Favors(kingdom);
+
     // 上等之人(同 EthnicRankSystem.IsUpper，没有实体的按族谱记的文化)
     private static bool IsUpper(Kingdom kingdom, PersonView person)
     {
+        if (CasteSystem.Upper(kingdom, person)) return true;
         if (person.Body != null) return EthnicRankSystem.IsUpper(kingdom, person.Body);
         Empire empire = kingdom?.GetEmpire();
         EthnicRankRules.Scheme scheme = EthnicRankSystem.SchemeOf(empire);
@@ -1179,10 +1183,10 @@ public static class OfficeSelector
         ListPool<Actor> candidates = ready ? pool : preferred.Any() ? preferred : pool;
         // 族群等第(见 EthnicRankSystem)：帝国核心的缺按配额先尽上等——四等人给国族色目，满汉复职的满缺给国族
         using ListPool<Actor> upper = new ListPool<Actor>();
-        if (EthnicRankSystem.FavorsUpper(kingdom))
+        if (FavorsUpper(kingdom))
         {
             foreach (Actor unit in candidates)
-                if (EthnicRankSystem.IsUpper(kingdom, unit)) upper.Add(unit);
+                if (IsUpper(kingdom, PersonView.Of(unit))) upper.Add(unit);
             if (upper.Any()) candidates = upper;
         }
         if (kingdom.hasCulture())

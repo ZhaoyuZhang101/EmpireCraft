@@ -395,6 +395,7 @@ public static class DataManager
         EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Load(saveData.decisions);
         PrivyPurse.Load(saveData.privy_purse);
         Merchants.Load(saveData.merchants);
+        CasteSystem.Load(saveData.castes);
         VikingSystem.Load(saveData.vikings);
         NomadCampSystem.Load(saveData.nomad_camps);
         WandererSystem.Load(saveData.wanderers);
@@ -692,6 +693,7 @@ public static class DataManager
         saveData.decisions = EmpireCraft.Scripts.GeneralSystems.Decisions.DecisionSystem.Save();
         saveData.privy_purse = PrivyPurse.Save();
         saveData.merchants = Merchants.Save();
+        saveData.castes = CasteSystem.Save();
         saveData.vikings = VikingSystem.Save();
         saveData.nomad_camps = NomadCampSystem.Save();
         saveData.wanderers = WandererSystem.Save();

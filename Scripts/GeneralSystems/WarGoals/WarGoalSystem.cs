@@ -151,6 +151,8 @@ public static class WarGoalSystem
             : strength >= vassalAt && !defender.IsEmpire() ? WarGoal.迫使附庸
             : strength >= ConquestStrength ? WarGoal.割地
             : WarGoal.赔款;
+        // 种姓文明里同等的王族打赢了不并其国：留其社稷，令其归附或割地(见 CasteSystem.Spare)
+        goal = CasteSystem.Spare(attacker, defender, goal);
         // 扩张上限：已经过度扩张，或对方都城远在本国控制范围之外，或这一代人侵占的法理已满(统一战争不限，
         // 见 AdministrativeControlSystem.GenerationExhausted)，不谋土地，改为迫其称臣(帝国则求赔款)。
         // 统一战争(含共主平定天下的仗，用户 2026-11-07 选「平定之战算统一战争」，见 UnificationSystem.IsUnificationWar)
@@ -158,10 +160,12 @@ public static class WarGoalSystem
         if (goal is WarGoal.吞并 or WarGoal.割地)
         {
             string generation = null;
-            if ((UnificationSystem.ExpansionExempt(war, attacker)
+            // 外族乘种姓文明诸邦分立入主的，只看够不够得着，不论这一代人侵占了多少(见 CasteSystem.Inviting)
+            bool invited = CasteSystem.Inviting(attacker, defender) > 0f;
+            if ((invited || UnificationSystem.ExpansionExempt(war, attacker)
                     ? AdministrativeControlSystem.OutOfReach(attacker, defender.capital)
                     : AdministrativeControlSystem.BeyondReach(attacker, defender.capital)) ||
-                AdministrativeControlSystem.GenerationExhausted(war, attacker, out generation))
+                !invited && AdministrativeControlSystem.GenerationExhausted(war, attacker, out generation))
             {
                 // 行封建附庸的，对方远在控制范围之外也收不成附庸(见 FeudalVassalService.TooFar)，只求赔款
                 goal = defender.IsEmpire() || FeudalVassalService.TooFar(attacker, defender) ? WarGoal.赔款 : WarGoal.迫使附庸;
@@ -1070,7 +1074,8 @@ public static class WarGoalSystem
                 // 同一天下里不立附庸、不称臣：纳土归附(见 SubjectRules.Incorporate)，归不了的改赔款
                 if (SubjectRules.SameTianxia(lord, subject))
                 {
-                    if (SubjectRules.Incorporate(lord, subject))
+                    // 几场仗一起收尾，前头的已收满的，后头的只取赔款(见 CasteSystem.Sated)
+                    if (!CasteSystem.Sated(lord, subject) && SubjectRules.Incorporate(lord, subject))
                         TranslateHelper.LogEventMessage(string.Format(LM.Get("war_peace_incorporated"), subject.GetKingdomName(),
                             lord.GetEmpire()?.GetEmpireName() ?? lord.GetKingdomName()), lord);
                     else WarReparationsSystem.Impose(subject, lord);

@@ -112,6 +112,8 @@ public class SaveData
     public EmpireCraft.Scripts.GeneralSystems.WorldFeedData world_feed;
     // 西方的商盟、佣兵、闭城自立的市(见 Merchants)；旧存档没有就是空的
     public MerchantWorld merchants;
+    // 各文明的种姓册(见 CasteSystem)
+    public CasteWorld castes;
     // 维京出海(见 VikingSystem)、修道院与大学(见 AbbeySystem，头一回铺开过了没有)
     public VikingWorld vikings;
     // 游牧转场(见 NomadCampSystem)

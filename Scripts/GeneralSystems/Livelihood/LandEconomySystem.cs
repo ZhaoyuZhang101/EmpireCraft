@@ -1027,6 +1027,19 @@ public static class LandEconomySystem
         return LaunchCommoners(city, "serf", string.Format(LM.Get("serf_rebellion_cause"), city.GetCityName()), fervor, famine: false);
     }
 
+    // 低种姓起事(见 CasteSystem)：门槛同农奴
+    public static Kingdom StartCasteRebellion(City city, float fervor)
+    {
+        if (city == null || city.isRekt() || city.kingdom == null || city.kingdom.isRekt() || city == city.kingdom.capital ||
+            !RisenRealms.CanRise(city.kingdom) || !SerfdomSystem.Loose(city) ||
+            !ClassMovementSystem.CommonersCanRise(city.kingdom, city.GetOrCreate().caste_anger) ||
+            !ModernStability.PassRebellionGate(city.kingdom)) return null;
+        CityExtension.CityExtraData data = EnsureData(city);
+        if (data.last_land_rebellion_timestamp >= 0d &&
+            Date.getYearsSince(data.last_land_rebellion_timestamp) < RebellionCooldownYears) return null;
+        return LaunchCommoners(city, "caste", string.Format(LM.Get("caste_rebellion_cause"), city.GetCityName()), fervor, famine: false);
+    }
+
     // 饥民、农奴起事的后半段：出带头的人、分城立国、宣战、武装。kind 定起因、国名、战争名的文案键
     private static Kingdom LaunchCommoners(City city, string kind, string cause, float fervor, bool famine)
     {

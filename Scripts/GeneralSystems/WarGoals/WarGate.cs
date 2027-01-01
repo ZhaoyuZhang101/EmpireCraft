@@ -47,6 +47,8 @@ public static class WarGate
         if (Forbidden(attacker, target, ownTributary)) return false;
         // 中原王朝不征服子天下、有驻官的藩国不得自行开战(见 SubTianxia.Bars)
         if (SubTianxia.Bars(attacker, target)) return false;
+        // 种姓文明里一家合到认可撑得起的份额，就不再伐本文明各邦(见 CasteSystem.Sated)
+        if (CasteSystem.Sated(attacker, target)) return false;
         double lastWarEnded = World.world?.diplomacy?.getRelation(attacker, target)?.data?.timestamp_last_war_ended ?? -1d;
         if (!ignoreTruce && lastWarEnded >= 0d && Date.getYearsSince(lastWarEnded) < SimGlobals.m.minimum_years_between_wars) return false;
         if (raid || powerChecked) return !FeudalVassalService.BarredFromWar(attacker, target);

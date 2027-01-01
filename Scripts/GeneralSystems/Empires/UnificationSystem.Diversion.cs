@@ -83,10 +83,10 @@ public static partial class UnificationSystem
             void Begun(War war)
             {
                 war.SetEmpireWarType(EmpireWarType.统一);
-                WarGoalSystem.Preset(war, WarGoal.吞并);
+                WarGoalSystem.Preset(war, CasteSystem.Spare(kingdom, target, WarGoal.吞并));
                 Record(kingdom, "unify_divert_history", kingdom.GetKingdomName(), target.GetKingdomName());
             }
-            if (!WarMuster.Declare(kingdom, target, EmpireWarType.统一, WarGoal.吞并, after: Begun, gate: WarMuster.Gate.Forced))
+            if (!WarMuster.Declare(kingdom, target, EmpireWarType.统一, CasteSystem.Spare(kingdom, target, WarGoal.吞并), after: Begun, gate: WarMuster.Gate.Forced))
             {
                 (state.divert_at, state.divert_target) = (at, before);
                 continue;

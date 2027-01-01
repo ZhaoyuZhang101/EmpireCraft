@@ -1759,7 +1759,9 @@ public static partial class TechnologySystem
                                                   // 修道院藏书、大学(见 AbbeySystem)
                                                   AbbeySystem.ResearchBonus(pair.Value) -
                                                   // 手艺行会拦着新技术(见 GuildSystem)
-                                                  GuildSystem.ResearchLoss(pair.Value) +
+                                                  GuildSystem.ResearchLoss(pair.Value) -
+                                                  // 种姓森严，匠人的子弟读不了书(见 CasteSystem)
+                                                  CasteSystem.ResearchLoss(pair.Value) +
                                                   // 末代的学术精进
                                                   RepeatPerLevel * RepeatLevel(culture, "science")) *
                            GetEraOutputMultiplier(culture);

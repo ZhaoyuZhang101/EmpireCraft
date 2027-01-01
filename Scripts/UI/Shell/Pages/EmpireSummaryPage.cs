@@ -73,9 +73,9 @@ public sealed partial class EmpireSummaryPage
         }
         Pane page = shell.OpenPage();
         string warNote = wars.Count > 0 ? string.Format(LM.Get("empire_rail_wars_value"), wars.Count) : LM.Get("empire_rail_peace");
-        float top = RealmShell.Head(page, tabs.ToArray(),
+        float top = RealmShell.Head(page, tabs.ToArray(), PageBits.WithCaste(realm,
             ("calendar", ageNote, ShellColors.Text, RealmAge.Note(_empire)),
-            ("swords", warNote, wars.Count > 0 ? ShellColors.Red : ShellColors.Green, LM.Get("empire_rail_wars")));
+            ("swords", warNote, wars.Count > 0 ? ShellColors.Red : ShellColors.Green, LM.Get("empire_rail_wars"))));
         switch (Tab)
         {
             case Court: DrawCourtTab(page, top); break;

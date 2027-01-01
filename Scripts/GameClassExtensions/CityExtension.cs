@@ -205,6 +205,10 @@ public static class CityExtension
         public bool ShouldSerializeplague() => plague > 0f;
         public bool ShouldSerializeplague_months() => plague > 0f;
         public bool ShouldSerializeplague_immune_until() => plague_immune_until >= 0d;
+        // 种姓(见 CasteSystem)：仆役的怨气、反种姓教团占几成
+        public float caste_anger, caste_sect;
+        public bool ShouldSerializecaste_anger() => caste_anger > 0f;
+        public bool ShouldSerializecaste_sect() => caste_sect > 0f;
         // 农奴(见 SerfdomSystem)：占几成、算过没有、怨气、人手缺多少、历次减租收紧攒下的、上回拿主意；旧档没有，头一年按应有之数补
         public float serf_share, serf_anger, serf_short, serf_bond;
         public bool serf_known;

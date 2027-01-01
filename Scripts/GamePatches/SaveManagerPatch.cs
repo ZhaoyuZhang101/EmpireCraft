@@ -320,6 +320,7 @@ public class SaveManagerPatch : GamePatch
         EmpireCraft.Scripts.GeneralSystems.RuralSettlementSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.CastleSystem.ResetWorldState();
         SerfdomSystem.ResetWorldState();
+        CasteSystem.ResetWorldState();
         VikingSystem.ResetWorldState();
         NomadCampSystem.ResetWorldState();
         WandererSystem.ResetWorldState();

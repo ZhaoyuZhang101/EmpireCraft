@@ -121,10 +121,17 @@ public static class WarOpening
         return ruler.Alive ? Rules.Nerve(RulerTemper.GradeOf(kingdom, ruler), ruler.HasTrait) : Rules.Nerve("Average", null);
     }
 
+    // 空子之外，外族看种姓文明各顾各的诸邦，常年有机可乘(见 CasteSystem.Inviting)
+    private static float Lure(Kingdom attacker, Kingdom target)
+    {
+        float gap = Gap(attacker, target);
+        return Rules.use_opening ? Mathf.Max(gap, CasteSystem.Inviting(attacker, target)) : gap;
+    }
+
     // 对方的国力在 attacker 眼里还剩几成；没有空子为 1
     public static float Weakened(Kingdom attacker, Kingdom target)
     {
-        float gap = Gap(attacker, target);
+        float gap = Lure(attacker, target);
         return gap <= 0f ? 1f : Rules.Weakened(gap, Nerve(attacker));
     }
 
@@ -135,21 +142,21 @@ public static class WarOpening
     // 挑目标的远近：空着的邻国看着近些
     public static float Order(Kingdom attacker, Kingdom target, float distance)
     {
-        float gap = Gap(attacker, target);
+        float gap = Lure(attacker, target);
         return gap <= 0f ? distance : distance * Rules.Nearer(gap, Nerve(attacker));
     }
 
     // 本来无意用兵的，见了这个空子也动心
     public static bool Tempts(Kingdom attacker, Kingdom target)
     {
-        float gap = Gap(attacker, target);
+        float gap = Lure(attacker, target);
         return gap > 0f && Rules.Tempts(gap, Nerve(attacker));
     }
 
     // 每月(各国月结)：target 正在打仗，四邻各掂量一回要不要趁虚动手，一个月至多招来一家
     public static void MonthTick(Kingdom target)
     {
-        if (!Rules.use_opening || Rules.strike <= 0f || !Alive(target) || target.wild || !target.hasEnemies() || !target.hasCities() ||
+        if (!Rules.use_opening || Rules.strike <= 0f || !Alive(target) || target.wild || !target.hasEnemies() && !CasteSystem.Divided(target) || !target.hasCities() ||
             FrontSystem.Realm(target) != target || DiplomacyLaws.WarBlocked) return;
         foreach (Kingdom attacker in WarReach.WalkableNeighbourKingdoms(target).Select(FrontSystem.Realm).Distinct().ToList())
         {
@@ -157,7 +164,7 @@ public static class WarOpening
             // 先掷骰再量：多数月份不必翻各军
             float roll = Random.value;
             if (roll >= Rules.Strike(1f, Rules.nerve_most)) continue;
-            float gap = Gap(attacker, target);
+            float gap = Lure(attacker, target);
             if (gap <= 0f || roll >= Rules.Strike(gap, Nerve(attacker)) || !EmpireCraftPlotsAddition.MayStrike(attacker, target)) continue;
             if (!WarMuster.Declare(attacker, target, EmpireWarType.None)) continue;
             LogService.LogInfo($"[EmpireCraft][趁虚] {attacker.GetKingdomName()} 见 {target.GetKingdomName()} 空虚({gap:0.00})，定策出兵");

@@ -539,6 +539,8 @@ public partial class CityOverviewWindow : ShellWindow<CityOverviewWindow>, IShel
         if (scheme != EthnicRankRules.Scheme.None)
             species.Line(11f, tall - 37f, third - 22f, "list", LM.Get("city_ethnic_rank"), EthnicRankSystem.RankName(scheme, rank, city.kingdom?.GetEmpire()),
                 rank == EthnicRankRules.Ruling ? ShellColors.Gold : rank == EthnicRankRules.Late ? ShellColors.Red : ShellColors.Text);
+        else if (CasteSystem.CityText(city) is { text: not null } caste)
+            species.Line(11f, tall - 37f, third - 22f, "gentry", LM.Get("caste_city_label"), caste.text, EmpireCraft.Scripts.UI.Shell.Pages.PageBits.Hex(caste.hex), CasteSystem.Ledger(CasteSystem.OrderOf(city)));
 
         row += tall + 12f;
         float rest = 722f - row;

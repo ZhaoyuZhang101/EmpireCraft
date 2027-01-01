@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.GeneralSystems;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.UI.Components;
 using NeoModLoader.General;
@@ -15,6 +16,14 @@ internal static class PageBits
     public const float LogLine = 30f;
 
     public static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt();
+
+    // 页头的几条后面添上王族种姓，悬停看整个文明的种姓册(见 CasteSystem)；不在种姓文明里的不添
+    public static (string icon, string text, Color32 color, string tip)[] WithCaste(Kingdom realm, params (string icon, string text, Color32 color, string tip)[] facts)
+    {
+        (string text, string hex) = CasteSystem.RealmText(realm);
+        return text == null ? facts : facts.Append(("gentry", text, Hex(hex),
+            LM.Get("caste_realm_tip") + "\n\n" + CasteSystem.Ledger(CasteSystem.OrderOf(realm)))).ToArray();
+    }
 
     // 百分制、越高越糟的读数怎么上色
     public static Color32 Worry(float value) => value >= 60f ? ShellColors.Red : value >= 30f ? ShellColors.Orange : ShellColors.Green;

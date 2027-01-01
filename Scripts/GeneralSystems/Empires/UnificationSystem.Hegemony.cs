@@ -157,7 +157,7 @@ public static partial class UnificationSystem
     {
         if (!Alive(kingdom) || WesternRealm.NoHegemony(kingdom) || TribalFissionService.IsTribal(kingdom) || Exempt(kingdom) || SubTianxia.Is(kingdom) ||
             WarlordEraSystem.Dependent(kingdom)) return false;
-        if (IsNomad(kingdom) && !RulerTraitSystem.FounderReigns(kingdom)) return false;
+        if ((IsNomad(kingdom) || CasteSystem.NeedsHero(kingdom)) && !RulerTraitSystem.FounderReigns(kingdom) || CasteSystem.Full(kingdom)) return false;
         return !Sway.drive_only || UnificationDrive.Of(kingdom) > 0f;
     }
 
@@ -365,9 +365,9 @@ public static partial class UnificationSystem
             void Begun(War war)
             {
                 war.GetOrCreate().war_label = SwayLabel;
-                WarGoalSystem.Preset(war, WarGoal.吞并);
+                WarGoalSystem.Preset(war, CasteSystem.Spare(hegemon, target, WarGoal.吞并));
             }
-            if (!WarMuster.Declare(hegemon, target, EmpireWarType.None, WarGoal.吞并, after: Begun, gate: WarMuster.Gate.OwnTributary)) continue;
+            if (!WarMuster.Declare(hegemon, target, EmpireWarType.None, CasteSystem.Spare(hegemon, target, WarGoal.吞并), after: Begun, gate: WarMuster.Gate.OwnTributary)) continue;
             LogService.LogInfo($"[EmpireCraft][区域霸业] {hegemon.GetKingdomName()} 兼并霸域里的 {target.GetKingdomName()}({theirs} 城，手上打大国 {bigWars} 场、收小国 {smallWars} 场)");
             return;
         }

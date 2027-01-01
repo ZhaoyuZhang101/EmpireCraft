@@ -117,11 +117,21 @@ public sealed partial class RealmShell
     public static float Head(Pane page, (string text, bool on, UnityAction action)[] chips,
         params (string icon, string text, Color32 color, string tip)[] facts)
     {
-        page.Chips(0f, 0f, chips);
+        float left = page.Chips(0f, 0f, chips);
         float right = page.W;
         foreach ((string icon, string text, Color32 color, string tip) in facts.Reverse())
         {
             float width = 31f + Pane.TextWidth(text) + 2f;
+            // 页签多、放不下整条的，只留图标，字进悬停
+            if (right - width < left + 8f)
+            {
+                right -= 30f;
+                if (right < left + 8f) break;
+                page.Icon(icon, right, 1f, 28f);
+                page.Hit(right, 0f, 30f, 30f, null, text, tip);
+                right -= 12f;
+                continue;
+            }
             right -= width;
             page.IconText(icon, text, right, 1f, color);
             if (!string.IsNullOrEmpty(tip)) page.Hit(right, 0f, width, 30f, null, tip);

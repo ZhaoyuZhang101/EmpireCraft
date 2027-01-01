@@ -264,6 +264,13 @@ public static class CityStabilitySystem
             natural = CityStabilityRules.Clamp(natural + rank);
             Note(ref detail, rankDetail);
         }
+        // 种姓：平时安分，仆役有怨、婆罗门不认君主就不稳(见 CasteSystem)
+        float caste = CasteSystem.StabilityShift(city);
+        if (Mathf.Abs(caste) >= 0.5f)
+        {
+            natural = CityStabilityRules.Clamp(natural + caste);
+            Note(ref detail, LM.Get(caste > 0f ? "caste_stability_calm" : "caste_stability_anger"));
+        }
         // 剃发易服以后的属地之城(见 BannerSystem.Conquest)
         float queue = BannerSystem.QueueStabilityLoss(city);
         if (queue >= 0.5f)

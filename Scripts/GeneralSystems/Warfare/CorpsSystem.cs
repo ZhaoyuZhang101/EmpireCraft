@@ -2538,8 +2538,10 @@ public static partial class CorpsSystem
         }
         City home = Home(corps);
         if (home == null || home.kingdom != kingdom) return;
-        PopGroup group = CityPopulationSystem.DrawBackground(home, candidate => SlaverySystem.CanRecruit(candidate, corps.militia) &&
-                                                                                  !string.IsNullOrEmpty(candidate.species));
+        bool Fit(PopGroup candidate) => SlaverySystem.CanRecruit(candidate, corps.militia) && !string.IsNullOrEmpty(candidate.species);
+        // 种姓文明的将领先从武士里出(见 CasteSystem)
+        PopGroup group = CasteSystem.WarriorsLead(home) ? CityPopulationSystem.DrawBackground(home, candidate => CasteSystem.IsWarrior(candidate) && Fit(candidate)) : null;
+        group ??= CityPopulationSystem.DrawBackground(home, Fit);
         if (group == null) return;
         Actor general = CityPopulationSystem.SpawnFromGroup(home, group, soldier: true);
         if (general == null) return;

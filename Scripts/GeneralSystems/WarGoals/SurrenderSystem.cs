@@ -50,6 +50,8 @@ public static class SurrenderSystem
         // 帝国的成员、同一天子治下的，去留不由自己
         if (self.GetEmpire() is { } court && !court.isRekt() && court.CoreKingdom != self || self.IsInSameEmpire(foe)) return "surrender_why_member";
         if (way == SurrenderRules.Submit) return PeaceTable.Unavailable(war, Vassal(war, self)) ?? Barred(war, self, way);
+        // 种姓文明里合到头的，收不下整国(见 CasteSystem.Sated)
+        if (CasteSystem.Sated(foe, self)) return "surrender_why_caste";
         return WesternRealm.MayTakeRealm(foe, self) ? null : "surrender_why_realm";
     }
 

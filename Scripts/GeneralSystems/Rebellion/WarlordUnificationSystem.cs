@@ -238,7 +238,8 @@ public static partial class WarlordEraSystem
                               IsCoreHolder(core, kingdom))
             .OrderByDescending(kingdom => held[kingdom]).FirstOrDefault();
         // 西方之国不望风归附：版图靠血缘与宣称合(见 WesternRealm)
-        if (founderKingdom == null || WesternRealm.Applies(founderKingdom)) return;
+        // 种姓文明的诸邦各有王族，也不望风归附(见 CasteSystem)
+        if (founderKingdom == null || WesternRealm.Applies(founderKingdom) || CasteSystem.NeedsHero(founderKingdom)) return;
         Empire founder = founderKingdom.GetEmpire();
         float share = held[founderKingdom] / (float)total;
         if (share < BandwagonShare) return;
@@ -278,6 +279,10 @@ public static partial class WarlordEraSystem
         if (founderKingdom == null || CorpsSystem.CannotFundWar(founderKingdom) || WesternRealm.HoldsFounderBack(founderKingdom)) return;
         Empire founder = founderKingdom.GetEmpire();
         int wars = founderKingdom.getWars().Count(RulerTraitSystem.IsFounderUnificationWar);
+        // 种姓文明：一次只打一家，合到几成看婆罗门认不认(见 CasteSystem.FounderDrive)
+        int most = MaxFounderWars;
+        float will = FounderWarChance;
+        if (CasteSystem.NeedsHero(founderKingdom)) (most, will) = CasteSystem.FounderDrive(founderKingdom);
         foreach (Kingdom target in held.Keys
                      .Where(holder => holder != null && holder != founderKingdom && !holder.isRekt() && holder.HasRulerPerson() &&
                                       IsCoreHolder(core, holder) && holder.GetEmpire() != founder &&
@@ -287,17 +292,17 @@ public static partial class WarlordEraSystem
                                       (founderKingdom.getAlliance() == null || holder.getAlliance() != founderKingdom.getAlliance()))
                      .OrderBy(holder => held[holder]).ToList())
         {
-            if (wars >= MaxFounderWars || Random.value >= FounderWarChance) break;
+            if (wars >= most || Random.value >= will) break;
             // 先集结再开战(见 WarMuster)：下面的善后留到真开战那一刻
             void Begun(War war)
             {
                 // 雄主之战志在一统：目标吞并(以前交给 WarGoalSystem.Ensure 按兵力、接壤定，多半成了赔款、割地，一赔就停战三年)
-                WarGoalSystem.Preset(war, WarGoal.吞并);
+                WarGoalSystem.Preset(war, CasteSystem.Spare(founderKingdom, target, WarGoal.吞并));
                 EventRecorder.Record(founderKingdom, string.Format(LM.Get("founder_unify_war_history"),
                     founder.GetBaseEmpireFullName(), RulerTraitSystem.FounderTitle(founder.EmperorPerson),
                     founder.EmperorPerson.Name, target.GetKingdomFullName()));
             }
-            if (!WarMuster.Declare(founderKingdom, target, EmpireWarType.None, WarGoal.吞并, after: Begun, gate: WarMuster.Gate.Law)) continue;
+            if (!WarMuster.Declare(founderKingdom, target, EmpireWarType.None, CasteSystem.Spare(founderKingdom, target, WarGoal.吞并), after: Begun, gate: WarMuster.Gate.Law)) continue;
             wars++;
         }
     }

@@ -590,6 +590,9 @@ public static class RoyalHouseSystem
             if (Alive(kingdom)) ChivalrySystem.TourneyYear(kingdom);
             if (Alive(kingdom)) RelicSystem.Yearly(kingdom);
         })
+        // 种姓：先整个文明结一回，再逐邦(见 CasteSystem)
+        .Then(CasteSystem.YearlyCivs)
+        .Each(Kingdoms, CasteSystem.YearlyRealm)
         .Each(() => CityPopulationSystem.AbstractPopulationEnabled || PureMapMode.Enabled ? Kingdoms() : new List<Kingdom>(), RoyalFamily);
     }
 

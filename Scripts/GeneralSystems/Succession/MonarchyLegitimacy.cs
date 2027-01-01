@@ -74,6 +74,9 @@ public static class MonarchyLegitimacy
         // 未同化的异族之地(见 ForeignLandSystem，年度快照)
         var foreign = ForeignLandSystem.LegitimacyItem(empire);
         if (foreign.value != 0) items.Add(foreign);
+        // 婆罗门认不认王族(见 CasteSystem)
+        var caste = CasteSystem.LegitimacyItem(empire);
+        if (caste.value != 0) items.Add(caste);
         // 西方：教宗加冕、未加冕、绝罚(见 PapacySystem)
         items.AddRange(PapacySystem.LegitimacyItems(empire));
         // 奉本天下正教、教义(礼教纲常、长生天命、敬天法祖)(见 ReligionTenets，用户 2026-11-06)

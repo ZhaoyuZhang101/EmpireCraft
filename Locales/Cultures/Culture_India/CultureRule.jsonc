@@ -27,7 +27,8 @@
         },
         "traits": ["patriarchy"],
         // 法教传统：不发起圣战，宗教向来宽容(见 PapacySystem.DharmicTrait、ReligiousTension)
-        "political_traits": ["dharmic"],
+        // 种姓：整个文明共用一本种姓册，邦国王族各归其中一个种姓，外族久治则编成新种姓(见 CasteSystem)
+        "political_traits": ["dharmic", "caste"],
         // 无人区命名(见 Locales/Cultures/README.md 无人区一节)：地名 + 类型后缀，温迪亚山脉、塔尔沙漠、北俱卢冻原、丹达卡雨林、孙德尔本斯沼泽
         "Wilderness": {
             "words": { "mountain": "WildMountain", "desert": "WildDesert", "tundra": "WildTundra", "jungle": "WildJungle", "swamp": "WildSwamp" }

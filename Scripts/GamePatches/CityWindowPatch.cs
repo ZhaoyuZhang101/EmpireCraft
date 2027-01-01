@@ -128,6 +128,8 @@ public class CityWindowPatch : GamePatch
             land.MigrationBlocked ? "#E66B66" : "#66D98A", pIconPath: "iconChildren");
         if (metaObject.GetOrCreate().manchu_city)
             __instance.showStatRow("city_manchu_city", LM.Get("city_manchu_city_value"), "#E8BC55", pIconPath: "iconKings");
+        (string casteText, string casteHex) = CasteSystem.CityText(metaObject);
+        if (casteText != null) __instance.showStatRow("caste_city_label", casteText, casteHex, pIconPath: "iconKings");
         // 族群等第(见 EthnicRankSystem)：城里人数最多的一等
         int mainRank = EthnicRankSystem.MainRank(metaObject, out EthnicRankRules.Scheme rankScheme);
         if (rankScheme != EthnicRankRules.Scheme.None)

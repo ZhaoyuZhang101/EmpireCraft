@@ -825,6 +825,11 @@ public static class KingdomExtension
         public double west_rank_short_since = -1d;
         // 日耳曼人东迁本国已经记过一笔(见 WesternSpheres)
         public bool west_settlers_came;
+        // 婆罗门认可(没算过为 -1)、上回散出一邦(见 CasteSystem)
+        public float caste_favor = -1f;
+        public double caste_split_at = -1d;
+        public bool ShouldSerializecaste_favor() => caste_favor >= 0f;
+        public bool ShouldSerializecaste_split_at() => caste_split_at >= 0d;
         // 农奴逃进市镇报过没有、上回农奴起事(见 SerfdomSystem)
         public bool serf_fled;
         public double serf_rose_at = -1d;

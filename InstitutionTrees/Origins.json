@@ -483,17 +483,16 @@
       },
       "politics": {
         "support_classes": {
-          "Peasant": 1,
-          "Slave": 1,
-          "Citizen": 1,
-          "Merchant": 1,
-          "Labour": 1
+          "Noble": 1,
+          "Landlord": 0.8,
+          "Army": 0.8,
+          "Officer": 0.6
         },
         "oppose_classes": {
-          "Noble": 1,
-          "Landlord": 1,
-          "Army": 1,
-          "SlaveOwner": 1
+          "Slave": 1,
+          "Labour": 1,
+          "Peasant": 0.6,
+          "Merchant": 0.5
         },
         "support_factions": {
           "尊王": 1,
@@ -506,6 +505,53 @@
       "requires_cities": 15,
       "absorb": {
         "enabled": false
+      },
+      "features": {
+        "caste_order": 1
+      }
+    },
+    {
+      "id": "origins_abolish_caste",
+      "requires_techs": [
+        "political_economy"
+      ],
+      "name_key": "institution_origins_abolish_caste",
+      "description_key": "institution_origins_abolish_caste_desc",
+      "branch": "society",
+      "advancement": 7,
+      "requires": [
+        "origins_royal_power"
+      ],
+      "requires_traits": [
+        "caste"
+      ],
+      "research": {
+        "mandate_required": 50
+      },
+      "reform": {
+        "base_progress_per_year": 5.0,
+        "minimum_years": 15,
+        "force_radicalism": 22.0
+      },
+      "resistance": {
+        "base_radicalism": 10.0,
+        "rebellion_threshold": 75.0
+      },
+      "politics": {
+        "support_classes": {
+          "Labour": 0.9,
+          "Slave": 0.9,
+          "Peasant": 0.6,
+          "Intellectual": 0.5
+        },
+        "oppose_classes": {
+          "Noble": 0.9,
+          "Landlord": 0.9,
+          "Officer": 0.4
+        }
+      },
+      "features": {
+        "caste_abolished": 1
       }
     },
     {
