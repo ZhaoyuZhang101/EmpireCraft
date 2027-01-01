@@ -148,6 +148,7 @@ public sealed class AiRulerWarRules
     // 打着仗时这几件不花在兵上的先停，国库留够 reserve_months 个月的开销(至少 reserve_least)才放开
     public List<string> purse_acts = new() { "gift", "flourish", "road", "settle", "frontier", "migrate", "relief", "lighten", "back", "buy", "invest" };
     public int reserve_months = 6, reserve_least = 100;
+    public int reports = 2, previous = 2;
     // 打着仗时不办、也不列的：改名、修路拓边、平时的政令(查 12-17 存档：打着仗连改四回同一样财政)
     public List<string> idle_acts = new() { "realm_name", "main_title", "realm_suffix", "surname", "city_name", "flag", "road", "settle", "frontier", "migrate",
         "cleanse", "trade", "migration", "finance", "own", "union", "labour", "education", "seize_firm", "take_firm", "seize_clan", "invest" };

@@ -23577,6 +23577,8 @@
   "scribe_ctx_war": "war between {0} and {1}",
   "scribe_ctx_under": "{0} under {1} ({2})",
   "scribe_ctx_talents": "Notables of the realm",
+  "scribe_ctx_wars": "Wars",
+  "scribe_ctx_war_service": "Field command",
   "scribe_ctx_meanwhile": "Meanwhile elsewhere",
   "scribe_ctx_realm": "The realm in those years",
   "scribe_ctx_lords": "Rulers of the lifetime",

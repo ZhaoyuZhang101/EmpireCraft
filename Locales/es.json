@@ -23577,6 +23577,8 @@
   "scribe_ctx_war": "guerra entre {0} y {1}",
   "scribe_ctx_under": "{0} bajo {1} ({2})",
   "scribe_ctx_talents": "Notables del reino",
+  "scribe_ctx_wars": "Guerras",
+  "scribe_ctx_war_service": "Mando en campaña",
   "scribe_ctx_meanwhile": "Mientras tanto, en otras tierras",
   "scribe_ctx_realm": "El reino en aquellos años",
   "scribe_ctx_lords": "Gobernantes de su época",

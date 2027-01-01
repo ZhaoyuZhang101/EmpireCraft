@@ -207,6 +207,7 @@ public sealed class AudienceFacts
             guest.Heaven && AiRulerBook.Of(guest.Host) is { active: true } seat ? Rules.Say("faith", seat.faith) : ""
         });
         Section("facts", List.Select(Rules.FactLine));
+        Section("history", AiRulerWar.History(guest.Host, guest.From, includeLive: true));
         // 上天问君主：四邻的远近、强弱、交情，好谈开战结盟
         if (guest.Heaven) Section("world", Neighbours(guest.Host));
         if (options != null) Section("terms", AudienceParley.Lines(guest, options));

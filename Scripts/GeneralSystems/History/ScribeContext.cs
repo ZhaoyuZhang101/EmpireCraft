@@ -34,6 +34,7 @@ public static class ScribeContext
         if (present) Try(() => Rank(source, annals));
         Try(() => Peers(source, own, from, to, annals));
         Try(() => Ties(source, own, from, to, annals));
+        Try(() => Campaigns(source, annals, own, from, to));
         Try(() => Talents(source, annals, from, to));
         IEnumerable<AnnalsReign> told = reign == null ? annals.Reigns : new[] { reign };
         Try(() => Meanwhile(source, annals, new HashSet<string>(told.SelectMany(item => item.Events).Select(item => item.Text)), from, to));
@@ -43,6 +44,17 @@ public static class ScribeContext
     public static void Life(ScribeSource source, PersonalClanIdentity person)
     {
         Try(() => Kin(source, person));
+        // 只认领军时记下的族谱身份。即便转仕或故国消亡，仍可查本人带过的军。
+        Try(() =>
+        {
+            if (person.id <= 0) return;
+            var led = from war in WarCampaigns.All
+                      from battle in war.battles
+                      where battle.corps?.Any(c => c?.general_identity == person.id) == true
+                      select (war, battle);
+            foreach (var item in led.OrderByDescending(x => x.battle.last).Take(Rules.context_wars).Reverse())
+                Say(source, "scribe_ctx_war_service", WarAnnals.Service(item.war, item.battle, person.id));
+        });
         Try(() =>
         {
             NationAnnals annals = RealmOf(person);
@@ -197,6 +209,18 @@ public static class ScribeContext
             string text = tie.kind == RealmLedgerRules.War ? string.Format(LM.Get("scribe_ctx_war"), upper.name, lower.name) : string.Format(LM.Get("scribe_ctx_under"), lower.name, upper.name, LM.Get("realm_tie_" + tie.kind));
             Say(source, "scribe_ctx_ties", Join(years, text));
         }
+    }
+
+    private static void Campaigns(ScribeSource source, NationAnnals annals, HashSet<int> own, double from, double to)
+    {
+        var realms = new HashSet<long>(RealmLedger.Realms.Where(entry => own.Contains(entry.n) && entry.realm > 0 &&
+            entry.from <= to && (entry.to < 0d || entry.to >= from)).Select(entry => entry.realm));
+        if (annals.Kingdom?.data != null) realms.Add(annals.Kingdom.getID());
+        var wars = WarCampaigns.All.Where(w => w.start <= to && (w.end < 0d || w.end >= from) &&
+            (realms.Contains(w.attacker) || realms.Contains(w.defender)));
+        foreach (CampaignWar war in wars.OrderByDescending(w => w.battles.Count(b => b.start <= to && b.last >= from))
+                     .ThenByDescending(w => w.start).Take(Rules.context_wars).OrderBy(w => w.start))
+            Say(source, "scribe_ctx_wars", WarAnnals.Summary(war, from, to));
     }
 
     private static void Talents(ScribeSource source, NationAnnals annals, double from, double to)

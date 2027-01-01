@@ -23571,6 +23571,8 @@
   "scribe_ctx_war": "{0}与{1}交战",
   "scribe_ctx_under": "{0}奉{1}为上国（{2}）",
   "scribe_ctx_talents": "本国名臣名将",
+  "scribe_ctx_wars": "战事",
+  "scribe_ctx_war_service": "领军参战",
   "scribe_ctx_meanwhile": "同时别国",
   "scribe_ctx_realm": "其时本国",
   "scribe_ctx_lords": "所历君主",

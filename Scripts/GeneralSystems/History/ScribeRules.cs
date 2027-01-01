@@ -91,7 +91,7 @@ public sealed class ScribeRules
     // 本纪、列传至多用几条史料：多了只会逐条转述(用户 2026-12-16 "这怎么全是流水账")
     public int reign_facts = 60, life_facts = 60;
     // 旁证(见 ScribeContext)：总条数；并立的国、同时的大事、亲属、名臣名将各几条
-    public int max_context = 70, context_realms = 8, context_events = 14, context_kin = 16, context_talents = 10;
+    public int max_context = 70, context_realms = 8, context_events = 14, context_kin = 16, context_talents = 10, context_wars = 4;
     // 立传写进去的特质至多几个
     public int life_traits = 12;
     // 各类事本来多重；要事、琐事的字眼各加减多少

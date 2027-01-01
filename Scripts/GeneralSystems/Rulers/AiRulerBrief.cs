@@ -69,6 +69,7 @@ public static class AiRulerBrief
             foreach ((string key, IEnumerable<string> lines) in AiRulerLife.Sections(seat, self)) Section(key, lines);
         }
         Section("plan", new[] { AiRulerCourse.Brief(seat, self) });
+        Section("history", AiRulerWar.History(self));
         if (war) Section("war", AiRulerWar.Brief(seat, self));
         Section("others", Targets(self, brief ? wartime.targets : detail.targets).Select(other => Line(seat, self, other, Listed)));
         // 有一件事要点城才列

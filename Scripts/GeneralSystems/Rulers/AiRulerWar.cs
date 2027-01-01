@@ -83,10 +83,24 @@ public static class AiRulerWar
                 AiRulerBrief.Say(war.isAttacker(self) ? "war_attacking" : "war_defending"), WarSituation.WarYears(war).ToString("0.#", global::System.Globalization.CultureInfo.InvariantCulture),
                 cities, WarSituation.StrengthRatio(self, foe).ToString("0.##", global::System.Globalization.CultureInfo.InvariantCulture),
                 main ? Terms(war) + refused : AiRulerBrief.Say("war_joined"));
+            foreach (string line in WarAnnals.Dispatches(war, Rules.reports)) yield return AiRulerBrief.Plain(line);
         }
         if (AiRulerArmy.Standing(seat, self) is { Length: > 0 } orders) yield return orders;
         long reserve = Reserve(self);
         yield return AiRulerBrief.Say("war_purse", Rules.reserve_months, reserve, self.GetMoney() >= reserve ? AiRulerBrief.Say("war_purse_ok") : AiRulerBrief.Say("war_purse_low"));
+    }
+
+    // 和平时也保留最近的战果。来使只谈两国之间的战争，交战时优先回顾眼下的对手。
+    internal static IEnumerable<string> History(Kingdom self, Kingdom envoy = null, bool includeLive = false)
+    {
+        List<War> wars = envoy == null ? Wars(self) : WarChronicle.Between(self, envoy).ToList();
+        var opponents = envoy == null ? wars.Select(w => FoeOf(w, self)).Where(k => k?.data != null).Select(k => k.id).ToList()
+            : new List<long> { envoy.id };
+        foreach (string line in WarAnnals.Previous(self.id, opponents.Count == 0 ? null : opponents, double.PositiveInfinity, Rules.previous))
+            yield return AiRulerBrief.Plain(line);
+        if (includeLive)
+            foreach (War war in wars.Take(2))
+                foreach (string line in WarAnnals.Dispatches(war, Rules.reports)) yield return AiRulerBrief.Plain(line);
     }
 
     // 这回只讲战事：打着仗、起因(键)是失城得城这几样

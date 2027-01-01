@@ -23571,6 +23571,8 @@
   "scribe_ctx_war": "{0}과(와) {1}의 교전",
   "scribe_ctx_under": "{0}이(가) {1}을(를) 상국으로 섬김 ({2})",
   "scribe_ctx_talents": "본국의 명신과 명장",
+  "scribe_ctx_wars": "전쟁 기록",
+  "scribe_ctx_war_service": "참전 지휘",
   "scribe_ctx_meanwhile": "동시대 다른 나라",
   "scribe_ctx_realm": "당시 본국",
   "scribe_ctx_lords": "거친 군주",
