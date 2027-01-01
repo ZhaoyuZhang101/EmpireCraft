@@ -619,6 +619,13 @@ public static class RoyalMarriageSystem
         return false;
     }
 
+    // 背约：两国的婚约作废(见 SteppeContest.BreakPact)
+    public static void Dissolve(Kingdom a, Kingdom b)
+    {
+        a?.GetOrCreate().marriage_pacts?.Remove(b.id);
+        b?.GetOrCreate().marriage_pacts?.Remove(a.id);
+    }
+
     // 两国的婚约还余几年(没有、已过期为 0；只看)
     public static int PactLeft(Kingdom a, Kingdom b) =>
         a?.data != null && b?.data != null && a != b && !b.isRekt() && a.GetOrCreate().marriage_pacts is { } pacts && pacts.TryGetValue(b.id, out double since)

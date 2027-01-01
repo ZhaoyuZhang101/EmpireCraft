@@ -70,10 +70,12 @@ public static partial class SteppeOrderSystem
         if (best == null) return;
         double own = kingdom.GetNationalPower();
         Kingdom core = best.CoreKingdom;
-        if (own >= bestPower * AttachPowerShare || kingdom.isInWarWith(core) ||
+        // 中原一统时诸部抱团(见 SteppeContest.Rallying)
+        bool rally = SteppeContest.Rallying(kingdom);
+        if (own >= bestPower * (rally ? SteppeContestRules.Config.rally_power : AttachPowerShare) || kingdom.isInWarWith(core) ||
             (World.world.diplomacy?.getOpinion(kingdom, core)?.total ?? 0) < AttachOpinion ||
             MembershipCooldown.BlocksVoluntary(kingdom, best)) return;
-        if (UnityEngine.Random.value >= SteppeRules.AttachChance(state.pressure)) return;
+        if (UnityEngine.Random.value >= SteppeRules.AttachChance(state.pressure) * (rally ? SteppeContestRules.Config.rally_chance : 1f)) return;
         if (kingdom.hasAlliance()) kingdom.getAlliance().leave(kingdom);
         best.join(kingdom, true, pForce: true);
         if (kingdom.GetEmpire() != best) return;
@@ -123,7 +125,7 @@ public static partial class SteppeOrderSystem
             key = "steppe_detach_decline_history";
             chance = LeaveOnDecline;
         }
-        else if (state.pressure_at >= 0d && state.pressure < SteppeRules.AttachPressure && state.attached_at >= 0d &&
+        else if (!SteppeContest.Rallying(kingdom) && state.pressure_at >= 0d && state.pressure < SteppeRules.AttachPressure && state.attached_at >= 0d &&
                  World.world.getCurWorldTime() >= state.attached_at && Date.getYearsSince(state.attached_at) >= ReliefYears)
         {
             key = "steppe_detach_relief_history";

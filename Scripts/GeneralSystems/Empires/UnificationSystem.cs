@@ -1173,6 +1173,13 @@ public static partial class UnificationSystem
                 LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：{unifier.GetKingdomName()} 是西方之国，西方不打统一战争，统一中辍");
                 return;
             }
+            // 旧档里定居之国正争着草原的同样中辍
+            if (SteppeContest.Outsider(realm.lead, unifier))
+            {
+                Halt(unifier);
+                LogService.LogInfo($"[EmpireCraft][天下大势] {realm.line}：{unifier.GetKingdomName()} 是定居之国，不争草原，统一中辍");
+                return;
+            }
             _yearTracked.Add(unifier);
             Untracked.Remove(unifier.id);
             float share = realm.held[unifier] / (float)realm.total;
@@ -1311,7 +1318,7 @@ public static partial class UnificationSystem
     // 问鼎挡在哪一关(诊断照它写，见 DiagnoseContest)
     private enum ContestBlock
     {
-        None, FormerLocked, Grace, Mandate, Threshold, Barred, NoHero, CannotAct, NoRival, Western, Elsewhere
+        None, FormerLocked, Grace, Mandate, Threshold, Barred, NoHero, CannotAct, NoRival, Western, Elsewhere, Steppe
     }
 
     private static string ContestLabel(ContestBlock block) => block switch
@@ -1327,6 +1334,7 @@ public static partial class UnificationSystem
         ContestBlock.NoRival => "够不着别家",
         ContestBlock.Western => "西方不争天下",
         ContestBlock.Elsewhere => "正争别的天下",
+        ContestBlock.Steppe => "定居之国不争草原",
         _ => block.ToString()
     };
 
@@ -1358,6 +1366,9 @@ public static partial class UnificationSystem
         // 前朝失命、亡国后若干年内不能马上再问鼎(见文件头)：只挡它自己
         // 西方封建之国不问鼎：版图靠继承、共主与宣称之战慢慢合(用户 2026-12-10 选"西方不打统一战争"，见 WesternRealm)
         if (WesternRealm.NoHegemony(candidate)) return ContestBlock.Western;
+        // 定居之国不统一草原：草原由草原自己的雄主来合，中原对它是和亲、互市、出塞(见 SteppeContest)。
+        // 以前中原一统后顺手占到草原一成半就接着问鼎草原，十年里把可萨、突骑施一路吞光(2027-01-01 盛唐试跑)
+        if (SteppeContest.Outsider(realm.lead, candidate)) return ContestBlock.Steppe;
         if (FormerLocked(realm, candidate)) return ContestBlock.FormerLocked;
         // 还在开国气象里的统一者不再起统一战；气象过了，旧王朝(崩了以后的残部)也能重新问鼎——以前"统一过"的标记永远不清，
         // 残部仍是最大一家时谁都发不起统一战，天下永远乱世

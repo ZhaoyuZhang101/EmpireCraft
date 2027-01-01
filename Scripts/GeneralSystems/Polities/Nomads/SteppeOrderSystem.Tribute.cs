@@ -104,6 +104,8 @@ public static partial class SteppeOrderSystem
         if (best == null || kingdom.isInWarWith(best.CoreKingdom) || UnityEngine.Random.value >= SubmitChance) return;
         kingdom.JoinTakenAlliance(best);
         if (kingdom.GetTakenAllianceEmpire() != best) return;
+        // 可汗遣子入侍
+        if (UnityEngine.Random.value < SteppeContestRules.Config.hostage_chance) HostageSystem.Send(best.CoreKingdom, kingdom);
         Chronicle(string.Format(LM.Get("steppe_tribute_submit_history"), kingdom.GetKingdomName(), best.GetEmpireName()),
             kingdom, best.CoreKingdom);
         LogService.LogInfo($"{LogTag} 朝贡换赏赐：{kingdom.GetKingdomName()}(国库压力{state.treasury:0}，草原压力{state.pressure:0})" +

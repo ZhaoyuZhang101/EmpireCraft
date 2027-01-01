@@ -80,7 +80,7 @@ public static partial class NomadRaidSystem
     }
 
     // 能成雄主：游牧、已走出部落阶段、一方之主、君主制，首领成年在位，还不是雄主
-    private static bool HeroEligible(Kingdom leader)
+    internal static bool HeroEligible(Kingdom leader)
     {
         if (!IsRealm(leader) || !IsNomad(leader) || TribalFissionService.IsTribal(leader)) return false;
         // 别国的从属不称汗建国(见 EmpireFormationService.IsSubject)；已是汗国的大汗照旧能得雄主之号
@@ -117,6 +117,8 @@ public static partial class NomadRaidSystem
     }
 
     public const string HeroCauseRising = "rising";
+    // 中原一统，草原诸部共推(见 SteppeContest.Confederate)
+    public const string HeroCauseUnity = "unity";
 
     // 别的缘由出的雄主(内迁起兵，见 NomadRising)：下个月称汗建国，followers 并入为兀鲁思
     public static void QueueHero(Kingdom leader, IEnumerable<Kingdom> followers, string cause)
@@ -135,7 +137,7 @@ public static partial class NomadRaidSystem
         steppe.hero_pending = false;
         List<long> followers = steppe.hero_members ?? new List<long>();
         steppe.hero_members = null;
-        bool rising = steppe.hero_cause == HeroCauseRising;
+        bool rising = steppe.hero_cause == HeroCauseRising, unity = steppe.hero_cause == HeroCauseUnity;
         steppe.hero_cause = null;
         if (!HeroEligible(leader) || ModClass.EMPIRE_MANAGER == null)
         {
@@ -159,7 +161,7 @@ public static partial class NomadRaidSystem
         else if (empire.CoreKingdom != leader) return;
         if (khan.Alive && !khan.HasTrait(RulerTraitSystem.Founder)) khan.AddTrait(RulerTraitSystem.Founder);
         // 记为雄主：他一不在位，第一回换汗先分兀鲁思、再必乱(用户 2026-10-21 选"游牧雄主死后真分裂")
-        NomadCycleSystem.RememberHero(empire, rising ? "内迁起兵成雄主" : "袭掠成雄主");
+        NomadCycleSystem.RememberHero(empire, rising ? "内迁起兵成雄主" : unity ? "诸部共推" : "袭掠成雄主");
         var joined = new List<string>();
         foreach (long id in followers)
         {
@@ -175,9 +177,9 @@ public static partial class NomadRaidSystem
         }
         steppe.prestige = 0;
         string text = founded
-            ? string.Format(LM.Get(rising ? "nomad_rising_khanate_history" : "nomad_raid_hero_khanate_history"), leader.GetKingdomName(),
+            ? string.Format(LM.Get(rising ? "nomad_rising_khanate_history" : unity ? "steppe_unite_khanate_history" : "nomad_raid_hero_khanate_history"), leader.GetKingdomName(),
                 khan.Name, empire.GetEmpireName())
-            : string.Format(LM.Get("nomad_raid_hero_history"), khan.Name, empire.GetEmpireName());
+            : string.Format(LM.Get(unity ? "steppe_unite_hero_history" : "nomad_raid_hero_history"), khan.Name, empire.GetEmpireName());
         if (joined.Count > 0) text += string.Format(LM.Get("nomad_raid_hero_followers"), string.Join(LM.Get("list_separator"), joined));
         Chronicle(text, new[] { leader });
         LogService.LogInfo($"{LogTag} 雄主出{(rising ? "(内迁起兵)" : "")}：{khan.Name}({leader.GetKingdomName()}){(founded ? "称汗建国" : "得雄主之号")}" +

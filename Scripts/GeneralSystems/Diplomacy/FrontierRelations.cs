@@ -68,7 +68,12 @@ public static class FrontierRelations
             (long, long) pair = core.id < realm.id ? (core.id, realm.id) : (realm.id, core.id);
             if (!settled.Add(pair)) continue;
             bool frontier = nomad != IsNomadRealm(realm);
-            if (frontier && !nomad) TryHeqin(empire, realm);
+            if (frontier && !nomad)
+            {
+                // 中原按边警拿主意：和亲、互市、出塞、扶一部打一部(见 SteppeContest.Respond)
+                SteppeContest.Respond(empire, realm);
+                TryHeqin(empire, realm);
+            }
             Market(core, realm, frontier);
         }
     }
@@ -83,6 +88,12 @@ public static class FrontierRelations
             RepublicSystem.IsRepublic(empire) || UnityEngine.Random.value >= HeqinChance) return;
         bool raided = RaidedWithin(core, HeqinRaidYears);
         if (!raided && WarSituation.Power(khan) < WarSituation.Power(empire) * HeqinPowerShare) return;
+        MakeHeqin(empire, khan);
+    }
+
+    public static void MakeHeqin(Empire empire, Kingdom khan)
+    {
+        Kingdom core = empire.CoreKingdom;
         PersonView bride = RoyalMarriageSystem.ArrangeHeqin(core, khan);
         khan.JoinGivenAlliance(empire);
         khan.EndWarWith(core);
@@ -114,7 +125,10 @@ public static class FrontierRelations
         Pay(a, caravanA ? Mathf.RoundToInt(amount * CaravanBonus) : amount);
         Pay(b, caravanB ? Mathf.RoundToInt(amount * CaravanBonus) : amount);
         // 游牧一方记下互市(断了两年算互市断绝，见 NomadRaidSystem 草原压力)
-        if (frontier) NomadRaidSystem.NoteMarket(a, b);
+        if (!frontier) return;
+        NomadRaidSystem.NoteMarket(a, b);
+        // 互市的边城胡汉杂居
+        SteppeContest.Mingle(a, b);
     }
 
     private static void Pay(Kingdom kingdom, int amount)

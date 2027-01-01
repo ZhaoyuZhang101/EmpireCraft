@@ -378,7 +378,9 @@ public static class FormationSystem
     public static float UpkeepFactor(CorpsData corps) =>
         RulesOf(corps).upkeep * (BannerSource(corps) ? BannerSystem.PayFactor(World.world?.kingdoms?.get(corps.kingdom_id)) : 1f) *
         // 边镇屯田自给(见 BorderPostSystem)
-        BorderPostSystem.PayFactor(corps);
+        BorderPostSystem.PayFactor(corps) *
+        // 草原骑兵自备鞍马(见 SteppeContest.Steppe)
+        SteppeContest.PayFactor(World.world?.kingdoms?.get(corps.kingdom_id));
 
     public static bool AllowsArm(CorpsData corps, CorpsArmSystem.Arm arm) => !RulesOf(corps).denied_arms.Contains(arm.ToString());
 

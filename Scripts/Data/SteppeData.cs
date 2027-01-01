@@ -60,6 +60,12 @@ public sealed class SteppeState
     public double hire_grudge_at = -1d;
     // 雄主上回亲自南下的时间(见 NomadCampaign)；-1 = 没有，旧档没有这项按 -1
     public double campaign_at = -1d;
+    // 与中原(见 SteppeContest)：寇各家的边积的怨(记核心编号)；诸部合势(满 100 推大汗)、上回被推为大汗的时间；
+    // 中原上回拿主意应对它的时间；上回结算时得着好处降了几分压力。旧档没有这几项按没有算
+    public Dictionary<long, float> heat;
+    public float unite;
+    public double united_at = -1d, policy_at = -1d;
+    public float favor;
 }
 
 // 争草场之战(见 SteppeOrderSystem)：存在 WarExtraData.pasture 里

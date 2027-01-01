@@ -220,6 +220,37 @@ public static partial class NomadRaidSystem
 
     #endregion
 
+    // 秋季寇边(见 SteppeContest.Foray)：不打成战争，抢这座城的近郊。得手没有由 noted 记怨
+    internal static void Foray(Kingdom raider, City city, Action<bool> noted)
+    {
+        SteppeContestRules rules = SteppeContestRules.Config;
+        Kingdom victim = city.kingdom;
+        var raiders = new List<Kingdom> { raider };
+        float wall = Defense(raiders, victim);
+        bool posted = CorpsSystem.Enabled && CorpsSystem.Of(victim).Any(corps => BorderPostSystem.Posted(corps) && corps.border_city_id == city.id);
+        float riders = SteppeContest.Riders(raider), guard = SteppeContest.BorderGuard(victim, raiders);
+        bool hit = UnityEngine.Random.value < rules.ForayOdds(riders, guard, wall, posted);
+        if (hit)
+        {
+            var shares = new List<(Kingdom member, float share)> { (raider, 1f) };
+            float factor = rules.foray_loot * SteppeRules.LootFactor(wall) * (Steadfast(city) ? SteadfastPeople : 1f);
+            int money = TakeMoney(city, victim, factor), food = TakeFood(city, shares, factor);
+            raider.AddMoney(money, TreasuryCategory.Tribute);
+            int people = Mathf.RoundToInt(TakePeople(city, shares, factor));
+            TranslateHelper.LogEventOnly(string.Format(LM.Get("steppe_foray_log"), raider.GetKingdomName(), victim.GetKingdomName(), city.GetCityName(), money, food, people), raider);
+        }
+        else
+        {
+            if (CorpsSystem.Enabled)
+                foreach (CorpsData corps in CorpsSystem.Of(raider).ToList())
+                    if (corps.strength > 0f) CorpsSystem.Casualties(corps, corps.strength * rules.foray_loss);
+            TranslateHelper.LogEventOnly(string.Format(LM.Get("steppe_foray_failed_log"), raider.GetKingdomName(), victim.GetKingdomName(), city.GetCityName()), raider);
+        }
+        LogService.LogInfo($"{SteppeContest.LogTag} 寇边：{raider.GetKingdomName()}→{victim.GetKingdomName()}的{city.GetCityName()} {(hit ? "得手" : "无功")}" +
+                           $"(骑{riders:0} 守{guard:0} 关隘{wall:0.00}{(posted ? " 边镇" : "")} 压力{State(raider).pressure:0})");
+        noted(hit);
+    }
+
     #region 收场
 
     // 战争收尾(WarPatch.end_war，结算占领之前)：联盟散伙、记史书，盟主威望(见雄主一节)

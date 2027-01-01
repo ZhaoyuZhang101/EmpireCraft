@@ -1023,7 +1023,7 @@ public static partial class CorpsSystem
     private static float AverageUpkeep(Kingdom kingdom)
     {
         float men = 0f, weighted = 0f;
-        float banner = BannerSystem.PayFactor(kingdom);
+        float banner = BannerSystem.PayFactor(kingdom) * SteppeContest.PayFactor(kingdom);
         foreach (CorpsData corps in Of(kingdom))
         {
             if (corps.order_id >= 0 || corps.strength <= 0f) continue;

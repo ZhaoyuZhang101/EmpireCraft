@@ -336,7 +336,9 @@ public static partial class NomadRaidSystem
             SteppeOrderSystem.GiftCut(state) != null);
         // 中原有隙：接壤的定居帝国衰弱(见 NomadSouth.Opening)，只算游牧
         (state.opening, state.opening_realm_id) = nomad ? NomadSouth.Opening(kingdom) : (0f, -1L);
-        state.pressure = SteppeRules.Total(state.era, state.herd, state.treasury, state.market, state.opening);
+        // 得着岁币、互市、赏赐的，压力降几分(见 SteppeContest.Favor)
+        state.favor = nomad ? SteppeContest.Favor(kingdom, state) : 0f;
+        state.pressure = Math.Max(0f, SteppeRules.Total(state.era, state.herd, state.treasury, state.market, state.opening) - state.favor);
         state.pressure_at = now;
     }
 
@@ -518,6 +520,10 @@ public static partial class NomadRaidSystem
         // leaderShare：盟主家里还在平乱，兵力只算几成
         double ours = members.Sum(member => PowerOf(member) * (member == leader ? leaderShare : 1f));
         bool league = members.Count > 1;
+        // 草原骑兵只比边境当地的守军(用户 2027-01-01 "游牧还是很弱"：以前比国力，人口占大头，又拿对方整个帝国来比，
+        // 盛唐、三国的草原百年里几乎劫不成一回)；维京等别的劫掠之国照旧比国力
+        bool riders = IsNomad(leader);
+        if (riders) ours = members.Sum(member => SteppeContest.Riders(member) * (member == leader ? leaderShare : 1f));
         var seen = new HashSet<Kingdom>();
         var found = new List<(Kingdom target, double score)>();
         foreach (Kingdom member in members)
@@ -531,7 +537,7 @@ public static partial class NomadRaidSystem
                         refused?.Add((target, why));
                         continue;
                     }
-                    double theirs = Math.Max(1d, PowerOf(target));
+                    double theirs = riders ? SteppeContest.BorderGuard(target, members) : Math.Max(1d, PowerOf(target));
                     double ratio = ours / theirs;
                     if (ratio < (league ? LeaguePowerShare : 1d) || !league && ratio <= 1d)
                     {

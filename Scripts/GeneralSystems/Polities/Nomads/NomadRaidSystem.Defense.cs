@@ -101,7 +101,8 @@ public static partial class NomadRaidSystem
         if (!Alive(target) || !Alive(payer) || !payer.HasRulerPerson() || RulerTraitSystem.FounderReigns(payer)) return;
         List<Kingdom> raiders = state.members.Select(LiveKingdom).Where(member => member != null && war.isAttacker(member)).ToList();
         if (raiders.Count == 0) return;
-        double ratio = raiders.Sum(PowerOf) / Math.Max(1d, PowerOf(target));
+        double ratio = IsNomad(raiders[0]) ? raiders.Sum(SteppeContest.Riders) / SteppeContest.BorderGuard(target, raiders)
+            : raiders.Sum(PowerOf) / Math.Max(1d, PowerOf(target));
         bool otherWars = payer.getWars().Any(other => other?.data != null && other != war && !other.hasEnded());
         if (UnityEngine.Random.value >= SteppeRules.BuyOffChance(state.sacked, ratio, otherWars)) return;
         int funds = StateSettlementSystem.DiscretionaryFunds(payer);

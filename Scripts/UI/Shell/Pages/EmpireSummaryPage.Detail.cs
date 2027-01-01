@@ -105,6 +105,9 @@ public sealed partial class EmpireSummaryPage
                     state.treasury.ToString("0"), state.market.ToString("0"), state.opening.ToString("0"));
                 if (weak?.data != null && !weak.isRekt())
                     partsText += "\n" + string.Format(LM.Get("steppe_opening_from"), weak.GetEmpire()?.GetEmpireName() ?? weak.GetKingdomName());
+                // 得着中原的好处、诸部合势(见 SteppeContest)
+                if (state.favor > 0f) partsText += "\n" + string.Format(LM.Get("steppe_favor_line"), state.favor.ToString("0"));
+                if (state.unite >= 1f) partsText += "\n" + string.Format(LM.Get("steppe_unite_line"), state.unite.ToString("0"));
                 card.Hit(0f, at, card.W, 28f, null, LM.Get("steppe_row_parts"), partsText);
                 at += 30f;
             }

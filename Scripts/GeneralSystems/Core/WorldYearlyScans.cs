@@ -66,6 +66,7 @@ public static class WorldYearlyScans
         ("年度扫描·内迁起兵", NomadRising.TryScan),
         ("年度扫描·游牧借兵", NomadHire.TryScan),
         ("年度扫描·雄主南下", NomadCampaign.TryScan),
+        ("年度扫描·胡汉", SteppeContest.TryScan),
         ("年度扫描·远战清理", WarReach.TryMonthlyScan),
         ("年度扫描·国号文化", NameCultureRepair.TryYearlyScan),
         ("年度扫描·历年城数", NationAnnals.YearlyMarks),

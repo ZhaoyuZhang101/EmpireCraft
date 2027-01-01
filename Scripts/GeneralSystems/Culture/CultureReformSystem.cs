@@ -414,6 +414,58 @@ public static class CultureReformSystem
         LogService.LogInfo($"[EmpireCraft][汉化改姓] {empire.GetEmpireName()} {changed.Count}家：{list}");
     }
 
+    // 定居华夏的胡人氏族(内附部落之主、蕃将、胡官、边城豪族)改从汉姓(用户 2027-01-01 "还有氏族汉化改姓"；以前只有外族入主的王朝改)：
+    // 各家每年掷机会(见 SteppeContestRules.SurnameChance)，皇族不在此列。连风俗一起改，羁縻之主守本俗、只改姓
+    public static void SinicizeSettlers(Empire empire)
+    {
+        Kingdom core = empire?.CoreKingdom;
+        string target = core == null ? null : CultureService.GetRealmCulture(core);
+        if (core?.data == null || core.isRekt() || !CultureService.IsValidCulture(target) || InstitutionSystem.GetCultureLine(target) != "Huaxia" ||
+            CompositeEmpireService.IsComposite(empire) || IsNomadic(target)) return;
+        SteppeContestRules rules = SteppeContestRules.Config;
+        HashSet<Kingdom> scope = ScopeOf(core);
+        var houses = new List<(SpecificClan clan, City city, bool office, bool jimi)>();
+        void Add(PersonView person, bool office, bool jimi)
+        {
+            if (person.Alive && person.Identity?._specificClan is { } clan) houses.Add((clan, person.City, office, jimi));
+        }
+        foreach (Kingdom member in scope)
+        {
+            if (member != core && member.HasRulerPerson())
+                Add(member.RulerPerson(), true, JimiSystem.IsJimiAdministration(member) || JimiSystem.IsJimiRegion(member, empire));
+            foreach (CorpsData corps in CorpsSystem.Of(member)) Add(CorpsSystem.GeneralView(corps), true, false);
+            foreach (City city in member.cities)
+                if (city?.data != null && !city.isRekt())
+                    foreach (SpecificClan clan in VirtualGenealogySystem.MagnatesOf(city)) houses.Add((clan, city, false, false));
+        }
+        foreach (PersonView person in FactionPeople.OfficeHolders(empire)) Add(person, true, false);
+        long royal = empire.EmpireSpecificClan is { } house ? Root(house).id : -1L;
+        Culture native = CultureService.GetNativeCultureObject(target);
+        HashSet<string> taken = null;
+        var done = new HashSet<long>();
+        var changed = new List<string>();
+        foreach ((SpecificClan clan, City city, bool office, bool jimi) in houses)
+        {
+            if (clan == null || LineageBook.Renamed(clan) || !done.Add(Root(clan).id) || Root(clan).id == royal) continue;
+            // 本是游牧出身的才算胡人氏族
+            string origin = SpecificClanManager.getPerson(clan.founder)?.culture;
+            if (!IsNomadic(origin) || !ForeignOrigin(clan, origin, target)) continue;
+            float share = city?.data == null || city.isRekt() ? 0f
+                : CultureService.GetCityCultureShares(city, initialize: false).TryGetValue(target, out float value) ? value / 100f : 0f;
+            if (UnityEngine.Random.value >= rules.SurnameChance(share, office, jimi)) continue;
+            string old = clan.name;
+            if (RenameLineage(clan, target, native, taken ??= Surnames(), clan.id, scope, customs: !jimi) is not { } surname) continue;
+            changed.Add($"{old}→{surname}");
+            if (changed.Count >= rules.surname_most) break;
+        }
+        if (changed.Count == 0) return;
+        string list = string.Join(LM.Get("list_separator"), changed);
+        EventRecorder.Record(empire, string.Format(LM.Get("steppe_surname_history"), empire.GetEmpireName(), list));
+        LogService.LogInfo($"[EmpireCraft][汉化改姓] {empire.GetEmpireName()}治下胡人氏族：{list}");
+    }
+
+    private static bool IsNomadic(string culture) => CompositeEmpireService.IsNomadicCulture(culture);
+
     private static HashSet<string> Surnames() =>
         new(SpecificClanManager._specificClans.Where(clan => clan != null && !string.IsNullOrWhiteSpace(clan.name)).Select(clan => clan.name), StringComparer.Ordinal);
 

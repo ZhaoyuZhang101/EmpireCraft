@@ -123,6 +123,14 @@ public static partial class SteppeOrderSystem
     public static bool Rift(Kingdom attacker, Kingdom defender) =>
         FeudPair(attacker, defender) && DeclareFeud(attacker, defender, "nomad_raid_rift_war_history");
 
+    // 中原扶一部打一部(见 SteppeContest.Rival)：两家各自为主的部，有中原撑腰，不看强弱
+    public static bool Incitable(Kingdom attacker, Kingdom defender) =>
+        attacker != defender && FeudCapable(attacker) && FeudCapable(defender) && IsRealm(attacker) && IsRealm(defender) &&
+        !attacker.IsInSameEmpire(defender) && WarGate.CanDeclare(attacker, defender, powerChecked: true) && Contested(attacker, defender).Count > 0;
+
+    public static bool Incite(Kingdom attacker, Kingdom defender) =>
+        Incitable(attacker, defender) && DeclareFeud(attacker, defender, "steppe_feud_history");
+
     private static bool DeclareFeud(Kingdom attacker, Kingdom defender, string historyKey)
     {
         List<City> cities = Contested(attacker, defender);
@@ -245,7 +253,7 @@ public static partial class SteppeOrderSystem
     }
 
     // 记一笔：世界日志一条，两家所在的帝国史书各一条
-    private static void Chronicle(string text, params Kingdom[] involved)
+    internal static void Chronicle(string text, params Kingdom[] involved)
     {
         Kingdom first = null;
         var empires = new HashSet<Empire>();
