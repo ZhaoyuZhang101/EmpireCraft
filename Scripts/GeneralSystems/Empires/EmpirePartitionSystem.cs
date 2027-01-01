@@ -509,7 +509,10 @@ public static class EmpirePartitionSystem
             remote.Add(kingdom);
         }
         if (total < KhanSplitMinCities || far < total * KhanSplitShare) return false;
-        var budget = new UpheavalGuard.Budget(empire, UpheavalGuard.HeroCapShare);
+        // 坐稳了中原的朝廷散得少，直辖的汉地不放(见 SteppeContest.Rooted)
+        bool rooted = SteppeContest.Rooted(empire);
+        if (rooted) farCore.RemoveWhere(SteppeContest.Governed);
+        var budget = new UpheavalGuard.Budget(empire, rooted ? SteppeContestRules.Config.root_scatter : UpheavalGuard.HeroCapShare);
         var gone = new List<Kingdom>();
         foreach (Kingdom member in remote.OrderByDescending(member => member.cities.Count))
         {

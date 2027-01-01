@@ -117,7 +117,8 @@ public static partial class SteppeOrderSystem
         {
             state.attached_khan_id = khan;
             key = "steppe_detach_succession_history";
-            chance = LeaveOnSuccession;
+            // 坐稳了中原的朝廷，易汗时投靠的部也少散(见 SteppeContest.Rooted)
+            chance = LeaveOnSuccession * (SteppeContest.Rooted(empire) ? SteppeContestRules.Config.root_split : 1f);
         }
         else if (kingdom.GetNationalPower() >= WarSituation.Power(empire) * OutgrowShare || empire.Legitimacy < LowLegitimacy ||
                  NomadCycleSystem.LostShare(empire.CoreKingdom) >= DeclineLostShare)

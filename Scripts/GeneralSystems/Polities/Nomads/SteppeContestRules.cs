@@ -59,11 +59,15 @@ public sealed class SteppeContestRules
     // 请和：打了几个月、对方吃了亏，每月几成机会开口；雄主许和 = sue_accept × (1 − 隙)
     public int sue_months = 12;
     // 南下几年没占到便宜就撤兵
-    public int withdraw_years = 3;
+    // 对方仍衰、骑兵仍压得过的，多给到 withdraw_most
+    public int withdraw_years = 3, withdraw_most = 6;
     public float sue_chance = 0.08f, sue_accept = 0.8f;
     // 已入主的朝廷没有雄主时，几年南下一回
     public int seated_cooldown = 4;
     // 入主后几年拿一回主意；动属地正统、部族正统、法统几点；属地之城稳定加几点、扣几点
+    // 坐稳：安抚过、属地正统到 root_central。换汗时各部离心的机会打 root_split 折；汗庭管不到的城一次至多走 root_scatter
+    public int root_central = 50;
+    public float root_split = 0.5f, root_scatter = 0.2f;
     public int govern_years = 10, govern_central = 8, govern_ruling = 5, govern_mandate = 3;
     // 安抚的价钱是年入的 govern_price，付得出几成得几成；强压得可动用国库的 govern_cost
     public float govern_price = 0.1f, govern_cost = 0.1f, govern_calm = 4f, govern_anger = 5f;
@@ -190,6 +194,10 @@ public sealed class SteppeContestRules
 
     // 雄主许和的机会：对方越乱越不许
     public float SueAccept(float gap) => Clamp(sue_accept * (1f - Clamp(gap)));
+
+    public int WithdrawYears(bool ahead) => ahead ? Math.Max(withdraw_years, withdraw_most) : withdraw_years;
+
+    public bool Rooted(bool soothed, int central) => soothed && central >= root_central;
 
     public int SoothePrice(long income) => (int)Math.Min(int.MaxValue, Math.Max(1d, Math.Max(0L, income) * (double)govern_price));
 

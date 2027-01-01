@@ -78,6 +78,9 @@ public static class NomadCycleSystem
             // 雄主之后第一次汗位更替：不看积弊、正统，必乱(见 UnificationSystem.TakeHeroTurmoil)
             bool heroic = UnificationSystem.TakeHeroTurmoil(empire, out string hero);
             if (!heroic && !IsKhanate(empire)) return;
+            // 坐稳了中原的朝廷：照样会乱，只是散得少(见 SteppeContest.Rooted)
+            bool rooted = SteppeContest.Rooted(empire);
+            if (rooted) SteppeContest.NoteRooted(empire);
             // 汗国大过汗庭管得到的：管不到的各部各自为汗(以前分为东西两个汗国)，这一回不再判汗位更替之乱(见 EmpirePartitionSystem.KhanateSplit)
             if (EmpirePartitionSystem.KhanateSplit(empire)) return;
             float average = MaladySystem.Average(empire);
@@ -94,8 +97,9 @@ public static class NomadCycleSystem
             }
             float chance = heroic ? Mathf.Min(HeroSplitCap, HeroBaseSplit + MaladySplit * average / 100f)
                 : BaseSplit + MaladySplit * average / 100f + SizeSplit * Mathf.Clamp01((UpheavalGuard.Cities(empire) - SizeFrom) / (float)SizeSpan);
+            if (rooted) chance *= SteppeContestRules.Config.root_split;
             // 一次选出的城至多帝国总城数的三分之一，雄主身后那一回二分之一；按成员次序逐个选，下一家放不下就停
-            var budget = new UpheavalGuard.Budget(empire, heroic ? UpheavalGuard.HeroCapShare : UpheavalGuard.CapShare);
+            var budget = new UpheavalGuard.Budget(empire, heroic && !rooted ? UpheavalGuard.HeroCapShare : UpheavalGuard.CapShare);
             var unstable = new List<Kingdom>();
             foreach (Kingdom member in empire.kingdoms_list.ToList())
             {
@@ -358,6 +362,8 @@ public static class NomadCycleSystem
             JimiSystem.IsJimiRegion(member, empire)) return false;
         RegimeType? type = member.GetRegime()?.type;
         if (type == RegimeType.YouMu || type == RegimeType.NomadFeudalism) return true;
+        // 坐稳了的朝廷，并入的定居各地不跟着草原散
+        if (SteppeContest.Rooted(empire)) return false;
         double joined = member.GetTimestampEmpire();
         return joined >= 0d && World.world.getCurWorldTime() >= joined && Date.getYearsSince(joined) < AnnexedYears;
     }

@@ -119,7 +119,9 @@ public static partial class SteppeContest
     // 打了几年没占到便宜就撤，不让一座打不下的小城占着雄主的手脚
     private static bool Withdraw(War war, Kingdom khan, Kingdom foe)
     {
-        if (Date.getYearsSince(war.data.created_time) < Rules.withdraw_years) return false;
+        // 对方仍衰、骑兵仍压得过：再打几年
+        bool ahead = NomadSouth.GapOf(foe) >= SteppeSouthRules.Config.campaign_gap && NomadSouth.Overwhelms(khan.GetEmpire(), Core(foe));
+        if (Date.getYearsSince(war.data.created_time) < Rules.WithdrawYears(ahead)) return false;
         (int gained, int lost) = WarGoalSystem.Gains(war);
         if (gained > lost) return false;
         World.world.wars.endWar(war, WarWinner.Nobody);
@@ -179,6 +181,22 @@ public static partial class SteppeContest
     // 已在中原立朝的游牧朝廷：雄主不在了，后来的汗照样接着南下，只是比雄主慢(见 TempFac_游牧扩张)
     public static bool Seated(Empire empire) => empire?.data != null && Alive(empire.CoreKingdom) && Governs(empire);
 
+    // 属地之民的城(汉化王朝治下的定居之地)
+    public static bool Governed(City city) => city?.kingdom?.GetEmpire() is { } empire &&
+        CultureService.SameKin(CultureService.GetMainCulture(city, initialize: false), CompositeEmpireService.GetInstitutionalCulture(empire));
+
+    // 坐稳了中原：上一回拿的主意是安抚，属地人心也够。换汗时不那么容易散(见 NomadCycleSystem.OnKhanSucceeded、
+    // EmpirePartitionSystem.KhanateSplit)；强压的、没得人心的照旧一散一大片
+    public static bool Rooted(Empire empire) =>
+        Seated(empire) && Rules.Rooted(empire.data.steppe_govern == Soothe, empire.data.central_plains_legitimacy);
+
+    // 坐稳的朝廷换汗，记一笔
+    public static void NoteRooted(Empire empire)
+    {
+        Chronicle(string.Format(LM.Get("steppe_rooted_history"), empire.GetEmpireName(), empire.EmperorPerson.Name), empire.CoreKingdom);
+        LogService.LogInfo($"{LogTag} 坐稳：{empire.GetEmpireName()} 换汗，属地正统{empire.data.central_plains_legitimacy}，汉地不散");
+    }
+
     private static void Govern(Empire empire)
     {
         Kingdom core = empire.CoreKingdom;
@@ -225,7 +243,7 @@ public static partial class SteppeContest
         Empire empire = city?.kingdom?.GetEmpire();
         EmpireData data = empire?.data;
         if (data == null || data.steppe_govern == 0 || YearsSince(data.steppe_govern_at) >= Rules.govern_years || !Governs(empire) ||
-            !CultureService.SameKin(CultureService.GetMainCulture(city, initialize: false), CompositeEmpireService.GetInstitutionalCulture(empire))) return 0f;
+            !Governed(city)) return 0f;
         return data.steppe_govern == Soothe ? Rules.govern_calm * data.steppe_govern_share : -Rules.govern_anger;
     }
 

@@ -87,8 +87,10 @@ public static class NomadCampaign
             Date.getYearsSince(state.campaign_at) < (SteppeContest.HoldsSettled(empire) ? Rules.press_years : Rules.campaign_cooldown_years)) return;
         // 手上已有两场游牧扩张之战(亲征或诉求发动的)、正为别的仗集结的不再亲征
         if (!TempFac_游牧扩张.HeroFree(core, 2) || core.GetOrCreate().muster_target_id >= 0) return;
+        // 正打着衰乱的中原：不分兵去打没有隙的外围(试跑里回纥攻唐正占上风，次年分兵去伐朝鲜，两头都没打下来)
+        bool pressing = Pressing(core);
         (Kingdom target, float gap) = TempFac_游牧扩张.Candidates(empire).FirstOrDefault(entry => !NomadRaidSystem.IsNomad(entry.kingdom) &&
-            (entry.gap >= Rules.campaign_gap || NomadSouth.Ripe(entry.kingdom) || NomadSouth.Overwhelms(empire, entry.kingdom)));
+            (entry.gap >= Rules.campaign_gap || NomadSouth.Ripe(entry.kingdom) || !pressing && NomadSouth.Overwhelms(empire, entry.kingdom)));
         if (target == null) return;
         // 受理了只是开始集结：真开战那一刻才记冷却、写史(见 OnWarStarted)，作罢了来年再看
         LogService.LogInfo($"{NomadSouth.LogTag} 雄主定策：{empire.GetEmpireName()} 伐 {target.GetKingdomName()}(有隙{gap:0.00})，骑兵{SteppeContest.Riders(core):0} 对 {SteppeContest.Defenders(target):0}" +
@@ -96,6 +98,11 @@ public static class NomadCampaign
         state.campaign_target = target.id;
         if (!WarMuster.Declare(core, target, EmpireWarType.游牧扩张, announce: false, gate: TempFac_游牧扩张.Gate(target))) state.campaign_target = -1L;
     }
+
+    // 手上有一场打衰乱中原的南下
+    private static bool Pressing(Kingdom core) => core.getWars().Any(war => war?.data != null && !war.hasEnded() && war.isAttacker(core) &&
+        war.GetEmpireWarType() == EmpireWarType.游牧扩张 && Alive(war.main_defender) && NomadSouth.Heartland(war.main_defender) &&
+        NomadSouth.GapOf(war.main_defender) >= Rules.campaign_gap);
 
     // 集结好了真开战(当场开战的也走这里，见 WarMuster.Start)：定了策的那一场才算亲征
     public static void OnWarStarted(Kingdom core, Kingdom target)
