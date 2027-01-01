@@ -429,7 +429,7 @@ public static partial class TerminalHost
     }
 
     // 有图可看的：各席位、管理员、开盘时大家共用的那一份
-    private static IEnumerable<Seat> MapSeats() => SeatByToken.Values.Concat(AdminByToken.Values).Concat(new[] { OpenView });
+    private static IEnumerable<Seat> MapSeats() => SeatByToken.Values.Concat(AdminByToken.Values);
 
     private static void RunTerrain(float now)
     {

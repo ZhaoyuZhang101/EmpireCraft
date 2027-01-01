@@ -15,11 +15,11 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.Terminal;
 
-// 开盘模式的令：规则许可的当场就办，不看国力与君主的意思。对方也有人领着的(结盟、议和、停战约、称臣、约战)要他答应。
+// 开盘模式的令：规则许可的当场就办，不看国力与君主的意思。对方也有人领着的(结盟、议和、随征)要他答应。
 // 办不成的回一个缘由(at_war 正在交战、far 够不着……)，网页照它出字，也照它把按钮变灰
 public static partial class TerminalHost
 {
-    // 停战约：两国 → 到哪个月为止
+    // 讲和以后的停战：两国 → 到哪个月为止
     private static readonly Dictionary<(long, long), int> OpenTruces = new();
 
     private static bool InTruce(Kingdom a, Kingdom b) => OpenTruces.TryGetValue(PactKey(a, b), out int until) && MonthNow() < until;
@@ -30,13 +30,22 @@ public static partial class TerminalHost
         Truce(a, b);
     }
 
-    // 开战总入口与 WarGate 来问：有人领着的国，仗由他定，别的系统不替它开；立了盟约、停战约的互相不打。
+    // 开战总入口与 WarGate 来问：有人领着的国，仗由他定，别的系统不替它开；立了盟约、还在停战的互相不打。
     // 起兵、内乱由总入口先行放行(见 WarReach.LawForbids)
     public static bool OpenForbids(Kingdom attacker, Kingdom target)
     {
         if (!_openRan || attacker?.data == null || MembershipCooldown.GodActing) return false;
         if (OpenHolders.ContainsKey(attacker.id)) return true;
         return target?.data != null && (Allied(attacker, target) || InTruce(attacker, target));
+    }
+
+    // 两边主将有一家由人领着的仗，什么时候停、怎么结算由人谈：到期议和、欠饷求和、打下目标就收场都让开。
+    // 失地过半、亡国这类打出来的胜负照旧
+    public static bool OpenHoldsPeace(War war)
+    {
+        if (!_openRan || OpenHolders.Count == 0 || war?.data == null || MembershipCooldown.GodActing) return false;
+        return OpenHead(war.main_attacker) is { } attacker && OpenHolders.ContainsKey(attacker.id) ||
+               OpenHead(war.main_defender) is { } defender && OpenHolders.ContainsKey(defender.id);
     }
 
     private static bool OpenAllied(Kingdom a, Kingdom b) => Allied(a, b) || DiplomacyLedger.Allied(a, b);
@@ -65,52 +74,6 @@ public static partial class TerminalHost
         return near ?? Near(realm, other) ? null : "far";
     }
 
-    private static string TruceBlock(Kingdom realm, Kingdom other, int opinion) =>
-        AtWar(realm, other) ? "at_war" : OpenAllied(realm, other) ? "allied" : InTruce(realm, other) ? "truce"
-        : !OpenHolders.ContainsKey(other.id) && opinion < OpenModeRules.Config.truce_floor ? "cold" : null;
-
-    private static string GiftBlock(Kingdom realm, Kingdom other) =>
-        AtWar(realm, other) ? "at_war" : realm.GetMoney() < GreetCost(realm) ? "money" : null;
-
-    private static string SubmitBlock(Kingdom realm, Kingdom other, float ratio)
-    {
-        if (AtWar(realm, other)) return "at_war";
-        if (FeudalVassalService.GetOverlord(other) == realm) return "ours";
-        if (other.IsEmpire() || other.IsInEmpire() || FeudalVassalService.IsInChain(realm, other)) return "rank";
-        return !OpenHolders.ContainsKey(other.id) && ratio < OpenModeRules.Config.submit_ratio ? "weak" : null;
-    }
-
-    private static int SowCost(Kingdom realm) => OpenModeRules.Config.sow_cost * CityCount(realm);
-
-    // 离间它同谁：盟友里挑，没有盟友的挑同它最好的邻国
-    private static Kingdom SowMark(Kingdom realm, Kingdom other)
-    {
-        Kingdom ally = OpenAllies(other).FirstOrDefault(found => found != realm);
-        return ally ?? OpenInfos.Take(24).Select(info => info.Realm).Where(found => found != realm && found != other && found?.data != null && !found.isRekt() && !found.isInWarWith(other))
-            .OrderByDescending(found => DiplomacyLedger.Opinion(other, found)).FirstOrDefault();
-    }
-
-    private static string SowBlock(Seat seat, Kingdom realm, Kingdom other) =>
-        seat.Open.Sown.TryGetValue(other.id, out int until) && MonthNow() < until ? "rest" : realm.GetMoney() < SowCost(realm) ? "money" : null;
-
-    // 约他一起打：本国正同谁打着、他够得着、又不是他的盟友
-    private static War CallWar(Kingdom realm, Kingdom other, long arg)
-    {
-        foreach (War war in OpenWarsWith(realm))
-        {
-            if (war.hasKingdom(other)) continue;
-            Kingdom foe = OpenHead(OnAttack(war, realm) ? war.main_defender : war.main_attacker);
-            if (foe?.data == null || foe == other || arg >= 0 && foe.id != arg) continue;
-            if (OpenAllied(other, foe) || InTruce(other, foe) || other.IsInSameEmpire(foe) || !WarReach.Reachable(other, foe)) continue;
-            return war;
-        }
-        return null;
-    }
-
-    private static string CallBlock(Kingdom realm, Kingdom other, int opinion) =>
-        AtWar(realm, other) ? "at_war" : OpenWarsWith(realm).Count == 0 ? "no_war" : CallWar(realm, other, -1L) == null ? "far"
-        : !OpenHolders.ContainsKey(other.id) && !OpenAllied(realm, other) && opinion < OpenModeRules.Config.call_floor ? "cold" : null;
-
     private static string RiseBlock(Kingdom realm)
     {
         Empire empire = realm.GetEmpire();
@@ -119,42 +82,36 @@ public static partial class TerminalHost
         return SecessionGate.Forbids() ? "law" : null;
     }
 
-    // 只写办不了的：w 开战 a 结盟 t 停战约 g 送钱 s 令称臣 d 离间 c 约战 r 起兵
-    private static JObject OpenRelations(Seat seat, Kingdom realm)
+    // 只写办不了的：w 开战 a 结盟 r 起兵
+    private static JObject OpenRelations(Kingdom realm)
     {
         var all = new JObject();
-        foreach ((long id, string _, int _) in _openShot?.Rows ?? Array.Empty<(long, string, int)>())
+        foreach (long id in _openShot?.Ids ?? Array.Empty<long>())
         {
             Kingdom other = LiveRealm(id);
             if (other == null || other == realm) continue;
-            all[id.ToString()] = OpenRelation(seat, realm, other);
+            JObject row = OpenRelation(realm, other);
+            if (row.Count > 0) all[id.ToString()] = row;
         }
         return all;
     }
 
-    private static JObject OpenRelation(Seat seat, Kingdom realm, Kingdom other)
+    private static JObject OpenRelation(Kingdom realm, Kingdom other)
     {
-        int opinion = DiplomacyLedger.Opinion(other, realm);
         bool reach = WarReach.Reachable(realm, other), near = reach || ConnectivitySystem.CanContact(realm, other) == true;
-        float mine = OpenInfoOf.TryGetValue(realm.id, out OpenInfo own) ? (float)own.Army : 1f, theirs = OpenInfoOf.TryGetValue(other.id, out OpenInfo info) ? (float)info.Army : 1f;
-        var row = new JObject { ["o"] = opinion };
+        var row = new JObject();
         void Put(string key, string why)
         {
             if (why != null) row[key] = why;
         }
         Put("w", WarBlock(realm, other, reach));
         Put("a", AllyBlock(realm, other, near));
-        Put("t", TruceBlock(realm, other, opinion));
-        Put("g", GiftBlock(realm, other));
-        Put("s", SubmitBlock(realm, other, mine / Mathf.Max(1f, theirs)));
-        Put("d", SowBlock(seat, realm, other));
-        Put("c", CallBlock(realm, other, opinion));
         if (realm.GetEmpire()?.CoreKingdom == other) Put("r", RiseBlock(realm));
         return row;
     }
 
     // ───────── 下令 ─────────
-    private static void OpenOrder(Seat seat, string act, long target, long arg)
+    private static void OpenOrder(Seat seat, string act, long target, string arg)
     {
         if (!OpenOn || !WorldReady() || !SeatByToken.ContainsKey(seat.Token)) return;
         if (act == "take")
@@ -164,13 +121,31 @@ public static partial class TerminalHost
         }
         Kingdom realm = OpenRealmOf(seat);
         if (realm == null) return;
-        if (act == "answer")
+        if (act is "yes" or "no")
         {
-            OpenAnswer(seat, realm, (int)target, arg == 1L);
+            OpenAnswer(seat, realm, (int)target, act == "yes");
+            return;
+        }
+        // 自己的兵：征、派、收回
+        if (act is "levy" or "march" or "recall")
+        {
+            string cause;
+            try
+            {
+                cause = act == "levy" ? OpenLevy(seat, realm) : act == "march" ? OpenMarch(seat, realm, target, arg) : OpenRecall(seat, realm, arg);
+            }
+            catch (Exception exception)
+            {
+                LogService.LogWarning($"[EmpireCraft][开盘] {OpenName(realm)} 的军令没办成({act}): {exception}");
+                cause = "fail";
+            }
+            if (cause != null) OpenNote(seat, "x_" + cause, false);
+            seat.NextState = 0f;
             return;
         }
         Kingdom other = LiveRealm(target);
-        if (other == null || other == realm)
+        // 随征只由盟友开战时来问，手机上不直接下
+        if (other == null || other == realm || act == "call")
         {
             OpenNote(seat, "x_gone", false);
             return;
@@ -178,7 +153,7 @@ public static partial class TerminalHost
         string why;
         try
         {
-            why = OpenDo(seat, realm, other, act, arg, false);
+            why = act is "desk" or "term" or "even" or "offer" ? OpenDesk(seat, realm, other, act, arg) : OpenDo(seat, realm, other, act, -1L, false);
         }
         catch (Exception exception)
         {
@@ -186,6 +161,7 @@ public static partial class TerminalHost
             why = "fail";
         }
         if (why != null) OpenNote(seat, "x_" + why, false, OpenName(other));
+        if (act is "desk" or "term" or "even") return;
         Refresh(realm, other);
     }
 
@@ -199,7 +175,7 @@ public static partial class TerminalHost
                 // 对方那一格当场改好，不等轮到
                 Kingdom facing = each == realm ? other : realm;
                 if (seat.Open.Rel == null || facing?.data == null || facing.isRekt() || each.isRekt()) continue;
-                seat.Open.Rel[facing.id.ToString()] = OpenRelation(seat, each, facing);
+                seat.Open.Rel[facing.id.ToString()] = OpenRelation(each, facing);
                 PublishRelations(seat);
             }
         _openNext = 0f;
@@ -231,7 +207,6 @@ public static partial class TerminalHost
     private static string OpenDo(Seat seat, Kingdom realm, Kingdom other, string act, long arg, bool agreed)
     {
         OpenHolders.TryGetValue(other.id, out Seat host);
-        OpenModeConfig rules = OpenModeRules.Config;
         switch (act)
         {
             case "war":
@@ -252,52 +227,20 @@ public static partial class TerminalHost
                 if (!OpenAllied(realm, other)) return "not_allied";
                 Unbind(realm, other);
                 if (DiplomacyLedger.Allied(realm, other)) DiplomacyActions.Do(OpenAct("leave_alliance"), realm, other, DiplomacyActions.Goals[0]);
-                EnvoyBook.Shift(realm, other, rules.sow_grudge);
+                EnvoyBook.Shift(realm, other, -OpenModeRules.Config.break_grudge);
                 OpenNews("unally", realm, other);
                 OpenNote(seat, "unallied", true, OpenName(other));
                 if (host != null) OpenNote(host, "betrayed", false, OpenName(realm));
                 return null;
             case "peace":
                 return OpenPeace(seat, host, realm, other, agreed);
-            case "truce":
-            {
-                string why = TruceBlock(realm, other, DiplomacyLedger.Opinion(other, realm));
-                if (why != null) return why;
-                if (host != null && !agreed) return OpenSend(seat, host, realm, act);
-                SetTruce(realm, other, rules.truce_years);
-                OpenNews("truce", realm, other, rules.truce_years);
-                OpenNote(seat, "truced", true, OpenName(other), rules.truce_years.ToString());
-                return null;
-            }
-            case "gift":
-            {
-                string why = GiftBlock(realm, other);
-                if (why != null) return why;
-                if (Greet(realm, other) != null) return "fail";
-                OpenNote(seat, "gifted", true, OpenName(other));
-                if (host != null) OpenNote(host, "got_gift", true, OpenName(realm));
-                return null;
-            }
-            case "submit":
-            {
-                string why = SubmitBlock(realm, other, ArmyRatio(realm, other));
-                if (why != null) return why;
-                if (host != null && !agreed) return OpenSend(seat, host, realm, act);
-                if (!MembershipCooldown.ByGod(() => FeudalVassalService.ForceBind(realm, other))) return "fail";
-                OpenNews("submit", realm, other);
-                OpenNote(seat, "submitted", true, OpenName(other));
-                return null;
-            }
-            case "sow":
-                return OpenSow(seat, realm, other);
             case "call":
             {
-                string why = CallBlock(realm, other, DiplomacyLedger.Opinion(other, realm));
-                if (why != null) return why;
-                War war = CallWar(realm, other, arg);
-                if (war == null) return "far";
-                Kingdom foe = OpenHead(OnAttack(war, realm) ? war.main_defender : war.main_attacker);
-                if (host != null && !agreed) return OpenSend(seat, host, realm, act, foe.id);
+                // 盟友应了随征
+                War war = OpenWarsWith(realm).FirstOrDefault(found => !found.hasKingdom(other) && OpenHead(OnAttack(found, realm) ? found.main_defender : found.main_attacker)?.id == arg);
+                if (war == null) return "no_war";
+                Kingdom foe = LiveRealm(arg);
+                if (foe == null || OpenAllied(other, foe) || InTruce(other, foe) || other.IsInSameEmpire(foe)) return "fail";
                 if (OnAttack(war, realm)) war.joinAttackers(other);
                 else war.joinDefenders(other);
                 if (!war.hasKingdom(other)) return "fail";
@@ -404,39 +347,13 @@ public static partial class TerminalHost
         return null;
     }
 
-    private static string OpenSow(Seat seat, Kingdom realm, Kingdom other)
-    {
-        string why = SowBlock(seat, realm, other);
-        if (why != null) return why;
-        Kingdom mark = SowMark(realm, other);
-        if (mark == null) return "no_mark";
-        OpenModeConfig rules = OpenModeRules.Config;
-        realm.AddMoney(-SowCost(realm), TreasuryCategory.Diplomacy);
-        seat.Open.Sown[other.id] = MonthNow() + rules.sow_months;
-        if (UnityEngine.Random.value >= rules.sow_odds)
-        {
-            // 败露：记恨本国
-            EnvoyBook.Shift(realm, other, rules.sow_grudge);
-            OpenNote(seat, "sow_bad", false, OpenName(other));
-            return null;
-        }
-        EnvoyBook.Shift(other, mark, rules.sow_grudge * 2);
-        // 两头都没人领着的盟约当场散了；有人领着的只伤和气
-        bool broke = Allied(other, mark) && !OpenHolders.ContainsKey(other.id) && !OpenHolders.ContainsKey(mark.id);
-        if (broke)
-        {
-            Unbind(other, mark);
-            OpenNews("unally", other, mark);
-        }
-        OpenNote(seat, broke ? "sow_broke" : "sow_good", true, OpenName(other), OpenName(mark));
-        return null;
-    }
-
     // ───────── 问与答 ─────────
-    private static string OpenSend(Seat from, Seat host, Kingdom realm, string kind, long arg = -1L, bool told = true)
+    private static string OpenSend(Seat from, Seat host, Kingdom realm, string kind, long arg = -1L, bool told = true, Action<OpenAsk> fill = null)
     {
         if (host.Open.Asks.Any(ask => ask.From == from.Token && ask.Kind == kind)) return told ? "asked" : null;
-        host.Open.Asks.Add(new OpenAsk { Id = ++_openId, From = from.Token, Kind = kind, Realm = realm.id, Arg = arg, Until = Time.realtimeSinceStartup + OpenModeRules.Config.ask_seconds });
+        var made = new OpenAsk { Id = ++_openId, From = from.Token, Kind = kind, Realm = realm.id, Arg = arg, Until = Time.realtimeSinceStartup + OpenModeRules.Config.ask_seconds };
+        fill?.Invoke(made);
+        host.Open.Asks.Add(made);
         if (host.Open.Asks.Count > 8) host.Open.Asks.RemoveAt(0);
         host.NextState = 0f;
         if (told) OpenNote(from, "sent", true, SeatLabel(host));
@@ -463,7 +380,7 @@ public static partial class TerminalHost
         string why;
         try
         {
-            why = OpenDo(from, sender, realm, ask.Kind, ask.Arg, true);
+            why = ask.Terms != null ? OpenAccept(from, sender, realm, ask.Terms) : OpenDo(from, sender, realm, ask.Kind, ask.Arg, true);
         }
         catch (Exception exception)
         {
@@ -475,7 +392,7 @@ public static partial class TerminalHost
             OpenNote(from, "x_" + why, false, OpenName(realm));
             OpenNote(seat, "x_" + why, false, OpenName(sender));
         }
-        else OpenNote(seat, "agreed", true, OpenName(sender), ask.Kind);
+        else if (ask.Terms == null) OpenNote(seat, "agreed", true, OpenName(sender), ask.Kind);
         Refresh(sender, realm);
     }
 }

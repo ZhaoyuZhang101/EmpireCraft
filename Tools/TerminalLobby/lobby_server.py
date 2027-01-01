@@ -40,8 +40,19 @@ IDLE_SECONDS, HOST_SILENT_SECONDS, REPLY_SECONDS = 20, 90, 60
 MAX_ROOMS, MAX_ROOMS_PER_IP, MAX_NAME = 500, 3, 24
 RATE_PER_SECOND, RATE_BURST = 30.0, 90.0
 KEY_KEEP_SECONDS = 60 * 86400
-# 房主那边不常变的几个文件：每个房间各存一份，省得每个来人都穿一趟
+# 房主那边不常变的文件：每个房间各存一份，同时来要的合用一趟。房主家里的上传常常只有几十 KB/s，网页压过也有三百多 KB，
+# 每个来人都从房主那儿取一遍的话，几个人一起扫码就排过了 REPLY_SECONDS，谁也进不来(2027-01-01 实测一人就要 10 秒)
 STATIC = {'/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/FactionFrame.png', '/FactionFrame_dominate.png'}
+# 网页与它的几个脚本：房主报了网页版本(page=)的，版本变了才重取；旧版房主不报，网页至多存 PAGE_SECONDS 秒
+PAGES = {'/', '/index.html'}
+SCRIPTS = {'/persona.js', '/openmode.js', '/diplomacy.js', '/reform.js', '/faith.js', '/affairs.js'}
+# 名字里带指纹、或换了图就换地址的图
+PICTURES = re.compile(r'^/(?:host/pixel\.woff2|portraits-hd-[0-9a-f-]+\.webp|(?:portraits-cel|flag|citydetail|trait|shell|ideo)/[^/]+\.(?:png|webp))$')
+PAGE_SECONDS = 60
+# 开盘时大家共用的地图、军队与各国的数，地址里写着第几版：一版只向房主取一次，每样留最近两版
+SHARED = re.compile(r'^/open/(map|world|army)-\d{1,12}\.json$')
+# 一个房间、全部房间至多存多少字节；满了就不再存新的，照旧现取
+ROOM_CACHE, ALL_CACHE = 24 * 1024 * 1024, 256 * 1024 * 1024
 # 大厅页自己的图标、像素框、桌面清单(同目录里的文件)
 LOBBY_FILES = {'/icon-192.png': ('icon-192.png', 'image/png'), '/icon-512.png': ('icon-512.png', 'image/png'),
                '/apple-touch-icon.png': ('apple-touch-icon.png', 'image/png'), '/favicon.ico': ('icon-192.png', 'image/png'),
@@ -63,6 +74,7 @@ class Room:
         self.pending = {}
         self.seq = 0
         self.cache = {}
+        self.loading = {}
         self.lock = asyncio.Lock()
         self.since = time.time()
 
@@ -238,12 +250,57 @@ def unpack(status, content_type, payload, packed, gzip_ok, extra):
     return status, content_type, payload, extra
 
 
+# 存得下的文件：手机那头的缓存头；不该存的给 None
+def keeping(path):
+    if path in STATIC:
+        return {'Cache-Control': 'public, max-age=3600'}
+    if path in PAGES or path in SCRIPTS or SHARED.match(path):
+        return {}
+    return {'Cache-Control': 'public, max-age=86400'} if PICTURES.match(path) else None
+
+
+def fresh(room, path):
+    if path not in room.cache:
+        return False
+    return path not in PAGES or bool(room.info and room.info['page']) or time.monotonic() - room.cache[path][1] < PAGE_SECONDS
+
+
+async def fetch_kept(room, path):
+    page = room.info and room.info['page']
+    try:
+        reply = await ask(room, 'GET', path, '', b'')
+        # 路上网页换了版本的，这一份是旧的，不存
+        if reply[0] == 200 and page == (room.info and room.info['page']):
+            used = [sum(len(kept[0][2]) for kept in other.cache.values()) for other in (room, *rooms.values())]
+            room.cache.pop(path, None)
+            kind = SHARED.match(path)
+            if kind:
+                for old in [key for key in room.cache if key.startswith('/open/%s-' % kind.group(1))][:-1]:
+                    del room.cache[old]
+            if used[0] + len(reply[2]) <= ROOM_CACHE and sum(used[1:]) + len(reply[2]) <= ALL_CACHE:
+                room.cache[path] = (reply, time.monotonic())
+        return reply
+    finally:
+        room.loading.pop(path, None)
+
+
 async def relay(room, method, path, token, body, gzip_ok=True):
     path = path.replace('\r', '').replace('\n', '')[:200]
-    cacheable = method == 'GET' and path in STATIC
-    if cacheable and path in room.cache:
-        status, content_type, payload, packed = room.cache[path]
-        return unpack(status, content_type, payload, packed, gzip_ok, {'Cache-Control': 'public, max-age=3600'})
+    extra = keeping(path) if method == 'GET' else None
+    if extra is None:
+        reply = await ask(room, method, path, token, body)
+    elif fresh(room, path):
+        reply = room.cache[path][0]
+    else:
+        # 同时来要同一个文件的，等同一趟
+        if path not in room.loading:
+            room.loading[path] = asyncio.ensure_future(fetch_kept(room, path))
+        reply = await asyncio.shield(room.loading[path])
+    return unpack(*reply, gzip_ok, extra if extra and reply[0] == 200 else {})
+
+
+# 问房主一回：(状态, 类型, 正文, 压没压)
+async def ask(room, method, path, token, body):
     room.seq += 1
     request_id = str(room.seq)
     future = asyncio.get_event_loop().create_future()
@@ -251,17 +308,13 @@ async def relay(room, method, path, token, body, gzip_ok=True):
     try:
         text = '\n'.join(('REQ', request_id, method, path, token, body.decode('utf-8', 'replace')))
         await send_frame(room, 0x1, text.encode('utf-8'))
-        status, content_type, payload, packed = await asyncio.wait_for(future, REPLY_SECONDS)
+        return await asyncio.wait_for(future, REPLY_SECONDS)
     except asyncio.TimeoutError:
-        return error(504, 'host_timeout')
+        return error(504, 'host_timeout')[:3] + (False,)
     except (ConnectionError, OSError):
-        return error(503, 'host_offline')
+        return error(503, 'host_offline')[:3] + (False,)
     finally:
         room.pending.pop(request_id, None)
-    if cacheable and status == 200:
-        room.cache[path] = (status, content_type, payload, packed)
-        return unpack(status, content_type, payload, packed, gzip_ok, {'Cache-Control': 'public, max-age=3600'})
-    return unpack(status, content_type, payload, packed, gzip_ok, {})
 
 
 # ───────── WebSocket(房主) ─────────
@@ -316,8 +369,9 @@ def parse_info(text):
     name = ''.join(ch for ch in fields.get('name', '') if ch >= ' ' and ch not in '<>\x7f').strip()[:MAX_NAME] or 'EmpireCraft'
     is_open = fields.get('open') == '1'
     code = fields.get('code', '')
-    return {'name': name, 'open': is_open, 'used': number('used', 0, 64), 'max': number('max', 1, 64),
-            'code': code if is_open and re.match(r'^\d{6}$', code) else '', 'ver': number('ver', 0, 100000)}
+    return {'name': name, 'open': is_open, 'used': number('used', 0, 999), 'max': number('max', 1, 999),
+            'code': code if is_open and re.match(r'^\d{6}$', code) else '', 'ver': number('ver', 0, 100000),
+            'page': fields.get('page', '')[:24]}
 
 
 async def host_session(reader, writer, headers, query, address):
@@ -383,7 +437,12 @@ async def host_session(reader, writer, headers, query, address):
             if kind == 0x1:
                 head, _, rest = message.decode('utf-8', 'replace').partition('\n')
                 if head in ('HELLO', 'UPDATE'):
-                    room.info = parse_info(rest)
+                    info = parse_info(rest)
+                    # 网页换了新版：存着的网页、脚本作废
+                    if room.info and room.info['page'] != info['page']:
+                        for path in PAGES | SCRIPTS:
+                            room.cache.pop(path, None)
+                    room.info = info
             elif kind == 0x2:
                 line, newline, body = message.partition(b'\n')
                 parts = line.decode('latin-1').split(' ', 3)

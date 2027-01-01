@@ -15,6 +15,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     硬限制只约束 AI；
 //   · 劫掠之战本就是抢够就退，剧本按史实定下的仗也照旧；
 //   · 一方已经没有城了，再拖没有意义，放行；
+//   · 开盘模式有人领着的国打的仗，别的系统一律不替它议和(见 TerminalHost.OpenHoldsPeace)；
 //   · 受抚、改设行政区、同奉一个朝廷(见 Reconcile)：已是一家，不必等满三年。
 // 闸设在 WarPatch.end_war(模组本来就在那儿拦过"索取法理未达成""去帝号未达门槛")，一处覆盖所有议和路径。
 public static class WarPeaceRules
@@ -28,6 +29,8 @@ public static class WarPeaceRules
         if (MembershipCooldown.GodActing) return true;
         // 打不下去了请降的，不必等满三年(见 SurrenderSystem)
         if (SurrenderSystem.Yielding || ReferenceEquals(war, _submitting)) return true;
+        // 开盘模式有人领着的国：停不停由人在结算上谈(那条路走 ByGod)
+        if (EmpireCraft.Scripts.Terminal.TerminalHost.OpenHoldsPeace(war)) return false;
         if (war.GetOrCreate().scripted_war) return true;
         if (war.GetEmpireWarType() == EmpireWarType.劫掠) return true;
         Kingdom attacker = war.main_attacker, defender = war.main_defender;

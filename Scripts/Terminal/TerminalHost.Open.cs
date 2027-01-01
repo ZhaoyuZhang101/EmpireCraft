@@ -14,18 +14,21 @@ namespace EmpireCraft.Scripts.Terminal;
 // 开盘模式(用户 2026-12-24，给直播用)：扮演模式的简化版。房主在终端窗口开了以后，观众扫码各领一国(君主或藩王)，
 // 只管同谁打仗、同谁结盟，下了就办；一国一人，亡了国才能另挑，国少人多就排队。
 //   · 席位跟着国走，不跟着君主走：开盘时席位不领君主(RulerId 是 -1)，奏议、案子照旧由朝廷自己办，世界也不放慢；
-//   · 手机上挑国时有地图(各部手机共用一张 OpenView)，入座以后不发地图；
-//   · 天下大势(各国、战报)一份大家共用，手机报上手里是第几版，只补变了的(见 OpenWorldReply)；
-//   · 下令见 TerminalHost.OpenOrders，看天下、记战功与战报见 TerminalHost.OpenWorld；数值在 Scripts/Regimes/Configs/OpenMode.json。
+//   · 手机上只有一张地图(用户 2027-01-01「最好只显示一个地图其他玩家和自己，然后点击对方互动」)：点谁就对谁办事；
+//   · 地图与各国的数都是一份大家共用，地址里写着第几版(见 OpenPublic)，联机大厅替房主存着，人再多也只传一趟；
+//   · 下令见 TerminalHost.OpenOrders，看天下、地图与战报见 TerminalHost.OpenWorld；数值在 Scripts/Regimes/Configs/OpenMode.json。
 public static partial class TerminalHost
 {
-    // 别人递来、等着答话的事：结盟、议和、称臣、停战约、约战(Arg 是打哪一国)
+    // 别人递来、等着答话的事：结盟、议和、随征(Arg 是打哪一国)
     internal sealed class OpenAsk
     {
         public int Id;
         public string From, Kind;
         public long Realm, Arg;
         public float Until;
+        // 议和带的条款(各条的编号)，与给人看的：答应了得什么、出什么
+        public string Terms;
+        public JArray Get, Lose;
     }
 
     internal sealed class OpenSeat
@@ -36,30 +39,30 @@ public static partial class TerminalHost
         public string RealmName = "", RealmKey = "";
         // 排队的先后(越小越先)、领国的月份
         public int Join, Since;
-        public int Peak, Taken, Felled, BestRank;
+        public int Peak;
         public float SeenAt;
         public readonly List<OpenAsk> Asks = new();
         public readonly List<JObject> Notes = new();
-        // 对各国的好感、能不能打、能不能盟
+        // 对各国能不能打、能不能盟
         public JObject Rel;
         public float NextRel;
         // 发给手机的那一份(网络线程只读)；第几版写在 state 里，手机对不上才来取
         public volatile string RelJson;
         public int RelStamp;
+        // 战争结算摆着的那一张(见 TerminalHost.OpenWarfare)
+        public volatile string DeskJson;
+        public int DeskStamp;
         // 上一国的下场
         public JObject Fall;
-        // 离间过谁：哪个月起才能再来
-        public readonly Dictionary<long, int> Sown = new();
 
         public void Clear()
         {
             Realm = Ruler = -1L;
-            Peak = Taken = Felled = BestRank = 0;
+            Peak = 0;
             Asks.Clear();
-            Sown.Clear();
             Rel = null;
-            RelJson = null;
-            RelStamp = 0;
+            RelJson = DeskJson = null;
+            RelStamp = DeskStamp = 0;
             NextRel = 0f;
         }
     }
@@ -69,12 +72,10 @@ public static partial class TerminalHost
     public static bool OpenBoardWanted = true;
     public static bool OpenOn => Enabled && OpenWanted;
 
-    private static readonly Seat OpenView = new() { Token = "00000000000000000000000000000000", Name = "" };
     // 国 → 领着它的席位(主线程)
     private static readonly Dictionary<long, Seat> OpenHolders = new();
     private static readonly List<Seat> OpenLine = new();
     private static bool _openRan;
-    private static float _openMapAt;
     private static int _openJoin, _openId;
 
     // ───────── 给电脑画面 ─────────
@@ -132,6 +133,7 @@ public static partial class TerminalHost
         }
         if (!ready) return;
         RunOpenWorld(now);
+        RunOpenArmies(now);
         OpenLine.Clear();
         OpenLine.AddRange(SeatByToken.Values.Where(seat => seat.Possessor == null && seat.Open.Realm < 0 && seat.Watched).OrderBy(seat => Join(seat)));
         OpenFree = OpenInfos.Count(info => info.Listed && !OpenHolders.ContainsKey(info.Id));
@@ -169,8 +171,6 @@ public static partial class TerminalHost
         OpenLine.Clear();
         OpenTruces.Clear();
         OpenFree = 0;
-        _openMapAt = 0f;
-        OpenView.ClearIntel();
         ResetOpenWorld();
     }
 
@@ -221,7 +221,6 @@ public static partial class TerminalHost
             PersonView ruler = realm.RulerPerson();
             open.Ruler = ruler.Alive ? ruler.Id : -1L;
             open.Peak = Math.Max(open.Peak, realm.cities.Count);
-            if (OpenInfoOf.TryGetValue(realm.id, out OpenInfo info) && info.Rank > 0) open.BestRank = open.BestRank == 0 ? info.Rank : Math.Min(open.BestRank, info.Rank);
         }
         for (int i = open.Asks.Count - 1; i >= 0; i--)
         {
@@ -264,6 +263,9 @@ public static partial class TerminalHost
 
     private static void OpenRelease(Seat seat)
     {
+        // 手令撤掉，军队交还朝廷调度
+        if (OpenRealmOf(seat) is { } held)
+            foreach (Kingdom each in Camp(held)) CorpsDirectOrders.ClearKingdom(each);
         if (seat.Open.Realm >= 0 && OpenHolders.TryGetValue(seat.Open.Realm, out Seat holder) && holder == seat) OpenHolders.Remove(seat.Open.Realm);
         seat.Open.Clear();
         // 重新排队：排到最后
@@ -276,9 +278,7 @@ public static partial class TerminalHost
         OpenSeat open = seat.Open;
         var fall = new JObject
         {
-            ["why"] = why, ["realm"] = open.RealmName, ["years"] = Math.Max(0, MonthNow() - open.Since) / 12, ["peak"] = open.Peak,
-            ["taken"] = open.Taken, ["felled"] = open.Felled, ["merit"] = OpenModeRules.Merit(OpenModeRules.Config, open.Taken, open.Felled),
-            ["rank"] = open.BestRank
+            ["why"] = why, ["realm"] = open.RealmName, ["years"] = Math.Max(0, MonthNow() - open.Since) / 12, ["peak"] = open.Peak
         };
         OpenRelease(seat);
         open.Fall = fall;
@@ -301,46 +301,38 @@ public static partial class TerminalHost
         int place = realm == null ? OpenLine.IndexOf(seat) : -1;
         var body = new JObject
         {
-            ["stamp"] = shot?.Stamp ?? 0, ["free"] = OpenFree, ["here"] = OpenPresent, ["wait"] = OpenLine.Count, ["place"] = place,
-            ["may"] = realm == null && OpenModeRules.MayPick(place, OpenFree, OpenHolders.Count, rules.players), ["notes"] = new JArray(open.Notes),
-            ["rules"] = new JObject { ["truce"] = rules.truce_years, ["ask"] = (int)rules.ask_seconds, ["submit"] = rules.submit_ratio, ["odds"] = rules.sow_odds }
+            ["stamp"] = shot?.Stamp ?? 0, ["map"] = _openMap?.Stamp ?? 0, ["army"] = _openArmies?.Stamp ?? 0, ["free"] = OpenFree, ["place"] = place,
+            ["may"] = realm == null && OpenModeRules.MayPick(place, OpenFree, OpenHolders.Count, rules.players), ["notes"] = new JArray(open.Notes)
         };
         if (open.Fall != null) body["fall"] = open.Fall;
         if (realm != null)
         {
             body["me"] = new JObject
             {
-                ["id"] = realm.id.ToString(), ["name"] = open.RealmName, ["years"] = Math.Max(0, MonthNow() - open.Since) / 12, ["taken"] = open.Taken,
-                ["felled"] = open.Felled, ["merit"] = OpenModeRules.Merit(rules, open.Taken, open.Felled), ["money"] = (long)realm.GetMoney(),
-                ["gift"] = GreetCost(realm), ["gain"] = TerminalDiplomacyRules.Config.greet_gain, ["sow"] = SowCost(realm),
-                ["core"] = realm.GetEmpire()?.CoreKingdom is { } core && core != realm ? core.id.ToString() : null
+                ["id"] = realm.id.ToString(), ["core"] = realm.GetEmpire()?.CoreKingdom is { } core && core != realm ? core.id.ToString() : null,
+                // 随别人出征的仗：自己退出来就是，不用同对方谈
+                ["aid"] = new JArray(OpenWarsWith(realm).Where(war => !LeadsWar(war, realm))
+                    .Select(war => OpenHead(OnAttack(war, realm) ? war.main_defender : war.main_attacker)?.id.ToString()).Where(id => id != null).Distinct()),
+                // 能摆条件结算的仗；别的仗只能白和
+                ["desk"] = new JArray(World.world.wars.list.Where(war => PeaceTable.Usable(war))
+                    .Select(war => (a: OpenHead(war.main_attacker), d: OpenHead(war.main_defender))).Where(pair => pair.a != null && pair.d != null && (pair.a == realm || pair.d == realm))
+                    .Select(pair => (pair.a == realm ? pair.d : pair.a).id.ToString()).Distinct()),
+                ["levy"] = LevyJson(realm), ["go"] = OpenRoutes(realm)
             };
-            body["wars"] = OpenWarsOf(realm);
             body["asks"] = new JArray(open.Asks.Select(ask => new JObject
             {
                 ["id"] = ask.Id, ["k"] = ask.Kind, ["from"] = ask.Realm.ToString(), ["arg"] = ask.Arg < 0 ? null : ask.Arg.ToString(),
-                ["left"] = Math.Max(0, (int)(ask.Until - now))
+                ["left"] = Math.Max(0, (int)(ask.Until - now)), ["get"] = ask.Get, ["lose"] = ask.Lose
             }));
             body["relStamp"] = open.RelStamp;
+            body["deskStamp"] = open.DeskStamp;
         }
-        var state = new JObject
+        return new JObject
         {
             ["loaded"] = true, ["v"] = Version, ["lang"] = LocalizedTextManager.instance?.language is "cz" or "ch" ? LocalizedTextManager.instance.language : "en",
             ["seat"] = SeatLabel(seat), ["year"] = Date.getCurrentYear(), ["month"] = Date.getCurrentMonth(), ["speed"] = 100, ["paused"] = global::Config.paused,
             ["page"] = PageVersion(), ["clock"] = WorldClock(now), ["vacant"] = realm == null, ["open"] = body
         };
-        // 挑国的才看地图
-        if (realm == null) state["mapStamp"] = OpenView.MapStamp;
-        return state;
-    }
-
-    // 挑国用的那张地图：有人在挑才算，大家共用
-    private static void RunOpenMap(float now, ref bool mapped)
-    {
-        if (mapped || OpenLine.Count == 0 || now < _openMapAt) return;
-        _openMapAt = now + OpenModeRules.Config.map_seconds;
-        BuildMap(OpenView);
-        mapped = true;
     }
 
     // ───────── 网络线程 ─────────
@@ -350,17 +342,14 @@ public static partial class TerminalHost
         if (!OpenOn || mine.Possessor != null) return null;
         switch (path)
         {
-            case "/api/map": return TerminalServer.Reply.Json(OpenView.MapJson ?? "{\"ready\":false}");
-            // 各部手机手里的版本不一样，共用的这份总给整份
-            case "/api/terrain": return TerrainReply(OpenView, "{\"have\":0,\"p\":" + (int.TryParse(Field(body, "p"), out int part) ? part : 0) + "}");
-            case "/api/citydetail": return CityDetailReply(OpenView, body);
-            case "/api/open/world": return OpenWorldReply(body);
             case "/api/open/rel": return TerminalServer.Reply.Json(mine.Open.RelJson ?? "{}");
+            case "/api/open/desk": return TerminalServer.Reply.Json(mine.Open.DeskJson ?? "{}");
             case "/api/open":
                 string act = Field(body, "do");
                 if (string.IsNullOrEmpty(act) || act.Length > 16) return TerminalServer.Reply.Error(400, "bad_request");
                 long.TryParse(Field(body, "target"), out long target);
-                if (!long.TryParse(Field(body, "arg"), out long arg)) arg = -1L;
+                string arg = Field(body, "arg");
+                if (arg?.Length > 8000) return TerminalServer.Reply.Error(400, "bad_request");
                 Commands.Enqueue(() => OpenOrder(mine, act, target, arg));
                 return TerminalServer.Reply.Json("{\"ok\":true}");
             // 扮演模式的命令开盘时不办

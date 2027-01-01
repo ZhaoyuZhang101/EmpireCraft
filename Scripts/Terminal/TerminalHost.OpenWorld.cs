@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.Terminal;
 
-// 开盘模式看天下：隔几秒把各国国力、战事、城池归属看一遍，比着上一遍记战功、出战报。朝廷派流官的省并进帝国之主里算
+// 开盘模式看天下：隔几秒把各国国力、战事、城池归属看一遍，比着上一遍出战报(上电脑的横幅)；手机要的地图与各国的数也在这里出。朝廷派流官的省并进帝国之主里算
 public static partial class TerminalHost
 {
     public sealed class OpenInfo
@@ -19,34 +19,32 @@ public static partial class TerminalHost
         public Kingdom Realm;
         public long Id;
         public double Power, Army;
-        public int Cities, Rank;
+        public int Cities;
         // 有君主、能领的
         public bool Listed;
         public string Name = "";
         internal string Flag, Color;
     }
 
-    // 一条战报：手机上按 k 出字，电脑横幅照 A、B 两国画
+    // 一条战报：电脑横幅照 A、B 两国画
     public sealed class OpenEvent
     {
         public int Id, Count;
         public string Kind, NameA = "", NameB = "", PlayerA, PlayerB;
         public Kingdom A, B;
-        internal string Json;
     }
 
     private sealed class OpenWar
     {
         public long Attacker, Defender;
-        public int AttackerGot, DefenderGot, Score;
     }
 
-    // 发给手机的那一份(网络线程只读)
+    // 发给手机的那两份(网络线程只读)：各国的数、地图。换了世界也接着往上数，旧的版号不会再用
     private sealed class OpenShot
     {
         public int Stamp;
-        public (long id, string json, int stamp)[] Rows;
-        public (int id, string json)[] News;
+        public string Json, Body;
+        public long[] Ids;
     }
 
     // 国力从大到小
@@ -56,10 +54,10 @@ public static partial class TerminalHost
     private static readonly Dictionary<long, OpenWar> OpenFights = new();
     private static readonly Dictionary<long, long> OpenCityOwner = new(), OpenLastLoss = new();
     private static HashSet<(long, long)> _openFoes = new();
-    private static readonly Dictionary<long, (string json, int stamp)> OpenRows = new();
-    private static volatile OpenShot _openShot;
-    private static float _openNext;
-    private static int _openStamp;
+    private static volatile OpenShot _openShot, _openMap;
+    private static float _openNext, _openMapAt;
+    // 从钟点起数：重开游戏也不会同大厅、手机上存着的旧版撞号
+    private static int _openStamp = (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 1750000000L);
     private static bool _openPrimed;
 
     private static void ResetOpenWorld()
@@ -71,8 +69,8 @@ public static partial class TerminalHost
         OpenCityOwner.Clear();
         OpenLastLoss.Clear();
         _openFoes.Clear();
-        OpenRows.Clear();
-        _openShot = null;
+        _openShot = _openMap = _openArmies = null;
+        _openMapAt = _openArmyAt = 0f;
         _openPrimed = false;
         _openNext = 0f;
     }
@@ -121,11 +119,7 @@ public static partial class TerminalHost
         OpenInfos.Clear();
         OpenInfoOf.Clear();
         OpenInfos.AddRange(found.Values.OrderByDescending(info => info.Power));
-        foreach (OpenInfo info in OpenInfos)
-        {
-            OpenInfoOf[info.Id] = info;
-            info.Rank = OpenModeRules.RankOf(OpenInfos.Select(other => other.Power), info.Power);
-        }
+        foreach (OpenInfo info in OpenInfos) OpenInfoOf[info.Id] = info;
     }
 
     private static readonly Dictionary<long, OpenInfo> OpenBefore = new();
@@ -162,9 +156,7 @@ public static partial class TerminalHost
                     set.Add(two);
                 }
             }
-            OpenWar record = SeeWar(war, heads);
-            // 势头：两边打下、占着的本钱各占对方全国几成
-            if (record != null && (Held(record.Attacker) || Held(record.Defender))) record.Score = WarScore(war, record);
+            SeeWar(war);
         }
         foreach (long gone in OpenFights.Keys.Where(id => !seen.Contains(id)).ToList())
         {
@@ -182,27 +174,13 @@ public static partial class TerminalHost
     private static HashSet<(long, long)> _openFoesNow = new();
 
     // 头一回见到的仗记下来，出一条战报
-    private static OpenWar SeeWar(War war, Dictionary<long, Kingdom> heads = null)
+    private static void SeeWar(War war)
     {
-        if (OpenFights.TryGetValue(war.data.id, out OpenWar record)) return record;
+        if (OpenFights.ContainsKey(war.data.id)) return;
         Kingdom attacker = OpenHead(war.main_attacker), defender = OpenHead(war.main_defender);
-        if (attacker?.data == null || defender?.data == null || attacker == defender) return null;
-        OpenFights[war.data.id] = record = new OpenWar { Attacker = attacker.id, Defender = defender.id };
+        if (attacker?.data == null || defender?.data == null || attacker == defender) return;
+        OpenFights[war.data.id] = new OpenWar { Attacker = attacker.id, Defender = defender.id };
         if (_openPrimed && Newsworthy(attacker.id, defender.id)) OpenNews("war", attacker, defender);
-        return record;
-    }
-
-    private static int WarScore(War war, OpenWar record)
-    {
-        float Share(int got, long foe) => OpenInfoOf.TryGetValue(foe, out OpenInfo info) ? got / (float)Math.Max(1, info.Cities + got) : 0f;
-        float score = Share(record.AttackerGot, record.Defender) - Share(record.DefenderGot, record.Attacker);
-        if (PeaceTable.Usable(war))
-        {
-            float mine = PeaceTermRules.LeverageOf(war, true).Cities / (float)Math.Max(1, PeaceTermRules.RealmValue(war.main_defender));
-            float theirs = PeaceTermRules.LeverageOf(war, false).Cities / (float)Math.Max(1, PeaceTermRules.RealmValue(war.main_attacker));
-            score = Mathf.Abs(mine - theirs) > Mathf.Abs(score) ? mine - theirs : score;
-        }
-        return Mathf.RoundToInt(Mathf.Clamp(score, -1f, 1f) * 100f);
     }
 
     // 城易主：两国正打着(或刚停)的才算打下来的
@@ -228,12 +206,7 @@ public static partial class TerminalHost
         foreach (KeyValuePair<(long to, long from), List<City>> pair in moved)
         {
             (long to, long from) = pair.Key;
-            int count = pair.Value.Count;
-            if (OpenHolders.TryGetValue(to, out Seat seat)) seat.Open.Taken += count;
-            foreach (OpenWar war in OpenFights.Values)
-                if (war.Attacker == to && war.Defender == from) war.AttackerGot += count;
-                else if (war.Attacker == from && war.Defender == to) war.DefenderGot += count;
-            if (Held(to) || Held(from)) OpenNews("city", LiveRealm(to), World.world.kingdoms.get(from), count, count == 1 ? pair.Value[0].GetCityName() : null, from);
+            if (Held(to) || Held(from)) OpenNews("city", LiveRealm(to), World.world.kingdoms.get(from), pair.Value.Count, from);
         }
     }
 
@@ -244,33 +217,24 @@ public static partial class TerminalHost
             if (LiveRealm(gone.Id) is { } still && still.cities.Count > 0) continue;
             Kingdom killer = OpenLastLoss.TryGetValue(gone.Id, out long id) && _openFoes.Contains(OpenPair(id, gone.Id)) ? LiveRealm(id) : null;
             OpenLastLoss.Remove(gone.Id);
-            if (killer != null && OpenHolders.TryGetValue(killer.id, out Seat winner)) winner.Open.Felled++;
-            if (Held(gone.Id) || killer != null && Held(killer.id) || gone.Cities >= OpenModeRules.Config.news_cities) OpenNews("fell", killer, gone.Realm, 0, null, gone.Id);
+            if (Held(gone.Id) || killer != null && Held(killer.id) || gone.Cities >= OpenModeRules.Config.news_cities) OpenNews("fell", killer, gone.Realm, 0, gone.Id);
         }
     }
 
     // ───────── 战报 ─────────
     // a 做的事，b 是对方；对方已经亡了的给它的编号，好取上一遍记下的名字与旗
-    private static void OpenNews(string kind, Kingdom a, Kingdom b, int count = 0, string city = null, long lost = -1L)
+    private static void OpenNews(string kind, Kingdom a, Kingdom b, int count = 0, long lost = -1L)
     {
-        JObject Side(Kingdom realm, long id, out string name, out string player)
+        void Side(Kingdom realm, long id, out string name, out string player)
         {
             if (realm?.data != null) id = realm.id;
-            name = "";
             player = id >= 0 && OpenHolders.TryGetValue(id, out Seat seat) ? SeatLabel(seat) : null;
-            if (id < 0) return null;
             OpenInfo info = OpenInfoOf.TryGetValue(id, out OpenInfo now) ? now : OpenBefore.TryGetValue(id, out OpenInfo before) ? before : null;
             name = info?.Name ?? (realm?.data != null ? OpenName(realm) : "");
-            var side = new JObject { ["id"] = id.ToString(), ["n"] = name, ["f"] = info?.Flag ?? FlagTag(realm), ["c"] = info?.Color };
-            if (player != null) side["p"] = player;
-            return side;
         }
         var made = new OpenEvent { Id = ++_openId, Kind = kind, Count = count, A = a, B = b };
-        var json = new JObject { ["id"] = made.Id, ["k"] = kind, ["y"] = Date.getCurrentYear(), ["m"] = Date.getCurrentMonth(),
-            ["a"] = Side(a, -1L, out made.NameA, out made.PlayerA), ["b"] = Side(b, lost, out made.NameB, out made.PlayerB) };
-        if (count > 0) json["n"] = count;
-        if (!string.IsNullOrEmpty(city)) json["t"] = city;
-        made.Json = json.ToString(Newtonsoft.Json.Formatting.None);
+        Side(a, -1L, out made.NameA, out made.PlayerA);
+        Side(b, lost, out made.NameB, out made.PlayerB);
         OpenEvents.Add(made);
         if (OpenEvents.Count > OpenModeRules.Config.news) OpenEvents.RemoveAt(0);
         _openNext = Math.Min(_openNext, Time.realtimeSinceStartup + 1f);
@@ -301,74 +265,100 @@ public static partial class TerminalHost
     private static void Publish(Dictionary<long, HashSet<long>> foes)
     {
         OpenModeConfig rules = OpenModeRules.Config;
-        int next = _openStamp + 1;
-        bool changed = false;
-        var rows = new List<(long, string, int)>();
-        int listed = OpenInfos.Count(info => info.Listed), at = 0;
+        var rows = new JArray();
+        var ids = new List<long>();
+        int at = 0;
         foreach (OpenInfo info in OpenInfos)
         {
             bool held = OpenHolders.TryGetValue(info.Id, out Seat holder);
             if (!held && (!info.Listed || at++ >= rules.realms)) continue;
             Kingdom realm = info.Realm;
-            PersonView ruler = realm.RulerPerson();
-            Empire empire = realm.GetEmpire();
             var row = new JObject
             {
-                ["id"] = info.Id.ToString(), ["n"] = info.Name, ["c"] = info.Color, ["f"] = info.Flag, ["role"] = Role(realm),
-                // 名次由网页照各国的数排，不写在行里(一国升降，后面的行就全变了)
-                ["city"] = info.Cities, ["army"] = Coarse(info.Army), ["pow"] = Coarse(info.Power),
-                ["g"] = OpenModeRules.Grade(rules, info.Rank, listed), ["ruler"] = ruler.Exists ? ruler.Name : "", ["rid"] = ruler.Exists ? ruler.Id.ToString() : "",
-                ["look"] = ruler.Exists ? Look(ruler, realm) : "", ["line"] = RealmNamingSystem.LineOf(realm) ?? "", ["ally"] = new JArray(OpenAllies(realm).Select(other => other.id.ToString())),
+                ["id"] = info.Id.ToString(), ["n"] = info.Name, ["c"] = info.Color, ["f"] = info.Flag, ["city"] = info.Cities, ["army"] = Coarse(info.Army),
+                ["ally"] = new JArray(OpenAllies(realm).Select(other => other.id.ToString())),
                 ["foe"] = new JArray((foes.TryGetValue(info.Id, out HashSet<long> set) ? set : new HashSet<long>()).OrderBy(id => id).Select(id => id.ToString()))
             };
-            if (ModernOf(realm) != null) row["mod"] = true;
-            if (empire?.CoreKingdom != null && empire.CoreKingdom != realm)
-            {
-                row["emp"] = empire.CoreKingdom.id.ToString();
-                row["en"] = TerminalIntel.Strip(EmpireLabel(empire));
-            }
-            if (held)
-            {
-                row["p"] = SeatLabel(holder);
-                row["on"] = holder.Watched;
-                row["m"] = OpenModeRules.Merit(rules, holder.Open.Taken, holder.Open.Felled);
-                row["y"] = Math.Max(0, MonthNow() - holder.Open.Since) / 12;
-            }
-            string json = row.ToString(Newtonsoft.Json.Formatting.None);
-            if (!OpenRows.TryGetValue(info.Id, out (string json, int stamp) old) || old.json != json)
-            {
-                OpenRows[info.Id] = old = (json, next);
-                changed = true;
-            }
-            rows.Add((info.Id, old.json, old.stamp));
+            if (held) row["p"] = SeatLabel(holder);
+            rows.Add(row);
+            ids.Add(info.Id);
         }
-        var keep = new HashSet<long>(rows.Select(row => row.Item1));
-        foreach (long gone in OpenRows.Keys.Where(id => !keep.Contains(id)).ToList())
-        {
-            OpenRows.Remove(gone);
-            changed = true;
-        }
-        OpenShot last = _openShot;
-        int newest = OpenEvents.Count == 0 ? 0 : OpenEvents[OpenEvents.Count - 1].Id;
-        if (!changed && last != null && (last.News.Length == 0 ? 0 : last.News[last.News.Length - 1].id) == newest) return;
-        _openStamp = next;
-        _openShot = new OpenShot { Stamp = next, Rows = rows.ToArray(), News = OpenEvents.Select(item => (item.Id, item.Json)).ToArray() };
+        string body = rows.ToString(Newtonsoft.Json.Formatting.None);
+        if (_openShot?.Body == body) return;
+        int stamp = ++_openStamp;
+        _openShot = new OpenShot { Stamp = stamp, Body = body, Ids = ids.ToArray(), Json = "{\"stamp\":" + stamp + ",\"rows\":" + body + "}" };
     }
 
-    // 网络线程：{have: 手里是第几版, news: 看到第几条战报}。order 是眼下的各国(按国力)，rows 只给变了的
-    private static TerminalServer.Reply OpenWorldReply(string body)
+    // ───────── 地图 ─────────
+    // 一格一格记归谁(流官的省算朝廷的，被敌军占着的算占领方的)：-2 水、-1 无主，其余是 ids 里第几国；横着数，"值,连着几格"成对写。
+    // 行 0 在上(游戏里 y 朝上，这里翻过来)。有人看着才算
+    private static void RunOpenMap(float now, ref bool mapped)
     {
-        OpenShot shot = _openShot;
-        if (shot == null) return TerminalServer.Reply.Json("{\"ready\":false}");
-        int.TryParse(Field(body, "have"), out int have);
-        int.TryParse(Field(body, "news"), out int read);
-        // 手里的比这边还新：游戏重开过，整份给
-        if (have > shot.Stamp) have = read = 0;
-        var text = new StringBuilder("{\"ready\":true,\"stamp\":").Append(shot.Stamp).Append(",\"whole\":").Append(have == 0 ? "true" : "false").Append(",\"order\":[");
-        text.Append(string.Join(",", shot.Rows.Select(row => "\"" + row.id + "\""))).Append("],\"rows\":[");
-        text.Append(string.Join(",", shot.Rows.Where(row => row.stamp > have).Select(row => row.json))).Append("],\"news\":[");
-        text.Append(string.Join(",", shot.News.Where(item => item.id > read).Select(item => item.json))).Append("]}");
-        return TerminalServer.Reply.Json(text.ToString());
+        if (mapped || now < _openMapAt || OpenPresent == 0) return;
+        _openMapAt = now + OpenModeRules.Config.map_seconds;
+        mapped = true;
+        ZoneCalculator calc = World.world.zone_calculator;
+        int width = calc.zones_total_x, height = calc.zones_total_y;
+        if (width < 1 || height < 1) return;
+        var taken = new Dictionary<int, (City city, Kingdom by)>();
+        foreach (City city in World.world.cities)
+        {
+            if (city?.data == null || city.isRekt() || city.kingdom?.data == null) continue;
+            Dictionary<long, List<int>> occupied = city.GetOrCreate().OccupiedStatus;
+            if (occupied == null || occupied.Count == 0) continue;
+            foreach (KeyValuePair<long, List<int>> pair in occupied)
+            {
+                if (pair.Value == null || pair.Value.Count == 0 || LiveRealm(pair.Key) is not { } by || by.wild || !FrontSystem.Hostile(city.kingdom, by)) continue;
+                foreach (int zoneId in pair.Value) taken[zoneId] = (city, by);
+            }
+        }
+        var index = new Dictionary<long, int>();
+        var heads = new Dictionary<long, int>();
+        int Of(Kingdom kingdom)
+        {
+            if (heads.TryGetValue(kingdom.id, out int known)) return known;
+            Kingdom head = OpenHead(kingdom);
+            if (!index.TryGetValue(head.id, out int found)) index[head.id] = found = index.Count;
+            return heads[kingdom.id] = found;
+        }
+        var cells = new StringBuilder();
+        int last = int.MinValue, run = 0;
+        for (int y = height - 1; y >= 0; y--)
+        for (int x = 0; x < width; x++)
+        {
+            TileZone zone = calc.getZone(x, y);
+            int value = -2;
+            if (zone != null)
+            {
+                City city = zone.city;
+                if (city?.data == null || city.isRekt()) city = null;
+                Kingdom kingdom = city != null && taken.TryGetValue(zone.id, out (City city, Kingdom by) held) && held.city == city ? held.by : city?.kingdom ?? WildernessSystem.OwnerOf(zone);
+                if (kingdom?.data != null && !kingdom.isRekt() && !kingdom.wild) value = Of(kingdom);
+                else if (zone.centerTile?.Type != null && !zone.centerTile.Type.liquid) value = -1;
+            }
+            if (value == last)
+            {
+                run++;
+                continue;
+            }
+            if (run > 0) cells.Append(last).Append(',').Append(run).Append(',');
+            last = value;
+            run = 1;
+        }
+        cells.Append(last).Append(',').Append(run);
+        string body = "\"w\":" + width + ",\"h\":" + height + ",\"ids\":[" + string.Join(",", index.OrderBy(pair => pair.Value).Select(pair => "\"" + pair.Key + "\"")) + "],\"cells\":[" + cells + "]}";
+        if (_openMap?.Body == body) return;
+        int stamp = ++_openStamp;
+        _openMap = new OpenShot { Stamp = stamp, Body = body, Json = "{\"stamp\":" + stamp + "," + body };
+    }
+
+    // 网络线程：GET /open/world-<版>.json、/open/map-<版>.json、/open/army-<版>.json，给眼下的那一版。各人都一样、也都在直播画面上，不验令牌，
+    // 大厅才存得下、不必每部手机都问一趟房主(存法见 Tools/TerminalLobby 的 keeping)
+    private static TerminalServer.Reply? OpenPublic(string method, string path)
+    {
+        if (method != "GET" || !path.StartsWith("/open/", StringComparison.Ordinal)) return null;
+        OpenShot shot = !OpenOn ? null : path.StartsWith("/open/map-", StringComparison.Ordinal) ? _openMap : path.StartsWith("/open/army-", StringComparison.Ordinal) ? _openArmies : path.StartsWith("/open/world-", StringComparison.Ordinal) ? _openShot : null;
+        return shot == null ? TerminalServer.Reply.Error(404, "not_ready") : TerminalServer.Reply.Json(shot.Json);
     }
 
     // 本国卷着的仗。流官的省替朝廷打的也是本国的
@@ -388,27 +378,6 @@ public static partial class TerminalHost
 
     private static bool LeadsWar(War war, Kingdom realm) => OpenHead(war.main_attacker) == realm || OpenHead(war.main_defender) == realm;
 
-    // 本国的仗：对手、几个月、势头(正数是本国占上风)、夺了几城丢了几城
-    private static JArray OpenWarsOf(Kingdom realm)
-    {
-        var list = new JArray();
-        foreach (War war in OpenWarsWith(realm))
-        {
-            bool attacker = OnAttack(war, realm);
-            Kingdom foe = OpenHead(attacker ? war.main_defender : war.main_attacker);
-            if (foe?.data == null || foe == realm) continue;
-            OpenFights.TryGetValue(war.data.id, out OpenWar record);
-            int score = record?.Score ?? 0;
-            list.Add(new JObject
-            {
-                ["id"] = foe.id.ToString(), ["att"] = attacker, ["months"] = Date.getMonthsSince(war.data.created_time), ["score"] = attacker ? score : -score,
-                ["got"] = record == null ? 0 : attacker ? record.AttackerGot : record.DefenderGot, ["lost"] = record == null ? 0 : attacker ? record.DefenderGot : record.AttackerGot,
-                ["main"] = LeadsWar(war, realm), ["name"] = OpenName(foe)
-            });
-        }
-        return list;
-    }
-
     private static void PublishRelations(Seat seat)
     {
         string rows = seat.Open.Rel.ToString(Newtonsoft.Json.Formatting.None), last = seat.Open.RelJson;
@@ -417,7 +386,7 @@ public static partial class TerminalHost
         seat.Open.RelJson = "{\"stamp\":" + seat.Open.RelStamp + ",\"me\":\"" + seat.Open.Realm + "\",\"rows\":" + rows + "}";
     }
 
-    // 对各国的好感与能办什么：每秒至多替一个席位算
+    // 对各国能办什么：每秒至多替一个席位算
     private static void SeeRelations(float now)
     {
         Seat due = null;
@@ -425,7 +394,7 @@ public static partial class TerminalHost
             if (seat.Watched && now >= seat.Open.NextRel && (due == null || seat.Open.NextRel < due.Open.NextRel)) due = seat;
         if (due == null || OpenRealmOf(due) is not { } realm) return;
         due.Open.NextRel = now + OpenModeRules.Config.reach_seconds;
-        due.Open.Rel = OpenRelations(due, realm);
+        due.Open.Rel = OpenRelations(realm);
         PublishRelations(due);
         due.NextState = 0f;
     }

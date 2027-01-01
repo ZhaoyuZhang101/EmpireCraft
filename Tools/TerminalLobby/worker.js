@@ -24,8 +24,17 @@ const LOBBY_FILES = {
 
 const ROOM = /^[0-9a-f]{16}$/, KEY = /^[0-9a-f]{32}$/, TOKEN = /^[0-9a-f]{0,64}$/;
 const RELAY = /^\/r\/([0-9a-f]{16})(\/.*)?$/;
-// 房主那边不常变的几个文件：每个房间各存一份，省得每个来人都穿一趟
+// 房主那边不常变的文件：每个房间各存一份，同时来要的合用一趟(道理与各类文件见 lobby_server.py 的同名几项)
 const STATIC = new Set(["/manifest.json", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png", "/FactionFrame.png", "/FactionFrame_dominate.png"]);
+const PAGES = new Set(["/", "/index.html"]);
+const SCRIPTS = new Set(["/persona.js", "/openmode.js", "/diplomacy.js", "/reform.js", "/faith.js", "/affairs.js"]);
+const PICTURES = /^\/(?:host\/pixel\.woff2|portraits-hd-[0-9a-f-]+\.webp|(?:portraits-cel|flag|citydetail|trait|shell|ideo)\/[^/]+\.(?:png|webp))$/;
+// 开盘时大家共用的地图、军队与各国的数，地址里写着第几版：一版只向房主取一次，每样留最近两版
+const SHARED = /^\/open\/(map|world|army)-\d{1,12}\.json$/;
+const PAGE_MS = 60 * 1000, ROOM_CACHE = 24 * 1024 * 1024;
+// 存得下的文件：手机那头的缓存头；不该存的给 null
+const keeping = (path) =>
+  STATIC.has(path) ? "public, max-age=3600" : PAGES.has(path) || SCRIPTS.has(path) || SHARED.test(path) ? "no-store" : PICTURES.test(path) ? "public, max-age=86400" : null;
 // REPLY_MS：等房主回话最多多久(隔着国境、线路慢时一份山川要传好几秒，8 秒常常不够)
 const MAX_BODY = 4096, REPLY_MS = 60000, MAX_NAME = 24, MAX_ROOMS = 500, MAX_PER_IP = 3;
 // 房主每 4 分钟报到一次(见 TerminalHost.Lobby 的 RoomInfoSeconds)；12 分钟没报到的从列表撤下
@@ -112,8 +121,9 @@ function parseInfo(text) {
   const name = Array.from(fields.name || "").filter((ch) => ch >= " " && ch !== "<" && ch !== ">" && ch !== "\x7f").join("").trim().slice(0, MAX_NAME);
   const open = fields.open === "1";
   return {
-    name: name || "EmpireCraft", open, used: number("used", 0, 64), max: number("max", 1, 64),
+    name: name || "EmpireCraft", open, used: number("used", 0, 999), max: number("max", 1, 999),
     code: open && /^\d{6}$/.test(fields.code || "") ? fields.code : "", ver: number("ver", 0, 100000),
+    page: (fields.page || "").slice(0, 24),
   };
 }
 
@@ -125,6 +135,8 @@ export class Room {
     this.pending = new Map();
     this.seq = 0;
     this.cache = new Map();
+    this.cached = 0;
+    this.loading = new Map();
     this.info = undefined;
     this.listed = "";
     this.listedAt = 0;
@@ -169,6 +181,8 @@ export class Room {
       // 发不出去：房主照旧发不压的
     }
     this.cache.clear();
+    this.cached = 0;
+    this.loading.clear();
     this.info = undefined;
     this.listed = "";
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -179,10 +193,43 @@ export class Room {
     if (!socket) return fail(503, "host_offline");
     const method = request.headers.get("x-method") || "GET", path = request.headers.get("x-path") || "/";
     const token = request.headers.get("x-token") || "", body = await request.text();
-    const cacheable = method === "GET" && STATIC.has(path);
-    if (cacheable && this.cache.has(path)) return this.reply(this.cache.get(path), true);
+    const keep = method === "GET" ? keeping(path) : null;
+    if (!keep) return this.reply(await this.ask(socket, method, path, token, body), "no-store");
+    const kept = this.cache.get(path);
+    if (kept && (!PAGES.has(path) || this.info?.page || Date.now() - kept.at < PAGE_MS)) return this.reply(kept.result, keep);
+    // 同时来要同一个文件的，等同一趟
+    let loading = this.loading.get(path);
+    if (!loading) {
+      loading = this.ask(socket, method, path, "", "").then((result) => {
+        if (this.loading.get(path) !== loading) return result;
+        this.loading.delete(path);
+        if (result && result.status === 200) {
+          this.forget(path);
+          const kind = SHARED.exec(path)?.[1];
+          if (kind) for (const old of [...this.cache.keys()].filter((key) => key.startsWith(`/open/${kind}-`)).slice(0, -1)) this.forget(old);
+          if (this.cached + result.body.length <= ROOM_CACHE) {
+            this.cache.set(path, { result, at: Date.now() });
+            this.cached += result.body.length;
+          }
+        }
+        return result;
+      });
+      this.loading.set(path, loading);
+    }
+    return this.reply(await loading, keep);
+  }
+
+  forget(path) {
+    const kept = this.cache.get(path);
+    if (!kept) return;
+    this.cached -= kept.result.body.length;
+    this.cache.delete(path);
+  }
+
+  // 问房主一回：答 {status, type, body}；等不到 null，房主不在 undefined
+  async ask(socket, method, path, token, body) {
     const id = String(++this.seq);
-    const result = await new Promise((resolve) => {
+    return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         resolve(null);
@@ -196,17 +243,15 @@ export class Room {
         resolve(undefined);
       }
     });
-    if (result === undefined) return fail(503, "host_offline");
-    if (result === null) return fail(504, "host_timeout");
-    if (cacheable && result.status === 200) this.cache.set(path, result);
-    return this.reply(result, cacheable);
   }
 
-  reply(result, cacheable) {
+  reply(result, keep) {
+    if (result === undefined) return fail(503, "host_offline");
+    if (result === null) return fail(504, "host_timeout");
     const status = result.status >= 200 && result.status <= 599 ? result.status : 500;
     return new Response(result.body, {
       status,
-      headers: { ...BASE_HEADERS, "content-type": result.type, "cache-control": cacheable ? "public, max-age=3600" : "no-store" },
+      headers: { ...BASE_HEADERS, "content-type": result.type, "cache-control": status === 200 ? keep : "no-store" },
     });
   }
 
@@ -238,6 +283,12 @@ export class Room {
 
   // 房间信息：记下；列表上看得到的几项变了、或隔了一阵，就报给大厅(配对码不进列表)
   async report(info, socket) {
+    // 网页换了新版：存着的网页、脚本作废
+    if (this.info && this.info.page !== info.page) 
+      for (const path of [...PAGES, ...SCRIPTS]) {
+        this.forget(path);
+        this.loading.delete(path);
+      }
     this.info = info;
     await this.ctx.storage.put("info", info);
     const listed = JSON.stringify([info.name, info.open, info.used, info.max, info.ver]), now = Date.now();

@@ -149,11 +149,13 @@ public static partial class TerminalHost
         var info = new StringBuilder();
         info.Append("name=").Append(name);
         info.Append("\nopen=").Append(RoomOpen ? '1' : '0');
-        // 同时在线制下报的是眼下在线几位(离线的不占位置)
-        info.Append("\nused=").Append(TerminalPairing.ConcurrentMode ? OnlineSeats() : Pairing.Seats().Count);
+        // 同时在线制下报的是眼下在线几位(离线的不占位置)；开盘时也是：离线的会腾出来(见 OpenEvict)
+        info.Append("\nused=").Append(TerminalPairing.ConcurrentMode ? OnlineSeats() : OpenOn ? OpenPresent : Pairing.Seats().Count);
         info.Append("\nmax=").Append(TerminalPairing.Limit);
         info.Append("\ncode=").Append(RoomOpen ? Code : "");
         info.Append("\nver=").Append(Version);
+        // 网页的版本：大厅替房主存着网页，这个变了才来重取
+        info.Append("\npage=").Append(PageVersion());
         return info.ToString();
     }
 

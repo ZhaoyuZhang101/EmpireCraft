@@ -1652,7 +1652,7 @@ function short(v){
 }
 
 // 这份网页要游戏里的终端至少是第几版(见 TerminalHost.Version)
-var NEED=43;
+var NEED=44;
 T.cz.stale_core="服务器核心的版本落后于网页。请先存档，更新并重启核心，再刷新本页。";
 T.ch.stale_core="伺服器核心的版本落後於網頁。請先存檔，更新並重啟核心，再重新整理本頁。";
 T.en.stale_core="The server core is older than this page. Save the world, update and restart the core, then refresh this page.";
@@ -1690,9 +1690,11 @@ $("pair-go").onclick=function(){
   $("pair-err").textContent="";
   api("POST","/api/pair",{code:code,name:$("name").value}).then(function(r){
     if(r.status===200&&r.json.token){token=r.json.token;store(TOKEN_KEY,token);$("code").value="";poll()}
-    else $("pair-err").textContent=t("e_"+(r.json.error||"net"));
-  },function(){$("pair-err").textContent=t("e_net")});
+    else{$("pair-err").textContent=t("e_"+(r.status>=500?"net":r.json.error||"net"));if(r.status>=500)pairAgain()}
+  },function(){$("pair-err").textContent=t("e_net");pairAgain()});
 };
+// 自己配的那一回是线路没通、不是码不对：下回轮询再配
+function pairAgain(){triedScan=triedLobby=false}
 $("code").oninput=function(){$("pair-err").textContent=""};
 
 // 轮询
@@ -1745,7 +1747,7 @@ function poll(){
     if(state.lang&&T[state.lang]&&state.lang!==lang){lang=state.lang;applyLang()}
     render();
     // 总图、军情都是"变了才取"：state 里各带一个数，同手上那份对不上才去要
-    if(state.open&&!state.vacant)return;
+    if(state.open)return;
     if(state.loaded&&(!map||mapShown()&&state.mapStamp!==map.stamp)&&Date.now()-lastMapAt>2500)loadMap();
     // 山川上回没取全就停了：过几秒从头再取(不然图一直是黑的)
     else if(state.loaded&&map&&map.ts&&(!terr||terr.ts!==map.ts)&&!terrBusy&&terrStopAt&&Date.now()-terrStopAt>5000)loadTerrain();
@@ -1810,12 +1812,12 @@ function loadClock(){
 function render(){
   if(window.PERSONA&&(!state.loaded||state.admin))PERSONA.reset();
   if(!state.loaded){show("s-wait");srvWait();waitLoad(state.loading);return}
-  // 开盘模式(见 openmode.js)：挑国时有地图，领了国就没有
-  var opened=!state.admin&&state.open;document.body.classList.toggle("ompick",!!(opened&&state.vacant));
+  // 开盘模式(见 openmode.js)：整屏一张自己的地图，不用这边的舆图
+  var opened=!state.admin&&state.open;
   if(opened){
     if(!window.OPENMODE){show("s-wait");return}
-    if(OPENMODE.picking()){if(!picking){picking=true;resetMap();mapInto(true)}if(syncing())return;OPENMODE.draw();if(map)drawMap()}
-    else{if(!state.vacant&&picking){picking=false;mapInto(false);resetMap()}OPENMODE.draw()}
+    if(picking){picking=false;mapInto(false);resetMap()}
+    OPENMODE.draw();
     return;
   }
   if(window.OPENMODE)OPENMODE.off();
@@ -1938,7 +1940,6 @@ function renderNext(){
   });
 }
 function pickRealm(r){
-  if(state.open&&window.OPENMODE){OPENMODE.pick(r);return}
   var who=r&&r.id?(state.rulers||[]).filter(function(x){return x.kid===r.id})[0]:null;
   if(!who){panel(r?r.name:t("m_wild"),[t("pick_none")]);return}
   panel(who.realm+" · "+who.ruler,[t("ruler_detail",t("role_"+who.kind),who.cities,who.age),
@@ -3595,7 +3596,7 @@ cz:{rs_session:"朝会",ss_temp:"朝局温度",ss_calm:"君臣相得",ss_strife:
 ch:{rs_session:"朝會",ss_temp:"朝局溫度",ss_calm:"君臣相得",ss_strife:"黨爭",ss_minister:"權臣當道",ss_auth:"君權",ss_angry:"最怨一派",ss_next:"下次朝會",ss_months:"{0} 月",ss_factions:"各派佔比",ss_issues:"本次朝會",ss_none:"殿上無事。下次朝會 {0} 月後。",ss_queue:"准了待施行 {0} 件",ss_deferred:"交部議 {0} 件",ss_log:"朝會紀事",ss_found:"另立新黨",ss_found_note:"欽點一人為首領，拉出一派(佔一成，聖眷高)",ss_wait:"待裁",ss_strife_tag:"黨爭",ss_shelved:"留中",ss_yes:"贊成",ss_no:"反對",ss_watch:"觀望",ss_approve:"准",ss_reject:"駁",ss_shelve:"留中",ss_refer:"交部議",ss_c_approve:"准奏",ss_c_reject:"駁回",ss_c_shelve:"留中",ss_c_refer:"交部議",ss_tap:"再點一下：{0}",ss_raise:"扶",ss_press:"壓",ss_leader:"首領",ss_favor:"聖眷",ss_grievance:"怨望",ss_renown:"名望",ss_hawk:"主戰",ss_dove:"主和",ss_hall:"御座",ss_court:"群臣",ss_after:"此奏之後",ss_sent:"已下旨：{0}",ss_found_pick:"挑一人立派",ss_school:"宗{0}",ss_none_found:"朝中沒有可立派的人"},
 en:{rs_session:"Session",ss_temp:"Court temper",ss_calm:"Harmony",ss_strife:"Strife",ss_minister:"Strongman",ss_auth:"Authority",ss_angry:"Most aggrieved",ss_next:"Next session",ss_months:"{0} mo",ss_factions:"Faction shares",ss_issues:"This session",ss_none:"Nothing before the throne. Next session in {0} months.",ss_queue:"{0} approved, awaiting execution",ss_deferred:"{0} with the ministries",ss_log:"Session record",ss_found:"Found a faction",ss_found_note:"Name a leader and split off a faction (10%, high favour)",ss_wait:"Pending",ss_strife_tag:"Feud",ss_shelved:"Held",ss_yes:"For",ss_no:"Against",ss_watch:"Waiting",ss_approve:"Yes",ss_reject:"No",ss_shelve:"Hold",ss_refer:"Refer",ss_c_approve:"Approve",ss_c_reject:"Reject",ss_c_shelve:"Hold back",ss_c_refer:"Refer",ss_tap:"Tap again: {0}",ss_raise:"Raise",ss_press:"Press",ss_leader:"Leader",ss_favor:"Favour",ss_grievance:"Resentment",ss_renown:"Renown",ss_hawk:"Hawk",ss_dove:"Dove",ss_hall:"Throne",ss_court:"Courtiers",ss_after:"After the ruling",ss_sent:"Decreed: {0}",ss_found_pick:"Pick a founder",ss_school:"{0}",ss_none_found:"No one at court can found a faction"}
 };for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
-function ideo(file,size,small){var i=el("img","ideo"+(small?" s":""));i.alt="";i.width=i.height=size;if(file)i.src="/ideo/"+file+".png";else i.style.visibility="hidden";return i}
+function ideo(file,size,small){var i=el("img","ideo"+(small?" s":""));i.alt="";i.width=i.height=size;if(file)i.src=BASE+"/ideo/"+file+".png";else i.style.visibility="hidden";return i}
 function sNameIcon(f,size){var w=el("span");w.style.display="inline-flex";w.style.alignItems="center";w.style.gap="4px";w.appendChild(ideo(f.ideo,size||16,true));w.appendChild(document.createTextNode(f.name));return w}
 function sGauge(temp,prev){
   var w=el("div"),g=el("div","s-gauge");
@@ -3814,7 +3815,7 @@ function prSend(id,target,choice,label){
 }
 function prCard(icon,title,gold){var c=el("div","card"+(gold?" x-gold":""));c.appendChild(hd(icon,title));return c}
 function prFace(look,id,size){return look!=null&&PORTRAIT?portrait(look,id,size):ic("i_heir",size>40?40:size)}
-function prIdeo(file,size){var i=el("img","ideo");i.alt="";i.width=i.height=size;i.style.display="inline-block";i.style.verticalAlign="-3px";i.style.margin="0 2px";if(file)i.src="/ideo/"+file+".png";return i}
+function prIdeo(file,size){var i=el("img","ideo");i.alt="";i.width=i.height=size;i.style.display="inline-block";i.style.verticalAlign="-3px";i.style.margin="0 2px";if(file)i.src=BASE+"/ideo/"+file+".png";return i}
 function princeSheet(){
   var list=state.princes||[];
   openSheet({title:t("pr_pick_title"),note:t("pr_pick_note"),items:list.map(function(p){
@@ -4029,7 +4030,7 @@ of_moves:"Career moves",of_log_none:"Nothing yet",of_stipend:"Salary {0}/mo",of_
 };for(var l in A)for(var k in A[l])T[l][k]=A[l][k]})();
 var ofTab=store("ec_of_tab")||"post",ofHall=store("ec_of_hall")||"impeach",ofArmed=null;
 // 新版外壳的图标
-function sic(name,size){var i=document.createElement("img");i.className="ic";i.alt="";i.width=i.height=size||20;i.src="/shell/"+name+".png";return i}
+function sic(name,size){var i=document.createElement("img");i.className="ic";i.alt="";i.width=i.height=size||20;i.src=BASE+"/shell/"+name+".png";return i}
 // 别国是玩家领着的：一个青色小签(离线的灰着)
 function playerTag(p){var tag=el("span","tag "+(p.online?"cyan":""),t("pl_tag",p.name));tag.title=t(p.online?"pl_online":"pl_offline");return tag}
 function playerLine(p){return p?t("pl_rules",p.name,t(p.online?"pl_online":"pl_offline")):null}
@@ -7669,7 +7670,7 @@ function drawMap(){
   // 底图交给显卡时上面这张只画字和牌子，两倍清晰度够了(三倍的大画布每帧清空、合成都吃力)
   var cv=$("map"),v=map.view,dpr=Math.min(G3.on&&!G3.bad?2:3,window.devicePixelRatio||1),cssW=cv.clientWidth||320,cssH;
   // 图铺满页签栏以外的地方；全屏时、选人页(没有页签栏)整个屏幕都是图
-  cssH=document.body.classList.contains("ompick")?$("mapbox").clientHeight:mapFull()||picking?window.innerHeight:prMapOn()?($("mapbox").clientHeight||window.innerHeight):($("p-map").clientHeight||window.innerHeight);
+  cssH=mapFull()||picking?window.innerHeight:prMapOn()?($("mapbox").clientHeight||window.innerHeight):($("p-map").clientHeight||window.innerHeight);
   // 大小没变就不重设：重设长宽等于把整块画布(手机上七八百万字节)扔掉重开一块，以前每帧都这样(用户 2026-12-08 嫌地图卡)
   var bw0=Math.round(cssW*dpr),bh0=Math.round(cssH*dpr);
   if(cv.width!==bw0)cv.width=bw0;
@@ -9737,13 +9738,20 @@ window.EC={T:T,el:el,t:t,sic:sic,short:short,prFace:prFace,flagEl:flagEl,yaqiSki
   old:{audit:auditSheet,booksStart:booksStart,booksSheet:booksSheet,review:reviewSheet,war:openWar,peace:openPeace,ambition:ambSheet,palace:palSheet,rites:ritSheet,sides:sidesSheet,law:openLaw,
     annals:function(k){annalsTab=k;store("ec_annals",k);goPage("annals")},group:function(g){if(openGroup!==g||!$("decrees").firstChild){openGroup=g;renderDecrees()}}}};
 $("vacant-life").onclick=function(){if(window.PERSONA)PERSONA.open()};
-(function(){var s=document.createElement("script");s.src=BASE+"/persona.js?v="+NEED;s.onload=function(){applyLang();if(state)render();
+// 一个脚本没载到(房主那头线路慢、断了一下)就过几秒再要，不然开盘、身份几屏一直停在等待页
+function script(name,done,tries){
+  var s=document.createElement("script");s.src=BASE+"/"+name+".js?v="+NEED+(tries?"&r="+tries:"");
+  s.onload=done;s.onerror=function(){document.body.removeChild(s);setTimeout(function(){script(name,done,(tries||0)+1)},Math.min(15000,2000*((tries||0)+1)))};
+  document.body.appendChild(s);
+}
+function redraw(){applyLang();if(state)render()}
+script("persona",function(){
+  redraw();
   // 开盘模式的几屏
-  var o=document.createElement("script");o.src=BASE+"/openmode.js?v="+NEED;o.onload=function(){if(state)render()};document.body.appendChild(o);
-  // 外交各屏借 persona.js 的部件，等它好了再载
-  var d=document.createElement("script");d.src=BASE+"/diplomacy.js?v="+NEED;d.onload=function(){applyLang();if(state)render();
-  // 制度与科技挂在外交那一套上，最后载
-  var r=document.createElement("script");r.src=BASE+"/reform.js?v="+NEED;r.onload=function(){var f=document.createElement("script");f.src=BASE+"/faith.js?v="+NEED;f.onload=function(){var a=document.createElement("script");a.src=BASE+"/affairs.js?v="+NEED;a.onload=function(){applyLang();if(state)render()};document.body.appendChild(a)};document.body.appendChild(f)};document.body.appendChild(r)};document.body.appendChild(d)};document.body.appendChild(s)})();
+  script("openmode",function(){if(state)render()});
+  // 外交各屏借 persona.js 的部件，等它好了再载；制度与科技挂在外交那一套上，最后载
+  script("diplomacy",function(){redraw();script("reform",function(){script("faith",function(){script("affairs",redraw)})})});
+});
 applyLang();
 hashAdminGo();
 poll();

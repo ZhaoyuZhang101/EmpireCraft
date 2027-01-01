@@ -437,7 +437,8 @@ public static class WarObjective
             }
             WarExtension.WarExtraData data = war.GetOrCreate();
             WarGoal goal = WarGoalSystem.Get(war);
-            if (!Achievable(goal) || data.goal_achieved || data.goal_main_city_id < 0) return;
+            // 有人领着的国：打下目标城也不当场收场，接着打还是拿它去谈由人定
+            if (!Achievable(goal) || data.goal_achieved || data.goal_main_city_id < 0 || EmpireCraft.Scripts.Terminal.TerminalHost.OpenHoldsPeace(war)) return;
             City main = World.world.cities.get(data.goal_main_city_id);
             if (main?.data != null && !main.isRekt() && Held(war, main))
             {

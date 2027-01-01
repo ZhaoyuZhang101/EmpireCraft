@@ -647,6 +647,35 @@ public static class PeaceTable
         }, term => Value(war, term, basis));
     }
 
+    // 只拿许用的几类条款来凑(手机开盘的战争结算，见 TerminalHost.OpenWarfare)：先凑到两国都肯；凑不成就只求 mustAccept 那一国肯，再尽量向它多要
+    internal static bool BalanceWith(War war, PeaceDeal deal, Func<PeaceTerm, bool> allowed, Kingdom mustAccept)
+    {
+        if (!Usable(war)) return false;
+        PeaceBasis basis = Basis(war);
+        List<PeaceTerm> candidates = Options(war, false, nearOnly: true).Concat(Options(war, true, nearOnly: true))
+            .Where(option => option.reason == null && allowed(option.term)).Select(option => option.term).ToList();
+        bool Try(Kingdom only) => Search(deal, candidates, null, false, trial =>
+        {
+            (PeaceOpinion a, PeaceOpinion d) = Evaluate(war, trial, basis);
+            return only == null ? (a.Total, d.Total) : only == war.main_attacker ? (a.Total, 0) : (0, d.Total);
+        }, term => Value(war, term, basis));
+        deal.terms.RemoveAll(term => !allowed(term));
+        if (Try(null)) return true;
+        deal.terms.Clear();
+        if (Try(null)) return true;
+        deal.terms.Clear();
+        if (!Try(mustAccept)) return false;
+        // 它肯了以后再尽量多要：从值钱的往下一项项试，它还肯的留下
+        foreach (PeaceTerm term in candidates.Where(term => Giver(war, term) == mustAccept).OrderByDescending(term => Value(war, term, basis)))
+        {
+            if (deal.terms.Exists(item => item.Slot == term.Slot)) continue;
+            deal.terms.Add(term.Copy());
+            (PeaceOpinion a, PeaceOpinion d) = Evaluate(war, deal, basis);
+            if (!(mustAccept == war.main_attacker ? a : d).Accepts) deal.terms.RemoveAt(deal.terms.Count - 1);
+        }
+        return true;
+    }
+
     // 撮合的搜索(不碰游戏对象，回归测试直接跑这一段)：一项一项地撤、添(同一方的同类换掉)，每步挑两国"还差多少"合计最少的一步，
     // 一样少的挑两国里更不肯的那一方更肯的，再一样挑变动小的；直到两国都肯，或者再怎么动都不更近为止。locked 那一项不撤。
     // 只看更不肯的那一方会被死战卡住：割都城能让双方都"差得少一点"，加上它以后哪一步都更差，就停在割都城上谈不拢，
@@ -714,8 +743,9 @@ public static class PeaceTable
         bool first = data.peace_talks_at < 0d;
         PeaceTermRules.Leverage attacker = PeaceTermRules.LeverageOf(war, true), defender = PeaceTermRules.LeverageOf(war, false);
         // 存亡关头：誓死一战，或者请降了结(见 SurrenderSystem)
-        if (!first && SurrenderSystem.Yearly(war)) return;
-        if (!first && TalksAllowed(war))
+        bool held = EmpireCraft.Scripts.Terminal.TerminalHost.OpenHoldsPeace(war);
+        if (!first && !held && SurrenderSystem.Yearly(war)) return;
+        if (!first && !held && TalksAllowed(war))
         {
             PeaceDeal deal = Offer(war);
             if (Balance(war, deal, lockMain: true))

@@ -551,7 +551,9 @@ public static partial class TerminalHost
         if (name.Length is 0 or > 40) return false;
         foreach (char ch in name)
             if (!char.IsLetterOrDigit(ch) && ch != '_') return false;
-        file = Path.Combine(ModClass._declare.FolderPath, "GameResources", "ui", "shell", name + ".png");
+        // 兵牌的大图也从这里给(开盘时手机上的兵牌照它拼)
+        file = name == "seal_sheet" ? Path.Combine(ModClass._declare.FolderPath, "GameResources", "ui", "icons", "corps", name + ".png")
+            : Path.Combine(ModClass._declare.FolderPath, "GameResources", "ui", "shell", name + ".png");
         return File.Exists(file);
     }
 
