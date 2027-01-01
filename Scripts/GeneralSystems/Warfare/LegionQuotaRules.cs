@@ -25,4 +25,14 @@ public static class LegionQuotaRules
 
     public static float Planned(int share, float legionSize, float merged, int legions) =>
         share <= 0 ? 0f : share * legionSize + (legions > 0 ? merged * share / legions : 0f);
+
+    // 一支军现有的兵折合几个旧制军团(原版计兵数、国力、比兵力用)：缺员的按补到几成算。
+    // 满编是"补到、裁到多少人为止"，不是这几个军团本来有多少人：养不起时每个军团缩到一人，或扣掉多出来还没并的兵只剩零点几，
+    // 军里却还有上千人等着退伍。以前照样拿现有兵力除以满编，三十个军团的一支军折成四万多个，国力一年里涨上千倍；
+    // 满编正好扣成 0 时又反过来，一千人的军当成没有兵。超编的兵不另成军团，满员就是原来那几个
+    public static int Equivalent(int legions, float strength, float full)
+    {
+        if (strength <= 0f) return 0;
+        return Math.Max(1, strength >= full ? legions : (int)Math.Round(legions * (strength / full)));
+    }
 }

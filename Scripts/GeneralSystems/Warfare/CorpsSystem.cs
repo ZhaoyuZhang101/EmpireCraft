@@ -73,9 +73,8 @@ public static partial class CorpsSystem
         id >= 0 && World.world?.zone_calculator != null &&
         World.world.zone_calculator._zones_dict_id.TryGetValue(id, out TileZone zone) ? zone : null;
 
-    // 折合旧制军团数(按现有兵力)
-    public static int Equivalent(CorpsData corps) => corps.full <= 0f || corps.strength <= 0f ? 0
-        : Mathf.Max(1, Mathf.RoundToInt(corps.legions * corps.strength / corps.full));
+    // 折合旧制军团数(按现有兵力，见 LegionQuotaRules.Equivalent)
+    public static int Equivalent(CorpsData corps) => LegionQuotaRules.Equivalent(corps.legions, corps.strength, corps.full);
 
     #region 计兵数缓存
 
