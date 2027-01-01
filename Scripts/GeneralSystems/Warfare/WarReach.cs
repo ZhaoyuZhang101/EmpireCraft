@@ -54,6 +54,9 @@ public static class WarReach
     // 甲申之变刚把北京、大同献给顺，同一帧的清军入关还按旧城表算，就成了够不着。开起来之后每月照常算
     public static bool ScenarioDeclaring;
 
+    // 帝国成员正在叛去(先开战后离开，见 JimiTributeSystem)：起兵不算 AI 宣战，归「禁止叛乱」管
+    public static bool Seceding;
+
     public static bool IsFar(War war) => war?.data != null && Far.Contains(war.data.id);
 
     // 开战闸：够不着又不是内乱的不开
@@ -91,7 +94,7 @@ public static class WarReach
         // 开盘模式：有人领着的国由他定打不打(见 TerminalHost.OpenForbids)
         bool held = EmpireCraft.Scripts.Terminal.TerminalHost.OpenForbids(attacker, defender);
         if (!ai && !held && !DiplomacyLaws.WarBlocked) return false;
-        if (ScenarioDeclaring || ExemptType(type) || ColonySystem.Rising || Uprising(attacker, defender)) return false;
+        if (ScenarioDeclaring || ExemptType(type) || ColonySystem.Rising || Seceding || Uprising(attacker, defender)) return false;
         if (held) return true;
         string caller = Caller();
         // 交给 AI 执政的国：别的系统替它定的仗不打(见 AiRulerBook)
@@ -418,12 +421,8 @@ public static class WarReach
             }
             int months = FarMonths.TryGetValue(id, out int count) ? count + 1 : 1;
             FarMonths[id] = months;
-            if (months < ClearMonths) continue;
-            FarMonths.Remove(id);
-            Far.Remove(id);
-            LogService.LogInfo($"{LogTag} {war.data.name}：{attacker.GetKingdomName()} 与 {defender.GetKingdomName()} " +
-                               $"连着 {ClearMonths} 个月两边够不着，判和");
-            World.world.wars.endWar(war, WarWinner.Peace);
+            if (months >= ClearMonths) Clear(war, $"{war.data.name}：{attacker.GetKingdomName()} 与 {defender.GetKingdomName()} " +
+                                                  $"连着 {months} 个月两边够不着，判和");
         }
         Far.RemoveWhere(id => !alive.Contains(id));
         foreach (long id in FarMonths.Keys.Where(id => !alive.Contains(id)).ToList()) FarMonths.Remove(id);
@@ -439,12 +438,19 @@ public static class WarReach
         Far.Add(id);
         int months = FarMonths.TryGetValue(id, out int count) ? count + 1 : 1;
         FarMonths[id] = months;
-        if (months < RebelClearMonths) return;
+        if (months >= RebelClearMonths) Clear(war, $"{war.data.name}：{attacker.GetKingdomName()} 与 {defender.GetKingdomName()} " +
+                                                   $"连着 {months} 个月两边够不着，判和，叛军自立");
+    }
+
+    // 判和。开战不满三年会被拦下(见 WarPeaceRules)：月数留着，下个月再判，不从头数
+    private static void Clear(War war, string text)
+    {
+        long id = war.data.id;
+        World.world.wars.endWar(war, WarWinner.Peace);
+        if (!war.hasEnded()) return;
         FarMonths.Remove(id);
         Far.Remove(id);
-        LogService.LogInfo($"{LogTag} {war.data.name}：{attacker.GetKingdomName()} 与 {defender.GetKingdomName()} " +
-                           $"连着 {RebelClearMonths} 个月两边够不着，判和，叛军自立");
-        World.world.wars.endWar(war, WarWinner.Peace);
+        LogService.LogInfo($"{LogTag} {text}");
     }
 
     private static bool Near(Kingdom a, Kingdom b, Dictionary<(long, long), bool> cache)

@@ -328,11 +328,9 @@ public static class JapanCourt
         if (empire.EmpireSpecificClan?.tenno_house != true || empire.data.constitutional_economy?.is_republic == true) return false;
         Kingdom host = FindHost(empire);
         if (host == null || !Rehouse(empire, host)) return false;
-        // 同朝之后，接手者与诸藩之间的仗了结
-        foreach (War war in host.getWars().ToList())
-            if (war != null && !war.hasEnded() && war.getMainAttacker() is Kingdom attacker && war.getMainDefender() is Kingdom defender &&
-                attacker.GetEmpire() == empire && defender.GetEmpire() == empire)
-                World.world.wars.endWar(war, WarWinner.Peace);
+        // 同朝之后，接手者与诸藩之间的仗当场了结，不必等满三年
+        if (!WarPeaceRules.Reconcile(host, host, empire))
+            LogService.LogWarning($"{Tag} 朝廷迁到 {host.GetKingdomName()}，与诸藩的仗没停住");
         return true;
     }
 

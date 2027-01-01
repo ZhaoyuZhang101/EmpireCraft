@@ -101,16 +101,12 @@ public static class Pacification
 
     #region 受抚
 
-    // 停掉它与本帝国各家的仗
-    private static void EndWars(Kingdom band, Empire empire)
+    // 受抚当场停战，不必等满三年(见 WarPeaceRules.Reconcile)；停不住就不算受抚
+    private static bool EndWars(Kingdom band, Empire empire)
     {
-        foreach (War war in band.getWars().ToList())
-        {
-            if (war?.data == null || war.hasEnded()) continue;
-            Kingdom other = war.isAttacker(band) ? war.getMainDefender() : war.getMainAttacker();
-            if (other == null || other.GetEmpire() == empire || FrontSystem.Realm(other) == empire.CoreKingdom)
-                World.world.wars.endWar(war, WarWinner.Peace);
-        }
+        bool ended = WarPeaceRules.Reconcile(band, empire.CoreKingdom, empire);
+        if (!ended) LogService.LogWarning($"{Tag} {band.GetKingdomName()} 与 {empire.GetEmpireName()} 的仗没停住，不受抚");
+        return ended && Alive(band);
     }
 
     // 兵强的：带着原部和所据之城归入帝国，安插成一镇(同霸府另置一镇，见 HegemonCourt.Decree)
@@ -119,8 +115,7 @@ public static class Pacification
         string name = band.GetKingdomName();
         City seat = Alive(band.capital) ? band.capital : band.cities.FirstOrDefault(Alive);
         if (seat == null) return LM.Get("claim_outcome_招抚流寇_none");
-        EndWars(band, empire);
-        if (!Alive(band)) return LM.Get("claim_outcome_招抚流寇_none");
+        if (!EndWars(band, empire)) return LM.Get("claim_outcome_招抚流寇_none");
         empire.join(band, pForce: true, pLegitimacyTransfer: true);
         if (band.GetEmpire() != empire)
         {
@@ -148,8 +143,7 @@ public static class Pacification
     private static string Disband(Empire empire, Kingdom band, Kingdom lord, PersonView head, float men)
     {
         string name = band.GetKingdomName();
-        EndWars(band, empire);
-        if (!Alive(band)) return LM.Get("claim_outcome_招抚流寇_none");
+        if (!EndWars(band, empire)) return LM.Get("claim_outcome_招抚流寇_none");
         List<CorpsData> corps = CorpsSystem.Of(band).Where(item => item != null && item.strength >= 1f)
             .OrderByDescending(item => item.strength).ToList();
         foreach (CorpsData item in corps)

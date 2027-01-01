@@ -791,7 +791,8 @@ public static class WarGoalSystem
     private const float ScriptedWarYears = 10f;
 
     // 发不出军饷的一方求和(见 CorpsSystem.SueForPeace)：攻方罢兵(判和，按双方所得结算，占不到便宜的反赔)；
-    // 守方只要条件不过分就认输(按攻方的开战目标结算)。叛乱、独立、争位这类有自己收场的仗、全面战争不在此列
+    // 守方只要条件不过分就认输(按攻方的开战目标结算)。叛乱、独立、争位这类有自己收场的仗、全面战争不在此列。
+    // 返回仗是不是真停了：不满三年(见 WarPeaceRules)等被拦下的不算求成，下个月再说
     public static bool TrySueForPeace(War war, Kingdom broke)
     {
         if (war?.data == null || war.hasEnded() || broke == null || war.isTotalWar()) return false;
@@ -804,12 +805,12 @@ public static class WarGoalSystem
         if (broke == attacker)
         {
             World.world.wars.endWar(war, WarWinner.Peace);
-            return true;
+            return war.hasEnded();
         }
         // 本土帝国抵御异族入侵不求和(见 NativeDefenseSystem)
         if (broke != defender || Excessive(war, defender) || NativeDefenseSystem.Resisting(defender, attacker)) return false;
         World.world.wars.endWar(war, WarWinner.Attackers);
-        return true;
+        return war.hasEnded();
     }
 
     // 守方认输的代价太大：要吞并、要逼成附庸(帝国不会整个沦为附庸，只赔款)、割地要拿走都城或一半以上的城。

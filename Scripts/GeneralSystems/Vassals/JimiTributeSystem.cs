@@ -115,7 +115,7 @@ public static class JimiTributeSystem
         return true;
     }
 
-    // 叛：朝廷先看能否安抚，不能就由它叛去、发兵征讨
+    // 叛：朝廷先看能否安抚，不能就由它叛去、发兵征讨。开不了战的不叛去，名分、册封都照旧
     private static bool Revolt(Empire empire, Kingdom core, Kingdom region)
     {
         // 不许自立(见 SecessionGate)：羁縻不叛去
@@ -145,13 +145,19 @@ public static class JimiTributeSystem
             Announce(string.Format(LM.Get("jimi_pacify_log"), core.GetKingdomName(), name, chief), region, history: true, ref none);
             return true;
         }
-        empire.leave(region);
-        War war = DiplomacyHelpers.wars.newWar(region, core, WarTypeLibrary.normal);
-        if (war?.data != null)
+        // 先开战后离开(同 NomadCycleSystem.DeclareIndependence)：开战被拦下时什么都还没动
+        War war;
+        WarReach.Seceding = true;
+        try { war = DiplomacyHelpers.wars.newWar(region, core, WarTypeLibrary.normal); }
+        finally { WarReach.Seceding = false; }
+        if (war?.data == null)
         {
-            war.SetEmpireWarType(EmpireWarType.地方独立);
-            war.data.name = string.Format(LM.Get("jimi_revolt_war_name"), core.GetKingdomName(), name);
+            LogService.LogInfo($"[EmpireCraft][羁縻朝贡] {name} 要叛去，与 {core.GetKingdomName()} 开不了战，作罢");
+            return false;
         }
+        empire.leave(region);
+        war.SetEmpireWarType(EmpireWarType.地方独立);
+        war.data.name = string.Format(LM.Get("jimi_revolt_war_name"), core.GetKingdomName(), name);
         data.jimi_rebels[region.id] = World.world.getCurWorldTime();
         data.jimi_chiefs.Remove(region.id);
         int count = 0;

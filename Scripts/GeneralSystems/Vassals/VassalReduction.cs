@@ -183,13 +183,14 @@ public static class VassalReduction
         return realm.GetRegime()?.virtual_honorary_peerages?.FirstOrDefault(key => !empire.IsHonoraryPeerageReserved(key));
     }
 
-    // 谈成了：兑现加码、收改设之费、改设、其余藩属自危。办不了返回缘由的文字键
+    // 谈成了：先停战，停住了才兑现加码、收改设之费、改设、其余藩属自危。办不了返回缘由的文字键
     public static string Settle(Kingdom realm, Kingdom other, int kind, List<Extra> extras)
     {
         long fee = VassalReductionRules.Fee(realm.GetTreasuryBalance()), promised = extras.Where(extra => extra.Tier >= 0).Sum(extra => extra.Money);
         if (realm.GetTreasuryBalance() < fee + promised) return "vassal_fail_money";
         string name = other.GetKingdomName();
         Empire empire = realm.GetEmpire();
+        if (!WarPeaceRules.Reconcile(other, realm, empire) || !Alive(other)) return "vassal_fail_gone";
         if (extras.Any(extra => extra.Id == "title") && FreeTitle(realm, other) is string title)
         {
             // 【待 GrantHonoraryPeerage 出人物版】虚爵眼下只授得到有实体的君主；纯数据君主先落成受封，办完并回
@@ -209,14 +210,10 @@ public static class VassalReduction
         return null;
     }
 
-    // 改设：返回是不是成了行政区(否则各城并入了朝廷直辖)
-    public static bool Convert(Kingdom realm, Kingdom other, int kind)
+    // 改设(仗已停，见 Settle)：返回是不是成了行政区(否则各城并入了朝廷直辖)
+    private static bool Convert(Kingdom realm, Kingdom other, int kind)
     {
         double now = World.world.getCurWorldTime();
-        foreach (War war in other.getWars().ToList())
-            if (war?.data != null && !war.hasEnded() && (war.hasKingdom(realm) || FrontSystem.Realm(war.main_defender) == realm ||
-                                                         FrontSystem.Realm(war.main_attacker) == realm))
-                World.world.wars.endWar(war, WarWinner.Peace);
         Empire empire = realm.GetEmpire();
         List<City> cities = (other.cities ?? new List<City>()).Where(city => city?.data != null && !city.isRekt()).ToList();
         foreach (City city in cities) city.GetOrCreate().tusi_reformed_at = now;
