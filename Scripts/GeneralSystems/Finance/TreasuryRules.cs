@@ -41,7 +41,9 @@ public enum TreasuryCategory
     // 封臣交的免役钱(见 FeudalService)
     Scutage,
     // 王室法庭的诉讼费与罚金(见 JusticeSystem)
-    CourtFees
+    CourtFees,
+    // 私掠船抢来归国库的一份(见 PrivateerSystem)
+    Prize
 }
 
 public sealed class TreasuryReport

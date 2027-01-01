@@ -37,6 +37,11 @@ public sealed class EstatesRules
     public float win_power = 15f, lose_power = 15f, sway_step = 15f, clause_drag = 0.6f;
     // 立约后的税与兵
     public float church_tax = 0.85f, towns_tax = 0.9f, parliament_tax = 1.1f, abroad_levy = 0.8f;
+    // 决战：强征几回以后起兵的算议会、市民的城更肯跟着几分；得胜后审国王的机会、刚愎之君与每多强征一回各加几成；几成处死(其余流亡)
+    public int parliament_defied = 2, commonwealth_years = 60, regicide_opinion = 25;
+    public float parliament_towns = 20f, trial = 0.45f, trial_stubborn = 0.25f, trial_defied = 0.05f, execute = 0.5f, restore = 0.7f;
+    // 宫廷：一年花几成岁入、养一年长几分、没钱养退几分、到几分算养成；养成了联盟声势一年少涨几分、各家起兵的心思减几分
+    public float court_cost = 0.06f, court_gain = 8f, court_fade = 12f, court_full = 60f, court_calm = 6f, court_mind = 25f;
 
     // ───── 约章 ─────
     // 各级会要什么，先要的在前
@@ -128,6 +133,12 @@ public sealed class EstatesRules
         if (courted) mind -= 30f;
         return Math.Max(0f, Math.Min(100f, mind));
     }
+
+    // ───── 决战与宫廷 ─────
+    public float Trial(int stance, int defied) => Clamp01(trial + (stance < 0 ? trial_stubborn : 0f) + trial_defied * Math.Max(0, defied - parliament_defied));
+    public long CourtCost(long income) => Math.Max(20L, (long)(income * (double)court_cost));
+    public float Court(float now, bool kept) => Math.Max(0f, Math.Min(100f, now + (kept ? court_gain : -court_fade)));
+    public float CourtCalm(float court) => court_calm * court / 100f;
 
     // ───── 两条路 ─────
     // 0 = 议会王权，100 = 绝对王权。ceded：让出去的权合计几点；node：制度的加减

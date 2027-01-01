@@ -531,6 +531,10 @@ public static class RoyalHouseSystem
             ConfessionSystem.Monthly();
             // 罗马的同盟战争收场(见 CivicSystem)
             CivicSystem.Monthly();
+            // 东罗马军区起兵收场(见 ThemeSystem)
+            ThemeSystem.Monthly();
+            // 私掠船出海(见 PrivateerSystem)
+            PrivateerSystem.Monthly();
             ChivalrySystem.Monthly();
             // 国王朝圣：到日子回来(见 RelicSystem)
             RelicSystem.Monthly();
@@ -594,15 +598,21 @@ public static class RoyalHouseSystem
             if (Alive(kingdom)) ChivalrySystem.TourneyYear(kingdom);
             if (Alive(kingdom)) RelicSystem.Yearly(kingdom);
             if (Alive(kingdom)) JusticeSystem.Yearly(kingdom);
+            // 绝对王权的宫廷(见 EstatesSystem.Showdown)
+            if (Alive(kingdom)) EstatesSystem.Yearly(kingdom);
             if (Alive(kingdom)) ConfessionSystem.Yearly(kingdom);
         })
         // 罗马的公民权与竞技(见 CivicSystem)；希腊的盟会、内争、殖民城，几年一届的赛会(见 PolisSystem)
         .Each(Kingdoms, kingdom =>
         {
             if (Alive(kingdom)) CivicSystem.Yearly(kingdom);
+            if (Alive(kingdom)) AgrarianSystem.Yearly(kingdom);
+            if (Alive(kingdom)) ThemeSystem.Yearly(kingdom);
             if (Alive(kingdom)) PolisSystem.Yearly(kingdom);
         })
         .Then(PolisSystem.Festival)
+        // 西方各国争商路(见 PrivateerSystem)
+        .Then(PrivateerSystem.Rivalries)
         // 种姓：先整个文明结一回，再逐邦(见 CasteSystem)
         .Then(CasteSystem.YearlyCivs)
         .Each(Kingdoms, CasteSystem.YearlyRealm)

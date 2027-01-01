@@ -844,6 +844,12 @@ public static class KingdomExtension
         // 罗马一系的公民权、凯旋、竞技(见 CivicSystem)；希腊城邦的盟会、内争、母邦(见 PolisSystem)
         public EmpireCraft.Scripts.Data.CivicState civic;
         public EmpireCraft.Scripts.Data.PolisState polis;
+        // 罗马一系的大地产、公地改革、老兵与奴隶(见 AgrarianSystem)
+        public EmpireCraft.Scripts.Data.AgrarianState agrarian;
+        // 东罗马的军区与圣像之争(见 ThemeSystem)
+        public EmpireCraft.Scripts.Data.ThemeState themes;
+        // 私掠船与争商路的对手(见 PrivateerSystem)
+        public EmpireCraft.Scripts.Data.PrivateerState privateers;
         // 国内新旧两派教会的对立(见 ConfessionSystem)
         public EmpireCraft.Scripts.Data.ConfessionState confession;
         // 通行全国的法典、正在编的(见 JusticeSystem)
@@ -4410,6 +4416,9 @@ public static class KingdomExtension
             }
             string band = EmpireCraft.Scripts.GeneralSystems.FactionRebelNaming.BandName(kingdom);
             if (band.Length > 0) return band;
+            // 废了国王、护国公当政的(见 EstatesSystem.Showdown)
+            if (EmpireCraft.Scripts.GeneralSystems.EstatesSystem.Commonwealth(kingdom))
+                return string.Format(LM.Get("estates_commonwealth_name"), kingdom.GetKingdomName());
             // 尚未组建正常政府的现代势力统一按理念命名；有法理也不会一律显示成军阀。
             if (WarlordEraSystem.TryGetNonGovernmentKingdomName(kingdom, out string armedName)) return armedName;
             string ideologySuffix = kingdom.GetOrCreate().ideology_country_suffix;

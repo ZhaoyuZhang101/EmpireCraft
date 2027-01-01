@@ -313,6 +313,20 @@ public static class CityStabilitySystem
             natural = CityStabilityRules.Clamp(natural + civic);
             Note(ref detail, LM.Get(civic > 0f ? "civic_stability_calm" : "civic_stability_anger"));
         }
+        // 大地产吞小农，平民怨望(见 AgrarianSystem)
+        float agrarian = AgrarianSystem.StabilityShift(city);
+        if (Mathf.Abs(agrarian) >= 0.5f)
+        {
+            natural = CityStabilityRules.Clamp(natural + agrarian);
+            Note(ref detail, LM.Get("agrarian_stability_detail"));
+        }
+        // 毁圣像惹的教士与信众(见 ThemeSystem)
+        float icons = ThemeSystem.StabilityShift(city);
+        if (Mathf.Abs(icons) >= 0.5f)
+        {
+            natural = CityStabilityRules.Clamp(natural + icons);
+            Note(ref detail, LM.Get("theme_stability_detail"));
+        }
         float polis = PolisSystem.StabilityShift(city);
         if (Mathf.Abs(polis) >= 0.5f)
         {

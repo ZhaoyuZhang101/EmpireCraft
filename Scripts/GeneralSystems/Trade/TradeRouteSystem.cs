@@ -232,7 +232,8 @@ public static class TradeRouteSystem
                 if (city.kingdom.isInWarWith(partner.kingdom) || NavySystem.IsBlockaded(city) ||
                     NavySystem.IsBlockaded(partner)) continue;
                 // 利得扣掉运费(见类头)；和约商路两边按发起港口的运费算
-                float keep = Keep(city) * TradeLeagueSystem.TradeFactor(city) * GuildSystem.TradeFactor(city);
+                float keep = Keep(city) * TradeLeagueSystem.TradeFactor(city) * GuildSystem.TradeFactor(city) *
+                    PrivateerSystem.TradeFactor(city) * PrivateerSystem.TradeFactor(partner);
                 // 商盟禁运(见 TradeLeagueSystem)
                 if (TradeLeagueSystem.Cut(city, partner, TradeValue(city, partner) * keep)) continue;
                 if (!treaty)

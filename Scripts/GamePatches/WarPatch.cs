@@ -354,6 +354,8 @@ public class WarPatch: GamePatch
             RegencySystem.OnWarEnded(pWar, pWinner);
             ConfessionSystem.OnWarEnded(pWar, pWinner);
             CivicSystem.OnWarEnded(pWar, pWinner);
+            AgrarianSystem.OnWarEnded(pWar, pWinner);
+            ThemeSystem.OnWarEnded(pWar, pWinner);
             // 市镇闭城自立：同上(见 TownCharterSystem)；打久了的仗散下来的兵聚成佣兵团
             TownCharterSystem.OnWarEnded(pWar, pWinner);
             MercenarySystem.OnWarEnded(pWar);

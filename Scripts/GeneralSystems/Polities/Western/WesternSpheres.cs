@@ -32,7 +32,7 @@ public static class WesternSpheres
     private static Empire Reigning(Kingdom core) =>
         core?.GetEmpire() is { } empire && empire.data != null && empire.CoreKingdom == core && !WesternTitles.StyledAsKingdom(empire) ? empire : null;
 
-    private static bool EastRome(Empire empire) => empire != null && Lean(empire.CoreKingdom) > 0 && WesternTitles.InRomeLine(empire);
+    internal static bool EastRome(Empire empire) => empire != null && Lean(empire.CoreKingdom) > 0 && WesternTitles.InRomeLine(empire);
     private static bool WestRome(Empire empire) => empire != null && Lean(empire.CoreKingdom) < 0 && RealmNamingSystem.HoldsUniversal(empire);
 
     public static int RomeOpinion(Kingdom main, Kingdom target)

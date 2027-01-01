@@ -31,6 +31,18 @@ public sealed class EstatesState
     // 正主动出兵在外(每月记一次，征兵时用)
     public bool abroad;
     public List<ThroneWarRecord> records = new();
+    // 强征、强行散会过几回还没了断；眼下起兵的是不是议会、领兵的人(族谱身份)
+    public int defied;
+    public bool parliament;
+    public long leader_id = -1L;
+    // 废了国王、护国公当政；从何时起；旧王室还能迎回的人(族谱身份，先后为序)
+    public bool commonwealth;
+    public double commonwealth_at = -1d;
+    public List<long> royals = new();
+    // 贵族被养在宫廷里的程度(0～100)
+    public float court;
+    // 养成过、还没散
+    public bool courtly;
 }
 
 public sealed class EstatesSession

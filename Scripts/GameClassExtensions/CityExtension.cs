@@ -121,6 +121,11 @@ public static class CityExtension
         public EmpireCraft.Scripts.Data.RelicState relic;
         // 公民权几等(见 CivicSystem)；赛会在这里办(见 PolisSystem)
         public EmpireCraft.Scripts.Data.CivicTown civic;
+        // 军区有多深(0～100，见 ThemeSystem)
+        public float theme;
+        // 上回遭私掠船或海盗抢是何时(见 PrivateerSystem)
+        public double privateer_raided_at = -1d;
+        public bool ShouldSerializeprivateer_raided_at() => privateer_raided_at >= 0d;
         public EmpireCraft.Scripts.Data.FestivalState festival;
         // 王室法官审几分的案(见 JusticeSystem)
         public float crown_court;

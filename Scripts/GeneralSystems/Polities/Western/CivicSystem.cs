@@ -28,12 +28,15 @@ public static class CivicSystem
     private static bool Alive(City city) => city?.data != null && !city.isRekt();
 
     // 中央：帝国的核心国；保留外交权的自治成员自己算一国
-    private static Kingdom Root(Kingdom kingdom) => kingdom.GetEmpire() is { } empire && (kingdom == empire.CoreKingdom || kingdom.GetRegime()?.IsAllowDiplomacy() == false) &&
+    internal static Kingdom Root(Kingdom kingdom) => kingdom.GetEmpire() is { } empire && (kingdom == empire.CoreKingdom || kingdom.GetRegime()?.IsAllowDiplomacy() == false) &&
         Alive(empire.CoreKingdom) ? empire.CoreKingdom : kingdom;
 
-    public static bool Applies(Kingdom kingdom)
+    public static bool Applies(Kingdom kingdom) => Rules.enabled && Roman(kingdom);
+
+    // 罗马一系：施行「罗马法」以后，到封建化、近代化为止(土地之争也照这个算，见 AgrarianSystem)
+    internal static bool Roman(Kingdom kingdom)
     {
-        if (!Rules.enabled || !Alive(kingdom)) return false;
+        if (!Alive(kingdom)) return false;
         Kingdom root = Root(kingdom);
         RegimeType? type = root.GetRegime()?.type;
         return type != null && type != RegimeType.Feudalism && type != RegimeType.Modern && CultureService.GetRealmCulture(root) == Culture && InstitutionSystem.IsEnacted(Culture, Law) &&
@@ -46,7 +49,7 @@ public static class CivicSystem
     private static List<Kingdom> Members(Kingdom root) => root.GetEmpire() is { } empire && empire.CoreKingdom == root
         ? empire.kingdoms_list.Where(member => Alive(member) && Root(member) == root).ToList() : new List<Kingdom> { root };
 
-    private static List<City> Cities(Kingdom root) => Members(root).SelectMany(member => member.cities).Where(Alive).ToList();
+    internal static List<City> Cities(Kingdom root) => Members(root).SelectMany(member => member.cities).Where(Alive).ToList();
 
     // 几等；不归这一套管的为 -1
     public static int Rank(City city)
@@ -117,6 +120,12 @@ public static class CivicSystem
         if (state.war < 0L && cities.Count >= Rules.games_cities && Roll < (Restless(kingdom) ? Rules.games_need : Rules.games)) Games(kingdom, state);
     }
 
+    // 老兵落户的城升一等(见 AgrarianSystem)
+    internal static void Advance(City city)
+    {
+        if (Rank(city) is >= 0 and < CivicRules.Citizen && Town(city, Root(city.kingdom)) is { } town) Raise(town, town.rank + 1);
+    }
+
     private static void Raise(CivicTown town, int rank)
     {
         town.rank = Math.Min(CivicRules.Citizen, rank);
@@ -162,10 +171,16 @@ public static class CivicSystem
         state.triumphator = general.Identity?.id ?? -1L;
         state.triumph_at = Now;
         general.AddRenown(Rules.triumph_renown);
-        foreach ((Kingdom kingdom, CorpsData corps) in CorpsSystem.All().Where(pair => FrontSystem.Realm(pair.kingdom) == core).ToList())
-            if (corps.bond_general >= 0L && (corps.bond_general == state.triumphator || corps.bond_general == general.Id)) corps.bond = Math.Min(100f, CorpsSystem.Bond(corps) + Rules.triumph_bond);
+        Endear(core, general, Rules.triumph_bond);
         Tell(core, general, "civic_triumph", general.Name, core.capital.GetCityName(), foe);
         return true;
+    }
+
+    // 他所部与他的情分加几分
+    internal static void Endear(Kingdom core, PersonView general, float gain)
+    {
+        foreach ((Kingdom kingdom, CorpsData corps) in CorpsSystem.All().Where(pair => FrontSystem.Realm(pair.kingdom) == core).ToList())
+            if (corps.bond_general >= 0L && (corps.bond_general == general.Identity?.id || corps.bond_general == general.Id)) corps.bond = Math.Min(100f, CorpsSystem.Bond(corps) + gain);
     }
 
     // 凯旋的余威还在：兵变机会乘几(见 MilitaryCoupSystem.Yearly)

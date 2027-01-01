@@ -434,6 +434,7 @@
       "name_key": "institution_western_slavery",
       "description_key": "institution_western_slavery_desc",
       "branch": "society",
+      "features": {"slavery": 1},
       "requires": [
         "western_private_ownership"
       ],

@@ -322,6 +322,7 @@ public class SaveManagerPatch : GamePatch
         SerfdomSystem.ResetWorldState();
         CasteSystem.ResetWorldState();
         VikingSystem.ResetWorldState();
+        PrivateerSystem.ResetWorldState();
         NomadCampSystem.ResetWorldState();
         WandererSystem.ResetWorldState();
         HeresySystem.ResetWorldState();

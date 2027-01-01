@@ -171,6 +171,27 @@ public static class EmpireCraftOpinionAddition
             translation_key = "opinion_mother_city",
             calc = EmpireCraft.Scripts.GeneralSystems.PolisSystem.KinOpinion
         });
+        // 东罗马禁圣像，与奉教宗的各国交恶(见 ThemeSystem)
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_icons",
+            translation_key = "opinion_icons",
+            calc = EmpireCraft.Scripts.GeneralSystems.ThemeSystem.Opinion
+        });
+        // 纵船抢掠、争商路(见 PrivateerSystem)
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_privateer",
+            translation_key = "opinion_privateer",
+            calc = EmpireCraft.Scripts.GeneralSystems.PrivateerSystem.Opinion
+        });
+        // 废了国王的共和国，各国君主都看不惯(见 EstatesSystem.Showdown)
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_regicide",
+            translation_key = "opinion_regicide",
+            calc = EmpireCraft.Scripts.GeneralSystems.EstatesSystem.Opinion
+        });
         // 跨文明通好：互认称号、互不侵犯的帝国好感 +40(见 GreatPowerDiplomacy)
         opl.add(new OpinionAsset
         {

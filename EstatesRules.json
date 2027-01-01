@@ -38,5 +38,20 @@
   "church_tax": 0.85,
   "towns_tax": 0.9,
   "parliament_tax": 1.1,
-  "abroad_levy": 0.8
+  "abroad_levy": 0.8,
+  "parliament_defied": 2,
+  "parliament_towns": 20,
+  "trial": 0.45,
+  "trial_stubborn": 0.25,
+  "trial_defied": 0.05,
+  "execute": 0.5,
+  "restore": 0.7,
+  "commonwealth_years": 60,
+  "regicide_opinion": 25,
+  "court_cost": 0.06,
+  "court_gain": 8,
+  "court_fade": 12,
+  "court_full": 60,
+  "court_calm": 6,
+  "court_mind": 25
 }

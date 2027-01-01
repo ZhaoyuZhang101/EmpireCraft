@@ -2189,7 +2189,7 @@ public static partial class FrontSystem
         float manor = GentrySystem.FortressFactor(city);
         if (manor > 1f) defend *= breach ? 1f + (manor - 1f) * 0.5f : manor;
         // 城中粮尽，守势逐月减弱(见 FrontSystem.Siege)
-        defend *= SiegeDefence(city);
+        defend *= SiegeDefence(city) * ThemeSystem.DefenceFactor(city);
         // 接战正面：人多的一边铺不开，多出来的只当后备(见 BattleRules.Front)
         float attackMen = attackers.Sum(entry => entry.corps.strength), holdMen = holders.Sum(entry => entry.corps.strength);
         float attackFront = BattleRules.Config.Front(attackMen, holdMen, field), holdFront = BattleRules.Config.Front(holdMen, attackMen, field);
@@ -2245,7 +2245,7 @@ public static partial class FrontSystem
         // 界面看的胜算拆账与折损(只记，不影响结算)
         BattleAccount account = AccountOf(attackers, holders, militia, breach, landing, walled, vanguard, storm ? wall : 1f, ground.Attack, field,
             BattleRules.Config.FrontPower(attackFront), BattleRules.Config.FrontPower(holdFront),
-            (fort > 1f ? breach ? 1f + (fort - 1f) * 0.5f : fort : 1f) * (manor > 1f ? breach ? 1f + (manor - 1f) * 0.5f : manor : 1f), SiegeDefence(city), attackByPlan, holdByPlan, attack, defend);
+            (fort > 1f ? breach ? 1f + (fort - 1f) * 0.5f : fort : 1f) * (manor > 1f ? breach ? 1f + (manor - 1f) * 0.5f : manor : 1f), SiegeDefence(city) * ThemeSystem.DefenceFactor(city), attackByPlan, holdByPlan, attack, defend);
         List<float> attackOrgs = attackers.Select(entry => entry.corps.org).ToList(), holdOrgs = holders.Select(entry => entry.corps.org).ToList();
         // 校验平衡用：一方是游牧或阿拉伯政体时记一行战况分解(交战前的兵力，限频，见 WarBalanceDiagnostics)
         WarBalanceDiagnostics.Battle(city, attacker, owner, attackers, holders, terrain, ground.Attack, landing, breach, remnant,

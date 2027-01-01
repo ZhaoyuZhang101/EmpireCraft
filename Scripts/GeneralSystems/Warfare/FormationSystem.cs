@@ -379,6 +379,8 @@ public static class FormationSystem
         RulesOf(corps).upkeep * (BannerSource(corps) ? BannerSystem.PayFactor(World.world?.kingdoms?.get(corps.kingdom_id)) : 1f) *
         // 边镇屯田自给(见 BorderPostSystem)
         BorderPostSystem.PayFactor(corps) *
+        // 东罗马军区种地自养(见 ThemeSystem)
+        ThemeSystem.PayFactor(corps) *
         // 草原骑兵自备鞍马(见 SteppeContest.Steppe)
         SteppeContest.PayFactor(World.world?.kingdoms?.get(corps.kingdom_id));
 

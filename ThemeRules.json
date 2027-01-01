@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "found": 0.25, "growth": 7, "war_growth": 4, "wise_growth": 3, "fade": 4,
+  "estate_gain": 1.6, "estate_war": -0.8, "estate_wise": -3, "swallow_from": 25, "swallow": 9,
+  "levy": 0.25, "pay": 0.35, "defence": 0.2,
+  "strong": 55, "weak": 30, "hired_pay": 1.25,
+  "revolt_at": 50, "revolt": 0.03, "revolt_minor": 2, "revolt_rest": 15, "rebel_cut": 35,
+  "ban": 0.012, "ban_need": 3, "ban_war": 2, "ban_rest": 30, "seize": 0.06, "strain_start": 30, "strain_gain": 3, "strain_wise": -1, "strain_fade": 6, "calm_loss": 8,
+  "restore": 0.02, "restore_new": 4, "restore_calm": 10, "opinion": 30, "schism": 1.8
+}

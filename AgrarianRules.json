@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "start_estate": 20, "war_gain": 2, "slave_gain": 8, "peace_fade": 0.8, "levy_loss": 0.25, "enlist_keep": 0.3,
+  "anger_most": 7, "anger_from": 30, "anger_fade": 3, "calm_loss": 7,
+  "reform_at": 45, "reform": 0.08, "reform_rest": 8, "pass": 0.3, "pass_throne": 0.25, "pass_wise": 0.2, "reform_cut": 30, "reform_calm": 40,
+  "kill": 0.5, "kill_at": 50, "kill_anger": 15, "shelve_anger": 6, "tribune_renown": 60,
+  "enlist_at": 55, "enlist": 0.15,
+  "war_years": 2, "grant": 0.45, "grant_cost": 0.08, "grant_reserve": 3, "grant_wait": 3, "grant_calm": 10,
+  "patron_renown": 40, "patron_bond": 20, "patron_years": 12, "patron_coup": 1.6,
+  "slaves_at": 0.15, "slave_rise": 0.05, "slave_rest": 15, "slave_fervor": 0.35, "slave_cut": 8, "market_at": 0.15, "market": 0.3
+}

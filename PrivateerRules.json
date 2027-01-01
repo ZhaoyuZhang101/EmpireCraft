@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "licence": 0.35, "licence_weak": 2, "ships_per_port": 3, "most_ships": 24, "outfit": 12,
+  "raid_months": 3, "raid_range": 0.15, "least_loot": 20, "odds": 0.6, "guard": 0.35, "loss": 0.25, "loot": 0.03, "crown_share": 0.4, "raided_months": 12, "raided_trade": 0.6,
+  "stay": 0.35, "pirate_least": 6, "pirate_fade": 0.15, "pirate_hunt": 0.08, "opinion": 25, "opinion_years": 10,
+  "rival_gain": 12, "rival_fade": 6, "rival_at": 60, "rival_war": 0.25, "rival_edge": 1.2, "rival_peer": 0.4, "rival_rest": 20, "rival_opinion": 20, "rival_warships": 3
+}

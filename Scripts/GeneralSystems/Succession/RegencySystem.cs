@@ -229,7 +229,7 @@ public static class RegencySystem
     }
 
     // 按继承人即位：不然过任官那道闸，年幼的、被禁锢过的会被拒
-    private static bool Enthrone(Kingdom kingdom, PersonalClanIdentity person)
+    internal static bool Enthrone(Kingdom kingdom, PersonalClanIdentity person)
     {
         kingdom.SetHeir(person);
         return KingdomFounding.Crown(kingdom, PersonView.Of(person), kingdom.capital) && KingdomRulers.IsRulerOf(PersonView.Of(person), kingdom);

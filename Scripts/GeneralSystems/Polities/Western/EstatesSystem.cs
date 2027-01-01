@@ -257,7 +257,8 @@ public static partial class EstatesSystem
             string cause = Cause(kingdom, state, newKing);
             if (cause.Length > 0) Need(kingdom, state, cause);
         }
-        StepLeague(kingdom, state);
+        // 护国公当政时各家都收着
+        if (!state.commonwealth) StepLeague(kingdom, state);
         StepRoad(kingdom, state);
     }
 
@@ -287,7 +288,7 @@ public static partial class EstatesSystem
     {
         // 内战的余威慢慢淡去
         state.sway *= 0.998f;
-        int road = EstatesRules.Road(Position(kingdom, state), state.road);
+        int road = state.commonwealth ? EstatesRules.Parliament : EstatesRules.Road(Position(kingdom, state), state.road);
         if (road == state.road) return;
         int before = state.road;
         state.road = road;
@@ -433,6 +434,7 @@ public static partial class EstatesSystem
         float anger = ForceAnger(kingdom, state);
         kingdom.AddMoney((int)Math.Min(int.MaxValue, sum), TreasuryCategory.ForcedLevy);
         state.forced++;
+        state.defied++;
         state.owed += sum;
         if (Clause(state, EstatesRules.Consent) is { } consent) consent.broken++;
         state.league = Math.Min(100f, state.league + anger);
@@ -446,6 +448,7 @@ public static partial class EstatesSystem
         state.session = null;
         state.last_at = Now;
         state.league = Math.Min(100f, state.league + Rules.dissolve_anger);
+        state.defied++;
         RoyalPower.Shift(kingdom, 3f);
         Record(kingdom, state, "estates_dissolved", kingdom.GetKingdomName());
         return true;

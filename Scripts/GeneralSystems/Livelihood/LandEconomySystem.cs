@@ -1015,29 +1015,24 @@ public static class LandEconomySystem
     }
 
     // 农奴起事(见 SerfdomSystem)：门槛与饥民起义相同，只是安定度另有一条线，打着仗也会起；头上压得住就反不起来
-    public static Kingdom StartSerfRebellion(City city, float fervor)
-    {
-        if (city == null || city.isRekt() || city.kingdom == null || city.kingdom.isRekt() || city == city.kingdom.capital ||
-            !RisenRealms.CanRise(city.kingdom) || !SerfdomSystem.Loose(city) ||
-            !ClassMovementSystem.CommonersCanRise(city.kingdom, SerfdomSystem.Anger(city)) ||
-            !ModernStability.PassRebellionGate(city.kingdom)) return null;
-        CityExtension.CityExtraData data = EnsureData(city);
-        if (data.last_land_rebellion_timestamp >= 0d &&
-            Date.getYearsSince(data.last_land_rebellion_timestamp) < RebellionCooldownYears) return null;
-        return LaunchCommoners(city, "serf", string.Format(LM.Get("serf_rebellion_cause"), city.GetCityName()), fervor, famine: false);
-    }
+    public static Kingdom StartSerfRebellion(City city, float fervor) => StartBondedRebellion(city, "serf", city == null ? 0f : SerfdomSystem.Anger(city), fervor);
 
     // 低种姓起事(见 CasteSystem)：门槛同农奴
-    public static Kingdom StartCasteRebellion(City city, float fervor)
+    public static Kingdom StartCasteRebellion(City city, float fervor) => StartBondedRebellion(city, "caste", city?.GetOrCreate().caste_anger ?? 0f, fervor);
+
+    // 罗马庄园上的奴隶起义(见 AgrarianSystem)：门槛同农奴；奴隶劳苦，怨气常高
+    public static Kingdom StartSlaveRebellion(City city, float fervor) => StartBondedRebellion(city, "slave", 85f, fervor);
+
+    private static Kingdom StartBondedRebellion(City city, string kind, float anger, float fervor)
     {
         if (city == null || city.isRekt() || city.kingdom == null || city.kingdom.isRekt() || city == city.kingdom.capital ||
             !RisenRealms.CanRise(city.kingdom) || !SerfdomSystem.Loose(city) ||
-            !ClassMovementSystem.CommonersCanRise(city.kingdom, city.GetOrCreate().caste_anger) ||
+            !ClassMovementSystem.CommonersCanRise(city.kingdom, anger) ||
             !ModernStability.PassRebellionGate(city.kingdom)) return null;
         CityExtension.CityExtraData data = EnsureData(city);
         if (data.last_land_rebellion_timestamp >= 0d &&
             Date.getYearsSince(data.last_land_rebellion_timestamp) < RebellionCooldownYears) return null;
-        return LaunchCommoners(city, "caste", string.Format(LM.Get("caste_rebellion_cause"), city.GetCityName()), fervor, famine: false);
+        return LaunchCommoners(city, kind, string.Format(LM.Get(kind + "_rebellion_cause"), city.GetCityName()), fervor, famine: false);
     }
 
     // 饥民、农奴起事的后半段：出带头的人、分城立国、宣战、武装。kind 定起因、国名、战争名的文案键

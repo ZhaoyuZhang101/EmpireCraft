@@ -97,6 +97,8 @@ public class EmpireCraftKingdomBehCheckKing : GameAIKingdomBase
         {
             return BehResult.Continue;
         }
+        // 护国公死了，多半迎回旧王室(见 EstatesSystem.Showdown)
+        if (!pKingdom.hasKing() && !pKingdom.HasRulerPerson() && EstatesSystem.TryHandleVacancy(pKingdom)) return BehResult.Continue;
         // 西方各文化的传位：长者迁坐大位、将军夺位、各军拥立(见 WesternThrones)
         if (!pKingdom.hasKing() && !pKingdom.HasRulerPerson() && WesternThrones.TryHandleVacancy(pKingdom)) return BehResult.Continue;
         // 西方王国绝嗣、幼主、女主：另有血亲来争，争出结果以前王位空着(见 ThroneWarSystem)

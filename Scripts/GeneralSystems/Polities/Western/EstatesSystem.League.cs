@@ -15,11 +15,15 @@ public static partial class EstatesSystem
 {
     #region 声势
 
-    private static float CityMind(EstatesState state, City city)
+    private static float CityMind(Kingdom kingdom, EstatesState state, City city)
     {
         CityExtension.CityExtraData data = city.GetOrCreate();
         bool breached = state.clauses.Any(clause => clause.broken > 0 && clause.estate == data.estate);
-        return EstatesRules.Mind(state.league, RoyalPower.PrivateShare(city), data.estate, breached, data.estate_courted > Now, city.id);
+        float mind = EstatesRules.Mind(state.league, RoyalPower.PrivateShare(city), data.estate, breached, data.estate_courted > Now, city.id);
+        // 议会领头时市民也跟；贵族养在宫里就不想反了
+        if (data.estate == EstatesRules.Burghers && Parliamentary(kingdom, state)) mind += Rules.parliament_towns;
+        if (data.estate == EstatesRules.Nobles) mind -= Rules.court_mind * state.court / 100f;
+        return Math.Max(0f, Math.Min(100f, mind));
     }
 
     // 各城主的心思：入盟、动摇、忠于国王。被夺了邑的城听夺它那一家的
@@ -31,7 +35,7 @@ public static partial class EstatesSystem
         foreach (City city in kingdom.cities)
         {
             if (!Alive(city)) continue;
-            float mind = city == kingdom.capital || state.league <= 0f ? 0f : CityMind(state, RoyalPower.SeatOf(city));
+            float mind = city == kingdom.capital || state.league <= 0f ? 0f : CityMind(kingdom, state, RoyalPower.SeatOf(city));
             (mind >= Rules.join_at ? joined : mind >= Rules.waver_at ? wavering : loyal).Add(city);
         }
         return (joined, wavering, loyal);
@@ -55,6 +59,7 @@ public static partial class EstatesSystem
         int temper = Temper(kingdom);
         float drift = state.owed > 0L || Breaches(state) > 0 ? -Rules.grudge_yearly : -Rules.calm_yearly;
         if (state.road == EstatesRules.Absolute && temper < 0) drift = Rules.tyranny_yearly;
+        drift -= Rules.CourtCalm(state.court);
         state.league = Math.Max(0f, Math.Min(100f, state.league + drift / 12f));
         // 欠得久了也就算了
         if (state.league <= 0f) state.owed = 0L;
@@ -134,11 +139,12 @@ public static partial class EstatesSystem
         long capital = kingdom.capital.id;
         PersonView leader = seat.LeaderPerson();
         string name = leader.Name;
+        bool parliament = Parliamentary(kingdom, state);
         Kingdom realm = KingdomFounding.Found(seat, leader);
         if (!Alive(realm) || realm == kingdom) return false;
         foreach (City city in cities)
             if (city.kingdom == kingdom) city.joinAnotherKingdom(realm);
-        War war = InnerWar.Start(realm, kingdom, EmpireWarType.贵族起兵, string.Format(LM.Get("estates_war_name"), kingdom.GetKingdomName()));
+        War war = InnerWar.Start(realm, kingdom, EmpireWarType.贵族起兵, string.Format(LM.Get(parliament ? "estates_parliament_war_name" : "estates_war_name"), kingdom.GetKingdomName()));
         if (war == null)
         {
             InnerWar.Return(before, kingdom, realm, null, true);
@@ -151,9 +157,11 @@ public static partial class EstatesSystem
         state.war = war.data.id;
         state.verdict = -1;
         state.leader = name;
+        state.parliament = parliament;
+        state.leader_id = leader.Identity?.id ?? -1L;
         state.start_held = InnerWar.Held(before, realm, war);
         realm.GetOrCreate().estates_bid = new ThroneBid { target = kingdom.id, capital = capital, name = kingdom.data.name, cities = before.ToList() };
-        Record(kingdom, state, surprise ? "estates_struck" : "estates_risen_log", name, cities.Count, kingdom.GetKingdomName());
+        Record(kingdom, state, surprise ? "estates_struck" : parliament ? "estates_parliament_risen" : "estates_risen_log", name, cities.Count, kingdom.GetKingdomName());
         return true;
     }
 
@@ -198,7 +206,8 @@ public static partial class EstatesSystem
             state.sway = Math.Max(-30f, state.sway - Rules.sway_step);
             state.league = 10f;
             RoyalPower.Shift(kingdom, -Rules.lose_power);
-            Record(kingdom, state, "estates_charter", state.leader, name);
+            if (!Judge(kingdom, state, realm)) Record(kingdom, state, "estates_charter", state.leader, name);
+            else state.league = 0f;
         }
         else if (winner == WarWinner.Defenders)
         {
@@ -220,6 +229,9 @@ public static partial class EstatesSystem
             Record(kingdom, state, "estates_truce", name, state.leader);
         }
         state.owed = 0L;
+        state.defied = 0;
+        state.parliament = false;
+        state.leader_id = -1L;
     }
 
     // 逼的那一国先亡了(城一下子全丢了)：他接着用它的国号
