@@ -287,6 +287,7 @@ public static class ScenarioWorldExport
             }
             if (!string.IsNullOrEmpty(titleName) && titleName != province) entry["t"] = titleName;
             entry["cap"] = CityId(seat);
+            if (title?.data.caste_outer == true) entry["caste_outer"] = true;
             regionArray.Add(entry);
         }
 

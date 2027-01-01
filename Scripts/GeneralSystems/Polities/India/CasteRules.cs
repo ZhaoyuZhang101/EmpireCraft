@@ -26,6 +26,8 @@ public sealed class CasteRules
     // 当政的外族认可到这里才编成武士种姓；拖过 unrecognised_years 仍不被认的，自成一群
     public float settle_favor = 40f;
     public int unrecognised_years = 75;
+    // 外族久居渐渐随俗：每当政一年认可多几点、至多多少；同本地王族联姻、君主大布施，每回再添多少、至多多少
+    public float favor_settled = 0.4f, favor_settled_most = 24f, favor_bond = 6f, favor_bond_most = 12f;
     // 失势的外族，当政过这么久的归农商，短的归仆役
     public int fallen_commoner = 30;
 
@@ -35,6 +37,11 @@ public sealed class CasteRules
     // 布施：认可不到多少才施、每年拿国库几成、至少多少
     public float gift_below = 72f, gift_share = 0.03f;
     public int gift_least = 30;
+    // 大布施(王位页的按钮)：花一年收入的几成、至少多少，当场添多少认可，隔几年才能再办
+    public float endow_income = 0.4f, endow_favor = 15f;
+    public int endow_least = 100, endow_years = 10;
+    // 本土以外的印度化诸国(东南亚，见 CasteSystem.Outer)：种姓只有本土几成严，不受诸邦分裂那一套管
+    public float outer = 0.3f;
     // 受认可够久的低等王族改称上一等：仆役、农商各要多少认可，每年的机会
     public float rise_servant = 58f, rise_commoner = 66f, rise_chance = 0.08f;
     // 帝国正统随认可增减，安定度随认可增减
@@ -54,8 +61,8 @@ public sealed class CasteRules
     public int spare_cities = 2, spare_cede = 3;
     // 一家合到几成就到头：起码这么多，婆罗门全认可的再多 hold_favor，雄主在位再多 hold_hero
     public float hold_share = 0.2f, hold_favor = 0.3f, hold_hero = 0.12f;
-    // 外族、奉外教的王朝凭兵马合到几成
-    public float hold_force = 0.7f;
+    // 外族、奉外教的王朝凭兵马合到几成；都城在外、遥领这里的只守得住几成
+    public float hold_force = 0.7f, hold_away = 0.35f;
     // 过了头的，每年散邦的机会另加多少
     public float split_over = 0.45f;
     // 开国雄主：同时几场、每年几成机会起兵
@@ -131,6 +138,12 @@ public sealed class CasteRules
 
     public float FavorTarget(int rank, bool home, bool foreign, bool gift) =>
         Clamp(At(favor_base, rank) + (home ? favor_home : 0f) - (foreign ? favor_foreign : 0f) + (gift ? favor_gift : 0f), 0f, 100f);
+
+    // 还没编入的外族，随俗了几分
+    public float Settled(int ruled, int bonds) =>
+        Math.Min(favor_settled_most, favor_settled * Math.Max(0, ruled)) + Math.Min(favor_bond_most, favor_bond * Math.Max(0, bonds));
+
+    public int EndowCost(long income) => (int)Math.Max(endow_least, Math.Min(int.MaxValue, income * endow_income));
 
     public float Favor(float favor, float target) => favor < 0f ? target : Step(favor, target, favor_step);
 

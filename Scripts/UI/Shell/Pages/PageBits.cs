@@ -22,7 +22,7 @@ internal static class PageBits
     {
         (string text, string hex) = CasteSystem.RealmText(realm);
         return text == null ? facts : facts.Append(("gentry", text, Hex(hex),
-            LM.Get("caste_realm_tip") + "\n\n" + CasteSystem.Ledger(CasteSystem.OrderOf(realm)))).ToArray();
+            LM.Get(CasteSystem.Outer(realm) ? "caste_realm_tip_outer" : "caste_realm_tip") + "\n\n" + CasteSystem.Ledger(CasteSystem.OrderOf(realm)))).ToArray();
     }
 
     // 百分制、越高越糟的读数怎么上色

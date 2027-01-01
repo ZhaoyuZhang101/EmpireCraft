@@ -42,6 +42,12 @@ public sealed partial class ThronePage
         float tourney = ChivalrySystem.Applies(_realm) ? 34f + Gap : 0f, half = (side - Gap) / 2f;
         if (tourney > 0f) DrawTourney(page, x, page.H - 34f, pilgrim ? half : side);
         if (tourney > 0f && pilgrim) DrawPilgrim(page, x + half + Gap, page.H - 34f, half);
+        // 种姓文明：向婆罗门大布施(见 CasteSystem)
+        if (CasteSystem.CanPatronize(_realm))
+        {
+            DrawEndow(page, x, page.H - 34f - tourney, side);
+            tourney += 34f + Gap;
+        }
         DrawMatches(page.Card(x, top + upper + Gap, side, height - upper - Gap - tourney, H("matches"), "phoenix", H("people", couples.Count)), couples, West);
     }
 
@@ -52,6 +58,16 @@ public sealed partial class ThronePage
         {
             if (ChivalrySystem.HoldTourney(_realm)) _redraw();
         }, true, blocked == null, title, blocked != null ? LM.Get(blocked) : string.Format(LM.Get("tourney_hold_tip"), MoneyDisplay.Format(ChivalrySystem.TourneyCost(_realm))), 14f);
+    }
+
+    private void DrawEndow(Pane page, float x, float y, float width)
+    {
+        string blocked = CasteSystem.EndowBlocker(_realm), title = LM.Get("caste_endow");
+        page.Button(title, x, y, width, 34f, () =>
+        {
+            if (CasteSystem.Endow(_realm)) _redraw();
+        }, true, blocked == null, title, blocked != null ? LM.Get(blocked)
+            : string.Format(LM.Get("caste_endow_tip"), MoneyDisplay.Format(CasteSystem.EndowCost(_realm)), Mathf.RoundToInt(CasteRules.Config.endow_favor)), 14f);
     }
 
     private void DrawPilgrim(Pane page, float x, float y, float width)

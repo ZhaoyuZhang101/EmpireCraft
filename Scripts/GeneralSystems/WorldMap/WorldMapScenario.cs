@@ -3023,6 +3023,7 @@ public static class WorldMapScenario
                     ? realm.name
                     : seat.region.TitleIn(_era.year);
                 title.data.province_name = seat.region.Name;
+                title.data.caste_outer = seat.region.caste_outer;
                 if (CultureService.IsValidCulture(seat.culture)) CultureService.SetTitleCulture(title, seat.culture, true, false);
                 CultureNames.Seed(title, seat.region.culture, seat.region.TitleIn(_era.year), WorldMapData.CultureNamesIn(seat.region.names, _era.year),
                     keep: title.data.name != seat.region.TitleIn(_era.year));
@@ -3716,6 +3717,11 @@ public static class WorldMapScenario
             {
                 p.kingdom.GetOrCreate().scenario_dependent = true;
                 p.kingdom.GetOrCreate().scenario_place = PlaceOf(p.data) ?? "";
+            }
+            if (!string.IsNullOrEmpty(p.data.casteOrigin) && _era != null)
+            {
+                int years = _era.year - p.data.casteSince;
+                _afterLoad.Add(($"{p.name} 种姓", () => CasteSystem.Enter(p.kingdom, p.data.casteOrigin, years)));
             }
             // 幕府：将军家的君主就任征夷大将军(天皇是宗主帝国的君主；开国之君在位本来不立幕府，剧本照史当场立)
             if (p.data.shogun) _afterLoad.Add(($"{p.name} 征夷大将军", () => Shogunate(p)));

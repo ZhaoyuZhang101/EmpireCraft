@@ -35,7 +35,7 @@ public sealed class CasteGroup
 
 public sealed class CasteArrival
 {
-    // 当政几年、其中奉外教几年、失势几年；当政时婆罗门最高认可到多少
-    public int ruled, foreign_faith, gone;
-    public float favor;
+    // 当政几年、其中奉外教几年、失势几年；同本地王族联姻、大布施过几回；婆罗门认可到多少
+    public int ruled, foreign_faith, gone, bonds;
+    public float favor = -1f;
 }

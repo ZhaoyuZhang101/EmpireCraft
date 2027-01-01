@@ -27,7 +27,9 @@ public static partial class CasteSystem
             }
             if (kingdom.HasRulerPerson() && order.strict > 0f) Court(kingdom, order);
             YearlyCities(kingdom);
-            if (order.strict > 0f) Split(kingdom, order);
+            // 东南亚各国自己合多大都行，占了印度本土的照外来王朝算
+            CasteOrder land = Outer(kingdom) ? Occupied(kingdom) : order;
+            if (land is { strict: > 0f }) Split(kingdom, land);
         }
         catch (Exception exception)
         {
@@ -44,7 +46,9 @@ public static partial class CasteSystem
         bool home = kingdom.religion != null && ReligionFaith.Of(kingdom.religion) == ReligionFaith.OfCulture(CultureService.GetMainCulture(kingdom.capital, initialize: false));
         // 奉外教的不布施
         bool gift = !foreign && data.caste_favor < Rules.gift_below && Gift(kingdom);
-        data.caste_favor = Rules.Favor(data.caste_favor, Rules.FavorTarget(rank, home, foreign, gift));
+        // 没编入的外族，当政久了、结了亲，渐渐被认
+        CasteArrival arrival = rank == CasteRules.Outsider && !foreign ? ArrivalOf(order, RulerCulture(kingdom)) : null;
+        data.caste_favor = Rules.Favor(data.caste_favor, Mathf.Min(100f, Rules.FavorTarget(rank, home, foreign, gift) + (arrival == null ? 0f : Rules.Settled(arrival.ruled, arrival.bonds))));
         int risen = Rules.Rise(rank, data.caste_favor, UnityEngine.Random.value);
         long house = ruler.Identity?.specific_clan_id ?? -1L;
         if (risen == rank || house <= 0L) return;
@@ -88,20 +92,20 @@ public static partial class CasteSystem
         if (data.caste_split_at >= 0d && now >= data.caste_split_at && Date.getYearsSince(data.caste_split_at) < (over ? 1 : Rules.split_gap_years)) return;
         List<Kingdom> realms = empire?.kingdoms_list.Where(Alive).ToList() ?? new List<Kingdom> { kingdom };
         if (!realms.Contains(kingdom)) realms.Add(kingdom);
-        int held = realms.Sum(realm => realm.cities.Count(city => OrderOf(city) == order));
+        int held = realms.Sum(realm => realm.cities.Count(city => HeartOf(city) == order));
         int legitimacy = empire?.Legitimacy ?? Mathf.RoundToInt(Mathf.Max(0f, data.caste_favor));
         int rank = RankIn(kingdom, order, out CasteGroup group);
         bool otherCaste = rank >= CasteRules.Apart || group != null;
         float chance = Rules.SplitChance(order.cities > 0 ? held / (float)order.cities : 0f, held, Mathf.Max(0f, data.caste_favor), legitimacy, otherCaste, order.strict) + (over ? Rules.split_over * order.strict : 0f);
         // 雄主在位压得住几分；没有雄主的，刚一统的气象里也不散
         if (RulerTraitSystem.FounderReigns(kingdom)) chance *= Rules.hero_hold;
-        else if (UnificationSystem.InGrace(kingdom)) return;
+        else if (!(over && Away(kingdom, order)) && UnificationSystem.InGrace(kingdom)) return;
         if (chance <= 0f || UnityEngine.Random.value >= chance) return;
         if (empire != null && (ProvincialCollapseSystem.Active(empire) || SchismSystem.Active(empire))) return;
         if (SecessionGate.Forbids("诸邦自立", kingdom.GetKingdomName())) return;
         // 先是别的种姓、国力大的成员国，没有就放归一片直辖地
         string realmName = empire?.GetEmpireName() ?? kingdom.GetKingdomName();
-        foreach (Kingdom member in realms.Where(realm => realm != kingdom && OrderOf(realm) == order && realm.HasRulerPerson())
+        foreach (Kingdom member in realms.Where(realm => realm != kingdom && HeartOf(realm) == order && realm.HasRulerPerson())
                      .OrderByDescending(realm => CasteRules.Gap(rank, RulerRank(realm, out _))).ThenByDescending(WarSituation.Power).ToList())
         {
             if (!RebellionSystem.CanAttempt(member) || member.isInWarWith(kingdom) || MembershipCooldown.ManualJoinActive(member)) continue;
@@ -151,7 +155,7 @@ public static partial class CasteSystem
         if (seat?.city_center == null) return Enumerable.Empty<List<City>>();
         int most = Mathf.FloorToInt(kingdom.cities.Count * Rules.release_share);
         if (most < 1) return Enumerable.Empty<List<City>>();
-        return kingdom.cities.Where(city => Alive(city) && city != seat && OrderOf(city) == order && (home == null || city.GetTitle() != home))
+        return kingdom.cities.Where(city => Alive(city) && city != seat && HeartOf(city) == order && (home == null || city.GetTitle() != home))
             .GroupBy(city => city.GetTitle()?.id ?? -city.id)
             .OrderByDescending(cities => cities.Average(city => Vector2.Distance(city.city_center, seat.city_center)))
             .Select(cities => cities.OrderByDescending(city => city.CountLivingPopulation()).ThenBy(city => city.id).Take(most).ToList()).ToList();

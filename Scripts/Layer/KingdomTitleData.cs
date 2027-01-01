@@ -99,4 +99,7 @@ public class KingdomTitleData: MetaObjectData
     // 剧本写好的各文化名已经记上(见 CultureNames；旧存档补过也算)，不再补
     public bool names_seeded = false;
     public bool ShouldSerializenames_seeded() => names_seeded;
+    // 印度化而不在印度本土的地(东南亚)：种姓松，不受诸邦分裂那一套管(见 CasteSystem.Outer)
+    public bool caste_outer = false;
+    public bool ShouldSerializecaste_outer() => caste_outer;
 }

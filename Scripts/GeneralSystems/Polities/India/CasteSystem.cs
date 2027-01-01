@@ -4,6 +4,7 @@ using System.Linq;
 using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
+using EmpireCraft.Scripts.GeneralSystems.WorldMap;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
 using EmpireCraft.Scripts.System;
@@ -20,7 +21,9 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     失势留下的归农商、仆役；同族再来并入旧的，不另添(见 CasteSystem.Newcomers)；
 //   · 邦国：王族的等第与婆罗门认不认，定一邦的正统、安定；低等王族受认可久了改称上一等；大国压不住就散成诸邦(见 CasteSystem.Realms)；
 //   · 城：官职将领先尽上等，改行难、研究慢；仆役怨气重了兴起反种姓的教团，改宗、起事(见 CasteSystem.Cities)；
-//   · 近代立法废除，几十年淡尽。
+//   · 近代立法废除，几十年淡尽；
+//   · 东南亚印度化诸国(用户 2027-01-01 定"东南亚分开")：同在这本册子里，婆罗门认不认照算，但种姓松，不算本土的城，
+//     合国上限、散成诸邦、留其社稷、外族窥伺都不管它(见 Outer、HeartOf)。
 // 统一要雄主(UnificationSystem.BlockOf)、外族来攻守军打折(NativeDefenseSystem.CombatFactor)。
 // 数值在 CasteRules.json。每年一次，跟着宗室年结分帧做，只在主线程
 public static partial class CasteSystem
@@ -50,7 +53,25 @@ public static partial class CasteSystem
     // 一国按都城在哪个文明里算：外族入主照样在这本册子上
     public static CasteOrder OrderOf(Kingdom kingdom) => OrderOf(kingdom?.capital);
 
-    public static float Strict(City city) => OrderOf(city) is { } order ? Rules.CityStrict(order.strict, city.GetOrCreate().caste_sect) : 0f;
+    public static float Strict(City city) => OrderOf(city) is { } order ? Rules.CityStrict(order.strict, city.GetOrCreate().caste_sect) * (Outer(city) ? Rules.outer : 1f) : 0f;
+
+    // 印度化而不在印度本土的地(东南亚)：记在王国法理上
+    public static bool Outer(City city) => city?.GetTitle()?.data?.caste_outer == true;
+    public static bool Outer(Kingdom kingdom) => Outer(kingdom?.capital);
+
+    // 只认本土：合国上限、散成诸邦、外族入主都按这个算
+    private static CasteOrder HeartOf(City city) => Outer(city) ? null : OrderOf(city);
+    private static CasteOrder HeartOf(Kingdom kingdom) => HeartOf(kingdom?.capital);
+
+    // 旧存档的法理没记过：地区名和世界地图上标了的对得上就记上
+    public static void MarkLands()
+    {
+        if (!Rules.enabled || ModClass.KINGDOM_TITLE_MANAGER == null || !WorldMapData.EnsureLoaded()) return;
+        var names = new HashSet<string>(WorldMapData.BuiltinRegions.Where(region => region.caste_outer)
+            .SelectMany(region => new[] { region.zh, region.tw, region.en, region.es, region.ko }).Where(name => !string.IsNullOrEmpty(name)));
+        foreach (KingdomTitle title in ModClass.KINGDOM_TITLE_MANAGER)
+            if (title?.data != null && !title.isRekt() && !string.IsNullOrEmpty(title.data.province_name) && names.Contains(title.data.province_name)) title.data.caste_outer = true;
+    }
 
     #endregion
 
@@ -74,7 +95,7 @@ public static partial class CasteSystem
         if (group != null) return group.rank;
         if (CultureService.IsValidCulture(culture) && OrderOf(culture) != order)
         {
-            group = GroupOf(order, culture);
+            group = GroupOf(order, culture, faith == null ? null : ReligionFaith.IsExclusive(faith));
             return group?.rank ?? CasteRules.Outsider;
         }
         // 本地王族改奉外教的，不在四等里
@@ -82,8 +103,9 @@ public static partial class CasteSystem
         return listed && mark < GroupBase ? mark : Rules.Birth(house);
     }
 
-    private static CasteGroup GroupOf(CasteOrder order, string culture) =>
-        order.groups.FirstOrDefault(entry => entry.culture == culture || CultureService.SameKin(entry.culture, culture));
+    // 一族编成的新种姓。apart：只要奉外教、自成一群的那一支(真)，或只要编进四等的那一支(假)；同一族先后来的，奉不奉外教各是一支
+    private static CasteGroup GroupOf(CasteOrder order, string culture, bool? apart = null) =>
+        order.groups.FirstOrDefault(entry => (apart == null || entry.rank == CasteRules.Apart == apart) && (entry.culture == culture || CultureService.SameKin(entry.culture, culture)));
 
     // 王族的出身文化：按君主本人，没记的按本国
     private static string RulerCulture(Kingdom kingdom)
@@ -150,7 +172,7 @@ public static partial class CasteSystem
         foreach (CasteGroup group in order.groups.OrderBy(entry => entry.rank).ThenBy(entry => entry.since))
             lines.Add(string.Format(LM.Get("caste_ledger_group"), GroupName(group), Mathf.Max(0, Date.getYearsSince(group.since))));
         foreach (KeyValuePair<string, CasteArrival> pair in order.arrivals.Where(pair => pair.Value.gone == 0))
-            lines.Add(string.Format(LM.Get("caste_ledger_arrival"), pair.Key.GetCultureTranslate(), pair.Value.ruled));
+            lines.Add(string.Format(LM.Get("caste_ledger_arrival"), pair.Key.GetCultureTranslate(), pair.Value.ruled, Mathf.RoundToInt(Mathf.Max(0f, pair.Value.favor))));
         if (order.abolished_at >= 0d) lines.Add(LM.Get("caste_ledger_abolished"));
         return string.Join("\n", lines);
     }
@@ -168,7 +190,7 @@ public static partial class CasteSystem
     #region 官职、婚配
 
     // 这一次选官要不要先尽上等
-    public static bool Favors(Kingdom kingdom) => OrderOf(kingdom) is { strict: > 0f } order && UnityEngine.Random.value < Rules.office * order.strict;
+    public static bool Favors(Kingdom kingdom) => OrderOf(kingdom) is { strict: > 0f } && UnityEngine.Random.value < Rules.office * Strict(kingdom.capital);
 
     // 祭司、武士，或与王族同一个新种姓
     public static bool Upper(Kingdom kingdom, PersonView person)
@@ -199,6 +221,8 @@ public static partial class CasteSystem
         CasteOrder order = OrderOf(home) ?? OrderOf(other);
         if (order == null || order.strict <= 0f || !royal.Exists || !partner.Exists) return;
         int a = RankOf(order, royal.Identity, royal.Identity?.culture, home.religion, out _), b = RankOf(order, partner.Identity, partner.Identity?.culture, other.religion, out _);
+        // 没编入的外族娶了、嫁了本地王族，在这个文明里就有了亲
+        if ((a == CasteRules.Outsider) != (b == CasteRules.Outsider)) Bond(order, a == CasteRules.Outsider ? royal.Identity?.culture : partner.Identity?.culture);
         int gap = CasteRules.Gap(a, b);
         if (gap == 0) return;
         (Kingdom realm, PersonView person, bool rules) = a < b ? (home, royal, royalRules) : (other, partner, partnerRules);
@@ -209,17 +233,55 @@ public static partial class CasteSystem
 
     #endregion
 
+    #region 大布施(王位页的按钮)
+
+    // 都城在种姓文明里、种姓还没废的
+    public static bool CanPatronize(Kingdom kingdom) => Alive(kingdom) && OrderOf(kingdom) is { strict: > 0f };
+    public static int EndowCost(Kingdom kingdom) => Rules.EndowCost(StateDebtSystem.AnnualStableIncome(kingdom));
+
+    // 办不成的缘由(文案键)，能办为空
+    public static string EndowBlocker(Kingdom kingdom)
+    {
+        if (!CanPatronize(kingdom) || !kingdom.HasRulerPerson()) return "caste_endow_blocked_ruler";
+        if (ReligionFaith.IsExclusive(kingdom.religion)) return "caste_endow_blocked_faith";
+        double last = kingdom.GetOrCreate().caste_endow_at;
+        if (last >= 0d && World.world.getCurWorldTime() >= last && Date.getYearsSince(last) < Rules.endow_years) return "caste_endow_blocked_recent";
+        return StateSettlementSystem.DiscretionaryFunds(kingdom) < EndowCost(kingdom) ? "tourney_blocked_money" : null;
+    }
+
+    public static bool Endow(Kingdom kingdom)
+    {
+        if (EndowBlocker(kingdom) != null || !TreasurySystem.TrySpend(kingdom, EndowCost(kingdom), TreasuryCategory.Rites)) return false;
+        CasteOrder order = OrderOf(kingdom);
+        var data = kingdom.GetOrCreate();
+        data.caste_endow_at = World.world.getCurWorldTime();
+        data.caste_favor = Mathf.Min(100f, Mathf.Max(0f, data.caste_favor) + Rules.endow_favor);
+        if (RulerRank(kingdom, out _) == CasteRules.Outsider) Bond(order, RulerCulture(kingdom));
+        Tell(kingdom, "caste_endow_log", kingdom.RulerPerson().Name, kingdom.GetKingdomName());
+        return true;
+    }
+
+    private static CasteArrival ArrivalOf(CasteOrder order, string culture) => !CultureService.IsValidCulture(culture) ? null
+        : order.arrivals.FirstOrDefault(pair => CultureService.SameKin(pair.Key, culture)).Value;
+
+    private static void Bond(CasteOrder order, string culture)
+    {
+        if (ArrivalOf(order, culture) is { } arrival) arrival.bonds++;
+    }
+
+    #endregion
+
     #region 统一与攻守
 
     // 种姓文明的国家，没有雄主在位统不起来
-    public static bool NeedsHero(Kingdom kingdom) => Alive(kingdom) && OrderOf(kingdom) is { strict: > 0f };
+    public static bool NeedsHero(Kingdom kingdom) => Alive(kingdom) && HeartOf(kingdom) is { strict: > 0f };
 
     // 诸邦互伐讲"法胜"：对方也是武士以上、或与我同一个种姓的王族，打败了留其社稷，令其归附；帝国吞不下，只割地。
     // 低种姓的、没编入的王族不受此保；外族来打不讲这一套
     public static WarGoal Spare(Kingdom attacker, Kingdom defender, WarGoal goal)
     {
         if (goal is not (WarGoal.吞并 or WarGoal.迫使附庸 or WarGoal.割地) || !Alive(attacker) || !Alive(defender) ||
-            OrderOf(defender) is not { strict: > 0f } order || OrderOf(attacker) != order) return goal;
+            HeartOf(defender) is not { strict: > 0f } order || OrderOf(attacker) != order) return goal;
         if (Full(attacker, order, defender.cities.Count)) return WarGoal.赔款;
         if (goal != WarGoal.吞并) return goal;
         int ours = RulerRank(attacker, out CasteGroup mine), theirs = RulerRank(defender, out CasteGroup other);
@@ -230,17 +292,17 @@ public static partial class CasteSystem
     // 外族来攻这个文明的城：守军各顾各邦(见 NativeDefenseSystem)
     public static float InvadedFactor(Kingdom side, Kingdom foe, City city)
     {
-        if (OrderOf(city) is not { strict: > 0f } order || !Alive(foe)) return 1f;
+        if (HeartOf(city) is not { strict: > 0f } order || !Alive(foe)) return 1f;
         string attacker = CultureService.GetRealmCulture(foe), holder = CultureService.GetRealmCulture(side);
         return CultureService.IsValidCulture(attacker) && OrderOf(attacker) != order && OrderOf(holder) == order ? Rules.InvadedFactor(order.strict) : 1f;
     }
 
     // 开国雄主一统之兵：同时几场、每年几成机会；占到认可撑得起的份额就收手
     public static (int wars, float chance) FounderDrive(Kingdom kingdom) =>
-        OrderOf(kingdom) is { cities: > 0 } order && !Full(kingdom, order, 0) ? (Rules.founder_wars, Rules.founder_chance) : (0, 0f);
+        HeartOf(kingdom) is { cities: > 0 } order && !Full(kingdom, order, 0) ? (Rules.founder_wars, Rules.founder_chance) : (0, 0f);
 
     // 已经合到头了
-    public static bool Full(Kingdom kingdom) => Alive(kingdom) && OrderOf(kingdom) is { strict: > 0f, cities: > 0 } order && Full(kingdom, order, 1);
+    public static bool Full(Kingdom kingdom) => Alive(kingdom) && HeartOf(kingdom) is { strict: > 0f, cities: > 0 } order && Full(kingdom, order, 1);
 
     // 都城不在这个文明里的外族王朝，一概算化外
     private static int RankIn(Kingdom kingdom, CasteOrder order, out CasteGroup group)
@@ -249,30 +311,36 @@ public static partial class CasteSystem
         return OrderOf(kingdom) == order ? RulerRank(kingdom, out group) : CasteRules.Outsider;
     }
 
+    // 都城在外、遥领这个文明的；近代列强不受此限(殖民另有一套)
+    private static bool Away(Kingdom core, CasteOrder order) => HeartOf(core) != order && !StateModernization.IsModernPower(core);
+
     // 这一家再添 more 城，就过了认可撑得起的份额(帝国看它的核心国)
     private static bool Full(Kingdom kingdom, CasteOrder order, int more)
     {
         Kingdom core = kingdom.GetEmpire()?.CoreKingdom ?? kingdom;
         // 外族、奉外教的王朝凭的是兵马，不看婆罗门认不认；散起来照样比别人快(见 Split)
-        float most = RankIn(core, order, out _) >= CasteRules.Apart ? Rules.hold_force
+        float most = Away(core, order) ? Rules.hold_away : RankIn(core, order, out _) >= CasteRules.Apart ? Rules.hold_force
             : Rules.HoldShare(core.GetOrCreate().caste_favor, RulerTraitSystem.FounderReigns(core));
         return Held(kingdom, order) + more > order.cities * most;
     }
 
-    // 合到头了，不再伐本文明各邦、也不去收外族占着的这个文明的城(见 WarGate)；内战、平叛不走这里，外族来打不受此限
+    // 合到头了，不再伐本文明各邦、也不去收外族占着的这个文明的城(见 WarGate)；内战、平叛不走这里。
+    // 外族打多大的邦都行，只是自己占满了就停(见 Away)，不然一路吞下去，散都散不赢
     public static bool Sated(Kingdom attacker, Kingdom target)
     {
-        if (!Alive(attacker) || !Alive(target) || OrderOf(attacker) is not { strict: > 0f, cities: > 0 } order) return false;
-        int more = target.cities.Count(city => OrderOf(city) == order);
-        return more > 0 && Full(attacker, order, more);
+        if (!Alive(attacker) || !Alive(target) || Book.orders.Count == 0) return false;
+        CasteOrder order = OrderOf(attacker) ?? target.cities.Select(HeartOf).FirstOrDefault(found => found != null);
+        if (order is not { strict: > 0f, cities: > 0 }) return false;
+        int more = target.cities.Count(city => HeartOf(city) == order);
+        return more > 0 && Full(attacker, order, OrderOf(attacker) == order ? more : 1);
     }
 
     // 这一家(帝国连各成员国)占着这个文明的几城
     private static int Held(Kingdom kingdom, CasteOrder order) =>
-        (kingdom.GetEmpire()?.kingdoms_list.Where(Alive) ?? new[] { kingdom }).Sum(realm => realm.cities.Count(city => OrderOf(city) == order));
+        (kingdom.GetEmpire()?.kingdoms_list.Where(Alive) ?? new[] { kingdom }).Sum(realm => realm.cities.Count(city => HeartOf(city) == order));
 
     // 种姓文明里不成一统的邦
-    public static bool Divided(Kingdom kingdom) => OrderOf(kingdom) is { strict: > 0f, cities: > 0 } order &&
+    public static bool Divided(Kingdom kingdom) => HeartOf(kingdom) is { strict: > 0f, cities: > 0 } order &&
                                                    (kingdom.GetEmpire()?.CoreKingdom ?? kingdom).cities.Count < order.cities * Rules.invite_share;
 
     // 外族看这里的邦有几分可乘之机(见 WarOpening)
@@ -280,13 +348,14 @@ public static partial class CasteSystem
     {
         if (!Alive(attacker) || !Alive(target) || !Divided(target)) return 0f;
         CasteOrder order = OrderOf(target);
+        if (Full(attacker, order, 1)) return 0f;
         string culture = CultureService.GetRealmCulture(attacker);
         return CultureService.IsValidCulture(culture) && OrderOf(culture) != order ? Rules.invite * order.strict : 0f;
     }
 
     // 外族编入了种姓，治下这个文明的地不再是异族之地(见 ForeignLandSystem.IsForeign)
     public static bool Naturalized(string ruling, string cityCulture) =>
-        OrderOf(cityCulture) is { } order && GroupOf(order, ruling) is { rank: <= CasteRules.Servant };
+        OrderOf(cityCulture) is { } order && GroupOf(order, ruling, false) != null;
 
     #endregion
 }

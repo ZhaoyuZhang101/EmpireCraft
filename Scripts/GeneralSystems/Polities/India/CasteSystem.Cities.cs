@@ -33,7 +33,7 @@ public static partial class CasteSystem
         {
             if (!Alive(city) || city.kingdom != kingdom) continue;
             var data = city.GetOrCreate();
-            if (OrderOf(city) is not { } order)
+            if (OrderOf(city) == null)
             {
                 data.caste_anger = data.caste_sect = 0f;
                 continue;
@@ -41,7 +41,7 @@ public static partial class CasteSystem
             Dictionary<SocialClass, float> classes = CityPopulationSystem.GetClassCounts(city);
             float total = Mathf.Max(1f, classes.Values.Sum());
             float Share(params SocialClass[] kinds) => kinds.Sum(kind => classes.TryGetValue(kind, out float count) ? count : 0f) / total;
-            float strict = Rules.CityStrict(order.strict, data.caste_sect);
+            float strict = Strict(city);
             data.caste_anger = Rules.Anger(data.caste_anger, Rules.AngerTarget(Share(SocialClass.Labour, SocialClass.Slave),
                 Share(SocialClass.Peasant, SocialClass.Merchant, SocialClass.Citizen), strict, burden, favor < 0f ? 50f : favor, data.caste_sect));
             bool had = data.caste_sect >= 0.05f;

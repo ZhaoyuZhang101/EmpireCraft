@@ -23,6 +23,9 @@ public sealed class WorldMapRegion
     [JsonProperty("t")] public string title = "";
     // 王国法理的首都(城编号，剧本编辑器里定；不写取地区里的国都，再不然最大的城，见 WorldMapScenario.BuildTitles)
     [JsonProperty("cap")] public string capital = "";
+    // 印度化而不在印度本土的地(东南亚)：种姓松(见 CasteSystem.Outer)
+    public bool caste_outer;
+    public bool ShouldSerializecaste_outer() => caste_outer;
 
     public string Name => WorldMapData.Pick(zh, tw, en, es, ko);
     // 按时代的旧称(同城的 alt："到某年为止|简体|英文|繁体"，从早到晚排)：同一块地 627 年以前叫扶南、801 年以前叫真腊、1431 年以前叫吴哥
@@ -407,6 +410,11 @@ public sealed class WorldMapPolity
     public List<string> orders;
     // 都城所奉之教(religions.json 的宗教 id)，国教随都城；不写的照宗教表当年的地方信仰(1140 年耶路撒冷在十字军手里，表上是 1190 年的伊斯兰教)
     public string faith = "";
+    // 早已入主种姓文明的外族王朝(贵霜、德里、莫卧儿)：王族的来路文化、哪一年入主，开局即编在它那个种姓里(见 CasteSystem.Enter)
+    [JsonProperty("caste")] public string casteOrigin = "";
+    [JsonProperty("caste_since")] public int casteSince;
+    public bool ShouldSerializecasteOrigin() => !string.IsNullOrEmpty(casteOrigin);
+    public bool ShouldSerializecasteSince() => !string.IsNullOrEmpty(casteOrigin);
     // 近代政治：政体、执政理念与政党(见 WorldMapModern、ScenarioModernPolitics)
     public WorldMapModern modern;
     // 地方实力派(民国的晋绥、桂系、川系、滇系、西北马家)：写了 of 的现代政体成员保留自己的军队、财政与名号，随中央出征，
