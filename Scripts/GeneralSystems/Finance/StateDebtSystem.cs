@@ -337,22 +337,17 @@ public static class StateDebtSystem
     {
         List<StateBond> bonds = Bonds(kingdom);
         if (bonds == null || bonds.Count == 0) return;
-        bool defaulted = Restructure(kingdom, bonds);
+        // 先勾掉债主已经不在的，再看还不还得起，免得拿没人讨的旧债去折别家的
+        bool defaulted = DropDead(bonds);
+        defaulted |= Restructure(kingdom, bonds);
         bool missed = false;
         for (int i = bonds.Count - 1; i >= 0; i--)
         {
             StateBond bond = bonds[i];
-            City creditor = World.world.cities.get(bond.city_id);
-            if (bond.principal <= 0L) { bonds.RemoveAt(i); continue; }
-            // 外债：债主国亡了，没人来讨，作废(不算违约)；利息付进对方国库
+            // 外债：利息付进对方国库
             if (bond.lender_kingdom_id >= 0L)
             {
                 Kingdom abroad = World.world.kingdoms.get(bond.lender_kingdom_id);
-                if (abroad?.data == null || abroad.isRekt())
-                {
-                    bonds.RemoveAt(i);
-                    continue;
-                }
                 double accrued = bond.interest_carry;
                 int owe = StateDebtRules.MonthlyInterest(bond.principal, bond.rate, ref accrued);
                 bond.interest_carry = accrued;
@@ -370,16 +365,10 @@ public static class StateDebtSystem
                 }
                 continue;
             }
-            // 借主是公司：公司没了作废，利息还进公司
-            CompanyData lender = bond.company_id > 0 ? CompanySystem.ById(bond.company_id) : null;
+            // 借主是公司：利息还进公司
             if (bond.company_id > 0)
             {
-                if (lender == null)
-                {
-                    bonds.RemoveAt(i);
-                    defaulted = true;
-                    continue;
-                }
+                CompanyData lender = CompanySystem.ById(bond.company_id);
                 double owed = bond.interest_carry;
                 int interest = StateDebtRules.MonthlyInterest(bond.principal, bond.rate, ref owed);
                 bond.interest_carry = owed;
@@ -397,13 +386,7 @@ public static class StateDebtSystem
                 }
                 continue;
             }
-            if (creditor?.data == null || creditor.isRekt())
-            {
-                // 债权城没了：无人可还，作废
-                bonds.RemoveAt(i);
-                defaulted = true;
-                continue;
-            }
+            City creditor = World.world.cities.get(bond.city_id);
             double carry = bond.interest_carry;
             int due = StateDebtRules.MonthlyInterest(bond.principal, bond.rate, ref carry);
             bond.interest_carry = carry;
@@ -432,6 +415,29 @@ public static class StateDebtSystem
         Repay(kingdom, bonds, StateSettlementSystem.DiscretionaryBalance(kingdom) / 2);
     }
 
+    // 债主还在不在：外国、公司、债权城
+    private static bool CreditorAlive(StateBond bond)
+    {
+        if (bond.lender_kingdom_id >= 0L)
+            return World.world.kingdoms.get(bond.lender_kingdom_id) is { data: not null } abroad && !abroad.isRekt();
+        if (bond.company_id > 0) return CompanySystem.ById(bond.company_id) != null;
+        return World.world.cities.get(bond.city_id) is { data: not null } city && !city.isRekt();
+    }
+
+    // 还清的、债主没了的勾掉。外国亡了没人来讨，不算违约；公司、债权城没了算违约。返回有没有违约
+    private static bool DropDead(List<StateBond> bonds)
+    {
+        bool defaulted = false;
+        bonds.RemoveAll(bond =>
+        {
+            if (bond.principal <= 0L) return true;
+            if (CreditorAlive(bond)) return false;
+            defaulted |= bond.lender_kingdom_id < 0L;
+            return true;
+        });
+        return defaulted;
+    }
+
     // 战后紧缩还债(见 PostwarSystem)：从国库拿出至多 amount 还最早的几笔，返回还了多少
     public static long PayDown(Kingdom kingdom, long amount)
     {
@@ -450,8 +456,7 @@ public static class StateDebtSystem
             City creditor = World.world.cities.get(bond.city_id);
             CompanyData lender = bond.company_id > 0 ? CompanySystem.ById(bond.company_id) : null;
             Kingdom abroad = bond.lender_kingdom_id >= 0L ? World.world.kingdoms.get(bond.lender_kingdom_id) : null;
-            if (bond.lender_kingdom_id >= 0L ? abroad?.data == null || abroad.isRekt()
-                : bond.company_id > 0 ? lender == null : creditor?.data == null || creditor.isRekt()) continue;
+            if (!CreditorAlive(bond)) continue;
             int repay = (int)Math.Min(int.MaxValue, Math.Min(spare, bond.principal));
             if (repay <= 0) break;
             kingdom.SubMoney(repay, TreasuryCategory.DebtPrincipal);

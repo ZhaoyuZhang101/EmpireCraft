@@ -11,7 +11,7 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 战争赔款(和约)：由开战目标结算决定谁赔给谁(见 WarGoalSystem.Settle)——
 //   立即赔付国库现款的四分之一，另按月经常收入的两成分 36 个月支付(挂在败方 KingdomExtraData.war_reparations)。
-//   付不起的月份顺延(不滚息、不另记违约)；收款方灭亡或双方再度开战(撕毁和约)时终止。
+//   付不起的月份顺延(不滚息、不另记违约)，付了一部分的下个月只补差额；收款方灭亡或双方再度开战(撕毁和约)时终止。
 //   输了几场仗、几份和约叠在一起：每月合计最多付月经常收入的 MaxIncomeShare，超出的那几份这个月顺延，不至于赔到国库见底。
 public static class WarReparationsSystem
 {
@@ -104,12 +104,18 @@ public static class WarReparationsSystem
                 reparations.RemoveAt(i--);
                 continue;
             }
-            long due = Math.Min(item.monthly, room);
+            // 上个月只付了一部分的，先把差额补上
+            long due = Math.Min(item.owing >= 0L ? item.owing : item.monthly, room);
             long paid = Math.Min(due, Math.Max(0L, debtor.GetTreasuryBalance()));
             room -= paid;
             if (paid > 0L) MoveMoney(debtor, creditor, paid);
             // 这个月该付的(额度内)付足了才消一期(超出额度的部分免了)；付不起、额度被先签的用完了就顺延
-            if (due > 0L && paid >= due) item.months_left--;
+            if (due > 0L && paid >= due)
+            {
+                item.months_left--;
+                item.owing = -1L;
+            }
+            else if (paid > 0L) item.owing = due - paid;
             if (item.months_left <= 0) reparations.RemoveAt(i--);
         }
     }

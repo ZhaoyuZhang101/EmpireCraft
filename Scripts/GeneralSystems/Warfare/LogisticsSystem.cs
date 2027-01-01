@@ -276,7 +276,7 @@ public static partial class LogisticsSystem
         RationRules rules = RationRules.Config;
         bool war = CorpsSystem.IsAtWar(kingdom);
         float total = 0f, remaining = 0f;
-        // meal：这个月自己吃的(need 里还有补随军粮的)
+        // meal：这个月自己吃的；want：连补随军粮一共要的；need：就地征、就近调过以后还缺的
         var pending = new List<(CorpsData corps, float need, float want, float meal)>();
         foreach (CorpsData corps in list)
         {
@@ -307,8 +307,10 @@ public static partial class LogisticsSystem
                 continue;
             }
             // 顺带补随军粮
-            need += meal * rules.Refill(corps.larder);
-            float want = need;
+            float refill = meal * rules.Refill(corps.larder);
+            need += refill;
+            // 就地征到的也算在里面，不然在敌城吃了一半的军，家里补足了另一半仍算挨饿
+            float want = meal + refill;
             // 就近调粮：离这支军最近的几座本国城的余粮
             TileZone at = CorpsSystem.Zone(corps);
             if (at != null && kingdom.cities != null)
