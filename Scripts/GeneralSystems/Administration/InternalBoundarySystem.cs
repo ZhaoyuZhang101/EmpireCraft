@@ -72,7 +72,7 @@ public static class InternalBoundarySystem
             list.Add(member);
         }
         // 王畿(中央主法理)与都城所在法理归中央直辖
-        KingdomTitle coreMain = core.GetMainTitle();
+        KingdomTitle coreMain = CompositeEmpireService.DirectMainTitle(empire);
         KingdomTitle coreCapital = core.capital?.GetTitle();
         if (Usable(coreMain)) holders[coreMain] = new List<Kingdom> { core };
         if (Usable(coreCapital)) holders[coreCapital] = new List<Kingdom> { core };

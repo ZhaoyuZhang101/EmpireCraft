@@ -346,7 +346,7 @@ public static class ProvinceLayoutSystem
         if (provinces.Count > target * 1.6f + 1f || provinces.Count < target * 0.5f) return true;
         if (provinces.Any(kingdom => Centres(kingdom.cities).Count > 1) || Unsettled(provinces)) return true;
         // 固定了归京畿的还在省里
-        List<KingdomTitle> domain = PinnedDomain(empire, new[] { empire.CoreKingdom.GetMainTitle(), empire.CoreKingdom.capital?.GetTitle() });
+        List<KingdomTitle> domain = PinnedDomain(empire, new[] { CompositeEmpireService.DirectMainTitle(empire), empire.CoreKingdom.capital?.GetTitle() });
         if (domain.Count > 0 && provinces.Any(kingdom => domain.Any(title => Seated(title, kingdom.cities)))) return true;
         return provinces.Any(kingdom => kingdom.cities.Count > cap * 1.5f && Holdings(kingdom).Count > 1);
     }

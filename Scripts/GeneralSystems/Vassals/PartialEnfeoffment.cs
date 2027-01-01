@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
 using EmpireCraft.Scripts.Layer;
@@ -21,6 +22,9 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     一位宗王一块；都城法理、开国法理、本族老家不分(见 Empire.GetProtectedDirectCityIds)，汗庭至少留 KhanShare 的城；
 //     没有宗王的地留汗庭直辖。施行了行省制度的汗国打下的地照旧设行省，设行省时同集权君主制一样有宗王就改封他做兀鲁思，
 //     兀鲁思连同别的非行省成员合计不超过 ProvincialUlusShare 的城、每年至多一块(元朝的宗王出镇)。
+//   · 游牧入主的王朝(见 CompositeEmpireService.NomadConquest)：朝廷换了属地制度以后上面几条都够不着，草原只设行省、宗王再没受过封。
+//     草原法理设行省时有宗王就改封他做兀鲁思，连同别的非行省成员合计不超过 ProvincialUlusShare 的城，不限每年一块
+//     (设过行省的不再改封，限一块就等于只封一块)；开国法理只设行省，汉地照旧设行省。
 public static class PartialEnfeoffment
 {
     public const float ClientShare = 0.2f, ClientChance = 0.5f;
@@ -62,6 +66,13 @@ public static class PartialEnfeoffment
         if (title == null || title.isRekt() || region == null || region.Count == 0 || core == null || World.world == null) return false;
         int realm = RealmCities(empire);
         int granted = GrantedCities(empire);
+        if (CompositeEmpireService.NomadConquest(empire))
+        {
+            if (title == core.GetMainTitle() || !CultureService.GetEffectiveTitleCulture(title).IsNomadCulture() ||
+                !WithinShare(granted, region.Count, realm, ProvincialUlusShare)) return false;
+            grantee = Princes(empire).FirstOrDefault();
+            return grantee != null;
+        }
         if (empire.IsPrincipate())
         {
             if (!WithinShare(granted, region.Count, realm, ClientShare)) return false;
@@ -125,7 +136,8 @@ public static class PartialEnfeoffment
             _world = World.world;
             LastCheck.Clear();
         }
-        if (core.GetRegime()?.type != RegimeType.YouMu || !TrueNomad(core) ||
+        // 游牧入主走分治的朝廷仍是游牧政体：草原在设行省那一刻分封(见 TryPick)，汉地不分给宗王
+        if (core.GetRegime()?.type != RegimeType.YouMu || !TrueNomad(core) || CompositeEmpireService.NomadConquest(empire) ||
             AdministrationReorganizationSystem.IsRunning(empire)) return;
         double now = World.world.getCurWorldTime();
         if (LastCheck.TryGetValue(empire.id, out double last) && now >= last && Date.getMonthsSince(last) < 1) return;

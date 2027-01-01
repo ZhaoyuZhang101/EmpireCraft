@@ -149,7 +149,7 @@ public static class AdministrationReorganizationSystem
     {
         Kingdom core = work.Empire.CoreKingdom;
         City capital = core.capital;
-        KingdomTitle mainTitle = core.GetMainTitle(), capitalTitle = capital?.GetTitle();
+        KingdomTitle mainTitle = CompositeEmpireService.DirectMainTitle(work.Empire), capitalTitle = capital?.GetTitle();
         if (work.Protected != null && work.Core == core && work.Capital == capital &&
             work.MainTitle == mainTitle && work.CapitalTitle == capitalTitle) return;
         work.Core = core; work.Capital = capital;
@@ -204,7 +204,7 @@ public static class AdministrationReorganizationSystem
         bool modern = empire.CoreKingdom.GetRegime()?.type == RegimeType.Modern;
         bool protectedCity = modern
             ? city == capital
-            : work.Protected.Contains(city.id) || city == capital || city.GetTitle() == empire.CoreKingdom.GetMainTitle() ||
+            : work.Protected.Contains(city.id) || city == capital || city.GetTitle() == work.MainTitle ||
               city.GetTitle() == capital?.GetTitle();
         if (protectedCity) region.Target = empire.CoreKingdom;
         else

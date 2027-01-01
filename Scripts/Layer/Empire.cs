@@ -2595,7 +2595,8 @@ public class Empire : MetaObject<EmpireData>
                 IsPrincipate() || TransmigrantSystem.Partitions(this))
                 ProcessTerritorialAcquisitionEnfeoff();
             // 游牧施行行省制度后，打下的法理设行省(那一步里也补分兀鲁思)
-            else if (IsNomadProvincial()) ProcessTerritorialAcquisitionEnfeoff();
+            // 游牧入主走分治的(朝廷仍是游牧政体)：入主以后打下的地也照样设行省、分封
+            else if (IsNomadProvincial() || CompositeEmpireService.NomadConquest(this)) ProcessTerritorialAcquisitionEnfeoff();
             // 游牧兀鲁思：大汗死时正在打仗没分成的，停战后补分(见 EnfeoffmentHelper.UlusPartition)
             else if (regime?.type == RegimeType.YouMu) EnfeoffmentHelper.ResumeSuccessionEnfeoff(this);
             // 汗庭直辖的法理每年至多一块分给成年宗王做兀鲁思(见 PartialEnfeoffment；以前打下的地永远留在汗庭直辖)
@@ -5734,7 +5735,7 @@ public class Empire : MetaObject<EmpireData>
         }
         // 西方中央集权君主制/神权国家：新得的土地不再分封，改设辖区/教区；游牧要施行了行省制度、古典共和要施行了元首制才设行省
         // 幕府：打下的地设天领，由奉行直辖(以前从不生成天领)
-        bool provinces = RegimeSupportsProvince(regime) && (regime.type != RegimeType.YouMu || IsNomadProvincial()) &&
+        bool provinces = RegimeSupportsProvince(regime) && (regime.type != RegimeType.YouMu || IsNomadProvincial() || CompositeEmpireService.NomadConquest(this)) &&
                          (regime.type != RegimeType.ClassicalRepublic || IsPrincipate()) || regime.type == RegimeType.Bakufu ||
                          regime.type == RegimeType.Transmigrant;
         AutoEstablishTerritorialDivisions(regime, provinces || IsWesternCentralized(), atWar);
@@ -5952,8 +5953,9 @@ public class Empire : MetaObject<EmpireData>
         if (capital != null && !capital.isRekt()) protectedCities.Add(capital.id);
 
         // 开国法理和迁都后的首都法理都保留，不能只保护其中一个。
+        // 游牧入主以后迁了都的除外：开国之地改设行省(见 CompositeEmpireService.DirectMainTitle)
         // 跟这两块固定成同系的也归直辖(见 ProvinceLayoutSystem.PinnedDomain)
-        KingdomTitle[] seats = { CoreKingdom?.GetMainTitle(), capital?.GetTitle() };
+        KingdomTitle[] seats = { CompositeEmpireService.DirectMainTitle(this), capital?.GetTitle() };
         foreach (KingdomTitle foundingTitle in seats.Concat(ProvinceLayoutSystem.PinnedDomain(this, seats)).Distinct())
         {
             if (foundingTitle == null || foundingTitle.isRekt()) continue;

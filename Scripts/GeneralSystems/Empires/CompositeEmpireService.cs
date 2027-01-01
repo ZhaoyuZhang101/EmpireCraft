@@ -585,7 +585,9 @@ public static partial class CompositeEmpireService
         {
             loaded.SetLeaderSelectMethod(LeaderSelectMethod.Succession);
         }
-        else if (targetType == RegimeType.LvLing && member.GetMainTitle() == null)
+        // 管着朝廷开国之地的省换成本族政体仍是省，开国法理不跟着封给主政的人(见 DirectMainTitle)
+        else if (member.GetMainTitle() == null && (targetType == RegimeType.LvLing ||
+                 delegatedTitle != null && delegatedTitle == empire.CoreKingdom.GetMainTitle()))
         {
             loaded.SetAllowDiplomacy(false);
             loaded.SetLeaderSelectMethod(LeaderSelectMethod.Exam);
@@ -682,6 +684,21 @@ public static partial class CompositeEmpireService
         city?.data != null && !city.isRekt() &&
         BannerRules.KeepsHome(city.hasTitle() ? CultureService.GetEffectiveTitleCulture(city.GetTitle()) : "", rulingCulture,
             city.GetOrCreate().banner_home);
+
+    // 游牧入主、还没跟属地融完的王朝，不守老家的(守老家的见 HomelandCulture)：草原法理有宗王就分兀鲁思，没有就设行省
+    // (见 PartialEnfeoffment.TryPick)。真游牧才算，按文化特性，不按制度线
+    public static bool NomadConquest(Empire empire) =>
+        Unmerged(empire) && GetRulingCulture(empire).IsNomadCulture() && HomelandCulture(empire) == null;
+
+    // 归朝廷直辖的主法理(都城法理之外的那块)。游牧入主以后都城迁出开国之地的，开国之地不再直辖、照常设行省(元的岭北行省)，
+    // 返回 null；以前开国法理永远算京畿，元定都中都几十年，漠北还挂在京畿路名下。
+    // 只看开国时的本族，融完了也不变，免得设好的行省又收回直辖
+    public static KingdomTitle DirectMainTitle(Empire empire)
+    {
+        KingdomTitle main = empire?.CoreKingdom?.GetMainTitle(), seat = empire?.CoreKingdom?.capital?.GetTitle();
+        if (main == null || seat == null || seat.isRekt() || seat == main || !IsComposite(empire)) return main;
+        return empire.data.conquest_founder_culture.IsNomadCulture() && HomelandCulture(empire) == null ? null : main;
+    }
 
     // 剧本开局就定下的朝廷(八旗多元制的大清、天眷新制以后的大金)：
     public static bool FixedCourt(Empire empire) =>
