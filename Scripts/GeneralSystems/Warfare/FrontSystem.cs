@@ -2133,6 +2133,7 @@ public static partial class FrontSystem
         // 开国雄主的军队锐不可当(见 RulerTraitSystem.FounderCombat)
         // 本土帝国在本族的城上抵御异族入侵，战斗欲望更强(见 NativeDefenseSystem)
         // 穿越政权的新式操典与组织(见 TransmigrantSystem.CombatFactor)
+        // 雄主南下的骑兵军(只算攻方，步兵、民壮不算，见 SteppeContest.RiderEdge)
         // 禁旅八旗随八旗锐气加成(见 BannerSystem.CombatFactor)
         // 终端模式里君主御驾亲征的加成(见 TerminalHost.CampaignFactor；没开终端、没人亲征时是 1)
         // 手令里定的打法(见 CorpsTactics)
@@ -2146,7 +2147,8 @@ public static partial class FrontSystem
                                               TransmigrantSystem.CombatFactor(entry.kingdom) *
                                               BannerSystem.CombatFactor(entry.kingdom, entry.corps) *
                                               ShuiTuSystem.CombatFactor(entry.kingdom, dryGround) *
-                                              NativeDefenseSystem.CombatFactor(entry.kingdom, owner, city)) *
+                                              NativeDefenseSystem.CombatFactor(entry.kingdom, owner, city) *
+                                              SteppeContest.RiderEdge(entry.corps, entry.kingdom, owner)) *
                        (landing ? LandingAttack : 1f) * ground.Attack;
         // 叛乱初起还在集结的守方仓促应战(见 MusterSystem)
         // 红夷大炮破城：攻方有重炮营，城池守势减弱、堑壕只剩一半、团练抵抗剩七成

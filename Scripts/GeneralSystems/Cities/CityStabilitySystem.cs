@@ -271,6 +271,13 @@ public static class CityStabilitySystem
             natural = CityStabilityRules.Clamp(natural + caste);
             Note(ref detail, LM.Get(caste > 0f ? "caste_stability_calm" : "caste_stability_anger"));
         }
+        // 游牧入主后安抚还是强压中原(见 SteppeContest.Conquest)
+        float govern = SteppeContest.StabilityShift(city);
+        if (govern != 0f)
+        {
+            natural = CityStabilityRules.Clamp(natural + govern);
+            Note(ref detail, LM.Get(SteppeContest.StabilityKey(city, govern)));
+        }
         // 剃发易服以后的属地之城(见 BannerSystem.Conquest)
         float queue = BannerSystem.QueueStabilityLoss(city);
         if (queue >= 0.5f)

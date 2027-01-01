@@ -17,6 +17,8 @@ public sealed class SteppeContestRules
 {
     // ── 全民皆兵 ──
     public float levy_share = 0.2f, pay_factor = 0.5f;
+    // 雄主南下时军饷再打到几折(掳获当饷)
+    public float plunder_pay = 0.15f;
 
     // ── 劫掠比边军 ──
     // 能上马的按兵源的几成算；一骑抵几个守卒；边城民壮占当地兵源几成；别处的兵赶来几成
@@ -37,13 +39,34 @@ public sealed class SteppeContestRules
 
     // ── 合部推汗 ──
     // 中原有共主时每年涨 底数 + 共主占天下几成 × unite_share + 积怨 × unite_heat(至多算 3)，到 100 推大汗；没共主每年退 unite_fade
-    public float unite_base = 2f, unite_share = 4f, unite_heat = 0.6f, unite_fade = 4f;
+    public float unite_base = 3f, unite_share = 4f, unite_heat = 0.6f, unite_fade = 4f;
     // 一回至多并几部；推过大汗(或已有这么多城的汗国)几十年内不再推
     public int unite_most = 8, unite_cities = 14, unite_rest_years = 40;
     // 只算离共主几国之内的草原：再远的(里海、黑海那头)不与中原相干
     public int unite_reach = 4;
+    // 乱世里(没共主)：接壤的定居之国最大的隙、诸国并立几成，取大的乘它涨；按最大一家的占比(unite_share)涨得更多就用那个
+    // 已经领头的部比别家占先几倍
+    public float unite_lead = 1.5f;
+    public float unite_gap = 7f;
     // 中原一统时弱部投靠强汗国：机会几倍、国力不到汗国几成就肯投
     public float rally_chance = 2f, rally_power = 0.7f;
+
+    // ── 入主中原 ──
+    // 雄主的骑兵打定居之国：战力加几成，对方有隙再加 隙 × edge_gap
+    public float edge_base = 0.2f, edge_gap = 0.6f;
+    // 开关迎降：对方有隙到 gates_from 起，每月 底数 + 隙 × gates_gap；守军到骑兵几成的不降
+    public float gates_from = 0.3f, gates_base = 0.01f, gates_gap = 0.1f, gates_garrison = 0.5f;
+    // 请和：打了几个月、对方吃了亏，每月几成机会开口；雄主许和 = sue_accept × (1 − 隙)
+    public int sue_months = 12;
+    // 南下几年没占到便宜就撤兵
+    public int withdraw_years = 3;
+    public float sue_chance = 0.08f, sue_accept = 0.8f;
+    // 已入主的朝廷没有雄主时，几年南下一回
+    public int seated_cooldown = 4;
+    // 入主后几年拿一回主意；动属地正统、部族正统、法统几点；属地之城稳定加几点、扣几点
+    public int govern_years = 10, govern_central = 8, govern_ruling = 5, govern_mandate = 3;
+    // 安抚的价钱是年入的 govern_price，付得出几成得几成；强压得可动用国库的 govern_cost
+    public float govern_price = 0.1f, govern_cost = 0.1f, govern_calm = 4f, govern_anger = 5f;
 
     // ── 得着好处 ──
     // 岁币、互市、赏赐、甥舅或质子各降几分草原压力，合计至多 favor_most
@@ -108,6 +131,10 @@ public sealed class SteppeContestRules
     public float Unite(float now, bool united, float share, float heat) => Math.Max(0f, Math.Min(100f,
         now + (united ? unite_base + unite_share * Clamp(share) + unite_heat * Math.Min(3f, Math.Max(0f, heat)) : -unite_fade)));
 
+    // 乱世合势：open 中原乱到几成，share 最大一家占几成(快一统了，草原一样要抱团)
+    public float UniteOpen(float now, float open, float share, float heat) => Math.Max(Unite(now, true, share, heat),
+        Math.Max(0f, Math.Min(100f, now + unite_base + unite_gap * Clamp(open) + unite_heat * Math.Min(3f, Math.Max(0f, heat)))));
+
     public float Favor(bool tribute, bool market, bool gift, bool kin) => Math.Min(favor_most,
         (tribute ? favor_tribute : 0f) + (market ? favor_market : 0f) + (gift ? favor_gift : 0f) + (kin ? favor_kin : 0f));
 
@@ -155,6 +182,24 @@ public sealed class SteppeContestRules
 
     public float SurnameChance(float huaShare, bool office, bool jimi) =>
         surname_house * (0.5f + Clamp(huaShare)) * (office ? surname_office : 1f) * (jimi ? surname_jimi : 1f);
+
+    // 雄主的骑兵打定居之国的战力
+    public float RiderEdge(float gap) => 1f + edge_base + edge_gap * Clamp(gap);
+
+    public float GatesChance(float gap) => gap < gates_from ? 0f : Clamp(gates_base + gates_gap * Clamp(gap));
+
+    // 雄主许和的机会：对方越乱越不许
+    public float SueAccept(float gap) => Clamp(sue_accept * (1f - Clamp(gap)));
+
+    public int SoothePrice(long income) => (int)Math.Min(int.MaxValue, Math.Max(1d, Math.Max(0L, income) * (double)govern_price));
+
+    // 安抚的钱付到几成
+    public float SootheShare(int price, int spent) => Clamp(spent / (float)Math.Max(1, price));
+
+    // route 同 CompositeEmpireService(1 分治、2 兼用、3 从俗)，central、ruling 属地与部族的正统(0~1)
+    public float SootheWeight(int route, float central) => 1f + (route == 3 ? 0.8f : route == 2 ? 0.3f : 0f) + Clamp(0.6f - central) * 2f;
+
+    public float PressWeight(int route, float ruling, bool tyrant) => 0.6f + (route == 1 ? 0.4f : 0f) + (tyrant ? 1.2f : 0f) + Clamp(0.6f - ruling) * 2f;
 
     public const string FileName = "SteppeContestRules.json";
     private static SteppeContestRules _config;

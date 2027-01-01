@@ -25,8 +25,11 @@ public sealed class SteppeState
     public double market_at = -1d;
     public long market_partner_id = -1L;
     // 买和开的互市：与哪国(定居一方的核心)、开市的时间；十年内劫掠过也照样通市
+    // (旧档只有一份，头一回用到时并进 market_treaties)
     public long market_treaty_with = -1L;
     public double market_treaty_at = -1d;
+    // 互市条约：对方(核心) → 开市的时间，各家各算各的
+    public Dictionary<long, double> market_treaties;
     // 劫掠收场后待办(下个月办，不在战争收尾那一帧里改帝国、开仗)：成雄主转汗国与要并入的各部；被打退后要反目的各部
     public bool hero_pending;
     public List<long> hero_members;
@@ -61,10 +64,16 @@ public sealed class SteppeState
     // 雄主上回亲自南下的时间(见 NomadCampaign)；-1 = 没有，旧档没有这项按 -1
     public double campaign_at = -1d;
     // 与中原(见 SteppeContest)：寇各家的边积的怨(记核心编号)；诸部合势(满 100 推大汗)、上回被推为大汗的时间；
-    // 中原上回拿主意应对它的时间；上回结算时得着好处降了几分压力。旧档没有这几项按没有算
+    // 中原各家(记核心)上回拿主意应对它的时间、正为它集结着要出塞的那家；上回结算时得着好处降了几分压力。旧档没有这几项按没有算
     public Dictionary<long, float> heat;
     public float unite;
-    public double united_at = -1d, policy_at = -1d;
+    public double united_at = -1d;
+    public Dictionary<long, double> policy_times;
+    public long policy_pending = -1L;
+    // 共推为大汗时相连的那一片草原有哪些部(称汗成了才一起记 united_at)
+    public List<long> hero_region;
+    // 雄主亲征正集结着要打哪国；真开了战才算亲征过一回(见 NomadCampaign.OnWarStarted)
+    public long campaign_target = -1L;
     public float favor;
 }
 

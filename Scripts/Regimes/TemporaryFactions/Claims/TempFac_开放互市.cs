@@ -45,9 +45,7 @@ public class TempFac_开放互市 : TemporaryFaction
         Kingdom target = GetKingdomTarget();
         if (core != null && target?.data != null && !target.isRekt() && !core.isInWarWith(target))
         {
-            var state = NomadRaidSystem.State(core);
-            state.market_treaty_with = FrontSystem.Realm(target)?.id ?? target.id;
-            state.market_treaty_at = World.world.getCurWorldTime();
+            NomadRaidSystem.OpenMarket(NomadRaidSystem.State(core), FrontSystem.Realm(target)?.id ?? target.id);
             ClaimPolicySystem.AddGrievance(empire, SocialClass.Merchant, -6f);
             ClaimPolicySystem.AddGrievance(empire, SocialClass.Army, 2f);
             CompletionOutcome = string.Format(LM.Get("claim_outcome_开放互市_done"), target.GetKingdomName());

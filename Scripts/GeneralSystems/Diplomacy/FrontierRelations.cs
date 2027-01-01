@@ -68,11 +68,13 @@ public static class FrontierRelations
             (long, long) pair = core.id < realm.id ? (core.id, realm.id) : (realm.id, core.id);
             if (!settled.Add(pair)) continue;
             bool frontier = nomad != IsNomadRealm(realm);
-            if (frontier && !nomad)
+            // 谁先被扫到都一样：总由定居的那一方拿主意
+            Empire court = nomad ? realm.GetEmpire() : empire;
+            Kingdom khan = nomad ? core : realm;
+            if (frontier && court?.CoreKingdom != null)
             {
-                // 中原按边警拿主意：和亲、互市、出塞、扶一部打一部(见 SteppeContest.Respond)
-                SteppeContest.Respond(empire, realm);
-                TryHeqin(empire, realm);
+                // 中原按边警拿主意：和亲、互市、出塞、扶一部打一部；不归它管的才照旧掷和亲(见 SteppeContest.Respond)
+                if (!SteppeContest.Respond(court, khan)) TryHeqin(court, khan);
             }
             Market(core, realm, frontier);
         }

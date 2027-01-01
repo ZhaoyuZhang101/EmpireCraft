@@ -126,14 +126,9 @@ public static partial class NomadRaidSystem
         }
         else if (empire != null && funds >= ransom / 2 && UnityEngine.Random.value < MarketOdds)
         {
-            double now = World.world.getCurWorldTime();
             foreach (Kingdom raider in raiders)
                 foreach (Kingdom side in new[] { raider, Realm(raider) }.Distinct())
-                {
-                    SteppeState steppe = State(side);
-                    steppe.market_treaty_with = payer.id;
-                    steppe.market_treaty_at = now;
-                }
+                    OpenMarket(State(side), payer.id);
             paid = ransom / 2;
             state.bought_off = 2;
             text = string.Format(LM.Get("nomad_raid_market_history"), payer.GetKingdomName(), state.leader_name, paid);

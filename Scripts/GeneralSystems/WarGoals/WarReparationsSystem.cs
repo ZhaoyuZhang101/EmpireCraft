@@ -21,6 +21,12 @@ public static class WarReparationsSystem
     private const double MaxIncomeShare = 0.3d;
     private static double _lastScan = -1d;
 
+    // 赔得出来：两边国库都开着，败方有现款或经常收入
+    public static bool CanPay(Kingdom loser, Kingdom victor) =>
+        loser?.data != null && !loser.isRekt() && victor?.data != null && !victor.isRekt() && loser != victor &&
+        TreasurySystem.Enabled(loser) && TreasurySystem.Enabled(victor) &&
+        ((long)(Math.Max(0L, loser.GetTreasuryBalance()) * ImmediateShare) > 0L || Monthly(loser) > 0L);
+
     // 败方(loser)向胜方(victor)赔款
     public static void Impose(Kingdom loser, Kingdom victor) => Impose(loser, victor, ImmediateShare, true);
 

@@ -25,19 +25,23 @@ public static partial class SteppeContest
 
     private static bool Raided(Kingdom core) => YearsSince(core.GetOrCreate().raided_at) < 10f;
 
-    public static void Respond(Empire empire, Kingdom khan)
+    // 返回这一对归不归这里管
+    public static bool Respond(Empire empire, Kingdom khan)
     {
         Kingdom core = empire?.CoreKingdom;
-        if (!Alive(core) || !Alive(khan) || !NomadSouth.Settled(empire) || !core.HasRulerPerson() || !khan.HasRulerPerson()) return;
+        if (!Alive(core) || !Alive(khan) || !NomadSouth.Settled(empire) || !core.HasRulerPerson() || !khan.HasRulerPerson()) return false;
         Subsidize(empire, khan);
-        if (!Steppe(khan) || core.isInWarWith(khan) || khan.GetTakenAllianceEmpire() == empire) return;
+        if (!Steppe(khan)) return false;
+        // 正冲着它集结的，别又派人去和亲，把自己的仗搅黄
+        if (core.isInWarWith(khan) || khan.GetTakenAllianceEmpire() == empire || WarMuster.Against(core, khan)) return true;
         SteppeState state = NomadRaidSystem.State(khan);
-        if (YearsSince(state.policy_at) < Rules.policy_years) return;
+        // 各家各算各的，唐拿过主意不耽误宋
+        if (state.policy_times != null && state.policy_times.TryGetValue(core.id, out double last) && YearsSince(last) < Rules.policy_years) return true;
         float heat = HeatOf(khan, core), riders = Riders(khan);
         bool raided = Raided(core);
         float power = riders / UnityEngine.Mathf.Max(1f, empire.kingdoms_list.Where(Alive).Sum(Troops));
         float alarm = Rules.Alarm(NomadRaidSystem.Menace(khan), heat, raided, power);
-        if (UnityEngine.Random.value >= Rules.PolicyChance(alarm)) return;
+        if (UnityEngine.Random.value >= Rules.PolicyChance(alarm)) return true;
         int funds = StateSettlementSystem.DiscretionaryFunds(core);
         bool monarchy = RegimeManager.IsMonarchy(core.GetRegime()?.type) && !RepublicSystem.IsRepublic(empire);
         bool heqin = monarchy && !khan.HasGivenAlliance() && !DiplomacyLaws.MarriageBlocked && !DiplomacyLaws.PactBlocked && funds > 0;
@@ -53,36 +57,62 @@ public static partial class SteppeContest
         float[] weights = Rules.Weights(alarm, power, NomadSouth.EmpireGap(empire), heqin, market, campaign, rival != null,
             hero);
         int pick = SteppeContestRules.Pick(weights, UnityEngine.Random.value);
-        if (pick < 0) return;
-        state.policy_at = World.world.getCurWorldTime();
+        if (pick < 0) return true;
         LogService.LogInfo($"{LogTag} {empire.GetEmpireName()} 应对 {khan.GetKingdomName()}：{new[] { "和亲岁币", "互市", "出塞", "扶一部打一部" }[pick]}" +
                            $"(边警{alarm:0.00} 骑兵比{power:0.00} 积怨{heat:0.0} 分{string.Join("/", weights.Select(weight => weight.ToString("0.0")))}{(blocked == null ? "" : " 不出塞：" + blocked)})");
         switch (pick)
         {
             case Heqin:
                 FrontierRelations.MakeHeqin(empire, khan);
-                return;
+                Decided(state, core);
+                return true;
             case Market:
-                state.market_treaty_with = core.id;
-                state.market_treaty_at = state.policy_at;
+                NomadRaidSystem.OpenMarket(state, core.id);
+                Decided(state, core);
                 Chronicle(string.Format(LM.Get("steppe_market_history"), empire.GetEmpireName(), khan.GetKingdomName()), core, khan);
-                return;
+                return true;
             case Campaign:
-                if (WarMuster.Declare(core, khan, EmpireWarType.迫使朝贡, announce: false))
-                    Chronicle(string.Format(LM.Get("steppe_campaign_history"), khan.GetKingdomName(), empire.GetEmpireName()), core, khan);
-                return;
+                // 受理了只是开始集结，真开战才算拿过主意、写史(见 OnWarStarted)；作罢了来年再议
+                state.policy_pending = core.id;
+                if (!WarMuster.Declare(core, khan, EmpireWarType.迫使朝贡, announce: false)) state.policy_pending = -1L;
+                return true;
             default:
                 int cost = (int)(funds * Rules.divide_cost);
                 string names = empire.GetEmpireName(), victim = khan.GetKingdomName();
-                if (!SteppeOrderSystem.Incite(rival, khan)) return;
+                if (!SteppeOrderSystem.Incite(rival, khan)) return true;
+                Decided(state, core);
                 if (cost > 0)
                 {
                     core.SubMoney(cost, TreasuryCategory.Tribute);
                     rival.AddMoney(cost, TreasuryCategory.Tribute);
                 }
                 Chronicle(string.Format(LM.Get("steppe_divide_history"), names, rival.GetKingdomName(), victim), core, rival);
-                return;
+                return true;
         }
+    }
+
+    // 办成了才记：core 几年内不再对这一部拿主意
+    private static void Decided(SteppeState state, Kingdom core)
+    {
+        state.policy_times ??= new Dictionary<long, double>();
+        foreach (long id in state.policy_times.Where(entry => YearsSince(entry.Value) >= Rules.policy_years).Select(entry => entry.Key).ToList()) state.policy_times.Remove(id);
+        state.policy_times[core.id] = World.world.getCurWorldTime();
+    }
+
+    // 定了策的仗真开打(当场开战、集结完的都走这里，见 WarMuster.Start)
+    public static void OnWarStarted(Kingdom attacker, Kingdom target, War war, EmpireWarType type)
+    {
+        if (type == EmpireWarType.游牧扩张)
+        {
+            war.GetOrCreate().steppe_aim = target.IsInEmpire() || NomadSouth.Ripe(target) ? AimOccupy : AimSubmit;
+            NomadCampaign.OnWarStarted(attacker, target);
+            return;
+        }
+        SteppeState state = type == EmpireWarType.迫使朝贡 ? target.GetOrCreate().steppe : null;
+        if (state == null || state.policy_pending != attacker.id) return;
+        state.policy_pending = -1L;
+        Decided(state, attacker);
+        Chronicle(string.Format(LM.Get("steppe_campaign_history"), target.GetKingdomName(), Name(attacker)), attacker, target);
     }
 
     // 挨着它、打得过它几成、挑得起一场的另一部

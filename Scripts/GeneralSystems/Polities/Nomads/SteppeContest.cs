@@ -17,13 +17,22 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 //     入主中原的复合帝国、开局定下朝廷的(大金、大清)、离了草原的不算，照定居的规矩征兵发饷；
 //   · 边境兵力对比(Riders、BorderGuard)，劫掠选目标、买和都按它；
 //   · 秋季寇边：每年秋天各部轮着看一回，不打成战争；
-//   · 合部推汗：中原有共主时，与它接壤的草原各部连成一片的，合势逐年涨。
-// 中原的应对见 .Policy，胡汉交融见 .Blend。诊断日志 [EmpireCraft][胡汉]。
+//   · 合部推汗：中原有共主(或乱得厉害)时，与它接壤的草原各部连成一片的，合势逐年涨。
+// 中原的应对见 .Policy，胡汉交融见 .Blend，入主中原见 .Conquest。诊断日志 [EmpireCraft][胡汉]。
 public static partial class SteppeContest
 {
     public const string LogTag = "[EmpireCraft][胡汉]";
     private const string HuaxiaRealm = "Huaxia";
     private static SteppeContestRules Rules => SteppeContestRules.Config;
+
+    // 换世界、读档(MapBox 是同一个实例，认不出来)：月、年从头记，缓存作废(排到一半的年度扫描由 YearlySlices.CancelAll 撤)
+    public static void ResetWorldState()
+    {
+        _lastMonth = _lastYear = -1d;
+        Rally.Clear();
+        Pay.Clear();
+        _payMonth = -1;
+    }
 
     private static object _world;
     private static double _lastMonth = -1d, _lastYear = -1d;
@@ -49,12 +58,34 @@ public static partial class SteppeContest
     public static bool Outsider(EmpireCore lead, Kingdom kingdom) =>
         lead != null && TianxiaSystem.TianxiaId(lead) == "Steppe" && Alive(kingdom) && !FrontierRelations.IsNomadRealm(kingdom);
 
-    public static float PayFactor(Kingdom kingdom) => Steppe(kingdom) ? Rules.pay_factor : 1f;
+    // 全民皆兵的：守着草原的，和雄主麾下的(占了农地也照旧，不然一南下就召不起兵)
+    public static bool Mounted(Kingdom kingdom) => Steppe(kingdom) || HeroRealm(kingdom);
+
+    // 军饷打几折。每支军团都要问，按月缓存
+    public static float PayFactor(Kingdom kingdom)
+    {
+        if (kingdom?.data == null || World.world == null) return 1f;
+        int month = Date.getCurrentYear() * 12 + Date.getCurrentMonth();
+        if (!ReferenceEquals(_payWorld, World.world) || _payMonth != month)
+        {
+            _payWorld = World.world;
+            _payMonth = month;
+            Pay.Clear();
+        }
+        if (!Pay.TryGetValue(kingdom.id, out float factor))
+            Pay[kingdom.id] = factor = SouthBound(kingdom) ? Rules.plunder_pay : Mounted(kingdom) ? Rules.pay_factor : 1f;
+        return factor;
+    }
+
+    private static readonly Dictionary<long, float> Pay = new();
+    private static object _payWorld;
+    private static int _payMonth = -1;
 
     #region 边境兵力
 
-    private static float Troops(Kingdom kingdom) =>
-        kingdom.countTotalWarriors() + (CorpsSystem.Enabled ? CorpsSystem.Strength(kingdom) : 0f);
+    // 军团模式下原版的计兵数已把军团折成军团数算进去(见 CorpsPatch)、又一年才更新一回：只取实体兵，军团按人数另加，不算两遍
+    private static float Troops(Kingdom kingdom) => !CorpsSystem.Enabled ? kingdom.countTotalWarriors()
+        : kingdom.cities.Sum(city => city?.data == null ? 0 : Mathf.Max(0, city.countWarriors() - CorpsSystem.EquivalentAt(city))) + CorpsSystem.Strength(kingdom);
 
     // 一部能上马的；汗国之主连麾下各部
     public static float Riders(Kingdom nomad)
@@ -110,6 +141,7 @@ public static partial class SteppeContest
             _lastYear = now;
             return;
         }
+        Southward();
         if (Date.getCurrentMonth() == Rules.foray_month && !Autumn.Running)
             Autumn.StartEach(() => World.world.kingdoms.list.Where(Steppe).ToList(), Guarded(Foray), 4);
         if (now >= _lastYear && Date.getYearsSince(_lastYear) < 1 || Year.Running) return;
@@ -142,7 +174,9 @@ public static partial class SteppeContest
             TrySettle(kingdom, state);
         }
         Empire empire = kingdom.GetEmpire();
-        if (empire?.data == null || empire.CoreKingdom != kingdom || !NomadSouth.Settled(empire)) return;
+        if (empire?.data == null || empire.CoreKingdom != kingdom) return;
+        Govern(empire);
+        if (!NomadSouth.Settled(empire)) return;
         EnlistChiefs(empire);
         CultureReformSystem.SinicizeSettlers(empire);
     }
@@ -229,55 +263,112 @@ public static partial class SteppeContest
         Rally.Clear();
         Kingdom holder = null;
         float share = 0f;
+        // 乱世里的定居各家(只有最大的乱世才算，偏安的小天下不算)
+        var divided = new List<Kingdom>();
         foreach (EmpireCore lead in TianxiaSystem.Leads().ToList())
         {
-            if (TianxiaSystem.TianxiaId(lead) != HuaxiaRealm || TianxiaSystem.Phase(lead) is not (TianxiaSystem.Peace or TianxiaSystem.Unrest)) continue;
+            if (TianxiaSystem.TianxiaId(lead) != HuaxiaRealm) continue;
+            (Dictionary<Kingdom, int> held, int total) = TianxiaSystem.Holdings(lead);
+            int phase = TianxiaSystem.Phase(lead);
+            if (phase == TianxiaSystem.Chaos)
+            {
+                // 乱世：与定居各家接壤的草原也合势，趁的是接壤各家里最乱的那家、诸国并立
+                if (total > 0 && held.Count > 0) share = Mathf.Max(share, held.Values.Max() / (float)total);
+                divided.AddRange(held.Keys.Where(kingdom => Alive(kingdom) && !NomadRaidSystem.IsNomad(Core(kingdom))));
+                continue;
+            }
+            if (phase is not (TianxiaSystem.Peace or TianxiaSystem.Unrest)) continue;
             Kingdom candidate = TianxiaSystem.Holder(lead);
             if (!Alive(candidate) || NomadRaidSystem.IsNomad(Core(candidate))) continue;
-            (Dictionary<Kingdom, int> held, int total) = TianxiaSystem.Holdings(lead);
             holder = Core(candidate);
             share = total > 0 && held.TryGetValue(candidate, out int count) ? count / (float)total : 0f;
             break;
         }
-        // 从挨着共主的各部起，连成一片的草原
-        var group = new List<Kingdom>();
-        if (holder != null)
+        bool chaos = holder == null;
+        // 定居一边：共主连同成员；乱世里 Holdings 只给各家的头，挨着草原的往往是它麾下的
+        var settled = new HashSet<Kingdom>();
+        foreach (Kingdom head in chaos ? divided : new List<Kingdom> { holder })
         {
-            Empire empire = holder.GetEmpire();
-            IEnumerable<Kingdom> edge = empire != null ? empire.kingdoms_list : new List<Kingdom> { holder };
-            var seen = new HashSet<Kingdom>();
-            var queue = new Queue<(Kingdom kingdom, int steps)>();
-            void Look(Kingdom from, int steps)
-            {
-                foreach (City city in from.cities)
-                    foreach (Kingdom next in city?.neighbours_kingdoms ?? new HashSet<Kingdom>())
-                        if (Alive(next) && seen.Add(next) && Steppe(next) && (empire == null || next.GetEmpire() != empire)) queue.Enqueue((next, steps));
-            }
-            foreach (Kingdom member in edge.Where(Alive).ToList()) Look(member, 1);
-            while (queue.Count > 0)
-            {
-                (Kingdom next, int steps) = queue.Dequeue();
-                group.Add(next);
-                if (steps < Rules.unite_reach) Look(next, steps + 1);
-            }
+            settled.Add(head);
+            if (head.GetEmpire()?.kingdoms_list is { } members) settled.UnionWith(members.Where(Alive));
         }
-        foreach (Kingdom member in group) Rally.Add(member.id);
-        Kingdom leader = group.Where(NomadRaidSystem.HeroEligible).OrderByDescending(Riders).FirstOrDefault();
+        var realms = new HashSet<Empire>(settled.Select(kingdom => kingdom.GetEmpire()).Where(realm => realm?.data != null));
+        // 草原各部 → 离定居一边几国、挨着定居的哪几家；从挨着的各部起，往里连 unite_reach 国
+        var touching = new Dictionary<Kingdom, HashSet<Kingdom>>();
+        var steps = new Dictionary<Kingdom, int>();
+        var order = new List<Kingdom>();
+        foreach (Kingdom from in settled.ToList())
+            foreach (Kingdom next in SteppeBeside(from, realms))
+            {
+                if (!touching.TryGetValue(next, out HashSet<Kingdom> lords)) touching[next] = lords = new HashSet<Kingdom>();
+                lords.Add(Core(from));
+                if (steps.ContainsKey(next)) continue;
+                steps[next] = 1;
+                order.Add(next);
+            }
+        for (int i = 0; i < order.Count; i++)
+        {
+            if (steps[order[i]] >= Rules.unite_reach) continue;
+            foreach (Kingdom next in SteppeBeside(order[i], realms))
+                if (!steps.ContainsKey(next))
+                {
+                    steps[next] = steps[order[i]] + 1;
+                    order.Add(next);
+                }
+        }
+        foreach (Kingdom member in order) Rally.Add(member.id);
+        // 互不相连的草原各算各的
+        var leaders = new HashSet<Kingdom>();
+        var left = new HashSet<Kingdom>(order);
+        foreach (Kingdom seed in order)
+        {
+            if (!left.Remove(seed)) continue;
+            var group = new List<Kingdom> { seed };
+            for (int i = 0; i < group.Count; i++)
+                foreach (Kingdom next in SteppeBeside(group[i], realms))
+                    if (left.Remove(next)) group.Add(next);
+            // 只看这一片真挨着的各家，远处内陆的衰不算
+            Kingdom foe = !chaos ? holder : group.Where(touching.ContainsKey).SelectMany(member => touching[member]).Distinct()
+                .OrderByDescending(NomadSouth.GapOf).FirstOrDefault();
+            if (foe != null && Gather(group, foe, chaos, share, divided.Count) is { } leader) leaders.Add(leader);
+        }
         foreach (Kingdom kingdom in World.world.kingdoms.list.ToList())
-            if (kingdom != leader && Alive(kingdom) && kingdom.GetOrCreate().steppe is { unite: > 0f } other)
+            if (!leaders.Contains(kingdom) && Alive(kingdom) && kingdom.GetOrCreate().steppe is { unite: > 0f } other)
                 other.unite = Rules.Unite(other.unite, false, 0f, 0f);
+    }
+
+    // from 挨着的草原各部(定居各家自己麾下的不算)
+    private static IEnumerable<Kingdom> SteppeBeside(Kingdom from, HashSet<Empire> realms) =>
+        from.cities.Where(city => city?.neighbours_kingdoms != null).SelectMany(city => city.neighbours_kingdoms).Distinct()
+            .Where(next => next != from && Alive(next) && Steppe(next) && !(next.GetEmpire() is Empire own && realms.Contains(own))).ToList();
+
+    // 相连的一片草原合一年的势；返回领头的那部(没有为空)
+    private static Kingdom Gather(List<Kingdom> group, Kingdom foe, bool chaos, float share, int parts)
+    {
+        // 已经有成了气候的汗国：势归它的大汗，他已是雄主就不用再推
+        Kingdom great = group.Select(member => member.GetEmpire()).Where(khanate => khanate?.data != null && khanate.countCities() >= Rules.unite_cities)
+            .OrderByDescending(khanate => khanate.countCities()).FirstOrDefault()?.CoreKingdom;
+        if (great != null && !Steppe(great)) great = null;
+        // 已经领着头的占先：别家骑兵要多出 unite_lead 倍才换；换了人，攒下的势归新的
+        Kingdom leader = great != null ? (NomadRaidSystem.HeroEligible(great) ? great : null) : group.Where(NomadRaidSystem.HeroEligible)
+            .OrderByDescending(member => Riders(member) * (NomadRaidSystem.State(member).unite > 0f ? Rules.unite_lead : 1f)).FirstOrDefault();
         if (leader == null)
         {
-            if (group.Count > 0) LogService.LogInfo($"{LogTag} 中原一统，草原{group.Count}部相连，没有够格当大汗的(部落阶段或已有雄主)");
-            return;
+            LogService.LogInfo($"{LogTag} 草原{group.Count}部相连，没有够格当大汗的(部落阶段或已有雄主)");
+            return null;
         }
-        // 已经有成了气候的汗国，或不久前才推过大汗：不再推
-        if (group.Any(member => member.GetEmpire() is Empire khanate && khanate.countCities() >= Rules.unite_cities ||
-                                YearsSince(NomadRaidSystem.State(member).united_at) < Rules.unite_rest_years)) return;
+        // 已经推了、下个月称汗的；不久前这一片才推过大汗的：不再推
+        if (group.Any(member => NomadRaidSystem.State(member).hero_pending ||
+                                YearsSince(NomadRaidSystem.State(member).united_at) < Rules.unite_rest_years)) return leader;
         SteppeState state = NomadRaidSystem.State(leader);
-        state.unite = Rules.Unite(state.unite, true, share, HeatOf(leader, holder));
-        LogService.LogInfo($"{LogTag} 合势：{leader.GetKingdomName()} {state.unite:0}/100(共主{holder.GetKingdomName()}占{share:P0}，草原{group.Count}部)");
-        if (state.unite < 100f) return;
+        float heat = HeatOf(leader, foe), open = Mathf.Max(NomadSouth.GapOf(foe), NomadSouth.Division(foe));
+        float before = group.Max(member => NomadRaidSystem.State(member).unite);
+        // 一片草原只有一份势：归了领头的，别家手里的勾掉，免得换来换去反复领
+        foreach (Kingdom member in group)
+            if (member != leader) NomadRaidSystem.State(member).unite = 0f;
+        state.unite = !chaos ? Rules.Unite(before, true, share, heat) : Rules.UniteOpen(before, open, share, heat);
+        LogService.LogInfo($"{LogTag} 合势：{leader.GetKingdomName()} {state.unite:0}/100({(!chaos ? $"共主{foe.GetKingdomName()}占{share:P0}" : $"乱世，接壤最乱的{foe.GetKingdomName()}{open:0.00}，并立{parts}家")}，草原{group.Count}部)");
+        if (state.unite < 100f) return leader;
         // 从近到远找肯奉它为汗的：独立的、不比它强的
         float ours = Riders(leader);
         var followers = new List<Kingdom>();
@@ -295,11 +386,24 @@ public static partial class SteppeContest
                     followers.Add(next);
                 }
         }
-        if (followers.Count == 0) return;
-        state.unite = 0f;
-        state.united_at = World.world.getCurWorldTime();
-        NomadRaidSystem.QueueHero(leader, followers, NomadRaidSystem.HeroCauseUnity);
+        // 已是大汗国的，没有别部来奉也成
+        if (followers.Count == 0 && leader != great) return leader;
+        // 势与四十年冷却等真称了汗再算(见 MarkUnited)：推举后死了、失了格的不白耗
+        NomadRaidSystem.QueueHero(leader, followers, NomadRaidSystem.HeroCauseUnity, group);
         LogService.LogInfo($"{LogTag} 诸部共推 {leader.GetKingdomName()} 为大汗，奉它的{followers.Count}部");
+        return leader;
+    }
+
+    // 共推的大汗称汗了：那一片草原各部都记下，大汗死了、灭了，冷却照旧
+    public static void MarkUnited(Kingdom leader, List<long> region)
+    {
+        double now = World.world.getCurWorldTime();
+        foreach (Kingdom member in (region ?? new List<long>()).Select(id => World.world.kingdoms.get(id)).Append(leader).Where(Alive).Distinct().ToList())
+        {
+            SteppeState state = NomadRaidSystem.State(member);
+            state.unite = 0f;
+            state.united_at = now;
+        }
     }
 
     #endregion

@@ -60,6 +60,10 @@ public sealed class SteppeSouthRules
     // 雄主挨着衰到底的唐十几年不南下。四邻有隙到 campaign_gap、手上没在打游牧扩张、campaign_cooldown_years 年一回，雄主自己发兵
     public float campaign_gap = 0.3f;
     public int campaign_cooldown_years = 3;
+    // 已经占着定居之地的，几年就再来一回
+    public int press_years = 1;
+    // 骑兵到对方肯来救的兵几倍，不看它有没有隙、正统高低，中央也打得
+    public float core_open_force = 1.2f;
 
     // ── 衰到底 ──
     // 正统低于多少、或有隙到多少，雄主的游牧扩张可打中央直辖的边城
@@ -144,6 +148,9 @@ public sealed class SteppeSouthRules
 
     // 雄主打得动这一国：power 本方兵力，target 挨打那国的兵力，relief 肯来救的兵力(含它自己)
     public bool SouthOdds(double power, double target, double relief) => power > target * south_lead && power >= relief * south_relief_share;
+
+    // 门槛是单精度(1.2 实际略大)，按整千分比算，恰好 1200 对 1000 也算够
+    public bool Overwhelms(double riders, double relief) => riders >= relief * (Math.Round(core_open_force * 1000d) / 1000d);
 
     // 雄主在位时游牧扩张的议程紧迫度；gap 是四邻定居帝国里最大的有隙
     public float AgendaUrgency(float gap) => agenda_hero + agenda_gap * Clamp(gap);

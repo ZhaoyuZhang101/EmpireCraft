@@ -121,8 +121,8 @@ public static class CityPopulationSystem
         bool regional = valid && InstitutionSystem.HasFeature(culture, FeatureRegional);
         float share = valid ? InstitutionSystem.GetFeature(culture, FeatureMobilization) : 0f;
         if (share <= 0f) share = MaxLevyShare;
-        // 守着草原的游牧全民皆兵(见 SteppeContest.Steppe)
-        share = SteppeContestRules.Config.Levy(share, SteppeContest.Steppe(kingdom));
+        // 守着草原的游牧全民皆兵(见 SteppeContest.Mounted)
+        share = SteppeContestRules.Config.Levy(share, SteppeContest.Mounted(kingdom));
         // 穿越政权与它的殖民地：现代动员，征兵比例更高(见 TransmigrantSystem.LevyShare)
         if (TransmigrantSystem.Mobilizes(realm))
             return new ArmyDoctrine(false, true, true, regional, Mathf.Max(share, TransmigrantSystem.LevyShare));

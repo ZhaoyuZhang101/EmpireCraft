@@ -110,6 +110,8 @@ public static class WarMuster
         if (!Alive(attacker) || !Alive(target) || attacker == target || attacker.isInWarWith(target)) return false;
         // 种姓文明里合到头的，哪一路都不再伐本文明各邦(点名锁定的照打，见 CasteSystem.Sated)
         if (!locked && CasteSystem.Sated(attacker, target)) return false;
+        // 雄主正南下：不分兵去收草原小部(见 SteppeContest.SouthBound)
+        if (!locked && NomadRaidSystem.IsNomad(target) && SteppeContest.SouthBound(attacker)) return false;
         // 交给 AI 执政的国：别处替它定的外战不集结(起兵内乱到开战那道闸放行，见 WarReach.LawForbids)
         if (!CorpsSystem.Insurgent(attacker) && !attacker.IsInSameEmpire(target) && AiRulerBook.Refuses(attacker, target)) return false;
         var data = attacker.GetOrCreate();
@@ -147,6 +149,7 @@ public static class WarMuster
             ? World.world.diplomacy.startWar(attacker, target, WarTypeLibrary.normal)
             : DiplomacyHelpers.wars.newWar(attacker, target, WarTypeLibrary.normal);
         if (war?.data == null) return null;
+        SteppeContest.OnWarStarted(attacker, target, war, type);
         if (after != null)
         {
             try
@@ -303,10 +306,15 @@ public static class WarMuster
         string name = kingdom.GetKingdomName(), targetName = target?.GetKingdomName() ?? "";
         // 目标没了、已经打起来了、和约或盟约不许打、自己已经顾不上：作罢
         if (!Alive(target) || kingdom.isInWarWith(target) || !StillAllowed(kingdom, target, (Gate)data.muster_gate) ||
-            WarSituation.Overstretched(kingdom) || CorpsSystem.Unpaid(kingdom))
+            (SteppeContest.SouthBound(kingdom) ? !Regimes.TemporaryFactions.Claims.TempFac_游牧扩张.HeroFree(kingdom, 2) : WarSituation.Overstretched(kingdom)) ||
+            CorpsSystem.Unpaid(kingdom))
         {
             if (Alive(target) && !kingdom.isInWarWith(target))
+            {
                 FrontSystem.Log(kingdom, string.Format(LM.Get("war_muster_called_off"), name, targetName));
+                LogService.LogInfo($"[EmpireCraft][集结] {name} 伐 {targetName} 作罢：" + (!StillAllowed(kingdom, target, (Gate)data.muster_gate) ? "不许打了"
+                    : CorpsSystem.Unpaid(kingdom) ? "欠饷" : "战事太多"));
+            }
             Clear(kingdom);
             return;
         }

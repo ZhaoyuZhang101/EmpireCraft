@@ -515,6 +515,11 @@ public class EmpireData : MetaObjectData
     public bool han_name_leads { get; set; }
     // 征服王朝的治理路线(见 CompositeEmpireService.GetRoute)：0 未定、1 分治、2 兼用、3 从俗；定下或改换的时间
     public int composite_route { get; set; } = 0;
+    // 游牧入主后怎么待属地(见 SteppeContest.Conquest)：1 安抚、2 强压，0 = 还没定；定下的时间；安抚时钱给到几成。
+    // 跟着王朝走：换君主、换核心都接着算，别的王朝不沾
+    public int steppe_govern { get; set; } = 0;
+    public double steppe_govern_at { get; set; } = -1d;
+    public float steppe_govern_share { get; set; } = 1f;
     // 族群等第(见 EthnicRankSystem)定制的时间；-1 = 没有等第
     public double ethnic_ranks_since { get; set; } = -1d;
     public double composite_route_since { get; set; } = -1d;

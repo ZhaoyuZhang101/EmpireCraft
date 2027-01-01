@@ -121,7 +121,8 @@ public static partial class NomadRaidSystem
     public const string HeroCauseUnity = "unity";
 
     // 别的缘由出的雄主(内迁起兵，见 NomadRising)：下个月称汗建国，followers 并入为兀鲁思
-    public static void QueueHero(Kingdom leader, IEnumerable<Kingdom> followers, string cause)
+    // region：共推时相连的那一片草原，称汗成了一起记冷却(见 SteppeContest.Confederate)
+    public static void QueueHero(Kingdom leader, IEnumerable<Kingdom> followers, string cause, IEnumerable<Kingdom> region = null)
     {
         if (!Alive(leader)) return;
         SteppeState steppe = State(leader);
@@ -129,6 +130,7 @@ public static partial class NomadRaidSystem
         steppe.hero_members = followers?.Where(member => member != null && member != leader).Select(member => member.id).ToList() ??
                               new List<long>();
         steppe.hero_cause = cause;
+        steppe.hero_region = region?.Select(member => member.id).ToList();
     }
 
     // 盟主成雄主：称汗建国(或大汗得雄主之号)，这回出兵的各部并入为兀鲁思
@@ -139,6 +141,8 @@ public static partial class NomadRaidSystem
         steppe.hero_members = null;
         bool rising = steppe.hero_cause == HeroCauseRising, unity = steppe.hero_cause == HeroCauseUnity;
         steppe.hero_cause = null;
+        List<long> region = steppe.hero_region;
+        steppe.hero_region = null;
         if (!HeroEligible(leader) || ModClass.EMPIRE_MANAGER == null)
         {
             if (rising) LogService.LogInfo($"{LogTag} {leader.GetKingdomName()} 内迁起兵的首领该成雄主，不够格(部落阶段、非君主制或首领不在)");
@@ -161,6 +165,7 @@ public static partial class NomadRaidSystem
         else if (empire.CoreKingdom != leader) return;
         if (khan.Alive && !khan.HasTrait(RulerTraitSystem.Founder)) khan.AddTrait(RulerTraitSystem.Founder);
         // 记为雄主：他一不在位，第一回换汗先分兀鲁思、再必乱(用户 2026-10-21 选"游牧雄主死后真分裂")
+        if (unity) SteppeContest.MarkUnited(leader, region);
         NomadCycleSystem.RememberHero(empire, rising ? "内迁起兵成雄主" : unity ? "诸部共推" : "袭掠成雄主");
         var joined = new List<string>();
         foreach (long id in followers)

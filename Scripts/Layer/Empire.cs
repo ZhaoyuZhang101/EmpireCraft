@@ -598,6 +598,8 @@ public class Empire : MetaObject<EmpireData>
         {
             if (!IsNeedToGive()) return;
             data.timestamp_given_time = World.world.getCurWorldTime();
+            // 先勾掉到期、失效的，不多付一笔
+            foreach (Kingdom lapsed in given_Kingdoms.Where(k => k != null && k.NeedToRemoveGivenAlliance()).ToArray()) lapsed.RemoveGivenAlliance();
             var recipients = given_Kingdoms.Where(k => k != CoreKingdom && TreasurySystem.Enabled(k)).Distinct().ToArray();
             int available = StateSettlementSystem.DiscretionaryFunds(CoreKingdom);
             var report = TreasurySystem.Report(CoreKingdom);
@@ -617,7 +619,6 @@ public class Empire : MetaObject<EmpireData>
                 { recipient.RemoveGivenAlliance(); continue; }
                 totalBudget -= quote;
                 recipient.AddMoney(quote, TreasuryCategory.Gift);
-                if (recipient.NeedToRemoveGivenAlliance()) recipient.RemoveGivenAlliance();
             }
             return;
         }
@@ -626,7 +627,7 @@ public class Empire : MetaObject<EmpireData>
         foreach (var kingdom in tempGiven)
         {
             if (AncientWarfareCompatibility.Owns(kingdom)) continue;
-            if (CoreKingdom.GetMoney() <= 0)
+            if (CoreKingdom.GetMoney() <= 0 || kingdom.NeedToRemoveGivenAlliance())
             {
                 kingdom.RemoveGivenAlliance();
                 continue;
@@ -635,10 +636,6 @@ public class Empire : MetaObject<EmpireData>
             int gift = (CityPopulationSystem.AbstractPopulationEnabled ? CityPopulationSystem.Households(this) : countUnits()) / 2;
             CoreKingdom.SubMoney(gift);
             kingdom.AddMoney(gift);
-            if (kingdom.NeedToRemoveGivenAlliance())
-            {
-                kingdom.RemoveGivenAlliance();
-            }
         }
     }
     public bool IsNeedToGive()

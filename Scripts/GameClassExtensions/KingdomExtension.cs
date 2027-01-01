@@ -1979,9 +1979,11 @@ public static class KingdomExtension
     {
         if (EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.Owns(k) ||
             EmpireCraft.Scripts.Compatibility.AncientWarfareCompatibility.OwnsObject(empire)) return;
+        // 换一家出钱的：原来那家的名单、岁额一并勾掉，不然两边各记各的
+        if (k.GetGivenAllianceEmpire() is Empire former && former != empire) k.RemoveGivenAlliance();
         k.GetOrCreate().last_given_alliance_timestamp = World.world.getCurWorldTime();
         k.GetOrCreate().given_empire = empire.id;
-        empire.given_Kingdoms.Add(k);
+        if (!empire.given_Kingdoms.Contains(k)) empire.given_Kingdoms.Add(k);
     }
     public static void RemoveGivenAlliance(this Kingdom k)
     {
@@ -1996,9 +1998,12 @@ public static class KingdomExtension
     public static bool NeedToRemoveGivenAlliance(this Kingdom k)
     {
         Empire empire = k.GetGivenAllianceEmpire();
-        if (empire == null||k.IsInEmpire())
+        if (empire == null) return true;
+        // 归了别人的帝国就不再收；自成汗国的大汗照收(以前一概解除，汗国的岁币下一次检查就没了)
+        if (k.IsInEmpire())
         {
-            return true;
+            Empire own = k.GetEmpire();
+            if (own == null || own == empire || own.CoreKingdom != k || !EmpireCraft.Scripts.GeneralSystems.NomadRaidSystem.IsNomad(k)) return true;
         }
 
         if (Date.getYearsSince(k.GetOrCreate().last_given_alliance_timestamp) > 20)

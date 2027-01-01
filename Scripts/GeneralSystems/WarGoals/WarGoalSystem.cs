@@ -69,7 +69,9 @@ public static class WarGoalSystem
 
     private static readonly List<(long city, long to)> PendingCessions = new();
     // 和约割的城还在逐帧交割
-    internal static bool Ceding => PendingCessions.Count > 0;
+    internal static bool Ceding => PendingCessions.Count > 0 || Pledges.Count > 0;
+    // 认准原主的移交(开关迎降、请和割边城)：轮到时城已不归 from、成了都城、war(>= 0 才看)已经打完的作废
+    private static readonly List<(long city, long from, long to, long war, Action done)> Pledges = new();
     private static readonly List<(long lord, long subject)> PendingVassals = new();
     // 统一战争(含共主平定之战)议和割让、吞并的城：易主时记作统一所得(不计代际侵占，见 AdministrativeControlSystem.GenerationConquests)。
     // 和约结算时仗还没结束，城却排在之后几帧才易主，那时已认不出是统一战争——以前只有战时攻下的城算统一所得(2026-11-07 用户选 B)
@@ -78,6 +80,7 @@ public static class WarGoalSystem
     public static void ResetWorldState()
     {
         PendingCessions.Clear();
+        Pledges.Clear();
         PendingVassals.Clear();
         UnificationCessions.Clear();
         WarObjective.ResetWorldState();
@@ -1034,6 +1037,54 @@ public static class WarGoalSystem
         if (unification) UnificationCessions.Add(city.id);
     }
 
+    // 认准原主的移交；同一座城只认头一个。done：真易了主才办(写史)
+    public static bool PledgeCession(City city, Kingdom to, War war = null, Action done = null)
+    {
+        if (city?.data == null || city.isRekt() || city.kingdom?.data == null || to?.data == null || to.isRekt() || city.kingdom == to || Pledged(city)) return false;
+        Pledges.Add((city.id, city.kingdom.id, to.id, war?.data?.id ?? -1L, done));
+        return true;
+    }
+
+    // 已经排着要移交的
+    public static bool Pledged(City city) => city != null && (Pledges.Any(entry => entry.city == city.id) || PendingCessions.Any(entry => entry.city == city.id));
+
+    private static void HonorPledges()
+    {
+        int done = 0;
+        while (Pledges.Count > 0 && done < CessionsPerFrame)
+        {
+            var pledge = Pledges[0];
+            Pledges.RemoveAt(0);
+            City city = World.world.cities.get(pledge.city);
+            Kingdom to = World.world.kingdoms.get(pledge.to);
+            if (city?.data == null || city.isRekt() || to?.data == null || to.isRekt() || city.kingdom?.id != pledge.from || city.isCapitalCity()) continue;
+            if (pledge.war >= 0 && (World.world.wars.get(pledge.war) is not War war || war.data == null || war.hasEnded())) continue;
+            try
+            {
+                HandOver(city, to, false);
+                done++;
+                if (city.kingdom == to) pledge.done?.Invoke();
+            }
+            catch (Exception exception)
+            {
+                LogService.LogWarning($"[EmpireCraft][开战目标] {city.data.name} 割让失败: {exception.Message}");
+            }
+        }
+    }
+
+    // 一座城当场易主
+    private static void HandOver(City city, Kingdom to, bool unification)
+    {
+        Kingdom from = city.kingdom;
+        bool capital = from?.data != null && from.capital == city;
+        AdministrativeControlSystem.MarkConquered(city, to);
+        if (unification) city.GetOrCreate().conquered_unification = true;
+        city.joinAnotherKingdom(to);
+        // 周室诸侯的都城在和约中割走，与攻破都城一样灭其国；割走王畿则攻者取而代之
+        if (capital && city.kingdom == to && ZhouEraSystem.SphereOf(from) is Empire sphere)
+            ZhouEraSystem.QueueCapitalTaken(city, from, to, sphere.CoreKingdom == from);
+    }
+
     // 整国并入(见 UnificationSystem)：把一国所有的城排进移交队列，逐帧易主；返回排了几座
     public static int QueueAnnex(Kingdom from, Kingdom to)
     {
@@ -1111,6 +1162,7 @@ public static class WarGoalSystem
                 LogService.LogWarning($"[EmpireCraft][开战目标] 立附庸失败: {exception.Message}");
             }
         }
+        HonorPledges();
         if (PendingCessions.Count == 0) return;
         int done = 0;
         while (PendingCessions.Count > 0 && done < CessionsPerFrame)
@@ -1123,15 +1175,8 @@ public static class WarGoalSystem
             if (city?.data == null || city.isRekt() || to?.data == null || to.isRekt() || city.kingdom == to) continue;
             try
             {
-                Kingdom from = city.kingdom;
-                bool capital = from?.data != null && from.capital == city;
-                AdministrativeControlSystem.MarkConquered(city, to);
-                if (unification) city.GetOrCreate().conquered_unification = true;
-                city.joinAnotherKingdom(to);
+                HandOver(city, to, unification);
                 done++;
-                // 周室诸侯的都城在和约中割走，与攻破都城一样灭其国；割走王畿则攻者取而代之
-                if (capital && city.kingdom == to && ZhouEraSystem.SphereOf(from) is Empire sphere)
-                    ZhouEraSystem.QueueCapitalTaken(city, from, to, sphere.CoreKingdom == from);
             }
             catch (Exception exception)
             {

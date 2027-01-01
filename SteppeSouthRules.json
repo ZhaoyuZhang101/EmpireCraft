@@ -28,6 +28,8 @@
   "south_relief_share": 0.5,
   "campaign_gap": 0.3,
   "campaign_cooldown_years": 3,
+  "press_years": 1,
+  "core_open_force": 1.2,
   "core_open_legit": 30.0,
   "core_open_gap": 0.7,
   "core_open_division": 0.5,

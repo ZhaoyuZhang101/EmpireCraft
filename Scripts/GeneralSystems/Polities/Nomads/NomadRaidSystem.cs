@@ -363,10 +363,26 @@ public static partial class NomadRaidSystem
 
     // 互市断绝：通过市、两年没再通(买和开的互市还在期内的不算)
     private static bool MarketCut(SteppeState state) =>
-        state.market_at >= 0d && YearsSince(state.market_at) >= MarketCutYears && !TreatyActive(state);
+        state.market_at >= 0d && YearsSince(state.market_at) >= MarketCutYears && !Treaties(state).Any(entry => YearsSince(entry.Value) < MarketTreatyYears);
 
-    private static bool TreatyActive(SteppeState state) =>
-        state.market_treaty_with >= 0 && state.market_treaty_at >= 0d && YearsSince(state.market_treaty_at) < MarketTreatyYears;
+    // 各家的互市条约；旧档只有一份的并进来
+    private static Dictionary<long, double> Treaties(SteppeState state)
+    {
+        state.market_treaties ??= new Dictionary<long, double>();
+        if (state.market_treaty_with >= 0 && state.market_treaty_at >= 0d && !state.market_treaties.ContainsKey(state.market_treaty_with))
+            state.market_treaties[state.market_treaty_with] = state.market_treaty_at;
+        state.market_treaty_with = -1L;
+        state.market_treaty_at = -1d;
+        return state.market_treaties;
+    }
+
+    // 与 partner(记核心)开市；过了期的顺手勾掉
+    public static void OpenMarket(SteppeState state, long partner)
+    {
+        Dictionary<long, double> treaties = Treaties(state);
+        foreach (long id in treaties.Where(entry => YearsSince(entry.Value) >= MarketTreatyYears).Select(entry => entry.Key).ToList()) treaties.Remove(id);
+        treaties[partner] = World.world.getCurWorldTime();
+    }
 
     // 互市得利(FrontierRelations.Market 调用)：游牧一方记下时间与对方
     public static void NoteMarket(Kingdom a, Kingdom b)
@@ -388,7 +404,7 @@ public static partial class NomadRaidSystem
         foreach ((Kingdom own, Kingdom other) in new[] { (a, b), (b, a) })
         {
             SteppeState state = own.GetOrCreate().steppe;
-            if (state != null && TreatyActive(state) && state.market_treaty_with == Realm(other)?.id) return true;
+            if (state != null && Realm(other) is Kingdom partner && Treaties(state).TryGetValue(partner.id, out double at) && YearsSince(at) < MarketTreatyYears) return true;
         }
         return false;
     }

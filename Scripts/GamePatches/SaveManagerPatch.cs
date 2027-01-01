@@ -342,6 +342,9 @@ public class SaveManagerPatch : GamePatch
         EmpireCraft.Scripts.GeneralSystems.ShanrangSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.EmirateSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.FrontierRelations.ResetWorldState();
+        EmpireCraft.Scripts.GeneralSystems.SteppeContest.ResetWorldState();
+        EmpireCraft.Scripts.GeneralSystems.NomadSouth.ResetWorldState();
+        EmpireCraft.Scripts.GeneralSystems.NomadCampaign.ResetWorldState();
         EmpireCraft.Scripts.HelperFunc.YearlySlices.CancelAll();
         EmpireCraft.Scripts.GeneralSystems.CoTitleSystem.ResetWorldState();
         EmpireCraft.Scripts.GeneralSystems.ReligiousTension.ResetWorldState();

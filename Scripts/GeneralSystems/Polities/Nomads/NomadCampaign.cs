@@ -17,8 +17,8 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 // 雄主挨着衰到底的唐十几年不南下。这里每年轮着看雄主在位的游牧汗国：
 //   · 四邻定居帝国有隙到 campaign_gap、手上没在打游牧扩张、腾得出手(见 TempFac_游牧扩张.HeroFree)、
 //     离上回亲征满 campaign_cooldown_years 年；
-//   · 目标取游牧扩张候选里的头一个(衰弱帝国的南邻按有隙排前头，兵力只比肯来救的，见 NomadSouth.SouthTarget)，
-//     头一个不是南下(有隙不到 campaign_gap)就不亲征；
+//   · 目标取游牧扩张候选里头一个够得上南下的(衰弱帝国的南邻按有隙排前头，兵力只比肯来救的，见 NomadSouth.SouthTarget)，
+//     有隙不到 campaign_gap、骑兵又压不过的往下看下一个，都够不上就不亲征；占着定居之地的 press_years 年一回；
 //   · 集结后宣战，同诉求施行(见 TempFac_游牧扩张.Execute)。诉求那条路照旧，两条路合计手上的游牧扩张之战不过两场。
 // 诊断日志 [EmpireCraft][游牧南下]。
 public static class NomadCampaign
@@ -29,6 +29,12 @@ public static class NomadCampaign
     private static double _lastYear = -1d;
     // 这一年还没看的汗国(一回看一家)
     private static readonly List<Empire> Pending = new();
+
+    public static void ResetWorldState()
+    {
+        _lastYear = -1d;
+        Pending.Clear();
+    }
 
     private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt() && kingdom.cities?.Count > 0;
 
@@ -75,21 +81,38 @@ public static class NomadCampaign
         // 游牧文化才有(同游牧扩张，见 TempFac_游牧扩张.TargetReady)
         if (!ClaimRules.HasTrait(empire, OnomasticsRule.NomadTrait)) return;
         SteppeState state = NomadRaidSystem.State(core);
+        // 上回定的策没打起来
+        if (state.campaign_target >= 0 && core.GetOrCreate().muster_target_id < 0) state.campaign_target = -1L;
         if (state.campaign_at >= 0d && now >= state.campaign_at &&
-            Date.getYearsSince(state.campaign_at) < Rules.campaign_cooldown_years) return;
-        // 手上已有游牧扩张之战(亲征或诉求发动的)、正为别的仗集结的不再亲征
-        if (!TempFac_游牧扩张.HeroFree(core, 1) || core.GetOrCreate().muster_target_id >= 0) return;
-        (Kingdom target, float gap) = TempFac_游牧扩张.Candidates(empire).FirstOrDefault();
-        if (target == null || gap < Rules.campaign_gap) return;
-        if (!WarMuster.Declare(core, target, EmpireWarType.游牧扩张, announce: false, gate: TempFac_游牧扩张.Gate(target))) return;
-        state.campaign_at = now;
+            Date.getYearsSince(state.campaign_at) < (SteppeContest.HoldsSettled(empire) ? Rules.press_years : Rules.campaign_cooldown_years)) return;
+        // 手上已有两场游牧扩张之战(亲征或诉求发动的)、正为别的仗集结的不再亲征
+        if (!TempFac_游牧扩张.HeroFree(core, 2) || core.GetOrCreate().muster_target_id >= 0) return;
+        (Kingdom target, float gap) = TempFac_游牧扩张.Candidates(empire).FirstOrDefault(entry => !NomadRaidSystem.IsNomad(entry.kingdom) &&
+            (entry.gap >= Rules.campaign_gap || NomadSouth.Ripe(entry.kingdom) || NomadSouth.Overwhelms(empire, entry.kingdom)));
+        if (target == null) return;
+        // 受理了只是开始集结：真开战那一刻才记冷却、写史(见 OnWarStarted)，作罢了来年再看
+        LogService.LogInfo($"{NomadSouth.LogTag} 雄主定策：{empire.GetEmpireName()} 伐 {target.GetKingdomName()}(有隙{gap:0.00})，骑兵{SteppeContest.Riders(core):0} 对 {SteppeContest.Defenders(target):0}" +
+                           $"(肯来救的 {NomadSouth.ReliefPower(target.GetEmpire(), target, true):0})");
+        state.campaign_target = target.id;
+        if (!WarMuster.Declare(core, target, EmpireWarType.游牧扩张, announce: false, gate: TempFac_游牧扩张.Gate(target))) state.campaign_target = -1L;
+    }
+
+    // 集结好了真开战(当场开战的也走这里，见 WarMuster.Start)：定了策的那一场才算亲征
+    public static void OnWarStarted(Kingdom core, Kingdom target)
+    {
+        SteppeState state = core.GetOrCreate().steppe;
+        if (state == null || state.campaign_target < 0) return;
+        bool planned = state.campaign_target == target.id;
+        state.campaign_target = -1L;
+        Empire empire = core.GetEmpire();
+        if (!planned || empire?.data == null || !Hero(core)) return;
+        state.campaign_at = World.world.getCurWorldTime();
         Empire theirs = target.GetEmpire();
         PersonView khan = core.RulerPerson();
         string text = string.Format(LM.Get("nomad_campaign_history"), khan.Name, empire.GetEmpireName(),
             theirs?.GetEmpireName() ?? target.GetKingdomName(), target.GetKingdomName());
         EventRecorder.Record(empire, text, khan, core);
         LogService.LogInfo($"{NomadSouth.LogTag} 雄主亲征：{empire.GetEmpireName()} 伐 {target.GetKingdomName()}" +
-                           $"({theirs?.GetEmpireName()} 有隙{gap:0.00})，兵力{WarSituation.Power(empire):0} 对 {target.GetNationalPower():0}" +
-                           $"(肯来救的 {NomadSouth.ReliefPower(theirs, target):0})");
+                           $"({theirs?.GetEmpireName()} 有隙{NomadSouth.GapOf(target):0.00})");
     }
 }

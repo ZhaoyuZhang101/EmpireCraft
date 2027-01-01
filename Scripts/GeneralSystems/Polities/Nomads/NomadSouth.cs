@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using EmpireCraft.Scripts.Data;
@@ -28,6 +29,12 @@ public static class NomadSouth
     // 各天下分裂几成，记一个月
     private static readonly Dictionary<long, (float division, double at)> DivisionCache = new();
     private const string HuaxiaRealm = "Huaxia";
+
+    public static void ResetWorldState()
+    {
+        GapCache.Clear();
+        DivisionCache.Clear();
+    }
 
     private static bool Alive(Kingdom kingdom) => kingdom?.data != null && !kingdom.isRekt() && kingdom.cities?.Count > 0;
 
@@ -122,11 +129,11 @@ public static class NomadSouth
         return (best, worst);
     }
 
-    // 游牧扩张的议程紧迫度(见 ClaimAgendaSystem)：雄主在位才急，四邻(各成员挨着的)定居帝国越乱越急；没雄主为 0(平时不大扩张)
+    // 游牧扩张的议程紧迫度(见 ClaimAgendaSystem)：雄主在位、或已入主中原才急，四邻(各成员挨着的)定居帝国越乱越急；别的为 0(平时不大扩张)
     public static float ExpansionUrgency(Empire empire)
     {
         Kingdom core = empire?.CoreKingdom;
-        if (!Alive(core) || !RulerTraitSystem.FounderReigns(core)) return 0f;
+        if (!Alive(core) || !RulerTraitSystem.FounderReigns(core) && !SteppeContest.Seated(empire)) return 0f;
         return Rules.AgendaUrgency(WorstNeighbour(empire.kingdoms_list, empire).gap);
     }
 
@@ -139,15 +146,43 @@ public static class NomadSouth
     public static bool SouthTarget(Empire own, Kingdom kingdom, double power)
     {
         Empire theirs = kingdom?.GetEmpire();
-        if (theirs == null || theirs == own || !Settled(theirs)) return false;
+        if (theirs == null)
+        {
+            if (!Ripe(kingdom)) return false;
+            double force = Force(own, kingdom), guard = SteppeContest.Defenders(kingdom);
+            return Rules.Overwhelms(force, guard) || Rules.SouthOdds(force, guard, guard);
+        }
+        if (theirs == own || !Settled(theirs)) return false;
+        // 游牧之主比的是能上马的对守军，不比以人口为主的国力(见 SteppeContest.Conquest)
+        bool riding = NomadRaidSystem.IsNomad(own.CoreKingdom);
+        double ours = riding ? Force(own, kingdom) : power;
+        double relief = ReliefPower(theirs, kingdom, riding);
+        // 压得过的，有没有隙、是不是中央都打得
+        if (riding && Rules.Overwhelms(ours, Math.Max(relief, SteppeContest.Defenders(kingdom)))) return true;
         if (theirs.CoreKingdom == kingdom && !CoreOpen(theirs)) return false;
-        return Rules.SouthOdds(power, kingdom.GetNationalPower(), ReliefPower(theirs, kingdom));
+        return Rules.SouthOdds(ours, riding ? SteppeContest.Defenders(kingdom) : kingdom.GetNationalPower(), relief);
     }
+
+    // 能上马的，连同雄主骑兵野战占的便宜
+    private static double Force(Empire own, Kingdom target) => SteppeContest.Riders(own.CoreKingdom) * SteppeContest.RiderEdge(own.CoreKingdom, target);
+
+    // 没称帝的定居之国，诸国并立时雄主照样来取(打下就占，不止收它称臣)
+    public static bool Ripe(Kingdom kingdom) => Alive(kingdom) && !kingdom.IsInEmpire() && !NomadRaidSystem.IsNomad(kingdom) &&
+                                                GapOf(kingdom) >= Rules.campaign_gap * Rules.divided_weight;
+
+    // 都城在华夏天下里
+    public static bool Heartland(Kingdom kingdom) => kingdom?.capital != null && TianxiaSystem.LeadOf(kingdom.capital) is EmpireCore lead &&
+                                                     TianxiaSystem.TianxiaId(lead) == HuaxiaRealm;
+
+    // 骑兵压得过对方肯来救的兵
+    public static bool Overwhelms(Empire own, Kingdom kingdom) => NomadRaidSystem.IsNomad(own?.CoreKingdom) &&
+        Rules.Overwhelms(Force(own, kingdom), Math.Max(SteppeContest.Defenders(kingdom), kingdom.GetEmpire() is Empire theirs ? ReliefPower(theirs, kingdom, true) : 0d));
 
     // 受攻时肯来救的兵力：中央与听调的成员；割据的军府、正闹叛乱的、离心的成员不算。
     // attacked 是挨打的那国，它自己总算；给了 attacked 时成员只算与它接壤、够得着来救的(试跑里唐的岭南、剑南也算进河西的援兵，
     // 回纥满隙也只有对面的一成几，南下一直打不得)；不给时算全帝国(借兵比的是整场内战)
-    public static double ReliefPower(Empire empire, Kingdom attacked = null)
+    // troops：按守军算，不按国力(游牧南下用)
+    public static double ReliefPower(Empire empire, Kingdom attacked = null, bool troops = false)
     {
         if (empire?.kingdoms_list == null) return 0d;
         double sum = 0d;
@@ -156,7 +191,7 @@ public static class NomadSouth
             if (!Alive(member)) continue;
             if (member == attacked || member == empire.CoreKingdom ||
                 Relieves(member, empire) && (attacked == null || member.IsNeighbourWith(attacked)))
-                sum += member.GetNationalPower();
+                sum += troops ? SteppeContest.Defenders(member) : member.GetNationalPower();
         }
         return sum;
     }

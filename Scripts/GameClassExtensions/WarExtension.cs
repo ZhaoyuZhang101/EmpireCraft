@@ -21,6 +21,10 @@ public static class WarExtension
     public class WarExtraData: ExtraDataBase
     {
         public EmpireWarType empireWarType = EmpireWarType.None;
+        // 雄主南下时回绝过对方请和(见 SteppeContest.Conquest)
+        public bool steppe_sue_refused;
+        // 游牧扩张开战时定下的打法(见 SteppeContest.Occupies)：1 打下就占、2 收作称臣，0 = 没记(旧档)
+        public int steppe_aim;
         // 剧本点名的仗(开局外交、剧情事件)：头几年不因欠饷收场(见 WarGoalSystem.TrySueForPeace)
         public bool scripted_war;
         // 开战目标与开战时守方的都城(见 WarGoalSystem)

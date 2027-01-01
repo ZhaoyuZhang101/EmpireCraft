@@ -544,6 +544,9 @@ public class CityPatch : GamePatch
                 LogService.LogInfo($"游牧扩张战争：南下攻取{otherEmpire.GetEmpireName()}的城{__instance.name}");
                 expendWar = null;
             }
+            // 诸国并立时打没称帝的定居之国同样占城(开战时定下的，打到一半天下归一也不改，见 SteppeContest.Occupies)
+            if (expendWar != null && EmpireCraft.Scripts.GeneralSystems.SteppeContest.Occupies(expendWar, __instance.kingdom) &&
+                EmpireCraft.Scripts.GeneralSystems.NomadRaidSystem.IsNomad(joinAfterCapture.GetEmpire()?.CoreKingdom)) expendWar = null;
             if (expendWar != null)
             {
                 LogService.LogInfo("游牧扩张战争");
