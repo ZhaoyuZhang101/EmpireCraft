@@ -292,6 +292,26 @@ public static class CityStabilitySystem
             natural = CityStabilityRules.Clamp(natural - late);
             Note(ref detail, lateDetail);
         }
+        // 王室法官审案、通行全国的法典(见 JusticeSystem)
+        float justice = JusticeSystem.StabilityGain(city);
+        if (justice >= 0.5f)
+        {
+            natural = CityStabilityRules.Clamp(natural + justice);
+            Note(ref detail, LM.Get("justice_stability_detail"));
+        }
+        // 公民权、凯旋与竞技(见 CivicSystem)；城邦的内争、僭主、赛会夺冠(见 PolisSystem)
+        float civic = CivicSystem.StabilityShift(city);
+        if (Mathf.Abs(civic) >= 0.5f)
+        {
+            natural = CityStabilityRules.Clamp(natural + civic);
+            Note(ref detail, LM.Get(civic > 0f ? "civic_stability_calm" : "civic_stability_anger"));
+        }
+        float polis = PolisSystem.StabilityShift(city);
+        if (Mathf.Abs(polis) >= 0.5f)
+        {
+            natural = CityStabilityRules.Clamp(natural + polis);
+            Note(ref detail, LM.Get(polis > 0f ? "polis_stability_calm" : "polis_stability_strife"));
+        }
         // 与国教同教的本天下宗教之城、节庆等教义(见 ReligionTenets.ConcordBonus，用户 2026-11-06)
         float concord = ReligionTenets.ConcordBonus(city);
         if (concord > 0f)

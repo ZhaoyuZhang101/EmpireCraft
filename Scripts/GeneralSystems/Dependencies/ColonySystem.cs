@@ -946,7 +946,8 @@ public static class ColonySystem
     }
 
     // 海路够得着(本国港口出发、不穿敌方制海、在航程以内)的别的岛上的无主海岸，按地力挑
-    private static TileZone FindSite(Kingdom realm, out int distance)
+    // abroad：只找别的岛、四邻无城的(原来的殖民船)；城邦殖民(见 PolisSystem)沿海都行，挨着别城也行，只要四周留得出一半空地，先近后远
+    internal static TileZone FindSite(Kingdom realm, out int distance, int minimum = ColonyDistance, bool abroad = true)
     {
         distance = 0;
         Dictionary<int, int> reach = SeaLanding.Reachable(realm);
@@ -958,9 +959,9 @@ public static class ColonySystem
         foreach (TileZone zone in World.world.zone_calculator.zones)
         {
             if (zone == null || zone.city != null || zone.tiles_with_ground < 48 || !zone.canStartCityHere()) continue;
-            if (zone.centerTile?.region?.island is not object island || home == null || island == home) continue;
+            if (zone.centerTile?.region?.island is not object island || home == null || abroad && island == home) continue;
             int far = capital == null ? 0 : Mathf.Abs(zone.x - capital.x) + Mathf.Abs(zone.y - capital.y);
-            if (far < ColonyDistance) continue;
+            if (far < minimum) continue;
             bool reachable = false;
             foreach (SeaRegionSystem.Region water in SeaLanding.Waters(zone))
                 if (SeaRegionSystem.IsOpenSea(water) && reach.TryGetValue(water.Id, out int hops) && hops <= range)
@@ -968,8 +969,8 @@ public static class ColonySystem
                     reachable = true;
                     break;
                 }
-            if (!reachable || zone.neighbours_all.Any(next => next?.city != null)) continue;
-            float score = zone.tiles_with_ground + MarketDemand(realm, zone) * 40f + UnityEngine.Random.value * 20f;
+            if (!reachable || (abroad ? zone.neighbours_all.Any(next => next?.city != null) : zone.neighbours_all.Count(next => next != null && next.city == null) < 4)) continue;
+            float score = zone.tiles_with_ground + MarketDemand(realm, zone) * 40f + UnityEngine.Random.value * 20f - (abroad ? 0f : far);
             options.Add((zone, score, far));
         }
         if (options.Count == 0) return null;
@@ -989,6 +990,26 @@ public static class ColonySystem
             data.colonial_voyage_zone = -1;
             return;
         }
+        // 实在找不到带队的人，船队在岸外等着，下个月再靠岸
+        City city = Plant(realm, zone, Settlers, out bool led);
+        if (!led) return;
+        data.colonial_voyage_zone = -1;
+        if (city == null) return;
+        TranslateHelper.LogEventOnly(string.Format(LM.Get("colony_voyage_arrived"), realm.GetKingdomFullName(), city.GetCityName()), realm);
+        Kingdom existing = ColoniesOf(realm).FirstOrDefault(colony => IslandOf(colony.capital) == IslandOf(city));
+        if (existing != null)
+        {
+            city.joinAnotherKingdom(existing);
+            return;
+        }
+        int kind = TechnologySystem.RealmHasTech(realm, CompanyTech) && UnityEngine.Random.value < CompanyChance
+            ? ColonyState.Company : ColonyState.Governorate;
+        Found(realm, new List<City> { city }, kind);
+    }
+
+    // 从都城带 settlers 口人在 zone 落脚建城；没有人能带队(led 为假)、建不成为空
+    internal static City Plant(Kingdom realm, TileZone zone, int settlers, out bool led)
+    {
         // 建城人只给原版建城提供物种、文化的底子：都城城主的实体(纯净地图下城主多是纯数据人，见 CityLeaders，不为这个落成)，没有就君主。
         // 先取建城人再清航行目的地：纯净地图下都城城主没有实体，恰逢君主出缺(刚死、还没即位)时靠岸取不到人，
         // 以前先清了目的地，这趟出海(钱已花)就此作废；现在船队在岸外等着，下个月再靠岸
@@ -1002,8 +1023,8 @@ public static class ColonySystem
             if (founder != null && (founder.isRekt() || !founder.isAlive() || founder.kingdom != realm)) founder = null;
         }
         if (founder == null && KingdomRulers.DataMode(realm)) founder = KingdomRulerSummon.Take(realm, null, out fresh);
-        if (founder == null) return;
-        data.colonial_voyage_zone = -1;
+        led = founder != null;
+        if (!led) return null;
         City city;
         Founding = true;
         try
@@ -1020,25 +1041,16 @@ public static class ColonySystem
                 KingdomRulerSummon.Release(founder, true);
             }
         }
-        if (city == null) return;
+        if (city == null) return null;
         string culture = CultureService.GetRealmCulture(realm);
-        CityPopulationSystem.TransferCivilianBackground(realm.capital, city, Settlers);
+        CityPopulationSystem.TransferCivilianBackground(realm.capital, city, settlers);
         if (CultureService.IsValidCulture(culture)) CultureService.SetCityMainCulture(city, culture);
         CityPopulationData population = CityPopulationSystem.Get(city);
         if (population != null) CityPopulationSystem.Census(city, population, keepBackground: true, preserveSmallGroups: true);
         CityPopulationSystem.EnsureLeader(city);
         if (population != null) CityPopulationSystem.Census(city, population, keepBackground: true, preserveSmallGroups: true);
         CityConstructionSystem.StartSettlement(city);
-        TranslateHelper.LogEventOnly(string.Format(LM.Get("colony_voyage_arrived"), realm.GetKingdomFullName(), city.GetCityName()), realm);
-        Kingdom existing = ColoniesOf(realm).FirstOrDefault(colony => IslandOf(colony.capital) == IslandOf(city));
-        if (existing != null)
-        {
-            city.joinAnotherKingdom(existing);
-            return;
-        }
-        int kind = TechnologySystem.RealmHasTech(realm, CompanyTech) && UnityEngine.Random.value < CompanyChance
-            ? ColonyState.Company : ColonyState.Governorate;
-        Found(realm, new List<City> { city }, kind);
+        return city;
     }
 
     #endregion

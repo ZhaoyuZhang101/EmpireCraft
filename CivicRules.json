@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "ally_years": 12, "latin_years": 25, "grant": 0.04, "impatience_years": 20,
+  "levy_ally": 0.85, "levy_latin": 0.95, "levy_citizen": 1.1, "calm_latin": 1.5, "calm_citizen": 4, "calm_loss": 6,
+  "anger_most": 9, "anger_fade": 3, "rise_at": 60, "rise": 0.2, "least_cities": 2, "yield_at": 50, "yield": 0.1, "after_war": 15,
+  "triumph_merit": 25, "triumph_renown": 80, "triumph_cost": 0.05, "triumph_joy": 35, "triumph_years": 10, "triumph_coup": 1.5, "triumph_bond": 15,
+  "games_cities": 3, "games_cost": 0.05, "games_reserve": 3, "games": 0.12, "games_need": 0.35, "games_joy": 25, "joy_fade": 12, "joy_calm": 6
+}

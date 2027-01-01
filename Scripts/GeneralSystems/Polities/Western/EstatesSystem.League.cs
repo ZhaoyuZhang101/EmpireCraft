@@ -123,7 +123,7 @@ public static partial class EstatesSystem
     // surprise：国王先动手，联盟只来得及聚起盟主的几城
     private static bool Rise(Kingdom kingdom, EstatesState state, bool surprise)
     {
-        if (DiplomacyLaws.WarBlocked || !kingdom.HasRulerPerson() || ThroneWarSystem.Of(kingdom) != null || RegencySystem.Fighting(kingdom)) return false;
+        if (DiplomacyLaws.WarBlocked || !kingdom.HasRulerPerson() || ThroneWarSystem.Of(kingdom) != null || RegencySystem.Fighting(kingdom) || ConfessionSystem.Fighting(kingdom)) return false;
         List<City> joined = Sides(kingdom, state).joined;
         City seat = Leader(joined);
         if (seat == null) return false;

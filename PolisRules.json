@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "tribute": 0.04, "tribute_low": 0.02, "tribute_high": 0.12, "tribute_step": 0.02, "raise": 0.12, "resent_from": 0.05, "resent": 120, "resent_fade": 4, "leave_at": 60, "leave": 0.3,
+  "league": 0.12, "league_most": 6, "threat": 2,
+  "games_years": 4, "games_truce_months": 6, "games_least": 3, "games_renown": 60, "glory_years": 4, "glory_calm": 4,
+  "strife_base": 1.5, "strife_unrest": 4, "strife_war": 2, "strife_tyrant": 3, "strife_at": 60, "strife": 0.2, "tyrant": 0.4, "tyrant_grace": 12, "strife_loss": 6, "tyrant_calm": 5, "levy_people": 1.1, "levy_tyrant": 1.15,
+  "colony": 0.06, "colony_people": 1200, "colony_settlers": 200, "colony_distance": 10, "colony_rest": 15, "colony_cost": 100, "kin_years": 100, "kin_opinion": 30
+}

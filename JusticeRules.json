@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "firm": 45, "grow": 6, "shrink": 5, "lord_drag": 6, "code_push": 1.5,
+  "defy_from": 25, "defy": 0.35, "defy_lost": 14, "defy_power": 2, "defy_fine": 0.05,
+  "power_most": 9, "code_power": 5, "calm_most": 3, "code_calm": 4, "fine_per_house": 0.004,
+  "draft_power": 55, "draft_court": 35, "draft_years": 5, "draft_cost": 0.3, "draft_reserve": 2, "draft_chance": 0.025, "draft_drop": 0.5, "renew_years": 80, "maker_renown": 80,
+  "fade_years": 150, "fade_floor": 0.3, "borrow_chance": 0.01, "borrow_share": 0.5, "borrow_renown": 15
+}

@@ -66,6 +66,7 @@ public static class ReligiousPersecution
             if (heterodox.Count == 0) continue;
             IGrouping<Religion, City> target = heterodox.GroupBy(city => city.religion).OrderByDescending(group => group.Count()).First();
             if (target.Count() < MinCities && target.Count() < all.Count * MinShare) continue;
+            if (ConfessionSystem.Stands(realm, target.Key)) continue;
             ReligiousTension.Policy policy = ReligiousTension.PolicyOf(realm);
             float chance = policy switch
             {
@@ -175,14 +176,27 @@ public static class ReligiousPersecution
         ReligionChronicle.Record(faith, state, ReligionChronicle.KindConversion, text);
     }
 
+    // 逃去哪座城：邻国的城，有同教的先去同教的
+    internal static City Refuge(City city, Religion faith, Kingdom realm)
+    {
+        List<City> abroad = city.neighbours_cities?.Where(other => other?.data != null && !other.isRekt() && other.kingdom != null &&
+            !other.kingdom.wild && Realm(other.kingdom) != realm).ToList() ?? new List<City>();
+        return abroad.FirstOrDefault(other => other.religion == faith) ?? abroad.FirstOrDefault();
+    }
+
+    // 只逃走几成人，城不改信(见 ConfessionSystem)
+    internal static bool Flee(City city, Religion faith, Kingdom realm, float share)
+    {
+        if (!CityPopulationSystem.AbstractPopulationEnabled || !Emigrate(city, faith, Realm(realm), realm.GetEmpire(), share)) return false;
+        CityPopulationSystem.InvalidateHouseholdCaches();
+        return true;
+    }
+
     private static bool Emigrate(City city, Religion faith, Kingdom realm, Empire empire, float share = ExpelShare)
     {
         CityPopulationData data = CityPopulationSystem.Get(city);
         if (data?.groups == null) return false;
-        List<City> abroad = city.neighbours_cities?.Where(other => other?.data != null && !other.isRekt() && other.kingdom != null &&
-            !other.kingdom.wild && Realm(other.kingdom) != realm).ToList() ?? new List<City>();
-        City home = abroad.FirstOrDefault(other => other.religion == faith);
-        City refuge = home ?? abroad.FirstOrDefault();
+        City refuge = Refuge(city, faith, realm), home = refuge?.religion == faith ? refuge : null;
         PopulationParallelSystem.Discard(city);
         if (refuge != null) PopulationParallelSystem.Discard(refuge);
         bool moved = false;

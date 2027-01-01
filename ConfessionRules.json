@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "least_cities": 2, "least_share": 0.12, "start_heat": 25, "hold": 2,
+  "strict": 5, "taxed": 2, "lenient": 6, "weak_crown": 3, "wise": -2, "calm_loss": 5,
+  "brawl_at": 40, "brawl": 0.12, "brawl_heat": 5, "brawl_loss": 0.02,
+  "purge_at": 50, "purge": 0.03, "purge_heat": 25, "purge_rise": 0.6,
+  "rise_at": 65, "rise": 0.3, "rest_years": 8, "ally": 0.35,
+  "won_heat": 25, "peace_heat": 15, "won_power": 6, "lost_power": 8, "convert": 0.4,
+  "edict_at": 45, "edict": 0.06, "revoke_power": 70, "revoke": 0.03, "revoke_heat": 25, "exile": 0.12, "exile_wealth": 0.25
+}

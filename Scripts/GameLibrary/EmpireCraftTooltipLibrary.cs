@@ -368,6 +368,10 @@ public static class EmpireCraftTooltipLibrary
 		}
 		(string royal, string royalHex) = RoyalPower.Text(kingdom);
 		if (royal != null) pTooltip.addLineText("royal_power", royal, royalHex);
+		if (JusticeSystem.Text(kingdom) is string justice) pTooltip.addLineText("justice_label", justice, "#E8BC55");
+		if (CivicSystem.Text(kingdom) is string civic) pTooltip.addLineText("civic_label", civic, CivicSystem.Fighting(kingdom) ? "#FF6666" : "#E8BC55");
+		if (PolisSystem.Text(kingdom) is string polis) pTooltip.addLineText("polis_label", polis, "#7FB2E5");
+		if (ConfessionSystem.Text(kingdom) is string confession) pTooltip.addLineText("confession_label", confession, ConfessionSystem.Fighting(kingdom) ? "#FF6666" : "#D9934A");
 		if (RegencySystem.Text(kingdom) is string regency) pTooltip.addLineText("regency_label", regency, RegencySystem.Overdue(kingdom) ? "#FF6666" : "#D9934A");
 		if (RoyalCaptivity.Text(kingdom) is string captive) pTooltip.addLineText("captive_label", captive, "#FF6666");
 		if (ChivalrySystem.Text(kingdom) is string nobles) pTooltip.addLineText("ransom_label", nobles, "#D9934A");

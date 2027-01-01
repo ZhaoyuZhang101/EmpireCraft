@@ -98,6 +98,7 @@ public static class CityStateService
         if (!leader.Exists) return;
         Kingdom colony = SpinOff(city, leader, mother);
         if (colony == null) return;
+        PolisSystem.Bear(mother, colony);
         bool inEmpire = Attach(mother, colony);
         Record(mother, inEmpire ? "city_state_colony_empire_history" : "city_state_colony_history",
             mother.GetKingdomName(), colony.GetKingdomName());
@@ -131,6 +132,7 @@ public static class CityStateService
             {
                 colony = SpinOff(city, leader, mother);
                 if (colony == null) continue;
+                PolisSystem.Bear(mother, colony);
                 bool inEmpire = Attach(mother, colony);
                 Record(mother, inEmpire ? "city_state_colony_empire_history" : "city_state_colony_history",
                     mother.GetKingdomName(), colony.GetKingdomName());

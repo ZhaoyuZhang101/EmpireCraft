@@ -65,6 +65,8 @@ public static class MilitaryCoupSystem
             float chance = (LegitimacyLine - legitimacy) / (float)LegitimacyLine * (share - PowerLine) / (1f - PowerLine) * BaseChance;
             if (minor) chance *= 2f;
             if (general.HasTrait("ambitious") || general.HasTrait("evil")) chance *= 1.5f;
+            // 刚办过凯旋式的，军民归心(见 CivicSystem)
+            chance *= CivicSystem.CoupFactor(empire.CoreKingdom, general);
             if (UnityEngine.Random.value >= chance) return;
             Seize(empire, state, general, seat);
         }

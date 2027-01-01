@@ -161,6 +161,9 @@ public static class ReligionMap
                 Line(tooltip, "heresy_stance", LM.Get("heresy_stance_" + stance), stance == Data.HeresyRealm.Trial ? Bad : "#D9934A");
             // 供着的圣物(见 RelicSystem)
             if (RelicSystem.Text(city) is { } relic) Line(tooltip, "relic_label", relic, "#E8BC55");
+            // 公民权几等(见 CivicSystem)；在这里办的赛会(见 PolisSystem)
+            if (CivicSystem.RankText(city) is { } civic) Line(tooltip, "civic_label", civic, "#E8BC55");
+            if (PolisSystem.HostText(city) is { } games) Line(tooltip, "polis_host_label", games, "#7FB2E5");
             if (SectUprisingSystem.AtRisk(city)) Line(tooltip, "religion_tip_folk", LM.Get("religion_tip_sect"), "#D9934A");
         }
         if (faith != null) tooltip.addBottomDescription(string.Format(LM.Get("religion_tip_click"), faith.name));

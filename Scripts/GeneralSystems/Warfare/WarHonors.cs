@@ -205,6 +205,8 @@ public static class WarHonors
             if (honor.corps >= 0 && corps.TryGetValue(honor.corps, out CorpsData own)) Hearten(own, funded);
         }
         (WarHonor honor, PersonView person, float merit, int grade) top = list[0];
+        // 罗马的首功之将回京凯旋(见 CivicSystem)
+        if (entry.won > 0) CivicSystem.Triumph(core, top.person, top.merit, entry.foe);
         string separator = LM.Get("list_separator");
         string text = string.Format(LM.Get(entry.won > 0 ? "war_honors_history" : "war_honors_peace_history"), core.GetKingdomName(), entry.foe, top.person.Name, list.Count);
         // 中文两句相连，别的语言空一格

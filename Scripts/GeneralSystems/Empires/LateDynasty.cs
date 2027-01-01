@@ -50,6 +50,7 @@ public static class LateDynasty
         Add(SerfdomSystem.StabilityLoss(city), "serf_stability_detail");
         Add(HeresySystem.StabilityLoss(city), "heresy_stability_detail");
         Add(GuildSystem.StabilityLoss(city), "guild_stability_detail");
+        Add(ConfessionSystem.StabilityLoss(city), "confession_stability_detail");
         Add(VikingSystem.StabilityLoss(city), "viking_stability_detail");
         Add(NomadCampSystem.FarLoss(city), "nomad_far_stability_detail");
         Add(NomadCampSystem.StruckLoss(city), "nomad_struck_stability_detail");

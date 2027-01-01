@@ -396,6 +396,8 @@ public static class CityPopulationSystem
           RoyalPower.LevyFactor(city) *
           // 抗命、交钱免役、期满回家的伯爵领(见 FeudalService)
           FeudalService.LevyFactor(city) *
+          // 罗马的盟城、公民城(见 CivicSystem)；希腊城邦谁当家(见 PolisSystem)
+          CivicSystem.LevyFactor(city) * PolisSystem.LevyFactor(city) *
           // 还在敌手的城堡罩着的地，占领方征不齐(见 CastleSystem)
           CastleSystem.YieldFactor(city);
 

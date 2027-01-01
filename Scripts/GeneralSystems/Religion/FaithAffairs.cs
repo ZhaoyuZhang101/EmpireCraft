@@ -279,6 +279,16 @@ public static class FaithAffairs
         return null;
     }
 
+    // 时局逼着改的(见 ConfessionSystem)：不看改政的间隔，间隔照样从头算
+    internal static void Impose(Kingdom realm, ReligiousTension.Policy policy)
+    {
+        if (!realm.hasReligion() || Bound(realm) || ReligiousTension.PolicyOf(realm) == policy) return;
+        FaithRealm book = Of(realm);
+        book.policy = policy.ToString();
+        if (policy != ReligiousTension.Policy.Tolerant) book.dual = -1L;
+        Wait(realm, "policy", Config.switch_months);
+    }
+
     public static int PollTax(Kingdom realm) => Towns(realm).Where(ReligiousTension.IsHeterodox).Sum(ReligiousTension.PollTaxOf);
 
     public static int OrdainCost(Kingdom realm) => Mathf.Max(1, Mathf.RoundToInt(StateDebtSystem.AnnualStableIncome(realm) * Config.ordain.tax));

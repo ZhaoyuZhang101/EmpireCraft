@@ -164,6 +164,13 @@ public static class EmpireCraftOpinionAddition
             translation_key = "opinion_tourney",
             calc = EmpireCraft.Scripts.GeneralSystems.ChivalrySystem.Opinion
         });
+        // 希腊的母邦与子邦(见 PolisSystem)
+        opl.add(new OpinionAsset
+        {
+            id = "opinion_mother_city",
+            translation_key = "opinion_mother_city",
+            calc = EmpireCraft.Scripts.GeneralSystems.PolisSystem.KinOpinion
+        });
         // 跨文明通好：互认称号、互不侵犯的帝国好感 +40(见 GreatPowerDiplomacy)
         opl.add(new OpinionAsset
         {

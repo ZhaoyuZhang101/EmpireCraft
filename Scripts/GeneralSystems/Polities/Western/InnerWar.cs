@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using EmpireCraft.Scripts.Data;
 using EmpireCraft.Scripts.Enums;
 using EmpireCraft.Scripts.GameClassExtensions;
 using EmpireCraft.Scripts.HelperFunc;
@@ -34,6 +35,52 @@ internal static class InnerWar
         if (war?.data == null) return null;
         war.data.name = name;
         return war;
+    }
+
+    // seat 的领主 leader 领着 cities(不带都城)自立，向本国开战，把这场仗记进 state；没起成的城全还回来
+    public static bool Rise(InnerRising state, Kingdom crown, City seat, PersonView leader, IEnumerable<City> cities, EmpireWarType type, string name)
+    {
+        List<City> joined = cities.Where(city => Alive(city) && city.kingdom == crown && city != crown.capital).ToList();
+        if (joined.Count == 0 || !joined.Contains(seat)) return false;
+        List<long> before = crown.cities.Where(Alive).Select(city => city.id).ToList();
+        long capital = crown.capital.id;
+        Kingdom realm = KingdomFounding.Found(seat, leader);
+        if (realm?.data == null || realm.isRekt() || realm == crown) return false;
+        foreach (City city in joined)
+            if (city.kingdom == crown) city.joinAnotherKingdom(realm);
+        War war = Start(realm, crown, type, name);
+        if (war == null)
+        {
+            Return(before, crown, realm, null, true);
+            return false;
+        }
+        state.cities = before;
+        state.capital = capital;
+        state.realm = realm.id;
+        state.war = war.data.id;
+        state.verdict = -1;
+        state.start_held = Held(before, realm, war);
+        return true;
+    }
+
+    // 每月看一回分没分出胜负；分出了把仗收掉，城还没归还(由各系统定归属)
+    public static bool Decided(InnerRising state, out Kingdom realm, out WarWinner winner)
+    {
+        realm = World.world.kingdoms.get(state.realm);
+        if (realm?.data == null || realm.isRekt()) realm = null;
+        winner = WarWinner.Peace;
+        War war = Of(state.war);
+        if (state.verdict < 0)
+        {
+            City capital = World.world.cities.get(state.capital);
+            int progress = war == null ? ThroneWarRules.Lost : ThroneWarRules.Config.Progress(Held(state.cities, realm, war), state.start_held,
+                Alive(capital) && war._list_attackers.Contains(capital.kingdom), realm != null && realm.cities.Count > 0, false, WarSituation.WarYears(war));
+            if (progress == ThroneWarRules.Undecided) return false;
+            state.verdict = (int)(progress == ThroneWarRules.Won ? WarWinner.Attackers : progress == ThroneWarRules.Lost ? WarWinner.Defenders : WarWinner.Peace);
+        }
+        winner = (WarWinner)state.verdict;
+        if (war != null) World.world.wars.endWar(war, winner);
+        return true;
     }
 
     // 起兵的一边握着开头时本国几成的城

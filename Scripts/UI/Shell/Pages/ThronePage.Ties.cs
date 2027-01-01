@@ -37,11 +37,16 @@ public sealed partial class ThronePage
         float x = page.W - side, height = page.H - top, upper = Mathf.Round(height * 0.42f);
         List<HeirLine.House> houses = HeirLine.Houses(family.Concat(partners));
         DrawHouses(page.Card(x, top, side, upper, H("houses"), "west_crown", null), houses);
-        // 西方王国：婚事底下留一条，办比武、去朝圣(见 ChivalrySystem、RelicSystem)
+        // 西方王国：婚事底下留一条，办比武、去朝圣(见 ChivalrySystem、RelicSystem)；再上一条编法典(见 JusticeSystem)
         bool pilgrim = RelicSystem.Applies(_realm);
         float tourney = ChivalrySystem.Applies(_realm) ? 34f + Gap : 0f, half = (side - Gap) / 2f;
         if (tourney > 0f) DrawTourney(page, x, page.H - 34f, pilgrim ? half : side);
         if (tourney > 0f && pilgrim) DrawPilgrim(page, x + half + Gap, page.H - 34f, half);
+        if (JusticeSystem.Applies(_realm))
+        {
+            DrawCode(page, x, page.H - 34f - tourney, side);
+            tourney += 34f + Gap;
+        }
         // 种姓文明：向婆罗门大布施(见 CasteSystem)
         if (CasteSystem.CanPatronize(_realm))
         {
@@ -78,6 +83,16 @@ public sealed partial class ThronePage
             if (RelicSystem.Depart(_realm)) _redraw();
         }, true, blocked == null, title, away ?? (blocked != null ? LM.Get(blocked)
             : string.Format(LM.Get("pilgrim_go_tip"), RelicSystem.Goal(_realm).city?.GetCityName(), MoneyDisplay.Format(RelicSystem.TripCost(_realm)))), 14f);
+    }
+
+    private void DrawCode(Pane page, float x, float y, float width)
+    {
+        string blocked = JusticeSystem.DraftBlocker(_realm), title = LM.Get("justice_draft");
+        page.Button(title, x, y, width, 34f, () =>
+        {
+            if (JusticeSystem.Begin(_realm)) _redraw();
+        }, true, blocked == null, title, blocked != null ? LM.Get(blocked) + "\n" + JusticeSystem.Text(_realm)
+            : string.Format(LM.Get("justice_draft_tip"), MoneyDisplay.Format(JusticeSystem.DraftCost(_realm)), JusticeRules.Config.draft_years), 14f);
     }
 
     // 婚约没过期的，和两家眼下有夫妻的

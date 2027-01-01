@@ -270,27 +270,10 @@ public static class RegencySystem
     {
         City seat = CityLeaders.CityOf(regent);
         if (!ThroneWarSystem.Applies(kingdom) || DiplomacyLaws.WarBlocked || SecessionGate.Forbids() || !Alive(seat) || seat.kingdom != kingdom || seat == kingdom.capital ||
-            EstatesSystem.Of(kingdom) is { war: >= 0L } || RoyalPower.HoldingTroops(seat) <= 0) return false;
+            EstatesSystem.Of(kingdom) is { war: >= 0L } || ConfessionSystem.Fighting(kingdom) || RoyalPower.HoldingTroops(seat) <= 0) return false;
         List<City> cities = RoyalPower.Holdings(seat).Where(city => city != kingdom.capital).ToList();
-        List<long> before = kingdom.cities.Where(Alive).Select(city => city.id).ToList();
-        long capital = kingdom.capital.id;
         string name = regent.Name, king = kingdom.RulerPerson().Name;
-        Kingdom realm = KingdomFounding.Found(seat, regent);
-        if (!Alive(realm) || realm == kingdom) return false;
-        foreach (City city in cities)
-            if (city.kingdom == kingdom) city.joinAnotherKingdom(realm);
-        War war = InnerWar.Start(realm, kingdom, EmpireWarType.贵族起兵, string.Format(LM.Get("regency_war_name"), kingdom.GetKingdomName()));
-        if (war == null)
-        {
-            InnerWar.Return(before, kingdom, realm, null, true);
-            return false;
-        }
-        state.cities = before;
-        state.capital = capital;
-        state.realm = realm.id;
-        state.war = war.data.id;
-        state.verdict = -1;
-        state.start_held = InnerWar.Held(before, realm, war);
+        if (!InnerWar.Rise(state, kingdom, seat, regent, cities, EmpireWarType.贵族起兵, string.Format(LM.Get("regency_war_name"), kingdom.GetKingdomName()))) return false;
         Tell(kingdom, kingdom.RulerPerson(), "regency_risen", king, name, cities.Count);
         return true;
     }
@@ -304,20 +287,7 @@ public static class RegencySystem
 
     private static void StepWar(Kingdom kingdom, RegencyState state)
     {
-        Kingdom realm = World.world.kingdoms.get(state.realm);
-        if (!Alive(realm)) realm = null;
-        War war = InnerWar.Of(state.war);
-        if (state.verdict < 0)
-        {
-            City capital = World.world.cities.get(state.capital);
-            int progress = war == null ? ThroneWarRules.Lost : ThroneWarRules.Config.Progress(InnerWar.Held(state.cities, realm, war), state.start_held,
-                Alive(capital) && war._list_attackers.Contains(capital.kingdom), realm != null && realm.cities.Count > 0, false, WarSituation.WarYears(war));
-            if (progress == ThroneWarRules.Undecided) return;
-            state.verdict = (int)(progress == ThroneWarRules.Won ? WarWinner.Attackers : progress == ThroneWarRules.Lost ? WarWinner.Defenders : WarWinner.Peace);
-            if (war != null) World.world.wars.endWar(war, (WarWinner)state.verdict);
-        }
-        else if (war != null) World.world.wars.endWar(war, (WarWinner)state.verdict);
-        Settle(kingdom, state, realm, World.world.wars.get(state.war), (WarWinner)state.verdict);
+        if (InnerWar.Decided(state, out Kingdom realm, out WarWinner winner)) Settle(kingdom, state, realm, World.world.wars.get(state.war), winner);
     }
 
     private static void Settle(Kingdom kingdom, RegencyState state, Kingdom realm, War war, WarWinner winner)

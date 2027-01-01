@@ -90,6 +90,8 @@ public static class WarGate
         if (theirs != null && (attacker.GetGivenAllianceEmpire() == theirs || attacker.GetTakenAllianceEmpire() == theirs)) return true;
         if (attacker.hasAlliance() && target.hasAlliance() && attacker.getAlliance() == target.getAlliance()) return true;
         if (RoyalMarriageSystem.Allied(attacker, target)) return true;
+        // 希腊各国赛会期间停战；母邦与子邦不相攻(见 PolisSystem)
+        if (PolisSystem.Truce(attacker, target) || PolisSystem.Kin(attacker, target)) return true;
         if (FeudalVassalService.IsInChain(attacker, target) || FeudalVassalService.IsInChain(target, attacker)) return true;
         // 宗主与殖民地、同一宗主的殖民地(见 ColonySystem)
         if (ColonySystem.Bound(attacker, target)) return true;

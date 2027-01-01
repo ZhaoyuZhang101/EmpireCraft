@@ -841,6 +841,14 @@ public static class KingdomExtension
         public Dictionary<long, double> wedlock_grievance;
         // 西方王国的摄政(见 RegencySystem)
         public EmpireCraft.Scripts.Data.RegencyState regency;
+        // 罗马一系的公民权、凯旋、竞技(见 CivicSystem)；希腊城邦的盟会、内争、母邦(见 PolisSystem)
+        public EmpireCraft.Scripts.Data.CivicState civic;
+        public EmpireCraft.Scripts.Data.PolisState polis;
+        // 国内新旧两派教会的对立(见 ConfessionSystem)
+        public EmpireCraft.Scripts.Data.ConfessionState confession;
+        // 通行全国的法典、正在编的(见 JusticeSystem)
+        public EmpireCraft.Scripts.Data.LawCode law_code;
+        public EmpireCraft.Scripts.Data.LawDraft law_draft;
         // 被俘待赎的贵族；上回办比武的时间，与哪几国因比武亲近(见 ChivalrySystem)
         public List<EmpireCraft.Scripts.Data.NobleCaptive> noble_captives;
         public double tourney_at = -1d;

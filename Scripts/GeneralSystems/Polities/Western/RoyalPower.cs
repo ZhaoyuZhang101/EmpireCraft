@@ -54,7 +54,7 @@ public static class RoyalPower
             _ => -15f
         };
         return RoyalPowerRules.Target(share, kingdom.cities.Count, quality, FeudalVassalService.HasDirectAdministration(kingdom),
-            TreasurySystem.Enabled(kingdom) && kingdom.GetTreasuryBalance() <= 0L, EstatesSystem.PowerShift(kingdom) + RegencySystem.PowerShift(kingdom) + RelicSystem.PowerShift(kingdom));
+            TreasurySystem.Enabled(kingdom) && kingdom.GetTreasuryBalance() <= 0L, EstatesSystem.PowerShift(kingdom) + RegencySystem.PowerShift(kingdom) + RelicSystem.PowerShift(kingdom) + JusticeSystem.PowerShift(kingdom));
     }
 
     #region 城主私兵

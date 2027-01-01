@@ -119,6 +119,12 @@ public static class CityExtension
         public EmpireCraft.Scripts.Data.TownState town;
         // 大教堂供的圣物(见 RelicSystem)
         public EmpireCraft.Scripts.Data.RelicState relic;
+        // 公民权几等(见 CivicSystem)；赛会在这里办(见 PolisSystem)
+        public EmpireCraft.Scripts.Data.CivicTown civic;
+        public EmpireCraft.Scripts.Data.FestivalState festival;
+        // 王室法官审几分的案(见 JusticeSystem)
+        public float crown_court;
+        public bool ShouldSerializecrown_court() => crown_court > 0f;
         // 封地沿革(新的在前，至多 WesternTitles.MaxFiefHistory 条)
         public List<EmpireCraft.Scripts.GeneralSystems.FiefEvent> county_history;
         // 以这座城为食邑的爵位(见 CityPeerageSystem)；没有为空
