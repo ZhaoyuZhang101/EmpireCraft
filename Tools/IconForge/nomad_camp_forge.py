@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """牙帐、帐车、牛羊、营地的地图图标(见 NomadCampMarkers)：GameResources/ui/citymap/nomad_camp.png，和城标、城堡、长船同一套沙盘画法(city_marker_forge.py)。
-一行九格，每格 80×70，图形居中：0 牙帐、1 牙帐的旗、2 拔营大车、3 大车的旗、4 跟着走的小车、5 牧群、6 废营、7 空着的冬营、8 着火(取长船那张的)。
-1、3 是带明暗的灰白层，运行时染国色。车头朝右，往左走时运行时翻过来。改格子大小要同步 NomadCampMarkers.CellW/CellH。
+一行十三格，每格 80×70，图形居中：0 牙帐、1 牙帐的旗、2 拔营大车、3 大车的旗、4 跟着走的小车、5 牧群、6 废营、7 空着的冬营、8 着火(取长船那张的)、9 流军、10 流军的旗、11 渡海的船、12 船上的旗。
+1、3、10、12 是带明暗的灰白层，运行时染国色。车头朝右，往左走时运行时翻过来。改格子大小要同步 NomadCampMarkers.CellW/CellH。
 用法：python Tools/IconForge/nomad_camp_forge.py [--preview 图]"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -107,6 +107,32 @@ def hearth(sc, cx, cy, r=4.6, z=2):
     for a in np.arange(7) * 2 * np.pi / 7: sc.dome(cx + r * np.cos(a), cy + r * np.sin(a), 1.9, z - .4, 'stone', tip=False)
 
 
+# 站着的兵：竹笠、号衣、长枪
+def soldier(sc, cx, cy, coat, k=1.0, lean=0.0):
+    d = np.hypot(X - cx, Y - cy) / k; q = Z / k
+    for s in (-1, 1): put(sc, (np.hypot(X - cx - s * 1.7 * k, Y - cy + s * 1.7 * k) < 1.5 * k) & (q < 9), 'oxD')
+    put(sc, (d < 4.3 - .04 * q) & (q >= 8) & (q < 21), coat); put(sc, (d < 4.5) & (q >= 12.5) & (q < 14.5), 'oxD')
+    put(sc, (X - cx) ** 2 + (Y - cy) ** 2 + (Z - 23.5 * k) ** 2 < (3.1 * k) ** 2, 'horn')
+    put(sc, (d < np.clip(6.4 - (q - 25) * 1.25, 0, 6.4)) & (q >= 25) & (q < 30), 'rimL')
+    u, n = turn(cx, cy, -45); u = u - 5.6 * k - lean * (Z - 20 * k)
+    put(sc, (np.hypot(u, n) < .95) & (q < 41), 'woodD'); put(sc, (np.hypot(u, n) < np.clip((47 - q) * .42, 0, 2)) & (q >= 41) & (q < 47), 'stone')
+
+
+# 平底帆船，帆是横条的篾帆
+def junk(sc, cx, cy, way, half):
+    u, w = turn(cx, cy, way); t = np.clip(u / half, -1, 1); beam = 11.5 * np.clip(1 - np.clip(t, 0, 1) ** 2.6 * .75 - np.clip(-t, 0, 1) ** 4 * .25, 0, 1)
+    keel, sheer = 4 * abs(t) ** 3, 10 + 7 * abs(t) ** 2.4
+    body = (abs(u) < half) & (abs(w) < beam * (.72 + .28 * np.clip(Z / 9, 0, 1))) & (Z >= keel) & (Z < sheer); hollow = body & (abs(w) < beam - 2) & (Z > 7)
+    put(sc, body & ~hollow, 'wood'); put(sc, body & ~hollow & ((Z % 4 < 1.2) | (Z > sheer - 1.6)), 'woodD')
+    put(sc, (u > -half * .86) & (u < -half * .42) & (abs(w) < beam * .8) & (Z >= 8) & (Z < 19), 'rimL'); put(sc, (u > -half * .9) & (u < -half * .38) & (abs(w) < beam * .9) & (Z >= 19) & (Z < 21), 'oxD')
+    for p, high, wide in ((.06, 62, 17), (.62, 44, 11)):
+        a, b = np.deg2rad(way), np.deg2rad(-40); mx, my = cx + p * half * np.cos(a), cy + p * half * np.sin(a)
+        put(sc, (np.hypot(X - mx, Y - my) < 1.4) & (Z > 6) & (Z < high + 3), 'woodD')
+        s, n = (X - mx) * np.cos(b) + (Y - my) * np.sin(b), -(X - mx) * np.sin(b) + (Y - my) * np.cos(b); q = (Z - 20) / (high - 20)
+        sail = (q > 0) & (q < 1) & (s > -wide * .5) & (s < wide * (1.05 - .35 * q)) & (abs(n - 2.4 - 1.6 * np.sin(np.clip((s + wide * .5) / wide / 1.5, 0, 1) * np.pi)) < 1.3)
+        put(sc, sail, 'dye' if p < .3 else 'feltS'); put(sc, sail & ((Z - 20) % 7 < 1.5), 'rimL')
+
+
 def scene(kind):
     sc = f.Scene('nomad', 5); scale = 1.7
     if kind == 'court':
@@ -138,6 +164,10 @@ def scene(kind):
         q = np.clip((Z - 3) / 24, 0, 1); put(sc, (a > 1.75) & (a < 2.9) & (abs(d - r * (1 - .62 * q) - 1.2) < 1.2) & (Z < 24 + 5 * np.sin(a * 7)) & (Z > 2), 'feltS')
         sc.tube(72, 56, 8, 2, 4, 'rimL'); sc.tube(72, 56, 5.6, 2, 4, 'dark'); sc.box(65, 79, 55, 57, 2, 4.6, 'rimL'); sc.box(71, 73, 49, 63, 2, 4.6, 'rimL')
         hearth(sc, 54, 74, 4)
+    if kind == 'band':
+        scale = 1.72; patch(sc, 33, seed=21); banner(sc, 42, 40, 1, 72, 21, 16)
+        for x, y, c in ((26, 50, 'oxD'), (62, 30, 'feltS'), (48, 66, 'feltS'), (74, 54, 'ox')): soldier(sc, x, y, c, 1.55)
+    if kind == 'junk': scale = 1.8; junk(sc, 48, 52, -30, 36)
     return sc.v, scale
 
 
@@ -148,7 +178,7 @@ def shot(job):
 
 
 def main():
-    kinds = ('court', 'wagon', 'cart', 'herd', 'ruin', 'winter'); jobs = [(k, False) for k in kinds] + [('court', True), ('wagon', True)]
+    kinds = ('court', 'wagon', 'cart', 'herd', 'ruin', 'winter', 'band', 'junk'); jobs = [(k, False) for k in kinds] + [('court', True), ('wagon', True), ('band', True), ('junk', True)]
     with ProcessPoolExecutor(6) as pool: shots = dict(zip(jobs, pool.map(shot, jobs)))
     done = {k: f.finish(*shots[k, False]) for k in kinds}
     def cell(img, like):
@@ -161,17 +191,17 @@ def main():
         light = np.clip(full[..., :3].mean(-1) / max(1, np.percentile(full[hit][:, :3].mean(-1), 85)), .3, 1) * 255
         out = np.zeros_like(full); out[hit, :3] = light[hit][:, None]; out[hit, 3] = 255; return cell(out, full)
     fire = np.array(Image.open(FIRE[0]).convert('RGBA'))[:, FIRE[1] * W:FIRE[1] * W + W]
-    cells = [cell(done['court'], done['court']), cloth('court'), cell(done['wagon'], done['wagon']), cloth('wagon')] + [cell(done[k], done[k]) for k in ('cart', 'herd', 'ruin', 'winter')] + [fire]
+    cells = [cell(done['court'], done['court']), cloth('court'), cell(done['wagon'], done['wagon']), cloth('wagon')] + [cell(done[k], done[k]) for k in ('cart', 'herd', 'ruin', 'winter')] + [fire, cell(done['band'], done['band']), cloth('band'), cell(done['junk'], done['junk']), cloth('junk')]
     sheet = Image.fromarray(np.concatenate(cells, 1), 'RGBA')
     if '--preview' in sys.argv:
-        z = 4; show = Image.new('RGBA', (W * 4, H * 2), (98, 112, 84, 255))
-        for i, (a, b, tint) in enumerate(((0, 1, (92, 84, 160)), (2, 3, (150, 50, 44)), (4, None, 0), (5, None, 0), (6, None, 0), (7, None, 0), (8, None, 0))):
+        z = 4; show = Image.new('RGBA', (W * 4, H * 3), (98, 112, 84, 255))
+        for i, (a, b, tint) in enumerate(((0, 1, (92, 84, 160)), (2, 3, (150, 50, 44)), (4, None, 0), (5, None, 0), (6, None, 0), (7, None, 0), (8, None, 0), (9, 10, (140, 132, 120)), (11, 12, (140, 132, 120)))):
             at = (i % 4 * W, i // 4 * H); show.alpha_composite(sheet.crop((a * W, 0, a * W + W, H)), at)
             if b is not None:
                 q = np.array(sheet.crop((b * W, 0, b * W + W, H))).astype(float); q[..., :3] *= np.array(tint) / 255; show.alpha_composite(Image.fromarray(q.astype(np.uint8), 'RGBA'), at)
-        show.resize((W * 4 * z, H * 2 * z), 0).save(sys.argv[sys.argv.index('--preview') + 1])
+        show.resize((W * 4 * z, H * 3 * z), 0).save(sys.argv[sys.argv.index('--preview') + 1])
     else: sheet.save(OUT)
-    for i in range(9): print(i, sheet.crop((i * W, 0, i * W + W, H)).getchannel('A').point(lambda a: a if a > 200 else 0).getbbox())
+    for i in range(13): print(i, sheet.crop((i * W, 0, i * W + W, H)).getchannel('A').point(lambda a: a if a > 200 else 0).getbbox())
 
 
 if __name__ == '__main__': main()

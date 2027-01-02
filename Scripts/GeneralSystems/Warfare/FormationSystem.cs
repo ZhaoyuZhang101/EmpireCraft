@@ -120,6 +120,8 @@ public static class FormationSystem
     public static string Resolve(Kingdom kingdom, CorpsData corps)
     {
         if (corps == null || corps.militia || corps.order_id >= 0) return "";
+        // 战时的征召营(见 CorpsSystem.Levies)
+        if (corps.levied) return RegularArmy.LevyFormation;
         FormationRegimeMap map = MapOf(kingdom);
         // 大区这些成员国没有自己的阶段，看元老院的
         if (!string.IsNullOrEmpty(map.early) && TransmigrantSystem.SenateOf(kingdom) is Kingdom senate &&
@@ -232,6 +234,12 @@ public static class FormationSystem
         corps.formation = Resolve(to, corps);
         corps.formation_serial = 0;
         Ensure(to, corps);
+    }
+
+    // 外来投奔、受抚的军进不了旗，照绿营、外藩的建制编
+    internal static void Outsiders(Kingdom to, CorpsData corps)
+    {
+        if (BannerSource(corps)) Reorganize(to, corps, MapOf(to).district, retrain: false);
     }
 
     // 显式整编：改建制、换番号、记旧称；retrain 时要重新整训(组织度、老兵值回落)。人员、来源、兵种不动
@@ -372,11 +380,18 @@ public static class FormationSystem
         return Mathf.Min(cap, BannerSystem.Vigor(World.world?.kingdoms?.get(corps.kingdom_id)));
     }
 
+    // 野战的一般军队(镇军、诸侯军、禁军……)；守本地的(府兵、征召军、乡勇)与征召营不算
+    public static bool LineFormation(string id) => id != RegularArmy.LevyFormation && (Def(id) ?? Baseline) is { task: not "garrison", command: not "local" };
+
+    // 军饷倍数：正规军由朝廷单独供养，至少领 regular_pay 倍
+    public static float PayRate(CorpsData corps) =>
+        RegularArmy.Is(corps) ? Mathf.Max(RulesOf(corps).upkeep, RegularArmy.Rules.regular_pay) : RulesOf(corps).upkeep;
+
     // 禁旅八旗只收旗人(见 BannerSystem.MayRecruit)
     public static bool BannerSource(CorpsData corps) => RulesOf(corps).source == "banner";
     // 禁旅八旗入关前只领行粮(见 BannerSystem.PayFactor)
     public static float UpkeepFactor(CorpsData corps) =>
-        RulesOf(corps).upkeep * (BannerSource(corps) ? BannerSystem.PayFactor(World.world?.kingdoms?.get(corps.kingdom_id)) : 1f) *
+        PayRate(corps) * (BannerSource(corps) ? BannerSystem.PayFactor(World.world?.kingdoms?.get(corps.kingdom_id)) : 1f) *
         // 边镇屯田自给(见 BorderPostSystem)
         BorderPostSystem.PayFactor(corps) *
         // 东罗马军区种地自养(见 ThemeSystem)

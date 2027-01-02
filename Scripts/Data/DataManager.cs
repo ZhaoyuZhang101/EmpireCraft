@@ -399,6 +399,7 @@ public static class DataManager
         VikingSystem.Load(saveData.vikings);
         NomadCampSystem.Load(saveData.nomad_camps);
         WandererSystem.Load(saveData.wanderers);
+        StrayArmies.Load(saveData.strays);
         HeresySystem.Load(saveData.heresies);
         RenaissanceSystem.Load(saveData.renaissance);
         PowerBalance.Load(saveData.powers);
@@ -699,6 +700,7 @@ public static class DataManager
         saveData.vikings = VikingSystem.Save();
         saveData.nomad_camps = NomadCampSystem.Save();
         saveData.wanderers = WandererSystem.Save();
+        saveData.strays = StrayArmies.Save();
         saveData.heresies = HeresySystem.Save();
         saveData.renaissance = RenaissanceSystem.Save();
         saveData.powers = PowerBalance.Save();

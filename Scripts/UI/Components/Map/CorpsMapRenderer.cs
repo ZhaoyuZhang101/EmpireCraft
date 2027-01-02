@@ -1842,6 +1842,9 @@ public static partial class CorpsMapRenderer
         tooltip.addLineText(LM.Get("corps_tip_veterancy"), string.Format(LM.Get("corps_tip_veterancy_format"),
                 CorpsVeterancy.TierName(seasoned), Mathf.RoundToInt((CorpsVeterancy.CombatFactor(seasoned) - 1f) * 100f)),
             CorpsVeterancy.TierHex(seasoned), pPercent: false, pLocalize: false, pLimitValue: 40);
+        CorpsData drilled = list.OrderByDescending(RegularArmy.Drill).First();
+        tooltip.addLineText(LM.Get("army_tip_grade"), RegularArmy.Line(drilled), RegularArmy.Is(drilled) ? "#E8BC55" : "#C8C2B4",
+            pPercent: false, pLocalize: false, pLimitValue: 60);
         int pocket = list.Max(item => item.pocket_months);
         if (pocket > 0)
             tooltip.addLineText(LM.Get("corps_tip_pocket"), string.Format(LM.Get("corps_tip_pocket_format"), pocket), "#E8584F",

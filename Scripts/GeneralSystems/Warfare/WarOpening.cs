@@ -89,11 +89,13 @@ public static class WarOpening
             foreach (CorpsData corps in CorpsSystem.Of(side))
             {
                 if (corps.militia || corps.strength <= 0f || CorpsSystem.Zone(corps) is not { } at) continue;
-                all += corps.strength;
-                if (border.Exists(zone => CorpsSystem.ZoneDistance(zone, at) <= Rules.near_zones)) near += corps.strength;
-                else if (corps.task != "reserve") tied += corps.strength;
+                // 比强弱按操练折过(见 RegularArmy)
+                float force = corps.strength * RegularArmy.CombatFactor(corps);
+                all += force;
+                if (border.Exists(zone => CorpsSystem.ZoneDistance(zone, at) <= Rules.near_zones)) near += force;
+                else if (corps.task != "reserve") tied += force;
             }
-        return Rules.Gap(all, near, tied, ours.Sum(side => CorpsSystem.Strength(side, militia: false)), foes.Count);
+        return Rules.Gap(all, near, tied, ours.Sum(side => CorpsSystem.Power(side, militia: false)), foes.Count);
     }
 
     // 对方朝着我方的边城；隔海的取离我方都城最近的一座

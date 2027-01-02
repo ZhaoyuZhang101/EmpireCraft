@@ -228,7 +228,8 @@ public static partial class TerminalHost
             ["str"] = Mathf.RoundToInt(corps.strength), ["full"] = Mathf.RoundToInt(corps.full),
             ["strT"] = CorpsSystem.ShortStrength(corps.strength), ["fullT"] = CorpsSystem.ShortStrength(corps.full), ["org"] = Mathf.RoundToInt(corps.org)
         };
-        if (FormationSystem.Def(corps.formation) is FormationDef def) row["form"] = TerminalIntel.Strip(FormationSystem.DisplayName(def));
+        if (FormationSystem.Def(corps.formation) is FormationDef def)
+            row["form"] = TerminalIntel.Strip(FormationSystem.DisplayName(def)) + (RegularArmy.Is(corps) ? " · " + RegularArmy.GradeName(corps) : "");
         if (CorpsVeterancy.Tier(corps) > 0) row["vet"] = CorpsVeterancy.TierName(corps);
         if (corps.pocket_months > 0) row["pocket"] = corps.pocket_months;
         if (several) row["k"] = NameOf(kingdom);

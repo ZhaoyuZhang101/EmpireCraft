@@ -551,6 +551,8 @@ public static class RoyalHouseSystem
             VikingSystem.Monthly();
             // 蛮族迁徙：熬不住就往帝国边上走，受安置当同盟军或硬闯，坐大了自立(见 WandererSystem)
             WandererSystem.Monthly();
+            // 没有地盘的流军：流窜、劫掠、受剿抚、占地为王(见 StrayArmies)
+            StrayArmies.Monthly();
             // 圣战打下的地分完了，骑士团立国(见 PapacySystem.OrderCharter)
             PapacySystem.StepCharters();
             // 西方的市镇、商盟、佣兵(见 Merchants)

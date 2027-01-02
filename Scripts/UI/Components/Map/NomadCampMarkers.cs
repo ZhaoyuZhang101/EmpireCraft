@@ -20,7 +20,9 @@ public static class NomadCampMarkers
 {
     private const string Picture = "ui/citymap/nomad_camp", Tip = "empirecraft_nomad_camp";
     private const float CellW = 80f, CellH = 70f;
-    private const int Cells = 9, Court = 0, CourtFlag = 1, Wagon = 2, WagonFlag = 3, Cart = 4, Herd = 5, Ruin = 6, Winter = 7, Fire = 8;
+    // 流军(见 StrayArmies)：走在陆上的一队人、渡海的船，各带一面旗
+    private const int Band = 9, BandFlag = 10, Boat = 11, BoatFlag = 12;
+    private const int Cells = 13, Court = 0, CourtFlag = 1, Wagon = 2, WagonFlag = 3, Cart = 4, Herd = 5, Ruin = 6, Winter = 7, Fire = 8;
     // 拉得多近才画牛羊、空冬营这些小的；多近才画牙帐
     private const float Small = 1.6f, Least = 0.5f;
 
@@ -52,7 +54,7 @@ public static class NomadCampMarkers
         {
             Camera camera = World.world?.camera;
             NomadCampWorld book = NomadCampSystem.Book;
-            if (camera == null || book.camps.Count == 0 && book.ruins.Count == 0 && !WandererSystem.Marches.Any() || MapZoomTier.Current < Least ||
+            if (camera == null || book.camps.Count == 0 && book.ruins.Count == 0 && !WandererSystem.Marches.Any() && StrayArmies.Book.armies.Count == 0 || MapZoomTier.Current < Least ||
                 SmoothBorders.FlagLabelsHidden || !Load() || !Ensure())
             {
                 Hide();
@@ -122,9 +124,44 @@ public static class NomadCampMarkers
             Shown.Add((camp, new Rect(screen.x - 29f * icon * big, screen.y - 24f * icon * big, 58f * icon * big, 48f * icon * big)));
             if (NomadCampSystem.Burning(camp)) Put(screen + new Vector3(-3f * icon * big, 13f * icon * big, 0f), icon * big * 0.8f, scale, Fire, -1, default, false, null);
         }
+        foreach (StrayArmy army in StrayArmies.Book.armies) Stray(camera, army, icon, scale, near);
         for (int i = _used; i < Views.Count; i++)
             if (Views[i].Icon.gameObject.activeSelf) Views[i].Icon.gameObject.SetActive(false);
         _lanes.Commit(scale);
+    }
+
+    // 没有地盘的流军：旗是灰的
+    private static void Stray(Camera camera, StrayArmy army, float icon, float scale, bool near)
+    {
+        NomadCamp march = army.march;
+        if (march.zone < 0) return;
+        Vector2 at = NomadCampSystem.Position(march, out bool left);
+        if (NomadCampSystem.Moving(march))
+        {
+            _lanes.Add((Vector2)camera.WorldToScreenPoint(at) / scale, false);
+            for (int i = Mathf.CeilToInt(march.at + 0.5f); i < march.path.Count; i++) _lanes.Add((Vector2)camera.WorldToScreenPoint(NomadCampSystem.Point(march.path[i])) / scale, true);
+            _lanes.End();
+        }
+        bool sea = StrayArmies.AtSea(army);
+        Vector3 screen = camera.WorldToScreenPoint(at);
+        float big = near ? 1f : 0.7f;
+        Put(screen, icon * big, scale, sea ? Boat : Band, sea ? BoatFlag : BandFlag, new Color(0.55f, 0.52f, 0.47f), left, near ? army.name : null);
+        Shown.Add((march, new Rect(screen.x - 29f * icon * big, screen.y - 24f * icon * big, 58f * icon * big, 48f * icon * big)));
+    }
+
+    private static void StrayTip(Tooltip tooltip, StrayArmy army)
+    {
+        tooltip.clear();
+        tooltip.setTitle(army.name, "", "#E8BC55");
+        void Line(string key, string value, string hex = "#F0E8D2") => tooltip.addLineText(LM.Get(key), value, hex, pPercent: false, pLocalize: false, pLimitValue: 60);
+        Line("nomad_tip_state", LM.Get(StrayArmies.AtSea(army) ? "stray_state_sea" : army.march.trek != null ? "stray_state_march" : "stray_state_halt"));
+        Line("stray_tip_from", string.Format(LM.Get(army.mutiny ? "stray_from_mutiny" : "stray_from_fall"), army.former));
+        if (StrayArmies.Leader(army) is { Exists: true } leader) Line("stray_tip_leader", leader.Name);
+        Line("stray_tip_goal", LM.Get("stray_goal_" + StrayArmies.GoalOf(army).ToString().ToLowerInvariant()));
+        Line("trek_tip_men", CorpsSystem.ShortStrength(army.corps.strength));
+        Line("army_tip_grade", RegularArmy.Line(army.corps));
+        if (army.march.trek != null && Merchants.CityOf(army.march.trek.city_id) is { } goal) Line("trek_tip_goal", goal.GetCityName());
+        if (army.hungry > 0) Line("stray_tip_hungry", string.Format(LM.Get("stray_tip_hungry_value"), army.hungry), "#E07A5A");
     }
 
     private static List<Vector2> Ring(Kingdom kingdom, NomadCamp camp)
@@ -217,6 +254,11 @@ public static class NomadCampMarkers
 
     public static void ShowTooltip(Tooltip tooltip, string type, TooltipData data)
     {
+        if (_hover != null && StrayArmies.Of(_hover) is { } army)
+        {
+            StrayTip(tooltip, army);
+            return;
+        }
         if (_hover is not { } camp || World.world.kingdoms.get(camp.kingdom_id) is not { data: not null } kingdom) return;
         tooltip.clear();
         tooltip.setTitle(string.Format(LM.Get(camp.trek != null ? "nomad_mark_trek" : "nomad_mark_court"), kingdom.GetKingdomName()), "", "#E8BC55");

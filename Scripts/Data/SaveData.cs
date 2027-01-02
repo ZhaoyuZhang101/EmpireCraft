@@ -120,6 +120,8 @@ public class SaveData
     public NomadCampWorld nomad_camps;
     // 蛮族迁徙与同盟军(见 WandererSystem)
     public WandererWorld wanderers;
+    // 没有地盘的流军(见 StrayArmies)
+    public StrayWorld strays;
     // 异端与宗教裁判(见 HeresySystem)
     public HeresyWorld heresies;
     public RenaissanceWorld renaissance;

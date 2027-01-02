@@ -351,8 +351,9 @@ public sealed partial class MilitaryPage
         card.Text(string.IsNullOrEmpty(peerage) ? kingdom.GetKingdomName() : peerage, left, 44f, room, 20f, ShellColors.Muted, 14f);
         card.Picture(ArmIcon(corps), left, 65f, 22f, 22f);
         FormationDef def = FormationSystem.Def(corps.formation);
-        card.Text(CorpsArmSystem.Name(CorpsArmSystem.Of(corps)) + (def == null ? "" : " · " + FormationSystem.DisplayName(def)), left + 27f, 65f, room - 27f, 22f,
-            ShellColors.Text, 14f);
+        card.Text(CorpsArmSystem.Name(CorpsArmSystem.Of(corps)) + (def == null ? "" : " · " + FormationSystem.DisplayName(def)) +
+                  (RegularArmy.Is(corps) ? " · " + RegularArmy.GradeName(corps) : ""), left + 27f, 65f, room - 27f, 22f,
+            RegularArmy.Is(corps) ? ShellColors.Gold : ShellColors.Text, 14f);
         card.Hit(left, 62f, room, 28f, null, CorpsSystem.Name(corps), FormationTip(kingdom, corps));
         // 统领与这支军相习多深(见 CorpsSystem.Bond)
         if (led) card.Hit(left, 0f, room, 24f, null, LM.Get("corps_tip_bond"), TextOf("corps_tip_bond_format", Mathf.RoundToInt(CorpsSystem.Bond(corps)),
@@ -498,15 +499,18 @@ public sealed partial class MilitaryPage
         var lines = new List<string>
         {
             TextOf("formation_tip_identity", FormationSystem.DisplayName(def), LM.Get("formation_command_" + def.command)),
+            RegularArmy.Line(corps),
             TextOf("formation_tip_source", LM.Get("formation_source_" + def.source), Mathf.RoundToInt(def.raise * 100f)),
             TextOf("formation_tip_training", Mathf.RoundToInt(def.training * 100f), Mathf.RoundToInt(def.veteran_cap)),
-            TextOf("formation_tip_upkeep", Mathf.RoundToInt(def.upkeep * 100f)),
+            TextOf("formation_tip_upkeep", Mathf.RoundToInt(FormationSystem.PayRate(corps) * 100f)),
             TextOf("formation_tip_task", LM.Get("formation_task_" + def.task))
         };
         if (def.denied_arms is { Count: > 0 })
             lines.Add(TextOf("formation_tip_denied", string.Join(LM.Get("list_separator"), def.denied_arms.Select(arm => LM.Get("corps_arm_" + arm.ToLowerInvariant())))));
         if (corps.former_names is { Count: > 0 }) lines.Add(TextOf("formation_tip_former", string.Join(LM.Get("list_separator"), corps.former_names)));
         lines.AddRange(feats);
+        if (corps.grudge > 0f) lines.Add(TextOf("army_grudge_format", Mathf.RoundToInt(corps.grudge)).ColorString("#E8584F"));
+        if (RegularArmy.Homesick(corps) > 0f) lines.Add(TextOf("army_homesick_format", corps.field_months, Mathf.RoundToInt(RegularArmy.Homesick(corps))).ColorString("#E8C35A"));
         string block = FormationSystem.ReinforceBlock(kingdom, corps);
         if (block != null) lines.Add(LM.Get(block).ColorString("#E8584F"));
         return string.Join("\n", lines);

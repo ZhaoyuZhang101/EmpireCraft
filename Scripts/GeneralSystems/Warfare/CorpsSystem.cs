@@ -550,12 +550,14 @@ public static partial class CorpsSystem
             {
                 Recover(kingdom);
                 CorpsVeterancy.Monthly(kingdom, Of(kingdom));
+                RegularArmy.Monthly(kingdom, Of(kingdom));
                 // 伤兵归队、兵将相习(见 CorpsSystem.Wounded、CorpsSystem.Bond)
                 TendWounded(kingdom);
                 TendBonds(kingdom);
             }
         using (FrameProfiler.Measure("征召·军饷"))
             for (int month = 0; month < span; month++) PayUpkeep(kingdom);
+        RegularArmy.Unrest(kingdom, span);
         // 视财力换装一支(见 CorpsArmSystem)
         using (FrameProfiler.Measure("征召·换装"))
             for (int month = 0; month < span; month++) CorpsArmSystem.Monthly(kingdom, kingdom.GetOrCreate().corps);
@@ -672,13 +674,15 @@ public static partial class CorpsSystem
     {
         // 骑士团的军由骑士团自己付饷(见 PapacySystem.Orders)
         List<CorpsData> list = Of(kingdom).Where(corps => corps.order_id < 0).ToList();
-        float soldiers = 0f, marching = 0f, engaged = 0f;
+        float soldiers = 0f, marching = 0f, engaged = 0f, regulars = 0f;
         foreach (CorpsData corps in list)
         {
             float weighted = PayWeight(corps);
             soldiers += weighted;
             marching += Mathf.Max(0f, corps.strength) * corps.march_zones;
             corps.march_zones = 0;
+            corps.pay_short = 0f;
+            if (RegularArmy.Is(corps)) regulars += weighted;
             if (corps.task is "attack" or "defend" && FrontSystem.Battles.ContainsKey(corps.sector_city_id)) engaged += weighted;
         }
         if (soldiers < 1f)
@@ -732,29 +736,40 @@ public static partial class CorpsSystem
             NoteGrant(core, coreBase + coreWar);
         }
         int paid = paidBase + paidWar;
-        using (FrameProfiler.Measure("军饷·入城")) PayOut(list, paid);
         float shortfall = Mathf.Max(0f, 1f - paid / (float)bill);
+        // 钱不够先紧着正规军发，缺口先落在别的军上(见 RegularArmyRules.Split)
+        float regularShare = regulars / soldiers;
+        (float shortRegular, float shortRest) = RegularArmy.Rules.Split(shortfall, regularShare);
+        foreach (CorpsData corps in list) corps.pay_short = RegularArmy.Is(corps) ? shortRegular : shortRest;
+        using (FrameProfiler.Measure("军饷·入城"))
+            if (shortfall <= 0f || regularShare <= 0f || regularShare >= 1f) PayOut(list, paid);
+            else
+            {
+                int first = Mathf.Min(paid, Mathf.RoundToInt(bill * regularShare * (1f - shortRegular)));
+                PayOut(list.FindAll(RegularArmy.Is), first);
+                PayOut(list.FindAll(corps => !RegularArmy.Is(corps)), paid - first);
+            }
         data.corps_pay_shortfall = shortfall;
         // 起义军以战养战，欠饷不罚
         bool insurgent = Insurgent(kingdom);
         data.corps_unpaid_months = shortfall >= UnpaidShortfall && !insurgent ? Math.Min(120, data.corps_unpaid_months + 1) : 0;
         // 末世克扣(见 DynasticCycleRules.PayArrears)：国库照付，兵拿不到——压组织度、逼人投敌，不算欠饷(补员、求和照旧)
         float arrears = insurgent ? 0f : DynasticCycleSystem.PayArrears(kingdom);
+        if (insurgent) foreach (CorpsData corps in list) corps.pay_short = 0f;
         if (shortfall <= 0f && arrears <= 0f || insurgent) return;
-        float grievance = Mathf.Max(shortfall, arrears);
         bool survival = WarGoalSystem.FightingForSurvival(kingdom);
-        float ceiling = 100f - UnpaidOrgCap * grievance, deserted = 0f;
+        float deserted = 0f;
         foreach (CorpsData corps in list)
         {
-            corps.org = Mathf.Min(corps.org, ceiling);
-            if (!survival) corps.org = Mathf.Max(0f, corps.org - UnpaidOrg * shortfall);
-            float deserters = corps.strength * DesertShare * shortfall * (survival ? 0.5f : 1f);
+            corps.org = Mathf.Min(corps.org, 100f - UnpaidOrgCap * Mathf.Max(corps.pay_short, arrears));
+            if (!survival) corps.org = Mathf.Max(0f, corps.org - UnpaidOrg * corps.pay_short);
+            float deserters = corps.strength * DesertShare * corps.pay_short * (survival ? 0.5f : 1f);
             if (deserters < 1f) continue;
             Demobilize(kingdom, corps, deserters);
             deserted += deserters;
         }
         if (deserted >= 1f) FrontSystem.Log(kingdom, string.Format(LM.Get("corps_log_desertion"), Mathf.RoundToInt(deserted)));
-        Defect(kingdom, list, grievance);
+        Defect(kingdom, list, arrears);
         if (data.corps_unpaid_months >= SuePeaceMonths) SueForPeace(kingdom);
     }
 
@@ -764,13 +779,14 @@ public static partial class CorpsSystem
     // (养不起就裁)。以前欠两成就投、谁都能投、投过去的军原地留在敌后：一局一百多起，连清入关后欠饷都投了朝鲜，战线乱成一团
     public const float DefectRate = 0.05f, DefectGrievance = 0.3f, DefectLosing = 0.6f;
 
-    private static void Defect(Kingdom kingdom, List<CorpsData> list, float grievance)
+    private static void Defect(Kingdom kingdom, List<CorpsData> list, float arrears)
     {
-        if (grievance < DefectGrievance || World.world == null) return;
+        if (World.world == null || Mathf.Max(arrears, list.Count == 0 ? 0f : list.Max(corps => corps.pay_short)) < DefectGrievance) return;
         Kingdom realm = FrontSystem.Realm(kingdom);
         foreach (CorpsData corps in list.OrderBy(_ => UnityEngine.Random.value).ToList())
         {
-            if (corps.militia || corps.order_id >= 0 || corps.embarked || corps.parent_id >= 0 || corps.strength < 1f) continue;
+            float grievance = Mathf.Max(corps.pay_short, arrears);
+            if (grievance < DefectGrievance || corps.militia || corps.order_id >= 0 || corps.embarked || corps.parent_id >= 0 || corps.strength < 1f) continue;
             if (corps.task is not ("attack" or "defend") ||
                 !FrontSystem.Battles.TryGetValue(corps.sector_city_id, out FrontSystem.BattleView battle)) continue;
             Kingdom attacker = World.world.kingdoms.get(battle.attacker_id), defender = World.world.kingdoms.get(battle.defender_id);
@@ -785,7 +801,9 @@ public static partial class CorpsSystem
             int men = Mathf.RoundToInt(corps.strength);
             CaptureCorps(kingdom, corps, enemy);
             // 退回对方都城整编，照对方的兵额养(不当手动组建的军)，不留在敌后
-            corps.manual = corps.fixed_size = false;
+            // 正规军投过去还是一支整军，按常设的军养(见 RegularArmy)
+            corps.manual = corps.regular;
+            corps.fixed_size = false;
             corps.held_legions = 0;
             if (enemy.capital?.getTile()?.zone is TileZone seat)
             {
@@ -1029,7 +1047,9 @@ public static partial class CorpsSystem
             men += corps.strength;
             weighted += PayWeight(corps);
         }
-        return men > 0f ? weighted / men : banner;
+        // 还没成军：平时先编正规军，照正规军的饷算
+        return men > 0f ? weighted / men
+            : banner * (!IsAtWar(kingdom) && RegularArmy.Seat(kingdom, kingdom.capital) ? RegularArmy.Rules.regular_pay : 1f);
     }
 
     #region 小国平时不养军
@@ -1151,6 +1171,7 @@ public static partial class CorpsSystem
             if (back || !war && part.task is not ("attack" or "defend")) Rejoin(kingdom, parent, part);
         }
         FormationSystem.EnsureAll(kingdom, list);
+        RegularArmy.Refresh(kingdom, list);
         Lap("补员·归驻");
         CityPopulationSystem.ArmyDoctrine doctrine = CityPopulationSystem.DoctrineOf(kingdom);
         var cities = kingdom.cities.Where(city => city != null && !city.isRekt()).ToList();
@@ -1258,6 +1279,7 @@ public static partial class CorpsSystem
             }
             if (corps.militia || corps.order_id >= 0 || corps.manual) continue;
             heldFull += Mathf.Max(0f, corps.full);
+            if (corps.levied) continue;
             if (!byHome.TryGetValue(corps.home_city_id, out List<CorpsData> group))
                 byHome[corps.home_city_id] = group = new List<CorpsData>();
             group.Add(corps);
@@ -1333,6 +1355,10 @@ public static partial class CorpsSystem
                 for (int i = wanted; i < here.Count; i++) surplusMen += Mathf.Max(0f, here[i].strength);
             // 这座军镇的兵额缩了没有(配足了的军镇战时照旧只增不减)
             bool cut = factor < 0.999f;
+            // 养着正规军的军镇：战时超出正规军员额的兵另编征召营(见 CorpsSystem.Levies)
+            bool professional = war && RegularArmy.Seat(kingdom, city);
+            float drafted = 0f;
+            int draftedLegions = 0;
             // 每支军分到的旧制军团数
             for (int i = 0; i < Mathf.Max(wanted, here.Count); i++)
             {
@@ -1343,7 +1369,17 @@ public static partial class CorpsSystem
                 if (i >= here.Count)
                 {
                     if (share <= 0 || unpaid) break;
-                    CorpsData raised = Raise(kingdom, city, share, LegionQuotaRules.Planned(share, legionSize, merged, legions), now);
+                    float planned = LegionQuotaRules.Planned(share, legionSize, merged, legions);
+                    if (professional)
+                    {
+                        // 剧本开局正打着仗：一半是原有的正规军，一半是征来的
+                        float fresh = _prefilling ? planned * 0.5f : planned;
+                        drafted += fresh;
+                        draftedLegions += _prefilling ? Mathf.Max(1, share / 2) : share;
+                        planned -= fresh;
+                        if (planned < 1f) continue;
+                    }
+                    CorpsData raised = Raise(kingdom, city, share, planned, now);
                     if (raised == null) break;
                     here.Add(raised);
                     continue;
@@ -1361,6 +1397,17 @@ public static partial class CorpsSystem
                 // 战时满编只增不减，除非养不起了；兵额超出人口养得出的，旧满编按比例收回来
                 corps.full = LegionQuotaRules.Full(war, cut, corps.full, share, corps.legions, legionSize, merged, legions,
                     fewer && surplusMen > 0f ? surplusMen / wanted : 0f, overScale);
+                if (corps.regular)
+                {
+                    if (!war) corps.quota = corps.full;
+                    else if (professional)
+                    {
+                        float spill;
+                        (corps.full, spill) = RegularArmy.Rules.Hold(corps.full, corps.quota);
+                        drafted += spill;
+                        if (spill > 0f) draftedLegions += Mathf.Max(1, Mathf.RoundToInt(share * spill / Mathf.Max(1f, spill + corps.full)));
+                    }
+                }
                 if (corps.full <= 0f)
                 {
                     // 平时军数压下来多出的军先并进同军镇的军，并不了才解散(人回人口)
@@ -1382,7 +1429,13 @@ public static partial class CorpsSystem
                     Demobilize(kingdom, corps, Mathf.Min(corps.strength + away - corps.full,
                         Mathf.Max(corps.full, corps.strength) * Mathf.Min(1f, (war && !cut ? OverCeilingShare : DemobilizeShare) * _span) + 1f));
             }
+            if (professional)
+            {
+                RaiseLevies(kingdom, city, drafted, draftedLegions, cut, overScale, unpaid, now, awayByParent);
+                PromoteLevy(kingdom, city, unpaid, now);
+            }
         }
+        if (!war) SendLeviesHome(kingdom);
         Lap("补员·编补");
         AutoMerge(kingdom, awayByParent, surplus);
         MergeRemnants(kingdom, awayByParent, surplus);
@@ -1428,7 +1481,7 @@ public static partial class CorpsSystem
     #region 手动组建(军事页"组建新军"，玩家反馈"在这两个界面里，弄一个添加……"，选"手动组建军团")
 
     // 发得起饷：国库有钱，不欠饷、不克扣；自备鞍马的外藩、以战养战的起义军不算
-    private static bool PaysWell(Kingdom kingdom)
+    internal static bool PaysWell(Kingdom kingdom)
     {
         Kingdom realm = FrontSystem.Realm(kingdom) ?? kingdom;
         return !Unpaid(kingdom) && !Unpaid(realm) && !BannerSystem.SelfSupplied(kingdom) && !Insurgent(kingdom) &&
@@ -1606,7 +1659,7 @@ public static partial class CorpsSystem
         float nearest = float.MaxValue;
         foreach (CorpsData other in Of(kingdom))
         {
-            if (other == corps || other.manual != corps.manual || !Mergeable(kingdom, other)) continue;
+            if (other == corps || other.manual != corps.manual || other.regular != corps.regular || other.levied != corps.levied || !Mergeable(kingdom, other)) continue;
             if (!corps.manual && corps.strength + other.strength > Mathf.Max(corps.full, other.full)) continue;
             float distance = ZoneDistance(Zone(other), at);
             if (distance > MergeReach || distance >= nearest) continue;
@@ -1666,7 +1719,12 @@ public static partial class CorpsSystem
         try { Mobilize(kingdom, World.world.getCurWorldTime()); }
         finally { _prefilling = false; }
         foreach (CorpsData corps in Of(kingdom).Where(corps => !corps.militia && corps.order_id < 0 && corps.strength < corps.full).ToList())
+        {
+            // 开局就有的兵，不算后补的新丁
+            float drill = corps.drill;
             Reinforce(kingdom, corps, corps.full - corps.strength);
+            corps.drill = drill;
+        }
         RebuildIndex();
         return Of(kingdom).Sum(corps => corps.strength);
     }
@@ -1678,9 +1736,9 @@ public static partial class CorpsSystem
     }
 
     private static CorpsData Raise(Kingdom kingdom, City home, int legions, float people, double now, bool militia = false,
-        bool manual = false, string formation = null, long orderId = -1L)
+        bool manual = false, string formation = null, long orderId = -1L, bool levied = false)
     {
-        CorpsData corps = Assemble(kingdom, home, legions, people, now, militia, manual, formation, orderId);
+        CorpsData corps = Assemble(kingdom, home, legions, people, now, militia, manual, formation, orderId, levied);
         Reinforce(kingdom, corps, people, militia ? home : null);
         if (corps.strength < 1f) return null;
         Enroll(kingdom, corps);
@@ -1689,17 +1747,18 @@ public static partial class CorpsSystem
 
     // 只定下番号、驻地、建制，还没有兵
     private static CorpsData Assemble(Kingdom kingdom, City home, int legions, float people, double now, bool militia = false,
-        bool manual = false, string formation = null, long orderId = -1L)
+        bool manual = false, string formation = null, long orderId = -1L, bool levied = false)
     {
         var corps = new CorpsData
         {
             id = HelperFunc.OverallHelperFunc.IdGenerator.NextId(), serial = militia ? 0 : NextSerial(kingdom),
             kingdom_id = kingdom.id, home_city_id = home.id, legions = Mathf.Max(1, legions), full = people,
             post = (int)CityPopulationSystem.PostOf(home, CityPopulationSystem.DoctrineOf(kingdom)),
-            zone_id = home.getTile()?.zone?.id ?? -1, raised_at = now, militia = militia, manual = manual, order_id = orderId
+            zone_id = home.getTile()?.zone?.id ?? -1, raised_at = now, militia = militia, manual = manual, order_id = orderId, levied = levied
         };
         // 建制先定，兵源资格要看它；番号等成了军再编，成不了军不占号
         corps.formation = formation ?? FormationSystem.Resolve(kingdom, corps);
+        RegularArmy.Enlist(kingdom, corps, _prefilling);
         return corps;
     }
 
@@ -1825,13 +1884,14 @@ public static partial class CorpsSystem
         }
         // 新兵冲淡老兵(见 CorpsVeterancy)
         CorpsVeterancy.Dilute(corps, corps.strength, taken);
+        corps.drill = RegularArmy.Rules.Dilute(RegularArmy.Drill(corps), corps.strength, taken);
         corps.strength += taken;
         if (taken > 0f) NoteRefill(corps);
         if (taken > 0f) CityPopulationSystem.InvalidateHouseholdCaches();
     }
 
     // 退伍：按来源还回人口
-    private static void Demobilize(Kingdom kingdom, CorpsData corps, float amount)
+    internal static void Demobilize(Kingdom kingdom, CorpsData corps, float amount)
     {
         amount = Mathf.Min(amount, corps.strength);
         if (amount <= 0f) return;
@@ -1881,7 +1941,8 @@ public static partial class CorpsSystem
             full = amount, strength = amount, org = parent.org, task = parent.task, sector_city_id = parent.sector_city_id,
             zone_id = parent.zone_id, target_zone_id = parent.target_zone_id, raised_at = World.world.getCurWorldTime(),
             arm = parent.arm, supply = parent.supply, rations = parent.rations, larder = parent.larder, phantom = parent.phantom, loyalty = parent.loyalty,
-            veterancy = parent.veterancy, might = parent.might, parent_id = parent.id
+            veterancy = parent.veterancy, might = parent.might, parent_id = parent.id,
+            regular = parent.regular, levied = parent.levied, drill = parent.drill, grudge = parent.grudge, pay_short = parent.pay_short, field_months = parent.field_months
         };
         foreach (LegionPopulationContribution origin in parent.population)
         {
@@ -1909,6 +1970,7 @@ public static partial class CorpsSystem
         {
             parent.org = (parent.org * parent.strength + part.org * part.strength) / total;
             parent.veterancy = (parent.veterancy * parent.strength + part.veterancy * part.strength) / total;
+            parent.drill = RegularArmy.Rules.Blend(RegularArmy.Drill(parent), parent.strength, RegularArmy.Drill(part), part.strength);
         }
         parent.strength = total;
         foreach (LegionPopulationContribution origin in part.population)
@@ -1966,7 +2028,7 @@ public static partial class CorpsSystem
     // 小股 small 能不能并进 into
     private static bool MergeFits(CorpsData small, CorpsData into)
     {
-        if (into.militia != small.militia) return false;
+        if (into.militia != small.militia || into.regular != small.regular || into.levied != small.levied) return false;
         if (!small.manual && into.manual) return false;
         if (Idle(small)) return true;
         return into.task == small.task && into.sector_city_id == small.sector_city_id;
@@ -1993,7 +2055,7 @@ public static partial class CorpsSystem
         for (int i = 0; i < Mathf.Min(wanted, here.Count); i++)
         {
             CorpsData other = here[i];
-            if (other == corps || !MergeFree(other, awayByParent) || other.manual || other.militia) continue;
+            if (other == corps || !MergeFree(other, awayByParent) || other.manual || other.militia || other.regular != corps.regular) continue;
             TileZone there = Zone(other);
             if (there == null || !SameLand(at, there)) continue;
             float distance = ZoneDistance(there, at);
@@ -2100,13 +2162,13 @@ public static partial class CorpsSystem
         CommandRules rules = CommandRules.Config;
         List<CorpsData> list = Of(kingdom);
         if (list.Count < 2) return;
-        bool Regular(CorpsData corps) => MergeFree(corps, awayByParent) && !corps.manual && !corps.militia && !surplus.Contains(corps.id);
+        bool Regular(CorpsData corps) => MergeFree(corps, awayByParent) && !corps.manual && !corps.militia && !corps.levied && !surplus.Contains(corps.id);
         foreach (CorpsData small in list.Where(corps => Regular(corps) && !BorderPostSystem.Posted(corps) && rules.Remnant(corps.strength, corps.full))
                      .OrderBy(corps => corps.strength).ToList())
         {
             TileZone at = Zone(small);
             if (at == null || small.strength < 1f || !list.Contains(small)) continue;
-            bool alone = !list.Any(other => other != small && !other.manual && !other.militia && other.parent_id < 0 &&
+            bool alone = !list.Any(other => other != small && !other.manual && !other.militia && !other.levied && other.parent_id < 0 &&
                                             other.order_id < 0 && other.home_city_id == small.home_city_id);
             CorpsData best = null;
             float nearest = float.MaxValue;
@@ -2176,8 +2238,10 @@ public static partial class CorpsSystem
                 continue;
             }
             bool fighting = corps.task is "attack" or "defend" && FrontSystem.EngagedLastMonth(corps);
-            if (!fighting) corps.org = Mathf.Min(ceiling, corps.org + (corps.task is "reserve" or "retreat" ? RestOrg : IdleOrg) * recovery);
-            else corps.org = Mathf.Min(corps.org, ceiling);
+            // 离家打久了思归(见 RegularArmy.Homesick)
+            float limit = ceiling - RegularArmy.Homesick(corps);
+            if (!fighting) corps.org = Mathf.Min(limit, corps.org + (corps.task is "reserve" or "retreat" ? RestOrg : IdleOrg) * recovery);
+            else corps.org = Mathf.Min(corps.org, limit);
             if (corps.task == "retreat" && corps.org >= regroup) corps.task = "reserve";
             if (corps.task == "defend" && fighting) corps.entrench = Mathf.Min(0.3f, corps.entrench + 0.05f);
             else if (corps.task != "defend") corps.entrench = 0f;

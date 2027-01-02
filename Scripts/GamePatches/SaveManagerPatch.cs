@@ -325,6 +325,7 @@ public class SaveManagerPatch : GamePatch
         PrivateerSystem.ResetWorldState();
         NomadCampSystem.ResetWorldState();
         WandererSystem.ResetWorldState();
+        StrayArmies.ResetWorldState();
         HeresySystem.ResetWorldState();
         RenaissanceSystem.ResetWorldState();
         PowerBalance.ResetWorldState();

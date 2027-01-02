@@ -1833,7 +1833,7 @@ public static partial class FrontSystem
     // 禁军的空饷不打仗(见 PalaceArmySystem)；武备废弛打折(见 MaladySystem)；起义军打折(见 CorpsSystem.Insurgent)；老兵更能打(见 CorpsVeterancy)
     internal static float Effective(CorpsData corps) =>
         corps.strength * PalaceArmySystem.RealShare(corps) * MaladySystem.MilitaryFactor(corps) * CorpsSystem.InsurgentFactor(corps) *
-        CorpsVeterancy.CombatFactor(corps) * CorpsSystem.MightFactor(corps) * (0.25f + 0.75f * Mathf.Clamp01(corps.org / 100f));
+        CorpsVeterancy.CombatFactor(corps) * RegularArmy.CombatFactor(corps) * CorpsSystem.MightFactor(corps) * (0.25f + 0.75f * Mathf.Clamp01(corps.org / 100f));
 
     // 火力：WarBox 的坦克、装甲车、飞机等载具每辆 +4%，最多 +60%
     private static readonly Dictionary<long, float> FirepowerCache = new();
@@ -2282,7 +2282,7 @@ public static partial class FrontSystem
             // 先锋营是敢死之士，伤亡加倍
             CorpsSystem.BattleLosses(entry.kingdom, entry.corps, entry.corps.strength * attackLoss * CorpsTactics.OwnLoss(entry.corps) *
                                                 (entry.corps.vanguard ? VanguardLoss : 1f), ratio);
-            if (!idle) entry.corps.org = Mathf.Max(0f, entry.corps.org - (8f + 20f * (1f - ratio) + ground.AttackerOrg + routAttackers) * orgPace * BattleRules.FrontTire(attackFront) * CorpsVeterancy.OrgLossFactor(entry.corps));
+            if (!idle) entry.corps.org = Mathf.Max(0f, entry.corps.org - (8f + 20f * (1f - ratio) + ground.AttackerOrg + routAttackers) * orgPace * BattleRules.FrontTire(attackFront) * CorpsVeterancy.OrgLossFactor(entry.corps) * RegularArmy.OrgLossFactor(entry.corps));
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, ratio);
             EngagedNow.Add(entry.corps.id);
         }
@@ -2290,7 +2290,7 @@ public static partial class FrontSystem
         {
             CorpsSystem.BattleLosses(entry.kingdom, entry.corps, entry.corps.strength * holdLoss * CorpsTactics.OwnLoss(entry.corps), 1f - ratio);
             entry.corps.org = Mathf.Max(0f, entry.corps.org - (6f + 20f * ratio + ground.DefenderOrg + (vanguard ? VanguardHarass : 0f) + routHolders) * orgPace * BattleRules.FrontTire(holdFront) *
-                                                CorpsVeterancy.OrgLossFactor(entry.corps));
+                                                CorpsVeterancy.OrgLossFactor(entry.corps) * RegularArmy.OrgLossFactor(entry.corps));
             CorpsVeterancy.Gain(entry.kingdom, entry.corps, 1f - ratio);
             EngagedNow.Add(entry.corps.id);
         }

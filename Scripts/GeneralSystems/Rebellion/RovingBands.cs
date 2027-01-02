@@ -216,7 +216,7 @@ public static class RovingBands
         bool holdsBig = Alive(big) && big.kingdom == band;
         Kingdom court = FrontSystem.Realm(lord) ?? lord;
         int years = World.world.getCurWorldTime() >= data.roving_since ? Date.getYearsSince(data.roving_since) : 0;
-        if (Rules.Settles(holdsBig, CorpsSystem.Strength(band, true), CorpsSystem.Strength(court, false), years))
+        if (Rules.Settles(holdsBig, CorpsSystem.Power(band, true), CorpsSystem.Power(court, false), years))
         {
             Settle(band, lord, holdsBig ? big : band.capital ?? cities[0]);
             return;

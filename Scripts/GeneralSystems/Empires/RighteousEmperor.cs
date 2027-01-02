@@ -307,7 +307,7 @@ public static class RighteousEmperor
     }
 
     // 前朝在世的宗室：男丁、成年的在先；在位、在官的不算
-    private static PersonView Heir(SpecificClan house)
+    internal static PersonView Heir(SpecificClan house)
     {
         PersonView best = default;
         foreach (PersonalClanIdentity person in KinRoster.Lineage(house))

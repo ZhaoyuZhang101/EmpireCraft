@@ -85,6 +85,17 @@ public sealed class CorpsData
     public float larder = -1f;
     // 老兵经验 0~100(见 CorpsVeterancy)：打仗涨，补新兵冲淡，太平久了回落
     public float veterancy;
+    // 正规军(见 RegularArmy)：是不是、操练 0~100(-1 = 旧档还没算过)、员额(战时不超过它，多征的另编征召营)；
+    // levied 是战时的征召营；在外打了几个月仗；欠饷的怨气 0~100；上月欠了这支军几成饷
+    public bool regular, levied;
+    public float drill = -1f, quota, grudge, pay_short;
+    public int field_months;
+    public bool ShouldSerializeregular() => regular;
+    public bool ShouldSerializelevied() => levied;
+    public bool ShouldSerializequota() => quota > 0f;
+    public bool ShouldSerializegrudge() => grudge > 0f;
+    public bool ShouldSerializepay_short() => pay_short > 0f;
+    public bool ShouldSerializefield_months() => field_months > 0;
     // 与现任统领相习 0~100(见 CorpsSystem.Bond)，-1 = 旧档还没算过；bond_general 是与谁相习(同 CorpsSystem.GeneralKey)
     public float bond = -1f;
     public long bond_general = -1L;

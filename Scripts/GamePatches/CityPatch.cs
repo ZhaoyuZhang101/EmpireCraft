@@ -1168,6 +1168,8 @@ public class CityPatch : GamePatch
         EmpireCraft.Scripts.GeneralSystems.ExileGovernmentSystem.BeforeCityLeaves(__instance, pKingdom, pNewSetKingdom, pCaptured);
         pKingdom?.InvalidateCityValueContext();
         pNewSetKingdom.InvalidateCityValueContext();
+        // 最后一座城丢了，不肯降的残部成流军，要赶在城易主之前(见 StrayArmies)
+        if (pCaptured && pKingdom != pNewSetKingdom) EmpireCraft.Scripts.GeneralSystems.StrayArmies.OnCityCaptured(__instance, pKingdom, pNewSetKingdom);
         __instance.InvalidateCityStrategicValue();
         __instance.removeFromCurrentKingdom();
         if (pNewSetKingdom.IsInEmpire())

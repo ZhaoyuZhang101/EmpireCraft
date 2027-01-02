@@ -231,7 +231,7 @@ public static class WarMuster
 
     // 大国：举国之兵到我方(连同听调遣的)的几成
     private static bool Great(Kingdom attacker, Kingdom target) =>
-        Strength(target) >= Mathf.Max(1f, CorpsSystem.Strength(attacker, militia: false)) * ExpeditionRules.Config.great_share;
+        Strength(target) >= Mathf.Max(1f, CorpsSystem.Power(attacker, militia: false)) * ExpeditionRules.Config.great_share;
 
     private static int Foes(Kingdom kingdom) => kingdom.getEnemiesKingdoms().Count(Alive);
 
@@ -282,7 +282,7 @@ public static class WarMuster
         foreach (Kingdom side in new[] { target, FrontSystem.Realm(target) }.Distinct())
         {
             if (!Alive(side)) continue;
-            total += CorpsSystem.Strength(side, militia: false);
+            total += CorpsSystem.Power(side, militia: false);
         }
         return total;
     }
