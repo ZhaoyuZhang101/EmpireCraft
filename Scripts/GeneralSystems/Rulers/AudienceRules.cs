@@ -262,6 +262,25 @@ public sealed class AudienceRules
 
     private const double Year = 60d;
 
+    // 从立约起满了几年
+    public static int YearsIn(double at, double now) => (int)Math.Floor(Math.Max(0d, now - at) / Year + 0.0001d);
+
+    // 岁币到 now 为止欠着几期：立约付头一期，往后每满一年一期
+    public static int Owed(AudienceClause clause, double at, double now) => Math.Max(0, Math.Min(clause.years, 1 + YearsIn(at, now)) - clause.paid);
+
+    // 岁币一共付了几成；没有岁币的算付清
+    public static float PaidShare(AudiencePact pact)
+    {
+        int due = 0, paid = 0;
+        foreach (AudienceClause clause in pact.clauses)
+        {
+            if (clause.id != "yearly") continue;
+            due += clause.years;
+            paid += Math.Min(clause.years, clause.paid);
+        }
+        return due == 0 ? 1f : paid / (float)due;
+    }
+
     // 一份约添的好感：在行的年年添、有封顶；背了的扣一大笔按年淡去；了结的不再算
     public double PactOpinion(AudiencePact pact, double now)
     {
@@ -269,14 +288,14 @@ public sealed class AudienceRules
         return pact.breaker < 0L ? 0d : breach_opinion * Math.Max(0d, 1d - (now - pact.over) / Year / Math.Max(1, breach_years));
     }
 
-    // 信用：近年背过约的扣；没背过、有守满的或守了一年以上的加
+    // 信用：近年背过约的扣；没背过、有守满的(岁币没付清的不算)或守了一年以上的加
     public int Trust(IEnumerable<AudiencePact> pacts, long realm, double now)
     {
         bool good = false;
         foreach (AudiencePact pact in pacts)
         {
             if (pact.breaker == realm && now - pact.over < breach_years * Year) return trust_broken;
-            good |= pact.kept || pact.Active && now - pact.at >= Year;
+            good |= pact.kept && !pact.Defaulted(realm) || pact.Active && now - pact.at >= Year;
         }
         return good ? trust_kept : 0;
     }

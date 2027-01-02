@@ -12,9 +12,9 @@ namespace EmpireCraft.Scripts.GeneralSystems;
 
 // 条约(近代外交之二)：一方提，另一方按砝码掂量，分量满五十便签；可以出钱加价。到期自行终止，好感还在的续签
 //   · 互不侵犯：互不开战；  · 共同防御：互不开战，一方挨打另一方来援(见 Aid)；
-//   · 贸易：两国国库每年都有进账，期内不打关税战；
+//   · 贸易：两国国库每年都有进账，期内不打关税战；断绝通商期间停付，过后不补；
 //   · 驻军：a 驻军 b，许借道、每年付钱，b 挨打 a 来援；b 的民情每年添一分不满；
-//   · 军控：两国军备国策至多一档，盟主之间紧张年年下降。
+//   · 军控：两国军备国策签约当场压到至多一档(见 NationalProgramSystem.Curb)，盟主之间紧张年年下降。
 // 撕毁条约，对方记恨多年，别国再同它签约也多一层戒心。公会维和立的互不侵犯谁也撕不得。数值在 ModernRules.json 的 treaties 一节
 public static class TreatySystem
 {
@@ -161,6 +161,11 @@ public static class TreatySystem
         Data.treaties.Add(treaty);
         ModernDiplomacySystem.Touch();
         if (kind == Base) MilitaryAccessSystem.Sign(to.CoreKingdom, from.CoreKingdom, true, true);
+        if (kind == ArmsControl)
+        {
+            NationalProgramSystem.Curb(from);
+            NationalProgramSystem.Curb(to);
+        }
         if (kind == Trade && TradeWarSystem.Between(from, to) != null) TradeWarSystem.Settle(from, to);
         ModernDiplomacySystem.Record("treaty_signed_" + (kind == Base ? "base_" : "") + "history", from, to, ModernDiplomacySystem.Name(from), ModernDiplomacySystem.Name(to), KindName(kind));
         return treaty;
@@ -239,6 +244,7 @@ public static class TreatySystem
             switch (treaty.kind)
             {
                 case Trade:
+                    if (MarketSystem.Severed(a.CoreKingdom, b.CoreKingdom)) break;
                     int gain = Mathf.Min(ModernRules.Cost(a, R.trade_gain), ModernRules.Cost(b, R.trade_gain));
                     a.CoreKingdom.AddMoney(gain, TreasuryCategory.Customs);
                     b.CoreKingdom.AddMoney(gain, TreasuryCategory.Customs);

@@ -362,13 +362,16 @@ public sealed partial class ConditionPage
     // 一项国策：图、名、今年花费、三格、加减
     private void DrawProgram(Pane pane, float y, int kind)
     {
-        int level = NationalProgramSystem.Level(_empire, kind), cost = NationalProgramSystem.CostOf(_empire, kind, level);
+        // 定的档、下回照几档拨款、眼下几档生效
+        int level = NationalProgramSystem.Level(_empire, kind), target = NationalProgramSystem.Target(_empire, kind), active = NationalProgramSystem.Funded(_empire, kind);
+        int cost = NationalProgramSystem.CostOf(_empire, kind, target);
         bool funded = !NationalProgramSystem.Short(_empire, kind);
+        string note = target < level ? F("program_capped", target) : target > active ? F("program_pending", target) : null;
         Pane cell = pane.Cell(0f, y, pane.W, 62f);
         cell.Icon(ProgramIcons[kind], 10f, 17f);
         cell.Text(L("program_" + kind), 46f, 10f, 68f, 22f);
         cell.Text(level == 0 ? "—" : "-" + Money(cost), 46f, 33f, 68f, 20f, level == 0 ? ShellColors.Muted : funded ? ShellColors.Orange : ShellColors.Red, 14f);
-        cell.Hit(0f, 0f, 112f, 62f, null, L("program_" + kind), L("program_" + kind + "_tip") + (funded ? "" : "\n" + L("program_unfunded").ColorString("#D98C8C")));
+        cell.Hit(0f, 0f, 112f, 62f, null, L("program_" + kind), L("program_" + kind + "_tip") + (funded ? "" : "\n" + L("program_unfunded").ColorString("#D98C8C")) + (note != null && funded ? "\n" + note : ""));
         const float from = 116f, square = 30f;
         float box = (pane.W - from - 2f * square - 32f) / 3f;
         void Step(float x, string mark, int next)
@@ -383,7 +386,7 @@ public sealed partial class ConditionPage
         {
             float x = from + square + 6f + i * (box + 4f);
             cell.Fill(x, 20f, box, 22f, ShellColors.Trough);
-            cell.Fill(x + 2f, 22f, box - 4f, 18f, i < level ? funded ? ShellColors.Gold : ShellColors.Red : ShellColors.Hex(0x30332A));
+            cell.Fill(x + 2f, 22f, box - 4f, 18f, i < level ? !funded ? ShellColors.Red : i < active ? ShellColors.Gold : ShellColors.Hex(0x6E5E34) : ShellColors.Hex(0x30332A));
         }
     }
 

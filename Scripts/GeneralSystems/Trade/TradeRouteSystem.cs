@@ -57,6 +57,8 @@ public static class TradeRouteSystem
         if (partner?.data == null || partner.isRekt() || city?.kingdom == null || partner.kingdom == null) return null;
         if (city.kingdom.isInWarWith(partner.kingdom))
             return string.Format(LM.Get("trade_route_embargo"), partner.GetCityName());
+        if (MarketSystem.Severed(city.kingdom, partner.kingdom))
+            return string.Format(LM.Get("trade_route_severed"), partner.GetCityName());
         if (NavySystem.IsBlockaded(city) || NavySystem.IsBlockaded(partner))
             return string.Format(LM.Get("trade_route_blockaded"), partner.GetCityName());
         return string.Format(LM.Get("trade_route_status"), partner.GetCityName(), (long)(TradeValue(city, partner) * Keep(city)));
@@ -205,7 +207,7 @@ public static class TradeRouteSystem
 
     // 普通商路：每条有向记录给发起的港口记一笔。和约商路：按两端的城结一次，两边各记一笔——
     // A→B、B→A 同时在册也只结一次；同一港口的别条商路照常另算。
-    // 结不了的不拖累其他：城没了、失去码头、同国化、锁国了就撤掉这条，下月重新配对；交战、封锁只是这个月断航。
+    // 结不了的不拖累其他：城没了、失去码头、同国化、锁国了就撤掉这条，下月重新配对；交战、封锁、断绝通商只是这个月断航。
     private static void Settle()
     {
         SettledTreaties.Clear();
@@ -228,8 +230,8 @@ public static class TradeRouteSystem
                     StaleRoutes.Add(route.Key);
                     continue;
                 }
-                // 交战禁运；任一港口被敌方舰队封锁也断航(见 NavySystem)
-                if (city.kingdom.isInWarWith(partner.kingdom) || NavySystem.IsBlockaded(city) ||
+                // 交战禁运；断绝通商(和约逼开的港也一样)；任一港口被敌方舰队封锁也断航(见 NavySystem)
+                if (city.kingdom.isInWarWith(partner.kingdom) || MarketSystem.Severed(city.kingdom, partner.kingdom) || NavySystem.IsBlockaded(city) ||
                     NavySystem.IsBlockaded(partner)) continue;
                 // 利得扣掉运费(见类头)；和约商路两边按发起港口的运费算
                 float keep = Keep(city) * TradeLeagueSystem.TradeFactor(city) * GuildSystem.TradeFactor(city) *

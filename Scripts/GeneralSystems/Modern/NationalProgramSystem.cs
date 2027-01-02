@@ -10,16 +10,18 @@ using UnityEngine;
 
 namespace EmpireCraft.Scripts.GeneralSystems;
 
-// 三项国策：军备、航天、空军，各 0~3 档(用户 2026-12-13)。每年先拨款，拨得出才算数：
+// 三项国策：军备、航天、空军，各 0~3 档(用户 2026-12-13)。每年先拨款，拨得出才算数；
+// 升档等下回拨款付了钱才生效，降档当场生效(用户 2027-01-02)：
 //   · 军备：平时多征兵、多拨军费，火力多几分——与阵营的军备竞赛(BlocData.arms_level)相加；
 //   · 航天：定了档才往下走(见 SpaceRaceSystem)，档越高走得越快；
 //   · 空军：制空的力量按档加成(见 AirPowerSystem)。
 // 档由国情页亲自定，或由当局每年斟酌一档：大国、入了阵营的搞航天，冷战越紧军备越高，库里吃紧就往回收；亲自定过的十年内当局不动。
-// 数值在 ModernRules.json 的 programs 一节
+// 军控条约期内军备照条约的上限拨款、生效，定的档留着，期满照旧。数值在 ModernRules.json 的 programs 一节
 public static class NationalProgramSystem
 {
     public const int Arms = 0, Space = 1, Air = 2, Kinds = 3, MaxLevel = 3;
     public const string AviationTech = "aviation";
+    private const double YearSeconds = 60d;
 
     private static ProgramRules R => ModernRules.Programs;
     private static ConstitutionalEconomyState State(Empire empire) => empire?.data?.constitutional_economy;
@@ -38,12 +40,29 @@ public static class NationalProgramSystem
 
     public static int Level(Empire empire, int kind) => Get(empire, kind)?.level ?? 0;
 
-    // 今年真拨了款的档：没拨出来算 0
-    public static int Funded(Empire empire, int kind) => Get(empire, kind) is { funded: true } program ? program.level : 0;
+    // 眼下生效的档：今年真拨了款的，没拨出来算 0。打仗时常问，只读记下的数
+    public static int Funded(Empire empire, int kind) => Get(empire, kind) is { } program ? Paid(program) : 0;
+
+    private static int Paid(NationalProgram program) => !program.funded ? 0 : program.paid < 0 ? program.level : Mathf.Min(program.paid, program.level);
+
+    // 下回照几档拨款：定的档，军控条约期内军备不过限(见 TreatySystem)
+    public static int Target(Empire empire, int kind)
+    {
+        int level = Level(empire, kind);
+        return kind == Arms && level > TreatySystem.ArmsCap && TreatySystem.ArmsLimited(empire) ? TreatySystem.ArmsCap : level;
+    }
+
+    // 军控签约：军备当场压到上限。条约没了也不白白恢复，等下回拨款
+    internal static void Curb(Empire empire)
+    {
+        if (Get(empire, Arms) is not { } program) return;
+        program.paid = Mathf.Min(Paid(program), TreatySystem.ArmsCap);
+        program.funded = program.paid > 0;
+    }
 
     // 拨不出款、没有效果：刚定的档要到年底才拨款，不算
     public static bool Short(Empire empire, int kind) => Get(empire, kind) is { level: > 0, funded: false } program &&
-        (program.set_at < 0d || Date.getYearsSince(program.set_at) >= 1 || empire.CoreKingdom.GetMoney() < CostOf(empire, kind, program.level));
+        (program.set_at < 0d || Date.getYearsSince(program.set_at) >= 1 || empire.CoreKingdom.GetMoney() < CostOf(empire, kind, Target(empire, kind)));
 
     private static Empire Realm(Kingdom kingdom) => kingdom?.GetEmpire();
 
@@ -88,8 +107,10 @@ public static class NationalProgramSystem
     {
         if (program.level == level) return;
         bool up = level > program.level;
+        // 降了的档当场不算，再升回来也要重新拨款
+        program.paid = Mathf.Min(Paid(program), level);
+        program.funded = program.paid > 0;
         program.level = level;
-        if (level == 0) program.funded = false;
         EventRecorder.RecordRoutine(empire, string.Format(LM.Get(up ? "program_raised_history" : "program_cut_history"), empire.GetEmpireFullName(),
             LM.Get("program_" + kind), level));
     }
@@ -103,6 +124,8 @@ public static class NationalProgramSystem
             for (int kind = 0; kind < Kinds; kind++)
             {
                 NationalProgram program = Get(empire, kind);
+                // 军控压着亲自定的档：那几年不算进不动的年限，期满才轮得到照原样恢复
+                if (program.by_player && Target(empire, kind) < program.level) program.set_at = Math.Min(World.world.getCurWorldTime(), program.set_at + YearSeconds);
                 bool held = program.by_player && program.set_at >= 0d && Date.getYearsSince(program.set_at) < R.hold_years;
                 if (!held)
                 {
@@ -114,8 +137,9 @@ public static class NationalProgramSystem
                                                  empire.CoreKingdom.GetMoney() < CostOf(empire, kind, step) * R.reserve_years)) step = program.level;
                     Change(empire, kind, program, step);
                 }
-                int cost = CostOf(empire, kind, program.level);
-                program.funded = program.level > 0 && empire.CoreKingdom.GetMoney() >= cost;
+                int target = Target(empire, kind), cost = CostOf(empire, kind, target);
+                program.funded = target > 0 && empire.CoreKingdom.GetMoney() >= cost;
+                program.paid = program.funded ? target : 0;
                 if (program.funded) empire.CoreKingdom.SubMoney(cost, kind == Space ? TreasuryCategory.Research : TreasuryCategory.Military);
             }
         }

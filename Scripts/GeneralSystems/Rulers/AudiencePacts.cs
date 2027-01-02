@@ -26,7 +26,7 @@ public sealed class AudienceClause
     public string id = "", what = "";
     public bool ours;
     public int money, years;
-    // 岁币：付了几年、接连欠几年、上回付的时间
+    // 岁币：付了几年、接连几年到期没付、上回到期结算的时间
     public int paid, missed;
     public double last = -1d;
 }
@@ -36,14 +36,16 @@ public sealed class AudiencePact
     // 受访国、来使国、背约之国(没有是 -1)
     public long host = -1L, from = -1L, breaker = -1L;
     public string host_name = "", from_name = "", name = "", era = "";
-    // over：期满、背约、一方亡国的时间，小于 0 是在行；kept 是守到期满的
+    // over：期满、背约、一方亡国的时间，小于 0 是在行；kept 是守到期满的，arrears 是期满时岁币没付清
     public double at, until, over = -1d;
-    public bool kept;
+    public bool kept, arrears;
     public List<AudienceClause> clauses = new();
 
     public bool Active => over < 0d;
     public bool Involves(long realm) => host == realm || from == realm;
     public long Other(long realm) => host == realm ? from : host;
+    // 这一国的岁币到期满也没付清
+    public bool Defaulted(long realm) => arrears && clauses.Exists(clause => clause.id == "yearly" && clause.paid < clause.years && (clause.ours ? host : from) == realm);
     public string NameOf(long realm) => host == realm ? host_name : from_name;
 }
 
@@ -151,26 +153,32 @@ public static class AudiencePacts
         }
         foreach (AudienceClause clause in pact.clauses)
         {
-            if (clause.id != "yearly" || clause.paid >= clause.years || now - clause.last < Year) continue;
+            if (clause.id != "yearly") continue;
             Kingdom payer = clause.ours ? host : from, payee = clause.ours ? from : host;
-            clause.last = now;
-            if (Rules.Pay(clause, payer.GetTreasuryBalance()))
+            // 应付几期照立约那天数；往年欠的，库里有了钱哪个月都能补
+            bool turn = AudienceRules.YearsIn(pact.at, now) > AudienceRules.YearsIn(pact.at, clause.last);
+            int had = clause.paid;
+            while (AudienceRules.Owed(clause, pact.at, now) > 0 && payer.GetTreasuryBalance() >= clause.money)
             {
+                Rules.Pay(clause, clause.money);
                 payer.SubMoney(clause.money, TreasuryCategory.Diplomacy);
                 payee.AddMoney(clause.money, TreasuryCategory.Diplomacy);
             }
-            else if (clause.missed >= Rules.unpaid_years)
-            {
-                Break(pact, payer, payee, "audience_log_unpaid", now);
-                return;
-            }
+            if (!turn) continue;
+            clause.last = now;
+            // 又到一期，一期也没付出来：记一年欠，接连欠够了算背约。期满那天没有新的一期，不再记
+            if (clause.paid > had || AudienceRules.YearsIn(pact.at, now) >= clause.years || AudienceRules.Owed(clause, pact.at, now) == 0 || Rules.Pay(clause, -1L) || clause.missed < Rules.unpaid_years) continue;
+            Break(pact, payer, payee, "audience_log_unpaid", now);
+            return;
         }
         if (now < pact.until) return;
-        // 守到期满：攒下的好感并进两国情面，慢慢淡去
-        AudienceBook.Shift(host, from, (int)Math.Round(Rules.PactOpinion(pact, now)));
+        // 守到期满：攒下的好感并进两国情面，慢慢淡去。岁币没付清的，付了几成只得几成，欠的一方也不算守信
+        float share = AudienceRules.PaidShare(pact);
+        AudienceBook.Shift(host, from, (int)Math.Round(Rules.PactOpinion(pact, now) * share));
         pact.over = now;
         pact.kept = true;
-        TranslateHelper.LogEventOnly(string.Format(LM.Get("audience_log_kept"), pact.host_name, pact.from_name, pact.name), host);
+        pact.arrears = share < 1f;
+        TranslateHelper.LogEventOnly(string.Format(LM.Get(pact.arrears ? "audience_log_short" : "audience_log_kept"), pact.host_name, pact.from_name, pact.name), host);
     }
 
     private static void Break(AudiencePact pact, Kingdom breaker, Kingdom other, string key, double now)

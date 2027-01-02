@@ -44,11 +44,12 @@ public class ForeignAidData
     public double defaulted_at = -1d;
 }
 
-// 一项国策(见 GeneralSystems.NationalProgramSystem)：档、今年拨没拨出款、何时亲自定的
+// 一项国策(见 GeneralSystems.NationalProgramSystem)：定的档、今年拨没拨出款、照几档拨的(-1 是旧存档，照定的档算)、何时亲自定的
 public class NationalProgram
 {
     public int level;
     public bool funded;
+    public int paid = -1;
     public bool by_player;
     public double set_at = -1d;
 }

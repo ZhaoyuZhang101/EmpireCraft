@@ -618,7 +618,7 @@ private static void DrawEmpireCraftOccupiedZones(QuantumSpriteAsset pAsset)
         QuantumSpriteLibrary.drawArrowQuantumSprite(pAsset, picked.capital.getTile().posV, World.world.getMousePos(), ref pColor);
     }
 
-    // 城市图层里悬停有商路的港口城时画出它的海上商路，交战禁运画红。
+    // 城市图层里悬停有商路的港口城时画出它的海上商路，交战禁运、断绝通商画红。
     // 只在城市图层画：那里的悬停提示写着"海上商路：与某城贸易"，线才有出处；王国、帝国等图层不画
     private static void DrawTradeRouteLine(QuantumSpriteAsset pAsset)
     {
@@ -628,7 +628,8 @@ private static void DrawEmpireCraftOccupiedZones(QuantumSpriteAsset pAsset)
         if (city == null || city.isRekt()) return;
         City partner = World.world.cities.get(GeneralSystems.TradeRouteSystem.PartnerOf(city));
         if (partner?.data == null || partner.isRekt()) return;
-        bool embargo = city.kingdom != null && partner.kingdom != null && city.kingdom.isInWarWith(partner.kingdom);
+        bool embargo = city.kingdom != null && partner.kingdom != null &&
+                       (city.kingdom.isInWarWith(partner.kingdom) || GeneralSystems.MarketSystem.Severed(city.kingdom, partner.kingdom));
         Color pColor = embargo ? new Color(1f, 0.3f, 0.25f, 0.9f) : new Color(0.4f, 0.8f, 1f, 0.9f);
         QuantumSpriteLibrary.drawArrowQuantumSprite(pAsset, city.getTile().posV, partner.getTile().posV, ref pColor);
     }

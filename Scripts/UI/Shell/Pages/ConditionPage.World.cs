@@ -201,7 +201,7 @@ public sealed partial class ConditionPage
         float half = (body.W - Gap) / 2f;
         bool nuclear = NuclearDoctrineSystem.IsNuclearPower(core);
         float mine = AirPowerSystem.Strength(_empire), theirs = AirPowerSystem.Strength(other);
-        int arms = Mathf.Max(WorldOrderSystem.BlocOf(other)?.arms_level ?? 0, NationalProgramSystem.Level(other, NationalProgramSystem.Arms));
+        int arms = Mathf.Max(WorldOrderSystem.BlocOf(other)?.arms_level ?? 0, NationalProgramSystem.Target(other, NationalProgramSystem.Arms));
         (string icon, string text, Color32 color, string tip)[] cells =
         {
             ("atom", L(nuclear ? "condition_nuclear_yes" : "condition_nuclear_no"), nuclear ? ShellColors.Orange : ShellColors.Muted, L("condition_nuclear")),

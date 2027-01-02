@@ -135,7 +135,7 @@ public sealed class AudiencePactView
             return;
         }
         if (_picked == null || !pacts.Contains(_picked)) _picked = pacts.Find(pact => pact.Active && from != null && pact.Involves(from.id)) ?? pacts[0];
-        int kept = pacts.Count(pact => pact.kept), theirs = pacts.Count(pact => pact.breaker >= 0L && pact.breaker != realm.id), own = pacts.Count(pact => pact.breaker == realm.id);
+        int kept = pacts.Count(pact => pact.kept && !pact.Defaulted(realm.id)), theirs = pacts.Count(pact => pact.breaker >= 0L && pact.breaker != realm.id), own = pacts.Count(pact => pact.breaker == realm.id);
         var sums = new List<(string icon, string key, int count, Color32 color)> { ("hands", "audience_pacts_kept", kept, ShellColors.Green), ("broken_chain", "audience_pacts_theirs", theirs, theirs > 0 ? ShellColors.Red : ShellColors.Muted) };
         if (own > 0) sums.Add(("broken_chain", "audience_pacts_own", own, ShellColors.Red));
         float bottom = list.H - sums.Count * 32f;
@@ -184,7 +184,7 @@ public sealed class AudiencePactView
     {
         if (pact.Active) return (LM.Get("audience_pact_on"), string.Format(LM.Get("audience_years_left"), Mathf.Max(1, Mathf.CeilToInt((float)((pact.until - World.world.getCurWorldTime()) / 60d)))), ShellColors.Green);
         if (pact.breaker >= 0L) return (LM.Get("audience_pact_broken"), string.Format(LM.Get("audience_pact_breaker"), pact.NameOf(pact.breaker)), ShellColors.Red);
-        return (LM.Get("audience_pact_over"), LM.Get(pact.kept ? "audience_pact_expired" : pact.clauses.Exists(clause => clause.years > 0) ? "audience_pact_gone" : "audience_pact_settled"), ShellColors.Muted);
+        return (LM.Get("audience_pact_over"), LM.Get(pact.arrears ? "audience_pact_short" : pact.kept ? "audience_pact_expired" : pact.clauses.Exists(clause => clause.years > 0) ? "audience_pact_gone" : "audience_pact_settled"), ShellColors.Muted);
     }
 
     private static void DrawClause(Pane card, float y, float height, AudiencePact pact, AudienceClause clause)
@@ -208,10 +208,12 @@ public sealed class AudiencePactView
             bool counted = clause.id is "yearly" or "goods";
             int done = clause.id == "yearly" ? clause.paid : gone;
             share = done / (float)clause.years;
-            color = clause.missed > 0 ? ShellColors.Red : ShellColors.Text;
-            state = clause.missed > 0 ? string.Format(LM.Get("audience_clause_missed"), clause.missed)
+            // 岁币欠着几期：在行的、期满没付清的照应付的数，破了约的照接连欠的年数
+            int owed = clause.id != "yearly" ? 0 : pact.Active || pact.arrears ? AudienceRules.Owed(clause, pact.at, clause.last) : clause.missed;
+            color = owed > 0 ? ShellColors.Red : ShellColors.Text;
+            state = owed > 0 ? string.Format(LM.Get("audience_clause_missed"), owed)
                 : counted ? string.Format(LM.Get("audience_clause_paid"), done, clause.years) : string.Format(LM.Get("audience_years_left"), clause.years - gone);
-            if (clause.missed == 0 && done >= clause.years) (state, color) = (LM.Get("audience_clause_done"), ShellColors.Green);
+            if (owed == 0 && done >= clause.years) (state, color) = (LM.Get("audience_clause_done"), ShellColors.Green);
         }
         cell.Bar(at, middle - 5f, card.W - at - right - 24f, 10f, (share, ShellColors.Hex(0xB08A3E)));
         cell.Text(state, card.W - right - 12f, middle - 14f, right, 28f, color, 16f, TextAnchor.MiddleRight);

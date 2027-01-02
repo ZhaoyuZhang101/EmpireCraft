@@ -103,16 +103,18 @@ public static class MarketSystem
     }
 
     // ---- 禁运与封锁 ----
+    // 断绝通商：商品、海上商路、贸易条约的进账都停。加征关税、武器禁运、冻结资产这些不算
+    public static bool Severed(Kingdom a, Kingdom b) =>
+        // 万国公会与各国的全面禁运、冷战两个阵营之间的铁幕(见 WorldOrderSystem)；关税战升到断绝通商(见 TradeWarSystem)
+        WorldOrderSystem.TradeCut(a, b) || TradeWarSystem.Cut(a, b);
+
     // 交战双方互不通商；双方的盟友也跟着禁运(本国盟友不和本国的敌人做生意，敌人的盟友也不和本国做生意)；
     // 正在被攻打、或一半以上区块被敌军占领的城被围封锁，买不进也卖不出
     public static bool Embargoed(Kingdom a, Kingdom b)
     {
         if (a == null || b == null || a == b) return false;
         if (a.isEnemy(b)) return true;
-        // 万国公会的制裁、冷战两个阵营之间的铁幕(见 WorldOrderSystem)
-        if (WorldOrderSystem.TradeCut(a, b)) return true;
-        // 关税战升到断绝通商(见 TradeWarSystem)
-        if (TradeWarSystem.Cut(a, b)) return true;
+        if (Severed(a, b)) return true;
         if (a.hasAlliance())
             foreach (Kingdom ally in a.getAlliance().kingdoms_list)
                 if (ally != null && ally != a && !ally.isRekt() && ally.isEnemy(b)) return true;
