@@ -176,6 +176,13 @@ public static partial class NomadRaidSystem
         return amount;
     }
 
+    // 攻下一座城，照洗劫的成数掠走金帛、存粮、百姓，粮与人运到 court 的都城；金帛由调用处入账(见 SteppeContest.OnCityTaken)
+    internal static (int money, int food, float people) Haul(City city, Kingdom victim, Kingdom court, float factor)
+    {
+        var shares = new List<(Kingdom member, float share)> { (court, 1f) };
+        return (TakeMoney(city, victim, factor), TakeFood(city, shares, factor), TakePeople(city, shares, factor));
+    }
+
     private static List<string> _foodIds;
 
     private static List<string> FoodIds() =>

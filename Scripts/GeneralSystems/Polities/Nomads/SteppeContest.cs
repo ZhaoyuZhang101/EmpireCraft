@@ -176,6 +176,7 @@ public static partial class SteppeContest
         Empire empire = kingdom.GetEmpire();
         if (empire?.data == null || empire.CoreKingdom != kingdom) return;
         Govern(empire);
+        Purge(empire);
         if (!NomadSouth.Settled(empire)) return;
         EnlistChiefs(empire);
         CultureReformSystem.SinicizeSettlers(empire);

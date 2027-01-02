@@ -520,6 +520,12 @@ public class EmpireData : MetaObjectData
     public int steppe_govern { get; set; } = 0;
     public double steppe_govern_at { get; set; } = -1d;
     public float steppe_govern_share { get; set; } = 1f;
+    // 安抚没付足、属地减赋以来少收了多少，每年折一回成数
+    public float steppe_relief { get; set; } = 0f;
+    // 上回抄没属地世家的时间(见 SteppeContest.Plunder)；-1 = 没抄过
+    public double steppe_purge_at { get; set; } = -1d;
+    // 哪年入主中原(编旗的看 banner_entered_at)；-1 = 还没记
+    public double steppe_entered_at { get; set; } = -1d;
     // 族群等第(见 EthnicRankSystem)定制的时间；-1 = 没有等第
     public double ethnic_ranks_since { get; set; } = -1d;
     public double composite_route_since { get; set; } = -1d;

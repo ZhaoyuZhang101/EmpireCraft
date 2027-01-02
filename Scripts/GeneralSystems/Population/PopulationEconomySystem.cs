@@ -380,7 +380,9 @@ public static class PopulationEconomySystem
         // 世家荫户少收(见 GentrySystem)；城外镇村毁于兵火，那几份不交税(见 RuralSettlementSystem)
         // 奢侈品买得到，手头活络，税多收一点(±5%，见 CommodityMarketSystem)
         // 旗人不纳粮、旗地不交田赋(见 BannerSystem)
-        double baseRate = city.kingdom.GetTaxRate() * GuoyeSystem.TaxFactor(city) * BannerSystem.TaxFactor(city) * EthnicRankSystem.TaxFactor(city) * GentrySystem.TaxFactor(city) *
+        // 游牧入主后安抚属地，没付足的拿减赋来抵(见 SteppeContest.TaxFactor)
+        float relief = SteppeContest.TaxFactor(city);
+        double baseRate = relief * city.kingdom.GetTaxRate() * GuoyeSystem.TaxFactor(city) * BannerSystem.TaxFactor(city) * EthnicRankSystem.TaxFactor(city) * GentrySystem.TaxFactor(city) *
                           RuralSettlementSystem.OutputFactor(city) * CommodityMarketSystem.LuxuryTaxFactor(city) *
                           // 市面兴衰：繁荣多收一点，恐慌、萧条少收(见 EconomicCycleSystem)
                           EconomicCycleSystem.TaxFactor(city) *
@@ -411,6 +413,7 @@ public static class PopulationEconomySystem
             wholeTotal += whole;
         }
         data.produced_sector_values.Clear();
+        SteppeContest.NoteRelief(city, relief, wholeTotal);
         data.last_tax_income = years > 0f ? wholeTotal / years : 0f;
         // 税后收入进民间存款(用现金交的税不再从估值里扣)；超过储备的部分转入民间投资池
         AddSavings(city, data, income - due + paidFromCash);

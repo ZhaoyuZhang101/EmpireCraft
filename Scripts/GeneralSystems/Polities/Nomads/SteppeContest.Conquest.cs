@@ -185,10 +185,10 @@ public static partial class SteppeContest
     public static bool Governed(City city) => city?.kingdom?.GetEmpire() is { } empire &&
         CultureService.SameKin(CultureService.GetMainCulture(city, initialize: false), CompositeEmpireService.GetInstitutionalCulture(empire));
 
-    // 坐稳了中原：上一回拿的主意是安抚，属地人心也够。换汗时不那么容易散(见 NomadCycleSystem.OnKhanSucceeded、
+    // 坐稳了中原：上一回拿的主意是安抚，钱给到了一半，属地人心也够。换汗时不那么容易散(见 NomadCycleSystem.OnKhanSucceeded、
     // EmpirePartitionSystem.KhanateSplit)；强压的、没得人心的照旧一散一大片
     public static bool Rooted(Empire empire) =>
-        Seated(empire) && Rules.Rooted(empire.data.steppe_govern == Soothe, empire.data.central_plains_legitimacy);
+        Seated(empire) && Rules.Rooted(empire.data.steppe_govern == Soothe, empire.data.steppe_govern_share, empire.data.central_plains_legitimacy);
 
     // 坐稳的朝廷换汗，记一笔
     public static void NoteRooted(Empire empire)
@@ -202,11 +202,20 @@ public static partial class SteppeContest
         Kingdom core = empire.CoreKingdom;
         if (!Governs(empire) || !core.HasRulerPerson()) return;
         EmpireData data = empire.data;
-        if (YearsSince(data.steppe_govern_at) < Rules.govern_years) return;
+        if (YearsSince(data.steppe_govern_at) < Rules.govern_years)
+        {
+            // 安抚的钱没给足：减掉的赋税先抵，国库有了余钱接着补
+            CreditRelief(empire);
+            if (TreasurySystem.Enabled(core)) PayDue(empire, StateSettlementSystem.DiscretionaryFunds(core));
+            return;
+        }
         float soothe = Rules.SootheWeight(CompositeEmpireService.GetRoute(empire), data.central_plains_legitimacy / 100f);
         float press = Rules.PressWeight(CompositeEmpireService.GetRoute(empire), data.ruling_tradition_legitimacy / 100f,
             core.RulerPerson().HasTrait(RulerQualitySystem.Tyrant));
-        bool gentle = UnityEngine.Random.value * (soothe + press) < soothe;
+        // 兼用的朝廷刚入主先收人心，头一回总是安抚(暴君除外)
+        bool welcome = data.steppe_govern == 0 && CompositeEmpireService.GetRoute(empire) == CompositeEmpireService.RouteJoint &&
+                       !core.RulerPerson().HasTrait(RulerQualitySystem.Tyrant);
+        bool gentle = welcome || UnityEngine.Random.value * (soothe + press) < soothe;
         // 安抚要花钱(年入的 govern_price)，付得出几成就得几成；圈来的地折成钱归朝廷。关了国库的照给
         float paid = 1f;
         if (TreasurySystem.Enabled(core))
@@ -223,14 +232,12 @@ public static partial class SteppeContest
         data.steppe_govern = gentle ? Soothe : Press;
         data.steppe_govern_at = World.world.getCurWorldTime();
         data.steppe_govern_share = paid;
-        float step = gentle ? paid : -1f;
-        data.central_plains_legitimacy = Clamp100(data.central_plains_legitimacy + UnityEngine.Mathf.RoundToInt(step * Rules.govern_central));
-        data.ruling_tradition_legitimacy = Clamp100(data.ruling_tradition_legitimacy - UnityEngine.Mathf.RoundToInt(step * Rules.govern_ruling));
-        empire.AddMandate(UnityEngine.Mathf.RoundToInt(step * Rules.govern_mandate));
-        string culture = CompositeEmpireService.GetInstitutionalCulture(empire), folk = culture.GetCultureTranslate();
-        // 一文钱都拿不出的，没有减赋可记
-        if (paid > 0f) Chronicle(string.Format(LM.Get(!gentle ? "steppe_govern_press_history" : CultureDoctrines.IsHuaxia(culture) ? "steppe_govern_soothe_history"
-            : "steppe_govern_soothe_other_history"), empire.GetEmpireName(), folk), core);
+        data.steppe_relief = 0f;
+        ApplyGovern(empire, 0f, gentle ? paid : -1f);
+        // 一文钱都拿不出的，没有减赋可记(补上了再记，见 PayDue)
+        if (!gentle) Chronicle(string.Format(LM.Get("steppe_govern_press_history"), empire.GetEmpireName(),
+            CompositeEmpireService.GetInstitutionalCulture(empire).GetCultureTranslate()), core);
+        else if (paid > 0f) NoteSoothe(empire);
         LogService.LogInfo($"{LogTag} 入主：{empire.GetEmpireName()} {(gentle ? "安抚" : "强压")}中原" +
                            $"(钱给到{paid:P0} 属地正统{data.central_plains_legitimacy} 部族正统{data.ruling_tradition_legitimacy} 分{soothe:0.0}/{press:0.0})");
     }

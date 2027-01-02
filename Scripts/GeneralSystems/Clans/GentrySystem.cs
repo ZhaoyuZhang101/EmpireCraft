@@ -729,6 +729,31 @@ public static partial class GentrySystem
         return (targets.Count, money);
     }
 
+    // 与这一朝的皇家沾亲：本就是皇族，本朝出过后妃，或赐过国姓(入主的朝廷抄家时下不去手，见 SteppeContest.Plunder)
+    public static bool KinTied(SpecificClan clan, Empire empire)
+    {
+        CompanyRealm realm = CompanyRealm.Of(empire);
+        return IsRoyal(clan, realm) || BondWith(clan, realm) is { } bond && (bond.consorts > 0 || bond.marks.Any(mark => mark.key is "consort" or "surnamed"));
+    }
+
+    // 历代优礼的先师之后：当着衍圣公的，和同奉那一位先师的别支(南北两宗只有一支受封)。别家学派的先师之后没有世爵，不算
+    public static bool OfSage(SpecificClan clan) => clan != null && (IsSageHouse(clan) || !string.IsNullOrEmpty(clan.sage_founder) &&
+        SpecificClanManager._specificClans.Any(other => other != null && other.sage_founder == clan.sage_founder && IsSageHouse(other)));
+
+    // 这一朝抄过这家几回
+    public static int Seizures(SpecificClan clan, Empire empire) => BondWith(clan, CompanyRealm.Of(empire))?.seizures ?? 0;
+
+    // 入主的朝廷抄没一家：恩怨、门第同抑豪强，朝廷与世家的关系、各阶级的怨只按一家算；返回抄出的钱
+    public static int SeizeHouse(SpecificClan clan, Empire empire)
+    {
+        int money = SeizeEstate(clan, CompanyRealm.Of(empire));
+        ShiftFavor(empire, FavorCurb / CurbClans);
+        ClaimPolicySystem.AddGrievance(empire, SocialClass.Noble, 2f);
+        ClaimPolicySystem.AddGrievance(empire, SocialClass.Landlord, 2f);
+        ClaimPolicySystem.AddGrievance(empire, SocialClass.Peasant, -1.5f);
+        return money;
+    }
+
     // 抄没一家：田产减半、族众折三成、积蓄抄一半、承办的官办厂收回，门第 -10(牵连依附的派系，见 Jolt)；返回该入国库的钱
     private static int SeizeEstate(SpecificClan clan, CompanyRealm realm)
     {

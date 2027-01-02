@@ -690,6 +690,8 @@ public class CityPatch : GamePatch
             EmpireCraft.Scripts.GeneralSystems.RenaissanceSystem.OnCityTaken(__instance, joinAfterCapture, oldKingdom,
                 isEmpireCapital || oldKingdom?.capital == __instance);
             EmpireCraft.Scripts.GeneralSystems.RelicSystem.OnCityTaken(__instance, joinAfterCapture, oldKingdom);
+            // 游牧破城掠归：金帛、粮、百姓聚到大汗都城(见 SteppeContest.Plunder)
+            EmpireCraft.Scripts.GeneralSystems.SteppeContest.OnCityTaken(__instance, joinAfterCapture, oldKingdom);
             __instance.joinAnotherKingdom(joinAfterCapture, true);
         }
 

@@ -125,6 +125,9 @@ public static class CityExtension
         public float theme;
         // 上回遭私掠船或海盗抢是何时(见 PrivateerSystem)
         public double privateer_raided_at = -1d;
+        // 上回被游牧破城掠归是何时(见 SteppeContest.OnCityTaken)
+        public double steppe_plundered_at = -1d;
+        public bool ShouldSerializesteppe_plundered_at() => steppe_plundered_at >= 0d;
         public bool ShouldSerializeprivateer_raided_at() => privateer_raided_at >= 0d;
         public EmpireCraft.Scripts.Data.FestivalState festival;
         // 王室法官审几分的案(见 JusticeSystem)

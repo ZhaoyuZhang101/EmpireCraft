@@ -65,9 +65,18 @@ public sealed class SteppeContestRules
     // 已入主的朝廷没有雄主时，几年南下一回
     public int seated_cooldown = 4;
     // 入主后几年拿一回主意；动属地正统、部族正统、法统几点；属地之城稳定加几点、扣几点
-    // 坐稳：安抚过、属地正统到 root_central。换汗时各部离心的机会打 root_split 折；汗庭管不到的城一次至多走 root_scatter
+    // 坐稳：安抚过、钱给到 root_share 成、属地正统到 root_central。换汗时各部离心的机会打 root_split 折；汗庭管不到的城一次至多走 root_scatter
     public int root_central = 50;
-    public float root_split = 0.5f, root_scatter = 0.2f;
+    public float root_split = 0.5f, root_scatter = 0.2f, root_share = 0.5f;
+    // 安抚没付足时属地之城减几成税
+    public float relief_rate = 0.3f;
+    // 破城掠归：劫掠之战的几成、金帛归都城几成(其余归国库)、已入主的每抢一城属地正统降几点
+    public float plunder_share = 1f, plunder_court = 0.5f;
+    public int plunder_central = 1, plunder_years = 10;
+    // 抄世家：几年一回、缺钱时每年几成机会、从俗的与暴君的乘几倍、属地正统降几点
+    // 兼用、编旗的入主满几年才动手
+    public int purge_years = 5, purge_central = 2, purge_calm = 15;
+    public float purge_chance = 0.5f, purge_adopt = 0.4f, purge_tyrant = 1.6f;
     public int govern_years = 10, govern_central = 8, govern_ruling = 5, govern_mandate = 3;
     // 安抚的价钱是年入的 govern_price，付得出几成得几成；强压得可动用国库的 govern_cost
     public float govern_price = 0.1f, govern_cost = 0.1f, govern_calm = 4f, govern_anger = 5f;
@@ -197,7 +206,13 @@ public sealed class SteppeContestRules
 
     public int WithdrawYears(bool ahead) => ahead ? Math.Max(withdraw_years, withdraw_most) : withdraw_years;
 
-    public bool Rooted(bool soothed, int central) => soothed && central >= root_central;
+    public bool Rooted(bool soothed, float share, int central) => soothed && share >= root_share && central >= root_central;
+
+    // route 3 = 从俗
+    public float PurgeChance(int route, bool tyrant) => Clamp(purge_chance * (route == 3 ? purge_adopt : 1f) * (tyrant ? purge_tyrant : 1f));
+
+    // 安抚还欠多少钱
+    public int SootheDue(int price, float share) => Math.Max(0, (int)Math.Ceiling(price * (double)(1f - Clamp(share)) - 0.001d));
 
     public int SoothePrice(long income) => (int)Math.Min(int.MaxValue, Math.Max(1d, Math.Max(0L, income) * (double)govern_price));
 
